@@ -1,0 +1,38 @@
+# 비밀값 — 값을 비운 .env.example만 올린다
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# 개인 AI 지침·설정 (AGENTS.md 「AI 사용」)
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+
+# 서버 (Gradle)
+backend/build/
+backend/.gradle/
+backend/bin/
+backend/out/
+
+# 화면 (Node)
+node_modules/
+frontend/dist/
+
+# IDE (STS·Eclipse·VS Code·IntelliJ)
+.metadata/
+.settings/
+.project
+.classpath
+.factorypath
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+
+# OS·로그
+.DS_Store
+Thumbs.db
+*.log
