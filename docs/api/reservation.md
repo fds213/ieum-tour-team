@@ -1,0 +1,483 @@
+# 예약 API 명세 (예약·결제 영역)
+
+> 공통 규칙(주소·칸 이름·날짜·금액·오류)은 [README.md](README.md)를 따른다. 화면 ID: [screens.md](../screens.md) · 상태 코드: [user-flow.md](../user-flow.md) 4장 · 표: [erd.md](../erd.md) 3.7–3.11, 5.1–5.2, 5.5
+
+| API | 화면 | 상태 |
+|---|---|---|
+| [`GET /api/departures/{id}`](#c-10-신청서용-출발건--get-apideparturesid) | C-10 | 명세 |
+| [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 명세 |
+| [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 명세 |
+| [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 명세 |
+| [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 |
+
+약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API(A-30–A-35)는 관리자 예약 목록(A-30)을 만들 때 이 파일에 더한다.
+
+## 1. 이 영역의 공통 규칙
+
+### 1.1 예약번호
+
+- 형식: `IE-YYMMDD-XXXXXX` — 신청한 날(한국 날짜)과 6자리 무작위 글자. 글자는 헷갈리는 `0·O·1·I`를 뺀 영문 대문자·숫자. 예: `IE-261124-K7M3Q9`. [가정: 서버를 만들 때 확정]
+- 순번(`id`)은 고객 API에 내보내지 않는다. 남의 예약 번호를 짐작하게 한다(README 3.1).
+- 받는 쪽은 앞뒤 빈칸을 지우고 대문자로 바꿔 비교한다. 영문·숫자·`-`만 받는다.
+
+### 1.2 조회 확인(`accessToken`)
+
+회원이 없는 MVP는 로그인 대신 **예약번호 + 예약자 휴대폰번호**로 본인을 확인한다([erd.md](../erd.md) 5.5). 확인이 끝나면 서버가 그 예약 하나에만 쓸 수 있는 `accessToken`을 준다.
+
+| 구분 | 내용 |
+|---|---|
+| 받는 때 | 예약을 신청했을 때(`POST /api/reservations`), 조회 확인에 성공했을 때(`POST /api/reservations/lookup`) |
+| 보내는 법 | 이어지는 호출마다 요청 머리글 `X-Reservation-Token: {accessToken}` |
+| 유효 | 받은 때부터 30분(`accessExpiresAt`). 그 예약번호 하나에만 쓸 수 있다 [가정] |
+| 없거나 틀리거나 만료 | `403 RESERVATION_ACCESS_DENIED`. 없는 예약번호도 같은 `403`이다 — 예약번호가 있는지 없는지 알려 주지 않는다 |
+
+- 값은 **암호학적으로 안전한 난수**로 만든 문자열이고 뜻이 없다(예약번호의 글자도 같다). 서버가 만든 값과 예약번호·만료 시각을 짝지어 저장해 두고 비교한다.
+- 이 토큰은 로그인이 아니다. 고객 계정이 생기면(P2) 회원은 로그인으로 본인을 확인하고, 이 방식은 비회원 조회로 남는다. 관리자 로그인과 `401`·`403`의 공통 규칙은 [README.md](README.md) 3.3.
+
+### 1.3 연락처·개인정보
+
+- 휴대폰번호는 `01`로 시작하는 숫자 10–11자리(휴대폰만 받는다 — 지역번호는 안 된다). 하이픈·빈칸은 있어도 서버가 지우고 숫자만 비교·저장한다.
+- 응답에서 예약자 휴대폰·이메일은 **서버가 가려서** 보낸다(README 3.4). 휴대폰은 가운데를 가린다 `"010-****-5678"`, 이메일은 아이디의 앞 2글자만 남긴다 `"he***@example.com"`(아이디가 2글자 이하면 1글자). 여행자의 휴대폰·이메일은 응답에 넣지 않는다.
+- 여행자의 이름·생년월일·성별은 고객이 입력한 철자를 확인하도록 그대로 돌려준다.
+- 여권 정보는 사이트에서 받지 않는다. 예약 확정 뒤 담당자가 따로 받는다([screens.md](../screens.md) C-10).
+
+### 1.4 상태 코드
+
+| 구분 | 코드 | 표시명 ([user-flow.md](../user-flow.md) 4.1·4.2) |
+|---|---|---|
+| 예약상태 `status` | `REQUESTED` | 예약접수 |
+| | `CONFIRMED` | 예약확정 |
+| | `CANCEL_REQUESTED` | 취소요청 |
+| | `CANCELLED` | 취소완료 |
+| | `REJECTED` | 예약불가 |
+| | `COMPLETED` | 여행완료 |
+| 결제상태 `paymentStatus` | `UNPAID` | 입금대기 |
+| | `DEPOSIT_PAID` | 예약금입금 (잔금대기) |
+| | `PAID` | 결제완료 |
+| | `REFUND_PENDING` | 환불대기 |
+| | `REFUNDED` | 환불완료 |
+
+- 새 신청은 언제나 `REQUESTED` + `UNPAID`이다. 확정·입금 확인·거절·취소는 관리자 화면(A-31–A-35)이 바꾼다. 고객 API는 취소 요청(`CANCEL_REQUESTED`)만 바꾼다.
+
+### 1.5 결제 방식과 금액
+
+- 결제 방식 `paymentPlan`은 고객이 신청할 때 고른다([screens.md](../screens.md) C-10).
+  - `FULL` 전액: 첫 입금 때 총액을 낸다.
+  - `DEPOSIT` 예약금 먼저 + 잔금 나중: 첫 입금 때 예약금, 잔금은 출발 `balanceDueDays`일 전까지.
+- 결제 수단은 무통장입금이다. 입금 계좌는 [사이트 설정](content.md#c-50-c-51-사이트-설정--get-apisite-settings)의 `bankAccount`. 입금자명은 예약자 이름으로 안내한다.
+- **금액은 서버가 계산한다.** 화면은 금액을 보내지 않는다. 계산 규칙:
+  - `totalAmount` = 연령별 1인 가격 × 인원의 합. 가격은 신청한 순간의 출발건 가격이다(erd 5.1 가격 스냅샷).
+  - `depositAmount` = [상품 상세](product.md#c-04-상품-상세--get-apiproductsid)의 예약금 규칙(정액·비율)으로 계산한 값. `FULL`을 골라도 계산해서 저장한다.
+- **첫 입금 기한** `depositDueAt` = 신청한 날(한국 날짜) + 미입금 자리 해제 기간(운영 설정 A-49) 일째 23:59:59(`+09:00`). [가정: 기본 2일]
+  - **출발 전날을 넘지 않는다.** 출발이 코앞이면 기한이 여행 시작 뒤가 되지 않도록 줄인다. 신청한 날보다 앞서지도 않는다(당일 출발이면 신청한 날 23:59:59). [가정]
+- **잔금 기한** `balanceDueAt` = 출발일 − `balanceDueDays`일의 23:59:59(`+09:00`). `DEPOSIT`일 때만 있고 `FULL`이면 `null`.
+- 잔금 기한이 첫 입금 기한(위 상한을 적용한 값)보다 늦지 않으면(같은 날이거나 이르면) 그 출발건은 `DEPOSIT`을 고를 수 없다(→ 신청서용 출발건의 `paymentPlans`).
+- 예약금(`depositAmount`)이 총액 이상이면 나눠 낼 잔금이 없으므로 `DEPOSIT`으로는 신청할 수 없다(`400`, `paymentPlan`). 총액은 인원에 따라 달라 출발건만으로는 알 수 없어서 신청할 때 검사한다. 화면은 이 경우 선택지를 보이지 않는다.
+
+### 1.5.1 다음 입금 `nextPayment`
+
+서버가 지금 고객이 낼 돈을 계산해 보낸다. 화면은 다시 계산하지 않는다.
+
+| 조건 | `nextPayment` |
+|---|---|
+| `status`가 `REQUESTED`·`CONFIRMED`이고 `paymentStatus`가 `UNPAID` | `FULL`이면 `{ paymentType: "FULL", amount: totalAmount, dueAt: depositDueAt }`, `DEPOSIT`이면 `{ paymentType: "DEPOSIT", amount: depositAmount, dueAt: depositDueAt }` |
+| `status`가 `REQUESTED`·`CONFIRMED`이고 `paymentStatus`가 `DEPOSIT_PAID` | `{ paymentType: "BALANCE", amount: totalAmount − (추가요금 `EXTRA`을 뺀 입금 합계), dueAt: balanceDueAt ?? depositDueAt }`. 추가요금은 `totalAmount`에 들지 않으므로 잔금에서 빼지 않는다. `FULL`로 신청했는데 일부만 입금된 경우처럼 `balanceDueAt`이 없으면 첫 입금 기한을 쓴다 |
+| 그 밖의 모든 경우(결제완료, 취소요청·취소완료·예약불가·여행완료, 환불) | `null` |
+
+### 1.6 좌석
+
+- 신청하면 **그 자리에 바로 좌석을 잡는다**([user-flow.md](../user-flow.md) 2.1). 입금하지 않으면 담당자가 해제한다(P2에서 자동).
+- 점유 인원의 기준은 [erd.md](../erd.md) 5.2다. 유아도 좌석을 차지하는지는 사이트 설정이고 기본은 차지한다 [가정: [product.md](product.md) 「C-04 출발일」과 같다].
+- 신청을 저장하는 순간에 서버가 남은 자리 확인과 좌석 점유를 한 번에 한다 — 조건부 UPDATE 또는 비관적 잠금 중 예약 담당이 고른다([erd.md](../erd.md) 5.2). 화면에 보인 남은 자리를 믿지 않는다.
+- 취소 요청(`CANCEL_REQUESTED`) 중인 예약은 관리자가 처리하기 전까지 자리를 잡고 있다.
+
+## 2. 명세
+
+### C-10 신청서용 출발건 — `GET /api/departures/{id}`
+
+| 화면 | C-10 (선택한 출발건·인원·금액 확인, 결제 방식 고르기) |
+|---|---|
+| 권한 | 누구나 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+- 상세 화면(C-04)이 `/reservations/new?departureId=&adult=&child=&infant=`로 넘긴 출발건의 정보를 돌려준다. 상품 `id`를 모르는 신청서가 [`GET /api/products/{id}/departures`](product.md#c-04-출발일--get-apiproductsiddepartures)(상품·달로만 부른다)를 대신할 수 없어 따로 둔다.
+- **보이는 출발건**([product.md](product.md) 1장)만 돌려준다. 그 밖(준비중·행사취소·출발 완료·숨긴 상품)은 `404`다.
+- 예약할 수 없는 출발건(`bookable`이 거짓)도 돌려준다. 화면이 "신청할 수 없는 출발일입니다"를 보이고 신청서를 막는다.
+- `paymentPlans`는 지금 이 출발건에서 고를 수 있는 결제 방식이다. `FULL`은 언제나 있고, `DEPOSIT`은 1.5의 마지막 규칙을 지킬 때만 있다.
+
+**요청**
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `id` (주소) | 정수 | ✓ | 출발건 `id` |
+
+**응답 `data`**: `BookingDeparture` — [`ProductDeparture`](product.md#c-04-출발일--get-apiproductsiddepartures)의 모든 칸(`id`·`departureDate`·`returnDate`·`startTime`·`departurePlace`·`flightInfo`·`status`·`remainingPax`·`bookable`·`bookingDeadline`·`prices`)과 아래 칸
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `productId` | 정수 | 상품 `id`. 상세로 돌아가는 링크에 쓴다 |
+| `productName` | 문자열 | |
+| `thumbnailUrl` | URL? | 상품 대표 이미지 |
+| `regionType` | 코드(`DOMESTIC`·`OVERSEAS`) | 신청서에 보일 약관을 가른다([content.md](content.md) `appliesTo`) |
+| `nights` | 정수 | 박. 당일이면 `0` |
+| `days` | 정수 | 일 |
+| `depositType` | 코드(`FIXED`·`RATE`) | 상품 상세와 같다 |
+| `depositAmount` | 금액? | |
+| `depositRate` | 정수? | |
+| `balanceDueDays` | 정수 | 잔금은 출발 며칠 전까지 |
+| `paymentPlans` | 목록(코드 `FULL`·`DEPOSIT`) | 고를 수 있는 결제 방식. `FULL` 먼저 |
+
+```json
+{
+  "id": 302,
+  "departureDate": "2026-12-24",
+  "returnDate": "2026-12-26",
+  "startTime": null,
+  "departurePlace": "김포",
+  "flightInfo": "가는 편 07:30 김포 출발 · 오는 편 19:40 제주 출발",
+  "status": "GUARANTEED",
+  "remainingPax": 6,
+  "bookable": true,
+  "bookingDeadline": "2026-12-20T18:00:00+09:00",
+  "prices": [
+    { "ageType": "ADULT", "price": 489000, "ageRuleText": "만 12세 이상" },
+    { "ageType": "CHILD", "price": 449000, "ageRuleText": "만 2세 이상 12세 미만" },
+    { "ageType": "INFANT", "price": 50000, "ageRuleText": "만 2세 미만" }
+  ],
+  "productId": 3,
+  "productName": "제주 동쪽 오름과 우도 3일",
+  "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
+  "regionType": "DOMESTIC",
+  "nights": 2,
+  "days": 3,
+  "depositType": "FIXED",
+  "depositAmount": 100000,
+  "depositRate": null,
+  "balanceDueDays": 14,
+  "paymentPlans": ["FULL", "DEPOSIT"]
+}
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 404 | `DEPARTURE_NOT_FOUND` | 없거나 보이지 않는 출발건 · "신청할 수 없는 출발일입니다" 화면과 상품 목록으로 가는 링크를 보인다 |
+
+### C-10 예약 신청 — `POST /api/reservations`
+
+| 화면 | C-10 (신청서), C-11 (완료) |
+|---|---|
+| 권한 | 누구나 (회원 로그인은 P2) |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+- 예약 한 건을 만든다. 예약자 1명 + 여행자 N명, 그리고 동의한 약관.
+- 서버가 하는 일(한 트랜잭션): 예약할 수 있는지 확인한다 → 남은 자리 확인과 좌석 점유를 한 번에 한다(방식은 1.6) → 금액을 계산한다(1.5) → 예약과 여행자별 가격을 저장한다 → 약관 동의를 기록한다(`TERMS_AGREEMENT`) → 상태 이력을 남긴다. 예약은 `REQUESTED` + `UNPAID`, 예약 경로 `channel`은 `WEB`이다.
+- **인원은 `travelers`로 정한다.** 연령 구분별 인원은 `travelers[].ageType`의 개수다. 따로 보내지 않는다.
+- **금액은 서버가 계산한다.** 화면이 보여 준 총액(`expectedTotalAmount`)이 서버 계산과 다르면 만들지 않는다(→ `409 RESERVATION_PRICE_CHANGED`). 신청서를 연 뒤에 관리자가 가격을 바꿔도 모르는 금액으로 신청되지 않게 한다.
+- 입력값이 틀리면 `400 INVALID_INPUT`이고, 칸별 이유를 `fieldErrors`에 담는다. 칸 이름은 요청의 칸 이름이고, 목록 안의 칸은 `travelers[0].birthDate`처럼 쓴다.
+- 서버가 검사하는 것
+  - 예약자: 이름 1–50자, 휴대폰(1.3), 이메일 형식.
+  - 여행자: 1명 이상, 성인 1명 이상 [가정], 연령 구분은 그 출발건의 `prices`에 있는 것만. 이름 1–50자, 생년월일은 오늘 이전의 있는 날짜, 성별, 휴대폰, 이메일은 모두 필수 [가정: screens.md C-10].
+  - `paymentPlan`은 그 출발건의 `paymentPlans`에 있는 것이고, `DEPOSIT`이면 예약금이 총액보다 작아야 한다(1.5).
+  - `expectedTotalAmount`는 0 이상의 정수.
+  - `agreedTermIds`에는 그 상품에 적용되는(`appliesTo`) **필수 약관이 모두** 들어 있어야 한다. 없으면 `agreedTermIds`에 `fieldErrors`. 지금 시행 중인 약관의 번호만 받는다.
+  - `customerRequest`는 500자 이하.
+- 생년월일과 연령 구분이 어긋나도(예: 아동으로 넣었는데 성인 나이) 서버는 막지 않는다. 연령 기준은 상품마다 다르므로 담당자가 확인한다 [가정].
+- 같은 신청이 두 번 들어오는 것(더블 클릭)을 서버가 막을지는 서버를 만들 때 정한다 [미확정]. 화면은 신청 중에 단추를 잠근다.
+
+**요청** (본문 JSON)
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `departureId` | 정수 | ✓ | 출발건 `id` |
+| `paymentPlan` | 코드(`FULL`·`DEPOSIT`) | ✓ | 결제 방식 |
+| `expectedTotalAmount` | 금액 | ✓ | 화면이 보여 준 예상 총액 |
+| `bookerName` | 문자열 | ✓ | 예약자 이름 |
+| `bookerPhone` | 문자열 | ✓ | 예약자 휴대폰. 조회 확인(C-12)에 쓴다 |
+| `bookerEmail` | 문자열 | ✓ | 예약자 이메일 |
+| `travelers` | 목록 | ✓ | `TravelerInput` |
+| `travelers[].ageType` | 코드(`ADULT`·`CHILD`·`INFANT`) | ✓ | |
+| `travelers[].name` | 문자열 | ✓ | |
+| `travelers[].birthDate` | 날짜 | ✓ | |
+| `travelers[].gender` | 코드(`MALE`·`FEMALE`) | ✓ | |
+| `travelers[].phone` | 문자열 | ✓ | |
+| `travelers[].email` | 문자열 | ✓ | |
+| `customerRequest` | 문자열? | | 요청사항 |
+| `agreedTermIds` | 목록(정수) | ✓ | 동의한 약관 `id` |
+
+```json
+{
+  "departureId": 302,
+  "paymentPlan": "DEPOSIT",
+  "expectedTotalAmount": 1028000,
+  "bookerName": "김이음",
+  "bookerPhone": "010-1234-5678",
+  "bookerEmail": "ieum@example.com",
+  "travelers": [
+    { "ageType": "ADULT", "name": "김이음", "birthDate": "1985-03-02", "gender": "FEMALE", "phone": "010-1234-5678", "email": "ieum@example.com" },
+    { "ageType": "ADULT", "name": "박이음", "birthDate": "1983-07-19", "gender": "MALE", "phone": "010-2222-3333", "email": "park@example.com" },
+    { "ageType": "INFANT", "name": "박아이", "birthDate": "2025-05-01", "gender": "FEMALE", "phone": "010-2222-3333", "email": "park@example.com" }
+  ],
+  "customerRequest": "창가 쪽 자리를 부탁드립니다.",
+  "agreedTermIds": [1, 3, 6, 7]
+}
+```
+
+**응답 `data`**: `ReservationCreated`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `reservationNo` | 문자열 | 예약번호(1.1). 완료 화면(C-11)에 보인다 |
+| `accessToken` | 문자열 | 조회 확인(1.2). 신청한 사람이 바로 예약 내용을 볼 수 있다 |
+| `accessExpiresAt` | 날짜+시각 | `accessToken`의 만료 시각 |
+
+```json
+{
+  "reservationNo": "IE-261124-K7M3Q9",
+  "accessToken": "kQ2x8vT0aW5nZr3pLd9uYhB1sGe7MfCj",
+  "accessExpiresAt": "2026-11-24T10:30:12+09:00"
+}
+```
+
+신청 직후의 입금 안내(금액·기한)는 [예약 상세](#c-11-c-13-예약-상세--get-apireservationsreservationno)의 `nextPayment`로 받는다.
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 입력값이 틀렸다 · `fieldErrors`를 칸 옆에 보이고(칸이 없는 것은 알림에 모두 보인다) 화면에서 가장 위에 있는 틀린 칸으로 옮긴다. `paymentPlan` 오류면 출발건을 다시 불러온다 |
+| 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없거나 보이지 않는다 · 메시지와 상품 목록으로 가는 링크를 보인다 |
+| 409 | `DEPARTURE_FULL` | 남은 자리가 신청 인원보다 적다 · 메시지를 보이고 출발일·인원을 다시 고르게 상세로 보낸다 |
+| 409 | `DEPARTURE_NOT_BOOKABLE` | 그 사이 마감됐거나 마감일시가 지났거나 남은 자리가 0이 됐다(`bookable`이 거짓) · 메시지를 보이고 상세로 보낸다 |
+| 409 | `RESERVATION_PRICE_CHANGED` | 화면이 본 총액과 서버 계산이 다르다 · 메시지를 보이고 신청서의 출발건을 자동으로 다시 불러 새 금액을 보이고, 메시지로 알린다 |
+
+### C-12 비회원 예약 조회 확인 — `POST /api/reservations/lookup`
+
+| 화면 | C-12 |
+|---|---|
+| 권한 | 누구나 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+- 예약번호와 예약자 휴대폰번호가 맞으면 그 예약에 쓸 수 있는 `accessToken`을 준다. 화면은 이어서 예약 상세(C-13)를 연다.
+- **예약번호가 없는 것과 휴대폰번호가 틀린 것을 구별해서 알려 주지 않는다.** 둘 다 `404 RESERVATION_LOOKUP_FAILED`다. 구별되면 예약번호를 하나씩 넣어 보며 있는 번호를 찾아낼 수 있다.
+- **시도 횟수를 제한한다**([user-flow.md](../user-flow.md) 2.2, 무차별 대입 방지): 같은 예약번호에서 5번 연속 틀리면 그 예약번호는 10분 동안 조회할 수 없다(`429`). 성공하면 횟수를 지운다. [가정: 횟수·시간, 예약번호별·접속 IP별 중 무엇으로 셀지는 서버를 만들 때 정한다]
+- 취소된 예약(`CANCELLED`)·예약불가(`REJECTED`)도 조회된다. 고객이 결과를 볼 수 있어야 한다.
+
+**요청** (본문 JSON)
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `reservationNo` | 문자열 | ✓ | 예약번호 |
+| `bookerPhone` | 문자열 | ✓ | 예약자 휴대폰 |
+
+```json
+{ "reservationNo": "IE-261124-K7M3Q9", "bookerPhone": "010-1234-5678" }
+```
+
+**응답 `data`**: `ReservationAccess`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `reservationNo` | 문자열 | 받은 예약번호를 정리한 값(빈칸 제거·대문자) |
+| `accessToken` | 문자열 | 조회 확인(1.2) |
+| `accessExpiresAt` | 날짜+시각 | 만료 시각 |
+
+```json
+{
+  "reservationNo": "IE-261124-K7M3Q9",
+  "accessToken": "kQ2x8vT0aW5nZr3pLd9uYhB1sGe7MfCj",
+  "accessExpiresAt": "2026-11-24T10:30:00+09:00"
+}
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 예약번호나 휴대폰 형식이 틀렸다 · 칸 옆에 이유를 보인다 |
+| 404 | `RESERVATION_LOOKUP_FAILED` | 예약번호와 휴대폰이 맞지 않는다 · "예약번호와 휴대폰번호를 다시 확인해 주세요" |
+| 429 | `RESERVATION_LOOKUP_LIMITED` | 시도 횟수를 넘었다 · "잠시 뒤에 다시 시도해 주세요" 메시지만 보이고 입력은 막지 않는다 |
+
+### C-11, C-13 예약 상세 — `GET /api/reservations/{reservationNo}`
+
+| 화면 | C-11 (신청 완료: 예약번호·입금 안내), C-13 (예약 상세), C-14 (취소 요청: 취소규정·현재 상태) |
+|---|---|
+| 권한 | 본인 — 조회 확인(1.2)한 사람 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+- 예약 하나의 상태·출발건·금액·입금내역·여행자·취소규정을 돌려준다. 신청한 직후(C-11)와 조회한 뒤(C-13)가 같은 응답을 쓴다.
+- 요청 머리글 `X-Reservation-Token`이 이 예약번호의 `accessToken`이어야 한다(1.2).
+- `cancelable`은 취소 요청 단추를 보여도 되는지다. `status`가 `REQUESTED`·`CONFIRMED`일 때만 참이다([user-flow.md](../user-flow.md) 2.2). 화면은 다시 계산하지 않는다.
+- `nextPayment`는 1.5.1, 입금 내역 `payments`는 입금 확인된 것만(정정으로 지운 입금은 넣지 않는다).
+- 취소 요청을 했으면 `cancelRequestedAt`(접수 시각)과 `cancelReason`이 있다. 접수 시각이 취소 수수료를 가르는 기준이다([user-flow.md](../user-flow.md) 3.2).
+- `cancelPolicyHtml`은 상품의 취소·환불 규정이다([상품 상세](product.md#c-04-상품-상세--get-apiproductsid)와 같은 값). 수수료를 자동으로 계산하지 않는다 — 규정은 참고용이고 담당자가 금액을 정한다 [가정].
+
+**요청**
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `reservationNo` (주소) | 문자열 | ✓ | 예약번호 |
+| `X-Reservation-Token` (머리글) | 문자열 | ✓ | `accessToken` |
+
+**응답 `data`**: `ReservationDetail`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `reservationNo` | 문자열 | |
+| `status` | 코드 | 예약상태(1.4) |
+| `paymentStatus` | 코드 | 결제상태(1.4) |
+| `paymentPlan` | 코드(`FULL`·`DEPOSIT`) | 신청할 때 고른 결제 방식 |
+| `requestedAt` | 날짜+시각 | 신청 시각 |
+| `confirmedAt` | 날짜+시각? | 확정 시각 |
+| `cancelRequestedAt` | 날짜+시각? | 취소 요청 접수 시각 |
+| `cancelReason` | 문자열? | 고객이 적은 취소 사유 |
+| `cancelable` | 참/거짓 | 취소 요청을 할 수 있다 |
+| `departure` | 객체 | `ReservationDeparture` |
+| `departure.id` | 정수 | 출발건 `id` |
+| `departure.productId` | 정수 | |
+| `departure.productName` | 문자열 | |
+| `departure.thumbnailUrl` | URL? | |
+| `departure.nights` | 정수 | |
+| `departure.days` | 정수 | |
+| `departure.departureDate` | 날짜 | |
+| `departure.returnDate` | 날짜 | |
+| `departure.startTime` | 시각? | |
+| `departure.departurePlace` | 문자열? | |
+| `departure.flightInfo` | 문자열? | |
+| `paxAdult` | 정수 | 성인 인원 |
+| `paxChild` | 정수 | 아동 인원 |
+| `paxInfant` | 정수 | 유아 인원 |
+| `totalAmount` | 금액 | 총액(신청 때 가격으로 정한 값) |
+| `depositAmount` | 금액 | 예약금 |
+| `paidAmount` | 금액 | 입금 확인된 합계(추가요금 포함) |
+| `depositDueAt` | 날짜+시각 | 첫 입금 기한(1.5) |
+| `balanceDueAt` | 날짜+시각? | 잔금 기한. `FULL`이면 `null` |
+| `nextPayment` | 객체? | 지금 낼 돈(1.5.1). 낼 것이 없으면 `null` |
+| `nextPayment.paymentType` | 코드(`DEPOSIT`·`BALANCE`·`FULL`) | |
+| `nextPayment.amount` | 금액 | |
+| `nextPayment.dueAt` | 날짜+시각 | |
+| `payments` | 목록 | `PaymentSummary`. 입금한 순 |
+| `payments[].paymentType` | 코드(`DEPOSIT`·`BALANCE`·`FULL`·`EXTRA`) | 예약금·잔금·전액·추가요금 |
+| `payments[].amount` | 금액 | |
+| `payments[].paidAt` | 날짜+시각 | 입금 일시 |
+| `bookerName` | 문자열 | |
+| `bookerPhone` | 문자열 | 가린 값(1.3) |
+| `bookerEmail` | 문자열 | 가린 값(1.3) |
+| `customerRequest` | 문자열? | |
+| `travelers` | 목록 | `ReservationTraveler`. 연령 순(성인·아동·유아), 같으면 신청한 순 |
+| `travelers[].ageType` | 코드(`ADULT`·`CHILD`·`INFANT`) | |
+| `travelers[].name` | 문자열 | |
+| `travelers[].birthDate` | 날짜 | |
+| `travelers[].gender` | 코드(`MALE`·`FEMALE`) | |
+| `travelers[].price` | 금액 | 신청 때 1인 가격 |
+| `cancelPolicyHtml` | HTML? | 상품의 취소·환불 규정 |
+
+```json
+{
+  "reservationNo": "IE-261124-K7M3Q9",
+  "status": "REQUESTED",
+  "paymentStatus": "UNPAID",
+  "paymentPlan": "DEPOSIT",
+  "requestedAt": "2026-11-24T10:00:12+09:00",
+  "confirmedAt": null,
+  "cancelRequestedAt": null,
+  "cancelReason": null,
+  "cancelable": true,
+  "departure": {
+    "id": 302,
+    "productId": 3,
+    "productName": "제주 동쪽 오름과 우도 3일",
+    "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
+    "nights": 2,
+    "days": 3,
+    "departureDate": "2026-12-24",
+    "returnDate": "2026-12-26",
+    "startTime": null,
+    "departurePlace": "김포",
+    "flightInfo": "가는 편 07:30 김포 출발 · 오는 편 19:40 제주 출발"
+  },
+  "paxAdult": 2,
+  "paxChild": 0,
+  "paxInfant": 1,
+  "totalAmount": 1028000,
+  "depositAmount": 250000,
+  "paidAmount": 0,
+  "depositDueAt": "2026-11-26T23:59:59+09:00",
+  "balanceDueAt": "2026-12-10T23:59:59+09:00",
+  "nextPayment": { "paymentType": "DEPOSIT", "amount": 250000, "dueAt": "2026-11-26T23:59:59+09:00" },
+  "payments": [],
+  "bookerName": "김이음",
+  "bookerPhone": "010-****-5678",
+  "bookerEmail": "ie***@example.com",
+  "customerRequest": "창가 쪽 자리를 부탁드립니다.",
+  "travelers": [
+    { "ageType": "ADULT", "name": "김이음", "birthDate": "1985-03-02", "gender": "FEMALE", "price": 489000 },
+    { "ageType": "ADULT", "name": "박이음", "birthDate": "1983-07-19", "gender": "MALE", "price": 489000 },
+    { "ageType": "INFANT", "name": "박아이", "birthDate": "2025-05-01", "gender": "FEMALE", "price": 50000 }
+  ],
+  "cancelPolicyHtml": "<p>국내여행 표준약관에 따릅니다.</p>"
+}
+```
+
+예시의 날짜는 모두 신청일 2026-11-24 기준이다: 출발 12-24, 잔금 기한 = 출발일 − 14일 = 12-10, 첫 입금 기한 = 신청일 + 2일 = 11-26.
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 403 | `RESERVATION_ACCESS_DENIED` | 조회 확인이 없거나 만료됐다 · 예약 조회(C-12)로 보내 예약번호를 채워 두고 "조회 확인이 끝났습니다. 다시 확인해 주세요"를 보인다 |
+
+### C-14 취소 요청 — `POST /api/reservations/{reservationNo}/cancel-request`
+
+| 화면 | C-14 |
+|---|---|
+| 권한 | 본인 — 조회 확인(1.2)한 사람 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+- 고객이 취소를 **요청**한다. 취소가 끝난 것이 아니다 — 담당자가 수수료·환불액을 정하고 처리한다(A-35).
+- 예약상태를 `CANCEL_REQUESTED`로 바꾸고 **서버의 지금 시각을 `cancelRequestedAt`에 기록한다.** 업무시간 밖에 들어와도 접수 시각은 그대로다 [가정]. 사유는 `cancelReason`에, 상태 이력(`CUSTOMER`)에 남긴다.
+- 좌석은 담당자가 취소를 처리할 때까지 그대로 잡고 있다(1.6).
+- `status`가 `REQUESTED`·`CONFIRMED`가 아니면 `409`다(이미 취소 요청 중이거나 끝난 예약). 두 번 누르거나 두 탭에서 눌러도 접수 시각이 바뀌지 않는다.
+- 취소 요청을 되돌리는 것(철회)은 고객 화면에 두지 않는다. 담당자에게 전화한다 [가정].
+
+**요청**
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `reservationNo` (주소) | 문자열 | ✓ | 예약번호 |
+| `X-Reservation-Token` (머리글) | 문자열 | ✓ | `accessToken` |
+| `reason` (본문) | 문자열 | ✓ | 취소 사유. 앞뒤 빈칸을 지우고 1–500자. 줄바꿈은 1자로 센다(`\r\n`은 `\n` 하나로 본다) [가정] |
+
+```json
+{ "reason": "가족 일정이 바뀌어 여행을 갈 수 없게 됐습니다." }
+```
+
+**응답 `data`**: `CancelRequestResult`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `reservationNo` | 문자열 | |
+| `status` | 코드(`CANCEL_REQUESTED`) | |
+| `cancelRequestedAt` | 날짜+시각 | 접수 시각 |
+
+```json
+{
+  "reservationNo": "IE-261124-K7M3Q9",
+  "status": "CANCEL_REQUESTED",
+  "cancelRequestedAt": "2026-11-24T14:05:31+09:00"
+}
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 사유가 비었거나 500자를 넘었다 · 칸 옆에 이유를 보인다 |
+| 403 | `RESERVATION_ACCESS_DENIED` | 조회 확인이 없거나 만료됐다 · 예약 조회(C-12)로 보낸다 |
+| 409 | `RESERVATION_INVALID_STATUS` | 취소 요청을 할 수 없는 상태다 · 메시지를 보이고 예약 상세로 보낸다 |
