@@ -1,0 +1,92 @@
+import {
+  adminCategoriesMock,
+  adminProductListMock,
+  categoriesMock,
+  departuresMock,
+  productDetailMock,
+  productListMock,
+} from '../mocks/product.js'
+import { api, isMocked, mockResponse, toQueryString } from './client.js'
+
+/*
+ * 상품 영역 API (상품·출발일·카테고리). 명세: docs/api/product.md — 칸을 바꾸려면 명세부터 고친다.
+ * 서버 코드: backend 의 com.ieumtour.product.controller (ProductController, AdminProductController)
+ *
+ * 함수마다 "서버가 없으면 가짜 데이터, 있으면 실제 API"를 고른다(client.js 의 isMocked).
+ * 화면은 이 함수만 부르므로 서버를 붙여도 화면을 고치지 않는다.
+ * 응답 칸 이름은 서버 DTO(com.ieumtour.product.dto)의 이름 그대로다.
+ */
+
+/** 없거나 고객에게 보이지 않는 상품(404)의 오류 코드 */
+export const PRODUCT_NOT_FOUND = 'PRODUCT_NOT_FOUND'
+
+// ── 고객 화면 ───────────────────────────────────────────────────
+
+/**
+ * 카테고리 메뉴(C-50): 보이는 카테고리 2단계 나무.
+ * 응답: [{ id, name, children: [{ id, name, children: [] }] }] (CategoryResponse)
+ */
+export function getCategories() {
+  if (isMocked('product')) return mockResponse(() => categoriesMock())
+  return api.get('/api/categories')
+}
+
+/**
+ * 상품 목록·검색(C-02, C-03).
+ * params(모두 선택): categoryId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
+ *   page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
+ * 응답: { content: [ProductListItem], page: { size, number, totalElements, totalPages } }
+ *   ProductListItem: id, productCode, name, summary, thumbnailUrl, regionType, countryRegion, nights, days,
+ *   minPrice(없으면 null), nextDepartureDate(없으면 null), guaranteed
+ */
+export function getProducts(params = {}) {
+  if (isMocked('product')) return mockResponse(() => productListMock(params))
+  return api.get(`/api/products${toQueryString(params)}`)
+}
+
+/**
+ * 상품 상세(C-04). 없거나 보이지 않으면 ApiError(404, PRODUCT_NOT_FOUND).
+ * 응답(ProductDetail): id, productCode, name, summary, categoryId, regionType, countryRegion, nights, days, minPrice,
+ *   depositType("FIXED"·"RATE"), depositAmount, depositRate, balanceDueDays,
+ *   highlightsHtml, detailHtml, includedHtml, excludedHtml, noticeHtml, cancelPolicyHtml,
+ *   images: [{ imageType, fileUrl, altText }], itineraries: [{ dayNo, title, contentHtml, hotel, mealBreakfast, mealLunch, mealDinner }],
+ *   departureMonths: ["2026-12", …] — 예약할 수 있는 출발건이 있는 달
+ */
+export function getProduct(id) {
+  if (isMocked('product')) return mockResponse(() => productDetailMock(id))
+  return api.get(`/api/products/${id}`)
+}
+
+/**
+ * 한 상품의 한 달 치 출발건(C-04 출발일). month 는 "2026-12" 모양(필수).
+ * 응답(ProductDeparture[]): id, departureDate, returnDate, startTime("10:00"·null), departurePlace, flightInfo,
+ *   status("OPEN"·"GUARANTEED"·"CLOSED"), remainingPax, bookable, bookingDeadline,
+ *   prices: [{ ageType("ADULT"·"CHILD"·"INFANT"), price, ageRuleText }]
+ */
+export function getProductDepartures(id, month) {
+  if (isMocked('product')) return mockResponse(() => departuresMock(id, month))
+  return api.get(`/api/products/${id}/departures${toQueryString({ month })}`)
+}
+
+// ── 관리자 화면 (관리자로 로그인해야 부를 수 있다 — 아니면 401) ──────
+
+/**
+ * 관리자 상품 목록(A-10). 판매상태·노출과 상관없이 모든 상품.
+ * params(모두 선택): q, categoryId, status(["DRAFT", "STOPPED"] — 여럿), visible(true·false), page, size,
+ *   sort("displayOrder"·"productCode"·"name"·"updatedAt" 에 ",asc"·",desc" — 보내지 않으면 노출순서)
+ * 응답: { content: [AdminProductListItem], page } — AdminProductListItem: id, productCode, name, categoryId, categoryPath,
+ *   productType, regionType, nights, days, status, visible, displayOrder, minPrice, nextDepartureDate, updatedAt
+ */
+export function getAdminProducts(params = {}) {
+  if (isMocked('product')) return mockResponse(() => adminProductListMock(params))
+  return api.get(`/api/admin/products${toQueryString(params)}`)
+}
+
+/**
+ * 관리자 카테고리 나무(A-10 카테고리로 찾기, A-16). 숨긴 카테고리도 담는다.
+ * 응답(AdminCategory[]): [{ id, name, visible, displayOrder, children: [...] }]
+ */
+export function getAdminCategories() {
+  if (isMocked('product')) return mockResponse(() => adminCategoriesMock())
+  return api.get('/api/admin/categories')
+}

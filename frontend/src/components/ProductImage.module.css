@@ -1,0 +1,13 @@
+.image {
+  width: 100%;
+  object-fit: cover;
+}
+.placeholder {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand-50);
+  color: var(--brand-600);
+  font-size: 0.875rem;
+}

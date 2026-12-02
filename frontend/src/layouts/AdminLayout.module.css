@@ -1,0 +1,78 @@
+/* 관리자 화면은 PC 에서 쓰는 것을 기준으로 한다. 좁은 화면에서는 메뉴가 위로 올라간다. */
+.page {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  background: var(--gray-50);
+}
+@media (min-width: 64rem) {
+  .page {
+    flex-direction: row;
+  }
+}
+
+/* 바탕(.sidebar)은 화면 높이만큼 늘어나고, 메뉴(.sidebarInner)는 내려도 위에 붙어 있다 */
+.sidebar {
+  background: var(--brand-900);
+  color: var(--brand-100);
+  font-size: 0.875rem;
+}
+.sidebarInner {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+}
+@media (min-width: 64rem) {
+  .sidebar {
+    width: 14rem;
+    flex-shrink: 0;
+  }
+  .sidebarInner {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+}
+.brand {
+  padding: 0.25rem 0.5rem 0.5rem;
+}
+.group + .group {
+  margin-top: 0.75rem;
+}
+.groupTitle {
+  padding: 0 0.75rem 0.25rem;
+  color: var(--brand-300);
+  font-size: 0.75rem;
+}
+.menuLink {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+}
+.menuLink:hover {
+  background: var(--brand-800);
+  color: #fff;
+}
+.active,
+.active:hover {
+  background: var(--brand-700);
+  color: #fff;
+  font-weight: 600;
+}
+.siteLink {
+  margin-top: auto;
+  padding: 0.5rem 0.75rem;
+  color: var(--brand-300);
+  font-size: 0.75rem;
+}
+.siteLink:hover {
+  color: #fff;
+}
+
+.main {
+  min-width: 0;
+  flex: 1;
+  padding: 1.5rem;
+}

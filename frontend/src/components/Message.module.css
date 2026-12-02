@@ -1,0 +1,49 @@
+/* 불러오는 중 · 오류 · 준비 중 · 없는 주소 — 화면 대신 보이는 안내 상자 */
+.box {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 4rem 1rem;
+  text-align: center;
+}
+.boxed {
+  margin-top: 1.5rem;
+  border: 1px dashed var(--gray-200);
+  border-radius: 1rem;
+  padding: 3rem 1rem;
+}
+.title {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.text {
+  margin-top: 0.5rem;
+  color: var(--gray-600);
+}
+.screenId {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.button {
+  display: inline-block;
+  margin-top: 1.5rem;
+  padding: 0.625rem 1.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brand-600);
+  color: #fff;
+  font-weight: 500;
+}
+.button:hover {
+  background: var(--brand-700);
+}
+.loading {
+  padding: 4rem 1rem;
+  color: var(--gray-500);
+  text-align: center;
+}

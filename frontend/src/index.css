@@ -1,0 +1,191 @@
+/*
+ * 전역 CSS — 사이트 색·글꼴과 모든 화면에 같은 기본 모양. 화면마다 다른 모양은 그 화면 옆의 *.module.css 에 쓴다.
+ *
+ * 색은 아래 이름(변수)만 쓴다: var(--brand-600) 처럼. 색을 바꾸면 이 값만 바꾼다.
+ * - brand: 로고의 남색 · accent: 로고의 금색에서 짙은 갈색까지 · sand: 아이보리·살구빛 바탕 · gray: 글자·선
+ * - 글자 대비(4.5:1 이상): 흰 바탕의 글자에는 brand-500 이상, accent-600 이상, sand-700, gray-600 이상만 쓴다.
+ *   brand-400·accent-500 은 선·그림·장식에만 쓴다.
+ */
+:root {
+  --brand-50: #f2f5f9;
+  --brand-100: #e1e8f0;
+  --brand-200: #c3d0e0;
+  --brand-300: #9aaec7;
+  --brand-400: #6b86a8;
+  --brand-500: #486689;
+  --brand-600: #2f4c6f;
+  --brand-700: #1f3a5c;
+  --brand-800: #14294a;
+  --brand-900: #0d1e36;
+
+  --accent-50: #fbf4ec;
+  --accent-100: #f5e3cf;
+  --accent-500: #bb894a;
+  --accent-600: #9a5325;
+  --accent-700: #803d28;
+
+  /* 50 = 카드·입력 칸, 100 = 바탕, 200 = 누를 때 밝힘, 300 = 선, 400 = 살구(노을), 700 = 흐린 글자 */
+  --sand-50: #fffaf5;
+  --sand-100: #faf2ea;
+  --sand-200: #f7e3d2;
+  --sand-300: #ebdbcd;
+  --sand-400: #f3c5b5;
+  --sand-700: #615750;
+
+  --gray-50: #f9fafb;
+  --gray-100: #f3f4f6;
+  --gray-200: #e5e7eb;
+  --gray-300: #d1d5db;
+  --gray-400: #9ca3af;
+  --gray-500: #6b7280;
+  --gray-600: #4b5563;
+  --gray-700: #374151;
+  --gray-800: #1f2937;
+  --gray-900: #111827;
+
+  /* 본문은 Noto Sans KR, 제목(메인 히어로·배너)은 Noto Serif KR. 글꼴은 index.html 에서 불러온다 */
+  --font-sans: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --font-serif: 'Noto Serif KR', 'AppleMyungjo', 'Batang', serif;
+
+  /* 화면 가운데 내용 칸의 최대 너비 */
+  --content-width: 72rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+/*
+ * 한글은 낱말 중간에서 줄을 바꾸지 않는다(keep-all). 대신 주소처럼 끊을 곳이 없는 긴 글은
+ * 칸을 넘기 전에 아무 데서나 끊는다(anywhere).
+ */
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #fff;
+  color: var(--gray-900);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+/* 키보드로 움직일 때 지금 자리를 보인다 */
+:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
+/* 화면에는 안 보이고 화면 낭독기만 읽는 글 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 숫자 폭을 같게(금액·날짜가 줄마다 흔들리지 않게) */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * 관리자가 리치텍스트 편집기로 쓴 HTML(상품 소개·일정·포함/불포함·유의사항·취소규정). components/RichText.jsx 가 쓴다.
+ * 서버가 허용한 태그만 오므로(docs/api/product.md 1장) 그 태그들의 모양만 정한다.
+ */
+.rich-text {
+  color: var(--gray-700);
+  line-height: 1.75;
+}
+.rich-text p + p,
+.rich-text p + ul,
+.rich-text ul + p {
+  margin-top: 0.75rem;
+}
+.rich-text ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.rich-text ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.rich-text li + li {
+  margin-top: 0.25rem;
+}
+.rich-text h3,
+.rich-text h4 {
+  margin: 1.25rem 0 0.25rem;
+  font-weight: 600;
+  color: var(--gray-900);
+}
+.rich-text h3:first-child,
+.rich-text h4:first-child {
+  margin-top: 0;
+}
+.rich-text a {
+  color: var(--brand-700);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rich-text img {
+  margin: 1rem 0;
+  border-radius: 0.75rem;
+}
