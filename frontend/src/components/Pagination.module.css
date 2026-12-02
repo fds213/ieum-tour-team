@@ -1,0 +1,35 @@
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-top: 2.5rem;
+}
+.cell {
+  display: flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--gray-600);
+  font-size: 0.875rem;
+}
+a.cell:hover {
+  background: var(--gray-100);
+}
+.current,
+a.current:hover {
+  background: var(--gray-900);
+  color: #fff;
+  font-weight: 600;
+}
+.disabled {
+  color: var(--gray-300);
+}
+@media (min-width: 40rem) {
+  .cell {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}
