@@ -58,7 +58,7 @@ create table travel_product (
     -- 정액이면 1인 예약금만, 비율이면 몇 %만 채운다
     constraint travel_product_deposit check (
         (deposit_type = 'FIXED' and deposit_amount is not null and deposit_amount >= 0 and deposit_rate is null)
-        or (deposit_type = 'RATE' and deposit_rate between 1 and 100 and deposit_amount is null)
+        or (deposit_type = 'RATE' and deposit_rate is not null and deposit_rate between 1 and 100 and deposit_amount is null)
     )
 );
 
