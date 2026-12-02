@@ -1,5 +1,6 @@
 package com.ieumtour;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -15,10 +16,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
@@ -90,6 +93,33 @@ class IeumTourApplicationTests {
     }
 
     @Test
+    @DisplayName("로그인·로그아웃 응답이 새 XSRF-TOKEN 쿠키를 줘서, 화면은 GET 없이 바로 로그아웃하고 다시 로그인할 수 있다")
+    void csrfTokenSurvivesLoginAndLogout() throws Exception {
+        MvcResult login = mockMvc.perform(withCsrf(post("/api/admin/login")
+                        .param("username", "test-admin")
+                        .param("password", "test-password")))
+                .andExpect(status().isOk())
+                .andReturn();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+        Cookie afterLogin = latestCsrfCookie(login.getResponse());
+
+        MvcResult logout = mockMvc.perform(post("/api/admin/logout")
+                        .session(session)
+                        .cookie(afterLogin)
+                        .header("X-XSRF-TOKEN", afterLogin.getValue()))
+                .andExpect(status().isOk())
+                .andReturn();
+        Cookie afterLogout = latestCsrfCookie(logout.getResponse());
+
+        mockMvc.perform(post("/api/admin/login")
+                        .param("username", "test-admin")
+                        .param("password", "test-password")
+                        .cookie(afterLogout)
+                        .header("X-XSRF-TOKEN", afterLogout.getValue()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("비밀번호가 틀리면 401 LOGIN_FAILED")
     void wrongPassword() throws Exception {
         mockMvc.perform(withCsrf(post("/api/admin/login").param("username", "test-admin").param("password", "wrong")))
@@ -112,5 +142,17 @@ class IeumTourApplicationTests {
     private MockHttpServletRequestBuilder withCsrf(MockHttpServletRequestBuilder request) throws Exception {
         Cookie token = mockMvc.perform(get("/api/ping")).andReturn().getResponse().getCookie("XSRF-TOKEN");
         return request.cookie(token).header("X-XSRF-TOKEN", token.getValue());
+    }
+
+    /** 응답이 마지막으로 준 XSRF-TOKEN 쿠키(지우는 쿠키 뒤에 새 쿠키가 오면 새 것). 없으면 시험을 실패시킨다. */
+    private static Cookie latestCsrfCookie(MockHttpServletResponse response) {
+        Cookie latest = null;
+        for (Cookie cookie : response.getCookies()) {
+            if ("XSRF-TOKEN".equals(cookie.getName()) && cookie.getMaxAge() != 0 && !cookie.getValue().isEmpty()) {
+                latest = cookie;
+            }
+        }
+        assertThat(latest).as("응답에 새 XSRF-TOKEN 쿠키가 있어야 한다").isNotNull();
+        return latest;
     }
 }

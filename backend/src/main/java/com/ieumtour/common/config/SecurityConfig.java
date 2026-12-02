@@ -20,6 +20,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import tools.jackson.databind.json.JsonMapper;
@@ -64,10 +65,16 @@ public class SecurityConfig {
                 .failureHandler((request, response, exception) -> writeError(response, CommonErrorCode.LOGIN_FAILED))
                 .permitAll());
 
+        // CSRF 토큰을 담는 쿠키(XSRF-TOKEN) 저장소. csrf.spa()가 쓰는 것과 같은 설정이고, 로그아웃 때 새 토큰을 주려고 직접 만든다.
+        CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+
+        // 로그아웃은 XSRF-TOKEN 쿠키를 지운다. 화면이 GET 없이 바로 다시 로그인해도 403이 나지 않게 새 토큰을 같이 준다.
         http.logout(logout -> logout
                 .logoutUrl("/api/admin/logout")
-                .logoutSuccessHandler(
-                        (request, response, authentication) -> write(response, HttpStatus.OK, ApiResponse.ok())));
+                .logoutSuccessHandler((request, response, authentication) -> {
+                    csrfTokenRepository.saveToken(csrfTokenRepository.generateToken(request), request, response);
+                    write(response, HttpStatus.OK, ApiResponse.ok());
+                }));
 
         http.exceptionHandling(exception -> exception
                 .authenticationEntryPoint((request, response, e) -> writeError(response, CommonErrorCode.UNAUTHORIZED))
@@ -76,7 +83,7 @@ public class SecurityConfig {
         // 로그인 뒤 원래 화면 주소로 돌려보내는 기능(서버가 화면을 그릴 때 쓰던 것)은 쓰지 않는다.
         http.requestCache(cache -> cache.disable());
 
-        http.csrf(csrf -> csrf.spa());
+        http.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository));
         // 토큰은 누가 꺼내야 쿠키로 써진다. 화면이 첫 GET 요청부터 XSRF-TOKEN 쿠키를 받도록 요청마다 미리 꺼낸다.
         http.addFilterAfter(
                 (request, response, chain) -> {
