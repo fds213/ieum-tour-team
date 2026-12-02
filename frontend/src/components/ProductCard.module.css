@@ -87,3 +87,37 @@
   color: var(--gray-500);
   font-size: 0.75rem;
 }
+
+/* 메인 추천 여행(variant="featured"): 살구빛 카드, 그림 1.55:1, 이름 두 줄까지, 가격은 금색이고 좁으면 날짜 아래로 */
+.featured {
+  height: 100%;
+  background: var(--sand-50);
+  box-shadow: 0 0 0 1px var(--sand-300);
+}
+.featured .image {
+  aspect-ratio: 1.55;
+}
+.featured .name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.featured .bottom {
+  flex-wrap: wrap;
+}
+.featured .price {
+  min-width: 0;
+  white-space: normal;
+}
+.featured .price strong {
+  color: var(--accent-700);
+  line-height: 1.75rem;
+}
+.featured .meta,
+.featured .next {
+  line-height: 1rem;
+}
+.featured .summary {
+  line-height: 1.25rem;
+}

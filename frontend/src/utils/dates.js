@@ -13,6 +13,17 @@ export function koreaToday(now = new Date()) {
   return new Date(now.getTime() + KOREA_OFFSET_MS).toISOString().slice(0, 10)
 }
 
+/** 시각을 한국 시간 날짜+시각 글로. → "2026-11-24T10:00:12+09:00" (API 가 보내는 모양) */
+export function koreaIso(time = new Date()) {
+  const ms = typeof time === 'number' ? time : time.getTime()
+  return `${new Date(ms + KOREA_OFFSET_MS).toISOString().slice(0, 19)}+09:00`
+}
+
+/** 그날의 끝(한국 시간 23:59:59). 입금 기한처럼 "그날까지"인 기한에 쓴다. "2026-11-26" → "2026-11-26T23:59:59+09:00" */
+export function endOfKoreaDay(date) {
+  return `${date}T23:59:59+09:00`
+}
+
 /** 지금 한국 달 "YYYY-MM" */
 export function koreaThisMonth(now = new Date()) {
   return koreaToday(now).slice(0, 7)

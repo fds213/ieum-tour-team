@@ -1,0 +1,586 @@
+// C-10 예약 신청서의 입력 양식과 결제 금액. 명세: docs/api/reservation.md 「C-10 예약 신청」 · 모양: docs/ui/customer.md C-10
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useMountedRef } from '../../utils/mounted.js'
+import {
+  ApiError,
+  createReservation,
+  DEPARTURE_FULL,
+  DEPARTURE_NOT_BOOKABLE,
+  DEPARTURE_NOT_FOUND,
+  RESERVATION_PRICE_CHANGED,
+} from '../../api/reservation.js'
+import { Field, Notice, TextArea, TextInput } from '../../components/FormField.jsx'
+import { RichText } from '../../components/RichText.jsx'
+import { addDays, isDate, koreaToday } from '../../utils/dates.js'
+import { AGE_TYPES, estimateAmount } from '../../utils/estimate.js'
+import { formatDate, formatPrice } from '../../utils/format.js'
+import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
+import { isValidEmail, isValidPhone, normalizeBirthDate } from '../../utils/validation.js'
+import { DepartureSummary } from './DepartureSummary.jsx'
+import { saveAccess } from './reservationAccess.js'
+import { Section } from './ReservationSection.jsx'
+import sharedStyles from './Reservation.module.css'
+import styles from './ReservationForm.module.css'
+
+const PHONE_MESSAGE = '휴대폰 번호를 확인해 주세요. 예: 010-1234-5678'
+const EMAIL_MESSAGE = '이메일 주소를 확인해 주세요. 예: ieum@example.com'
+const BIRTH_MESSAGE = '생년월일을 확인해 주세요. 예: 1985-03-02 또는 19850302'
+
+/** 성별 코드(MALE·FEMALE) — 단추 순서 */
+const GENDERS = Object.keys(GENDER_LABEL)
+
+/** 신청서에 입력 칸이 있는 서버 오류의 칸 이름(여행자 칸은 아래 isRenderedField 가 따로 본다) */
+const RENDERED_FIELDS = ['agreedTermIds', 'bookerName', 'bookerPhone', 'bookerEmail', 'customerRequest', 'paymentPlan']
+
+/**
+ * 예약 신청서. 순서: 예약자 → 여행자(인원만큼) → 요청사항 → 결제 방식 → 약관 동의(전체 동의) → 신청 단추(결제 금액 옆).
+ * 금액은 화면이 미리 계산해 보여 줄 뿐이고(utils/estimate.js), 실제 금액은 서버가 다시 계산한다 —
+ * 화면이 본 총액을 함께 보내 서버 계산과 다르면 신청이 거절된다(RESERVATION_PRICE_CHANGED).
+ *
+ * departure: 신청서용 출발건(BookingDeparture) · pax: { ADULT, CHILD, INFANT } · terms: [{ id, title, version, contentHtml, required }]
+ * backHref: 출발일·인원을 다시 고르러 가는 상세 화면 주소 · onReload: 출발건을 다시 불러오게 한다(가격·결제 방식이 바뀌었을 때)
+ * reloading: 출발건을 다시 불러오는 중이다(그동안 신청 단추를 잠근다)
+ */
+function ReservationForm({ departure, pax, terms, backHref, onReload, reloading }) {
+  const navigate = useNavigate()
+  const mounted = useMountedRef()
+  const [pending, setPending] = useState(false)
+
+  // 여행자는 성인 → 아동 → 유아 순으로 인원수만큼
+  const ageTypes = AGE_TYPES.flatMap((ageType) => Array.from({ length: pax[ageType] }, () => ageType))
+  const estimate = estimateAmount(departure.prices, pax, departure)
+  // 서버가 정한 결제 방식(paymentPlans) 가운데, 예약금이 총액 이상이면 나눠 낼 잔금이 없어 서버가 예약금 방식을 받지 않는다(명세 1.5)
+  // — 그래서 선택지를 보이지 않는다
+  const depositChoosable = departure.paymentPlans.includes('DEPOSIT') && estimate.depositAmount < estimate.totalAmount
+
+  const [agreed, setAgreed] = useState(() => new Set())
+  const [booker, setBooker] = useState({ name: '', phone: '', email: '' })
+  const [people, setPeople] = useState(() =>
+    ageTypes.map(() => ({ name: '', birthDate: '', gender: '', phone: '', email: '' })),
+  )
+  const [sameAsBooker, setSameAsBooker] = useState(false)
+  const [customerRequest, setCustomerRequest] = useState('')
+  const [chosenPlan, setChosenPlan] = useState('FULL')
+  const [errors, setErrors] = useState({}) // 칸 이름 → 틀린 이유
+  const [failure, setFailure] = useState(null) // 서버가 거절한 이유 { code, message, fieldErrors }
+
+  const plan = depositChoosable ? chosenPlan : 'FULL'
+  // "예약자와 동일"이면 첫 여행자의 이름·연락처는 예약자 칸을 따라간다
+  const travelers = people.map((person, i) =>
+    i === 0 && sameAsBooker ? { ...person, name: booker.name, phone: booker.phone, email: booker.email } : person,
+  )
+  const sortedTerms = [...terms].sort((a, b) => Number(b.required) - Number(a.required))
+  const allAgreed = terms.every((term) => agreed.has(term.id))
+
+  // 칸 하나의 오류를 지운다(고치기 시작하면)
+  const clearError = (key) =>
+    setErrors((current) => {
+      if (!(key in current)) return current
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+  // 여행자 한 명의 칸을 바꾼다
+  const updatePerson = (index, patch, key) => {
+    setPeople((current) => current.map((p, i) => (i === index ? { ...p, ...patch } : p)))
+    clearError(key)
+  }
+  // 약관 하나에 동의하거나 동의를 거둔다
+  const toggleTerm = (id, checked) => {
+    const next = new Set(agreed)
+    if (checked) next.add(id)
+    else next.delete(id)
+    setAgreed(next)
+    clearError('agreedTermIds')
+  }
+  // 전체 동의
+  const toggleAllTerms = (checked) => {
+    setAgreed(checked ? new Set(terms.map((term) => term.id)) : new Set())
+    clearError('agreedTermIds')
+  }
+
+  /** 틀린 칸을 모은다. 칸 이름은 서버의 fieldErrors 와 같다(명세 C-10) */
+  function validate() {
+    const found = {}
+    if (terms.some((term) => term.required && !agreed.has(term.id))) {
+      found.agreedTermIds = '필수 약관에 모두 동의해 주세요.'
+    }
+    if (!booker.name.trim()) found.bookerName = '예약자 이름을 입력해 주세요.'
+    if (!isValidPhone(booker.phone)) found.bookerPhone = PHONE_MESSAGE
+    if (!isValidEmail(booker.email)) found.bookerEmail = EMAIL_MESSAGE
+    const today = koreaToday()
+    travelers.forEach((person, i) => {
+      const key = (field) => `travelers[${i}].${field}`
+      if (!person.name.trim()) found[key('name')] = '이름을 입력해 주세요.'
+      const birthDate = normalizeBirthDate(person.birthDate)
+      if (!isDate(birthDate) || birthDate >= today || birthDate < '1900-01-01') {
+        found[key('birthDate')] = BIRTH_MESSAGE
+      }
+      if (!person.gender) found[key('gender')] = '성별을 골라 주세요.'
+      if (!isValidPhone(person.phone)) found[key('phone')] = PHONE_MESSAGE
+      if (!isValidEmail(person.email)) found[key('email')] = EMAIL_MESSAGE
+    })
+    return found
+  }
+
+  /** 틀린 칸 가운데 화면에서 가장 위에 있는 칸으로 초점을 옮긴다. 칸이 없는 오류는 건너뛴다 */
+  function focusFirst(keys) {
+    const elements = keys.map((key) => document.getElementById(`field-${key}`)).filter((element) => element !== null)
+    elements.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+    elements[0]?.focus()
+  }
+
+  /** 신청 단추: 화면에서 먼저 검사하고, 맞으면 서버에 보낸다. 성공하면 신청 완료(C-11)로 간다 */
+  async function onSubmit(event) {
+    event.preventDefault()
+    if (pending || reloading) return
+    const found = validate()
+    setErrors(found)
+    setFailure(null)
+    if (Object.keys(found).length > 0) {
+      focusFirst(Object.keys(found))
+      return
+    }
+
+    const request = {
+      departureId: departure.id,
+      paymentPlan: plan,
+      expectedTotalAmount: estimate.totalAmount,
+      bookerName: booker.name.trim(),
+      bookerPhone: booker.phone.trim(),
+      bookerEmail: booker.email.trim(),
+      travelers: travelers.map((person, i) => ({
+        ageType: ageTypes[i],
+        name: person.name.trim(),
+        birthDate: normalizeBirthDate(person.birthDate),
+        gender: person.gender,
+        phone: person.phone.trim(),
+        email: person.email.trim(),
+      })),
+      customerRequest: customerRequest.trim() || null,
+      agreedTermIds: [...agreed],
+    }
+
+    setPending(true)
+    let created
+    try {
+      created = await createReservation(request)
+    } catch (error) {
+      if (!mounted.current) return // 기다리는 사이 다른 화면으로 옮겼다
+      const result = toFailure(error)
+      const byField = Object.fromEntries(result.fieldErrors.map((e) => [e.field, e.reason]))
+      setPending(false)
+      setFailure(result)
+      setErrors(byField)
+      focusFirst(Object.keys(byField))
+      // 신청서를 연 뒤 가격·결제 방식이 바뀌었다 — 출발건을 다시 불러 새 값으로 보여 준다(명세 C-10 오류)
+      if (result.code === RESERVATION_PRICE_CHANGED || byField.paymentPlan) {
+        setChosenPlan('FULL')
+        onReload()
+      }
+      return
+    }
+    // 조회 확인을 두고 신청 완료로 간다. 이동하면 이 화면은 사라지므로 단추는 잠긴 채로 둔다.
+    // 기다리는 사이 다른 화면으로 옮겼으면 조회 확인만 두고 옮기지 않는다(신청은 이미 접수됐다)
+    saveAccess(created)
+    if (mounted.current) navigate(`/reservations/${created.reservationNo}/complete`)
+  }
+
+  // 칸 하나의 틀린 이유(없으면 undefined)
+  const err = (key) => errors[key]
+  // 화면에 칸이 없는 서버 오류(출발건·여행자 전체·총액 등)는 알림에 같이 보인다
+  const strayErrors = Object.entries(errors)
+    .filter(([key]) => !isRenderedField(key, travelers.length))
+    .map(([, reason]) => reason)
+  const stale =
+    failure?.code === DEPARTURE_FULL ||
+    failure?.code === DEPARTURE_NOT_BOOKABLE ||
+    failure?.code === DEPARTURE_NOT_FOUND
+
+  return (
+    <form onSubmit={onSubmit} noValidate className={styles.form}>
+      <div className={styles.main}>
+        <Section title="선택한 여행">
+          <DepartureSummary departure={departure} />
+          <div className={styles.paxRow}>
+            <span>{paxSummary(pax)}</span>
+            <Link to={backHref}>출발일·인원 바꾸기</Link>
+          </div>
+        </Section>
+
+        <Section title="예약자 정보" description="입금 안내와 예약 조회에 쓰입니다.">
+          <div className={styles.grid}>
+            <TextField
+              id="bookerName"
+              label="이름"
+              value={booker.name}
+              error={err('bookerName')}
+              autoComplete="name"
+              maxLength={50}
+              onChange={(value) => {
+                setBooker((c) => ({ ...c, name: value }))
+                clearError('bookerName')
+                if (sameAsBooker) clearError('travelers[0].name')
+              }}
+            />
+            <TextField
+              id="bookerPhone"
+              label="휴대폰번호"
+              type="tel"
+              value={booker.phone}
+              error={err('bookerPhone')}
+              autoComplete="tel"
+              placeholder="010-1234-5678"
+              maxLength={20}
+              onChange={(value) => {
+                setBooker((c) => ({ ...c, phone: value }))
+                clearError('bookerPhone')
+                if (sameAsBooker) clearError('travelers[0].phone')
+              }}
+            />
+            <TextField
+              id="bookerEmail"
+              label="이메일"
+              type="email"
+              value={booker.email}
+              error={err('bookerEmail')}
+              autoComplete="email"
+              placeholder="ieum@example.com"
+              maxLength={100}
+              className={styles.wide}
+              onChange={(value) => {
+                setBooker((c) => ({ ...c, email: value }))
+                clearError('bookerEmail')
+                if (sameAsBooker) clearError('travelers[0].email')
+              }}
+            />
+          </div>
+        </Section>
+
+        <Section title="여행자 정보" description="여행하는 분 모두의 정보를 입력해 주세요. 모든 칸이 필수입니다.">
+          <div className={styles.travelers}>
+            {travelers.map((person, i) => {
+              const key = (field) => `travelers[${i}].${field}`
+              const linked = i === 0 && sameAsBooker
+              return (
+                <fieldset key={i} className={styles.traveler}>
+                  <legend>
+                    여행자 {i + 1} <span>· {AGE_TYPE_LABEL[ageTypes[i]]}</span>
+                  </legend>
+                  {i === 0 && (
+                    <label className={styles.sameAsBooker}>
+                      <input
+                        type="checkbox"
+                        checked={sameAsBooker}
+                        onChange={(event) => setSameAsBooker(event.target.checked)}
+                      />
+                      예약자와 동일
+                    </label>
+                  )}
+                  <div className={styles.grid}>
+                    <TextField
+                      id={key('name')}
+                      label="이름"
+                      value={person.name}
+                      error={err(key('name'))}
+                      readOnly={linked}
+                      maxLength={50}
+                      onChange={(value) => updatePerson(i, { name: value }, key('name'))}
+                    />
+                    <TextField
+                      id={key('birthDate')}
+                      label="생년월일"
+                      value={person.birthDate}
+                      error={err(key('birthDate'))}
+                      inputMode="numeric"
+                      placeholder="1985-03-02"
+                      maxLength={10}
+                      onChange={(value) => updatePerson(i, { birthDate: value }, key('birthDate'))}
+                    />
+                    <fieldset className={styles.genderField}>
+                      <legend>
+                        성별
+                        <span aria-hidden="true">*</span>
+                      </legend>
+                      <div className={styles.genderOptions}>
+                        {GENDERS.map((gender, g) => (
+                          <label
+                            key={gender}
+                            className={`${styles.genderOption} ${person.gender === gender ? styles.genderSelected : ''}`}
+                          >
+                            <input
+                              // 첫 칸에 id 를 달아 틀렸을 때 여기로 초점을 옮긴다
+                              id={g === 0 ? `field-${key('gender')}` : undefined}
+                              aria-describedby={err(key('gender')) ? `field-${key('gender')}-error` : undefined}
+                              type="radio"
+                              name={key('gender')}
+                              value={gender}
+                              checked={person.gender === gender}
+                              onChange={() => updatePerson(i, { gender }, key('gender'))}
+                              className="sr-only"
+                            />
+                            {GENDER_LABEL[gender]}
+                          </label>
+                        ))}
+                      </div>
+                      {err(key('gender')) && (
+                        <p id={`field-${key('gender')}-error`} role="alert" className={styles.fieldError}>
+                          {err(key('gender'))}
+                        </p>
+                      )}
+                    </fieldset>
+                    <TextField
+                      id={key('phone')}
+                      label="휴대폰번호"
+                      type="tel"
+                      value={person.phone}
+                      error={err(key('phone'))}
+                      readOnly={linked}
+                      placeholder="010-1234-5678"
+                      maxLength={20}
+                      onChange={(value) => updatePerson(i, { phone: value }, key('phone'))}
+                    />
+                    <TextField
+                      id={key('email')}
+                      label="이메일"
+                      type="email"
+                      value={person.email}
+                      error={err(key('email'))}
+                      readOnly={linked}
+                      maxLength={100}
+                      className={styles.wide}
+                      onChange={(value) => updatePerson(i, { email: value }, key('email'))}
+                    />
+                  </div>
+                </fieldset>
+              )
+            })}
+          </div>
+          <p className={styles.passportNote}>
+            여권 정보는 여기서 받지 않습니다. 예약이 확정되면 담당자가 따로 연락드립니다.
+          </p>
+        </Section>
+
+        <Section title="요청사항">
+          <Field
+            id="field-customerRequest"
+            label="담당자에게 전할 말 (선택)"
+            hint={`${customerRequest.length}/500자`}
+            error={err('customerRequest')}
+          >
+            <TextArea
+              id="field-customerRequest"
+              error={err('customerRequest')}
+              value={customerRequest}
+              onChange={(event) => setCustomerRequest(event.target.value)}
+              rows={3}
+              maxLength={500}
+              placeholder="좌석, 식사, 유모차 등 미리 알려 주실 내용이 있으면 적어 주세요."
+            />
+          </Field>
+        </Section>
+
+        <Section title="결제 방식" description="무통장입금입니다. 입금 계좌와 기한은 신청 직후 알려 드립니다.">
+          {err('paymentPlan') && (
+            <p role="alert" className={styles.planError}>
+              {err('paymentPlan')}
+            </p>
+          )}
+          {depositChoosable ? (
+            <div role="radiogroup" aria-label="결제 방식" className={styles.plans}>
+              <PlanOption
+                selected={plan === 'FULL'}
+                title={PAYMENT_PLAN_LABEL.FULL}
+                amount={estimate.totalAmount}
+                note="신청 뒤 총액을 한 번에 입금합니다."
+                onSelect={() => setChosenPlan('FULL')}
+              />
+              <PlanOption
+                selected={plan === 'DEPOSIT'}
+                title={PAYMENT_PLAN_LABEL.DEPOSIT}
+                amount={estimate.depositAmount}
+                note={`잔금 ${formatPrice(estimate.totalAmount - estimate.depositAmount)}은 출발 ${departure.balanceDueDays}일 전인 ${formatDate(
+                  addDays(departure.departureDate, -departure.balanceDueDays),
+                )}까지 입금합니다.`}
+                onSelect={() => setChosenPlan('DEPOSIT')}
+              />
+            </div>
+          ) : (
+            <p className={styles.fullOnly}>
+              <strong>{PAYMENT_PLAN_LABEL.FULL}</strong>로 진행합니다.{' '}
+              {departure.paymentPlans.includes('DEPOSIT')
+                ? '예약금이 총액과 같습니다.'
+                : '출발이 가까워 예약금과 잔금을 나누어 낼 수 없습니다.'}
+            </p>
+          )}
+        </Section>
+
+        {/* 약관 동의는 입력·결제 방식을 다 보고 난 뒤, 신청 단추 바로 앞에 둔다(흔한 신청서 순서) */}
+        <Section title="약관 동의" description="예약을 신청하려면 필수 약관에 동의해야 합니다.">
+          <div className={styles.allTerms}>
+            <label>
+              <input
+                id="field-agreedTermIds"
+                type="checkbox"
+                checked={allAgreed}
+                onChange={(event) => toggleAllTerms(event.target.checked)}
+                aria-invalid={err('agreedTermIds') ? true : undefined}
+                aria-describedby={err('agreedTermIds') ? 'field-agreedTermIds-error' : undefined}
+              />
+              전체 동의
+            </label>
+          </div>
+          {err('agreedTermIds') && (
+            <p id="field-agreedTermIds-error" role="alert" className={`${styles.fieldError} ${styles.termsError}`}>
+              {err('agreedTermIds')}
+            </p>
+          )}
+          <ul className={styles.terms}>
+            {sortedTerms.map((term) => (
+              <li key={term.id}>
+                <label className={styles.term}>
+                  <input
+                    type="checkbox"
+                    checked={agreed.has(term.id)}
+                    onChange={(event) => toggleTerm(term.id, event.target.checked)}
+                  />
+                  <span>
+                    <span className={term.required ? styles.termRequired : styles.termOptional}>
+                      [{term.required ? '필수' : '선택'}]
+                    </span>
+                    {term.title}
+                  </span>
+                </label>
+                <details className={styles.termDetails}>
+                  <summary>내용 보기 · {term.version}</summary>
+                  <div className={styles.termBody}>
+                    <RichText html={term.contentHtml} className={sharedStyles.richSmall} />
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      </div>
+
+      <aside aria-label="결제 금액" className={styles.aside}>
+        <div className={styles.amountCard}>
+          <h2>결제 금액</h2>
+          <ul className={styles.amountLines}>
+            {estimate.lines.map((line) => (
+              <li key={line.ageType}>
+                <span>
+                  {AGE_TYPE_LABEL[line.ageType]} {formatPrice(line.price)} × {line.count}
+                </span>
+                <span className="num">{formatPrice(line.amount)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className={styles.amountTotal}>
+            <span>총 금액</span>
+            <span className="num">{formatPrice(estimate.totalAmount)}</span>
+          </div>
+          <div className={styles.payNow}>
+            <span>{plan === 'DEPOSIT' ? '지금 낼 예약금' : '지금 낼 금액'}</span>
+            <span className="num">
+              {formatPrice(plan === 'DEPOSIT' ? estimate.depositAmount : estimate.totalAmount)}
+            </span>
+          </div>
+
+          {failure && (
+            <div className={styles.failure}>
+              <Notice>
+                <p>{failure.message}</p>
+                {strayErrors.map((message) => (
+                  <p key={message} className={styles.failureLine}>
+                    {message}
+                  </p>
+                ))}
+                {stale && (
+                  <Link
+                    to={failure.code === DEPARTURE_NOT_FOUND ? '/products' : backHref}
+                    className={styles.failureLink}
+                  >
+                    {failure.code === DEPARTURE_NOT_FOUND ? '여행 상품 보기' : '출발일·인원 다시 고르기'}
+                  </Link>
+                )}
+                {failure.code === RESERVATION_PRICE_CHANGED && (
+                  <p className={styles.failureLine}>
+                    {reloading
+                      ? '새 금액을 불러오는 중입니다…'
+                      : '새 금액으로 다시 불러왔습니다. 확인하고 다시 신청해 주세요.'}
+                  </p>
+                )}
+              </Notice>
+            </div>
+          )}
+
+          {Object.keys(errors).length > 0 && !failure && (
+            <p role="alert" className={styles.checkFields}>
+              입력하지 않았거나 확인이 필요한 칸이 있습니다.
+            </p>
+          )}
+
+          {/* 새 금액을 다시 불러오는 동안(reloading)에도 잠근다 — 옛 금액으로 다시 보내지 않게 */}
+          <button type="submit" disabled={pending || reloading} className={styles.submit}>
+            {pending ? '신청하는 중…' : '예약 신청하기'}
+          </button>
+          <p className={styles.submitNote}>
+            신청 뒤 담당자가 확인하고 예약을 확정해 드립니다. 신청과 동시에 자리가 잡히지만, 입금 기한까지 입금이 확인되지
+            않으면 풀릴 수 있습니다.
+          </p>
+        </div>
+      </aside>
+    </form>
+  )
+}
+
+/** 서버가 거절한 이유. ApiError 가 아니면(화면 코드의 잘못) 일반 문장으로 */
+function toFailure(error) {
+  if (error instanceof ApiError) {
+    return { code: error.code, message: error.message, fieldErrors: error.fieldErrors ?? [] }
+  }
+  console.error(error) // 오류 객체만 찍는다 — 입력한 이름·연락처는 찍지 않는다
+  return { code: 'UNKNOWN', message: '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.', fieldErrors: [] }
+}
+
+/** 신청서에 입력 칸이 있는 서버 오류의 칸 이름인지 (없으면 알림에 보인다) */
+function isRenderedField(key, travelerCount) {
+  if (RENDERED_FIELDS.includes(key)) return true
+  const match = /^travelers\[(\d+)\]\.(name|birthDate|gender|phone|email)$/.exec(key)
+  return match !== null && Number(match[1]) < travelerCount
+}
+
+/** 인원 한 줄. { ADULT: 2, INFANT: 1 } → "성인 2명 · 유아 1명" */
+function paxSummary(pax) {
+  return AGE_TYPES.filter((ageType) => pax[ageType] > 0)
+    .map((ageType) => `${AGE_TYPE_LABEL[ageType]} ${pax[ageType]}명`)
+    .join(' · ')
+}
+
+// 이름표 + 글자 입력 칸. id 는 서버 오류의 칸 이름(예: travelers[0].name)과 같고, 입력 칸 id 는 "field-" 를 붙인다
+function TextField({ id, label, value, error, onChange, className, ...input }) {
+  const fieldId = `field-${id}`
+  return (
+    <Field id={fieldId} label={label} required error={error} className={className}>
+      <TextInput {...input} id={fieldId} error={error} value={value} onChange={(event) => onChange(event.target.value)} />
+    </Field>
+  )
+}
+
+// 결제 방식 하나(전액 / 예약금 먼저). 고른 것은 남색 테두리
+function PlanOption({ selected, title, amount, note, onSelect }) {
+  return (
+    <label className={`${styles.plan} ${selected ? styles.planSelected : ''}`}>
+      <input type="radio" name="paymentPlan" checked={selected} onChange={onSelect} className="sr-only" />
+      <span className={styles.planHead}>
+        <span>{title}</span>
+        <span className="num">{formatPrice(amount)}</span>
+      </span>
+      <span className={styles.planNote}>{note}</span>
+    </label>
+  )
+}
+
+export { ReservationForm }

@@ -34,10 +34,14 @@ export class ApiError extends Error {
 
 /**
  * 아직 서버 API가 없는 영역. 이름은 src/api/<영역>.js 의 영역 이름이다(product·reservation·member·content).
+ * 영역의 다른 API는 서버에 있고 하나만 없으면 그 API 이름을 따로 적는다(예: main).
  * 서버 API보다 화면을 먼저 만들면 그 영역을 여기에 더하고, 서버 API가 생기면 지운다.
  * 가짜 데이터(src/mocks/)는 지우지 않는다 — 서버 없이 화면을 볼 때(npm run dev:mock) 쓴다.
+ * - content: 사이트 설정·약관·공지·FAQ·회사 연혁(docs/api/content.md) — 서버 API가 아직 없다.
+ * - main: 메인(C-01) 묶음 GET /api/main(docs/api/product.md) — 상품 영역의 다른 API는 있고 이것만 없다.
+ * - reservation: 신청서용 출발건·예약 신청·조회 확인·예약 상세·취소 요청(docs/api/reservation.md) — 서버 API가 아직 없다.
  */
-const MOCK_DOMAINS = []
+const MOCK_DOMAINS = ['content', 'main', 'reservation']
 
 /**
  * 이 영역을 가짜 데이터로 돌릴지. `npm run dev:mock`(Vite 모드 mock)으로 켜면 모든 영역이 가짜 데이터다.
@@ -133,10 +137,14 @@ function readCookie(name) {
   }
 }
 
-/** 요청 방식별로 부르는 함수. body 는 객체를 넘기면 JSON 으로 바꿔 보낸다. */
+/**
+ * 요청 방식별로 부르는 함수. body 는 객체를 넘기면 JSON 으로 바꿔 보낸다.
+ * get·post 의 마지막 값 options 로 요청 머리글을 더할 수 있다: { headers: { 'X-Reservation-Token': … } }
+ * (비회원 예약의 조회 확인 — docs/api/reservation.md 1.2)
+ */
 export const api = {
-  get: (path) => request(path),
-  post: (path, body) => request(path, { method: 'POST', body }),
+  get: (path, options = {}) => request(path, { headers: options.headers }),
+  post: (path, body, options = {}) => request(path, { method: 'POST', body, headers: options.headers }),
   put: (path, body) => request(path, { method: 'PUT', body }),
   patch: (path, body) => request(path, { method: 'PATCH', body }),
   delete: (path) => request(path, { method: 'DELETE' }),

@@ -26,8 +26,11 @@ src/
   api/client.js          서버 호출 공통: 공통 응답 풀기, 오류(ApiError), CSRF 머리글, 가짜 데이터 전환
   api/<영역>.js          영역의 API 함수   예: api/product.js
   mocks/<영역>.js        서버가 없을 때 돌려줄 가짜 데이터
-  utils/                 금액·날짜 표시(format.js), 날짜 계산(dates.js), 코드 값 이름(labels.js), 주소 뒤 값(query.js)
+  utils/                 금액·날짜 표시(format.js), 날짜 계산(dates.js), 코드 값 이름(labels.js), 주소 뒤 값(query.js),
+                         예상 금액(estimate.js), 입력 검사(validation.js), 탭 제목(pageTitle.js), 화면이 떠 있는지(mounted.js)
 ```
+
+ieum-tour에서 옮겨 온 화면: 메인(C-01), 예약 신청·완료·조회·상세·취소(C-10~C-14), 공지·FAQ·상담 안내·회사 소개·약관(C-30~C-41), 머리글·바닥글(C-50·C-51), 상품 상세의 인원 선택·예상 금액. 서버 API가 아직 없는 콘텐츠·예약·메인은 `MOCK_DOMAINS`로 가짜 데이터가 돈다. 디자인·흐름은 원본을 그대로 옮긴 것이라, 바꿀 곳이 있으면 문서(`docs/ui/`·`docs/api/`)를 먼저 고친다.
 
 ## 본보기: 상품 한 줄
 
@@ -60,6 +63,7 @@ useEffect(() => {
 
 - 실패하면 `ApiError`가 온다: `status`(HTTP 상태), `code`(오류 코드, 예 `PRODUCT_NOT_FOUND`), `message`(화면에 그대로 보여도 되는 문장), `fieldErrors`(입력 칸별 오류).
 - 목록의 조건·정렬·쪽 번호는 화면 주소 뒤 값(`?categoryId=12&page=2`)에 둔다 — 새로고침·뒤로 가기·링크 공유가 된다. 화면 주소의 쪽 번호는 1부터, API는 0부터다.
+- 단추를 눌러 보내는 요청(신청·조회·취소)은 응답이 오기 전에 다른 화면으로 옮겼을 수 있다 — `utils/mounted.js`의 `useMountedRef()`로 화면이 아직 떠 있을 때만 옮기거나 바꾼다(`pages/reservation/ReservationLookup.jsx`).
 - 아직 만들지 않은 화면은 `App.jsx`의 「준비 중」 목록에 있다. 화면을 만들면 그 목록에서 지우고 Route를 더한다.
 
 ## 모양(CSS)

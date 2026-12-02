@@ -1,0 +1,442 @@
+/*
+ * C-10 예약 신청서(ReservationForm.jsx · ReservationNew.jsx)만 쓰는 모양.
+ * 좁은 화면: 입력 묶음 → 결제 금액(맨 아래). 넓은 화면(64rem~): 왼쪽 입력, 오른쪽 결제 금액(따라 내려온다).
+ */
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+}
+@media (min-width: 64rem) {
+  .form {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+}
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* 신청할 수 없을 때(Blocked) */
+.blocked {
+  display: flex;
+  max-width: 36rem;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* 선택한 여행: 인원 줄 */
+.paxRow {
+  display: flex;
+  margin-top: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--gray-100);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.paxRow span {
+  color: var(--gray-700);
+}
+.paxRow a {
+  flex-shrink: 0;
+  padding: 0.25rem 0;
+  color: var(--brand-700);
+}
+.paxRow a:hover {
+  text-decoration: underline;
+}
+
+/* 입력 칸 두 줄 배치(넓으면 두 칸) */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+@media (min-width: 40rem) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wide {
+    grid-column: span 2;
+  }
+}
+
+/* 여행자 카드 */
+.travelers {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.traveler {
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 1px var(--gray-200);
+}
+.traveler > legend {
+  padding: 0 0.25rem;
+  color: var(--gray-900);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.traveler > legend span {
+  color: var(--gray-600);
+  font-weight: 400;
+}
+.sameAsBooker {
+  display: flex;
+  margin-bottom: 1rem;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--gray-700);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.sameAsBooker input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--brand-600);
+}
+
+/* 성별 고르기(단추 모양 둘) */
+.genderField {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.genderField > legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  color: var(--gray-800);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.genderField > legend span {
+  margin-left: 0.125rem;
+  color: var(--accent-600);
+}
+.genderOptions {
+  display: flex;
+  gap: 0.75rem;
+}
+.genderOption {
+  display: flex;
+  height: 46px;
+  flex: 1;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--gray-300);
+  border-radius: 0.5rem;
+  color: var(--gray-700);
+}
+.genderOption:has(:focus-visible) {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 1px;
+}
+.genderSelected {
+  border-color: var(--brand-600);
+  background: var(--brand-50);
+  color: var(--brand-800);
+  font-weight: 600;
+}
+.fieldError {
+  margin-top: 0.25rem;
+  color: var(--accent-700);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+}
+.passportNote {
+  margin-top: 1rem;
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+/* 결제 방식 */
+.planError {
+  margin-bottom: 0.75rem;
+  color: var(--accent-700);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.plans {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+@media (min-width: 40rem) {
+  .plans {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.plan {
+  display: block;
+  cursor: pointer;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 1px var(--gray-200);
+  transition: box-shadow 0.15s;
+}
+.plan:hover {
+  box-shadow: 0 0 0 1px var(--gray-300);
+}
+.plan:has(:focus-visible) {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+.planSelected,
+.planSelected:hover {
+  background: var(--brand-50);
+  box-shadow: 0 0 0 2px var(--brand-600);
+}
+.planHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.planHead span:first-child {
+  color: var(--gray-900);
+  font-weight: 600;
+}
+.planHead span:last-child {
+  color: var(--brand-800);
+  font-weight: 700;
+}
+.planNote {
+  display: block;
+  margin-top: 0.375rem;
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+.fullOnly {
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--gray-50);
+  color: var(--gray-700);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+/* 약관 동의 */
+.allTerms {
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--gray-50);
+}
+.allTerms label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--gray-900);
+  font-weight: 600;
+}
+.allTerms input,
+.term input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--brand-600);
+}
+.termsError {
+  margin-top: 0.5rem;
+}
+.terms {
+  margin-top: 0.75rem;
+}
+.terms > li {
+  padding: 0.75rem 0;
+}
+.terms > li + li {
+  border-top: 1px solid var(--gray-100);
+}
+.term {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  color: var(--gray-800);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.term input {
+  margin-top: 0.125rem;
+}
+.termRequired,
+.termOptional {
+  margin-right: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.termRequired {
+  color: var(--accent-600);
+}
+.termOptional {
+  color: var(--gray-600);
+}
+.termDetails {
+  margin-top: 0.25rem;
+  padding-left: 2rem;
+}
+.termDetails summary {
+  cursor: pointer;
+  padding: 0.25rem 0;
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.termBody {
+  max-height: 14rem;
+  margin-top: 0.5rem;
+  overflow-y: auto;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: var(--gray-50);
+  font-size: 0.875rem;
+}
+
+/* 결제 금액(오른쪽) */
+@media (min-width: 64rem) {
+  .aside {
+    position: sticky;
+    top: 7rem;
+    align-self: start;
+  }
+}
+.amountCard {
+  padding: 1.25rem;
+  border-radius: 1rem;
+  box-shadow: 0 0 0 1px var(--gray-200);
+}
+@media (min-width: 64rem) {
+  .amountCard {
+    box-shadow:
+      0 0 0 1px var(--gray-200),
+      0 1px 3px 0 rgb(0 0 0 / 0.1),
+      0 1px 2px -1px rgb(0 0 0 / 0.1);
+  }
+}
+.amountCard h2 {
+  color: var(--gray-900);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.amountLines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.amountLines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.amountLines li span:first-child {
+  color: var(--gray-600);
+}
+.amountTotal {
+  display: flex;
+  margin-top: 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--gray-200);
+}
+.amountTotal span:first-child {
+  font-weight: 600;
+}
+.amountTotal span:last-child {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+}
+.payNow {
+  display: flex;
+  margin-top: 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--brand-50);
+}
+.payNow span:first-child {
+  color: var(--brand-900);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.payNow span:last-child {
+  color: var(--brand-800);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+}
+.failure {
+  margin-top: 1rem;
+}
+.failureLine {
+  margin-top: 0.25rem;
+}
+.failureLink {
+  display: inline-block;
+  margin-top: 0.5rem;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.checkFields {
+  margin-top: 1rem;
+  color: var(--accent-700);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.submit {
+  display: flex;
+  width: 100%;
+  height: 3rem;
+  margin-top: 1rem;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--accent-600);
+  box-shadow:
+    0 1px 3px 0 rgb(0 0 0 / 0.1),
+    0 1px 2px -1px rgb(0 0 0 / 0.1);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.submit:hover {
+  background: var(--accent-700);
+}
+.submit:disabled {
+  background: var(--accent-100);
+  color: var(--accent-700);
+}
+.submitNote {
+  margin-top: 0.5rem;
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-align: center;
+}

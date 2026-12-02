@@ -43,6 +43,19 @@
   --gray-800: #1f2937;
   --gray-900: #111827;
 
+  /* 기다리는 상태 배지(예약접수·입금대기 — pages/reservation/StatusBadge.jsx)에만 쓴다. 글자는 amber-800 */
+  --amber-50: #fffbeb;
+  --amber-200: #fee685;
+  --amber-800: #973c00;
+
+  /* 알림 글자: 메인의 개발용 「서버 연결」 줄(components/ServerStatus.jsx)에만 쓴다 */
+  --green-700: #15803d;
+  --red-700: #b91c1c;
+
+  /* 카카오톡 상담 단추(카카오 상표 색 — 바꾸지 않는다). 메인 상담 칸·상담 안내(C-32) */
+  --kakao-yellow: #fee500;
+  --kakao-text: #191919;
+
   /* 본문은 Noto Sans KR, 제목(메인 히어로·배너)은 Noto Serif KR. 글꼴은 index.html 에서 불러온다 */
   --font-sans: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --font-serif: 'Noto Serif KR', 'AppleMyungjo', 'Batang', serif;
@@ -173,6 +186,8 @@ table {
 .rich-text h3,
 .rich-text h4 {
   margin: 1.25rem 0 0.25rem;
+  /* 본문과 같은 크기에 굵게만 — 브라우저 기본값(h3 은 1.17배)을 쓰지 않는다 */
+  font-size: inherit;
   font-weight: 600;
   color: var(--gray-900);
 }
