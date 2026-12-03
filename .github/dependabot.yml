@@ -1,6 +1,7 @@
 # 의존성의 새 판을 한 달에 한 번 PR로 알려 준다. 병합은 그 파일의 공통 담당이 확인하고 한다(AGENTS.md 「기술 스택」).
+# PR의 담당자(assignees)에는 그 파일의 공통 담당을 적는다. 담당이 바뀌면 CODEOWNERS와 같이 고친다.
 # 작은 판올림(minor·patch)은 생태계(gradle·npm)마다 PR 하나로 묶어 받는다. 큰 판올림(major)은 코드를 고쳐야 할 수 있어 받지 않는다.
-# 이 설정은 판올림 PR에만 적용된다. 보안 업데이트를 켜면 그 PR은 일정·묶음·major 제외와 상관없이 열린다.
+# 일정·묶음·major 제외는 판올림 PR에만 해당한다. 보안 업데이트를 켜면 그 PR은 이것과 상관없이 열리고, 라벨·커밋 머리말·담당자는 똑같이 붙는다.
 version: 2
 updates:
   - package-ecosystem: gradle
@@ -10,6 +11,7 @@ updates:
     commit-message:
       prefix: "[common] "
     labels: ["환경설정"]
+    assignees: ["fds213"]
     groups:
       backend:
         patterns: ["*"]
@@ -25,6 +27,7 @@ updates:
     commit-message:
       prefix: "[common] "
     labels: ["환경설정"]
+    assignees: ["jbjsw0716", "fds213"]
     groups:
       frontend:
         patterns: ["*"]
@@ -41,6 +44,7 @@ updates:
     commit-message:
       prefix: "[common] "
     labels: ["환경설정"]
+    assignees: ["fds213"]
     groups:
       actions:
         patterns: ["*"]
