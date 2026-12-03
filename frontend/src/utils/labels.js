@@ -37,3 +37,53 @@ export const AGE_TYPE_LABEL = {
   CHILD: '아동',
   INFANT: '유아',
 }
+
+/** SNS 종류 (docs/api/content.md 사이트 설정 snsLinks[].type) — 바닥글(C-51)의 SNS 링크 이름 */
+export const SNS_LABEL = {
+  INSTAGRAM: '인스타그램',
+  FACEBOOK: '페이스북',
+  THREADS: '스레드',
+  YOUTUBE: '유튜브',
+  BLOG: '블로그',
+}
+
+// ── 예약 (docs/user-flow.md 4.1·4.2, docs/api/reservation.md 1.4·1.5) ──
+
+/** 예약상태 (user-flow.md 4.1) */
+export const RESERVATION_STATUS_LABEL = {
+  REQUESTED: '예약접수',
+  CONFIRMED: '예약확정',
+  CANCEL_REQUESTED: '취소요청',
+  CANCELLED: '취소완료',
+  REJECTED: '예약불가',
+  COMPLETED: '여행완료',
+}
+
+/** 결제상태 (user-flow.md 4.2) */
+export const PAYMENT_STATUS_LABEL = {
+  UNPAID: '입금대기',
+  DEPOSIT_PAID: '예약금입금 (잔금대기)',
+  PAID: '결제완료',
+  REFUND_PENDING: '환불대기',
+  REFUNDED: '환불완료',
+}
+
+/** 결제 방식 — 신청할 때 고른다 (reservation.md 1.5) */
+export const PAYMENT_PLAN_LABEL = {
+  FULL: '전액 결제',
+  DEPOSIT: '예약금 먼저, 잔금 나중',
+}
+
+/** 입금 종류 (reservation.md 예약 상세 payments[].paymentType) */
+export const PAYMENT_TYPE_LABEL = {
+  DEPOSIT: '예약금',
+  BALANCE: '잔금',
+  FULL: '전액',
+  EXTRA: '추가요금',
+}
+
+/** 성별 (reservation.md travelers[].gender) */
+export const GENDER_LABEL = {
+  MALE: '남',
+  FEMALE: '여',
+}

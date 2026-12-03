@@ -1,0 +1,360 @@
+/*
+ * 예약 화면(C-10 신청서 · C-11 완료 · C-12 조회 · C-13 상세 · C-14 취소 요청)이 같이 쓰는 모양.
+ * 신청서만 쓰는 모양은 ReservationForm.module.css. 넓은 화면 모양은 @media (min-width: 40rem / 64rem).
+ * 작은 회색 글은 gray-600 이상으로 쓴다(index.css 머리 주석의 글자 대비 규칙).
+ */
+
+/* ── 화면 틀 ─────────────────────────────────────────────── */
+
+/* 완료·상세·취소: 가운데 한 단(최대 48rem) */
+.container {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+/* 신청서: 넓은 두 단(최대 72rem) */
+.containerWide {
+  max-width: 72rem;
+}
+/* 조회: 좁은 한 단(최대 36rem) */
+.containerNarrow {
+  max-width: 36rem;
+  padding-block: 2.5rem;
+}
+@media (min-width: 40rem) {
+  .container {
+    padding-block: 3rem;
+  }
+  .containerNarrow {
+    padding-block: 3.5rem;
+  }
+}
+
+.pageTitle {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 2rem;
+  letter-spacing: -0.025em;
+}
+@media (min-width: 40rem) {
+  .pageTitle {
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+  }
+}
+.lead {
+  margin-top: 0.5rem;
+  color: var(--gray-600);
+}
+.pageBody {
+  margin-top: 1.5rem;
+}
+.pageBodyLoose {
+  margin-top: 2rem;
+}
+
+/* 묶음을 위아래로 1.25rem 씩 띄워 쌓는다 */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+/* ── 묶음 카드(ReservationSection.jsx) ─────────────────────── */
+
+.section {
+  padding: 1.25rem;
+  border-radius: 1rem;
+  box-shadow: 0 0 0 1px var(--gray-200);
+}
+@media (min-width: 40rem) {
+  .section {
+    padding: 1.5rem;
+  }
+}
+.sectionTitle {
+  color: var(--gray-900);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+}
+.sectionDescription {
+  margin-top: 0.25rem;
+  color: var(--gray-600);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.sectionBody {
+  margin-top: 1rem;
+}
+
+/*
+ * 이름표 · 값 줄(DefinitionList). 이름표 칸은 많아야 40% 이고 이름표는 낱말 중간에서 끊지 않는다 —
+ * 긴 이메일·요청사항이 와도 이름표가 한 글자 폭으로 눌리지 않고, 값은 칸 안에서 줄을 바꾼다.
+ */
+.definitions {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: 0.625rem 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.definitions > div {
+  display: contents;
+}
+.definitions dt {
+  color: var(--gray-600);
+  overflow-wrap: normal;
+}
+.definitions dd {
+  color: var(--gray-900);
+}
+
+/* ── 어느 상품, 어느 출발일(DepartureSummary.jsx) ──────────────── */
+
+/*
+ * 글 칸이 144px 보다 좁아지면(글자를 크게 키운 좁은 화면) 그림 아래로 내려간다 — 상품 이름이 몇 글자 폭으로 눌리지 않게.
+ * px 인 까닭: rem 이면 글자를 키울 때 최소 폭도 같이 커져 칸을 넘는다
+ */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.summaryImage {
+  width: 5rem;
+  height: 5rem;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 0.75rem;
+}
+.summaryImageCompact {
+  width: 4rem;
+  height: 4rem;
+}
+@media (min-width: 40rem) {
+  .summaryImage:not(.summaryImageCompact) {
+    width: 6rem;
+    height: 6rem;
+  }
+}
+.summaryImage > * {
+  height: 100%;
+}
+.summaryText {
+  min-width: 144px;
+  flex: 1;
+}
+.summaryName {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--gray-900);
+  font-weight: 600;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.summaryName:hover {
+  color: var(--brand-700);
+}
+.summaryDates {
+  margin-top: 0.25rem;
+  color: var(--gray-600);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.summaryPlace {
+  margin-top: 0.125rem;
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+/* ── 상태 배지(StatusBadge.jsx) ─────────────────────────────── */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1rem;
+}
+/* 기다리는 중: 예약접수·입금대기 */
+.toneWaiting {
+  background: var(--amber-50);
+  box-shadow: inset 0 0 0 1px var(--amber-200);
+  color: var(--amber-800);
+}
+/* 진행: 예약확정·예약금입금·결제완료 */
+.toneDone {
+  background: var(--brand-50);
+  box-shadow: inset 0 0 0 1px var(--brand-200);
+  color: var(--brand-700);
+}
+/* 주의: 취소요청·환불대기 */
+.toneAlert {
+  background: var(--accent-50);
+  box-shadow: inset 0 0 0 1px var(--accent-100);
+  color: var(--accent-700);
+}
+/* 끝남: 취소완료·예약불가·환불완료 */
+.toneEnded {
+  background: var(--gray-100);
+  box-shadow: inset 0 0 0 1px var(--gray-200);
+  color: var(--gray-600);
+}
+/* 여행완료 */
+.toneCompleted {
+  background: var(--gray-100);
+  box-shadow: inset 0 0 0 1px var(--gray-200);
+  color: var(--gray-700);
+}
+
+/* ── 입금 안내(PaymentGuide.jsx) ───────────────────────────── */
+
+.payment {
+  padding: 1.25rem;
+  border-radius: 1rem;
+  background: var(--brand-50);
+  box-shadow: 0 0 0 1px var(--brand-100);
+}
+.paymentTitle {
+  color: var(--brand-900);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.5rem;
+}
+.paymentAmount {
+  margin-top: 0.75rem;
+  color: var(--gray-900);
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 2.25rem;
+}
+.paymentDue {
+  margin-top: 0.25rem;
+  color: var(--gray-700);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.paymentDue strong {
+  color: var(--accent-700);
+}
+.paymentFacts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--brand-100);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.paymentFacts > div {
+  display: flex;
+  gap: 0.75rem;
+}
+.paymentFacts dt {
+  width: 4rem;
+  flex-shrink: 0;
+  color: var(--gray-600);
+}
+.paymentAccount {
+  color: var(--gray-900);
+  font-weight: 600;
+}
+.paymentFacts dd strong {
+  color: var(--gray-900);
+}
+.paymentNote {
+  margin-top: 0.75rem;
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+/* ── 단추 ─────────────────────────────────────────────────── */
+
+.buttonRow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+}
+@media (min-width: 40rem) {
+  .buttonRow {
+    flex-direction: row;
+  }
+  .buttonRowCenter {
+    justify-content: center;
+  }
+}
+/* 남색 꽉 찬 단추(예약 내용 보기 등) */
+.primaryButton {
+  display: flex;
+  height: 3rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--brand-600);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.primaryButton:hover {
+  background: var(--brand-700);
+}
+/* 테두리 단추(첫 화면으로·다른 여행 보기 등) */
+.outlineButton {
+  display: flex;
+  height: 3rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1.5rem;
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 1px var(--gray-200);
+  color: var(--gray-700);
+  font-weight: 600;
+}
+.outlineButton:hover {
+  background: var(--gray-50);
+}
+.wideOutline {
+  padding: 0 2rem;
+}
+
+/* 알림 안의 링크·목록 */
+.noticeLink {
+  font-weight: 600;
+  text-decoration: underline;
+}
+.noticeList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.noticeReason {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--gray-600);
+}
+
+/* 예약번호처럼 한 글자씩 읽는 값(고정폭 글꼴) */
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+}
+
+/*
+ * 작은 글자의 리치텍스트(취소·환불 규정, 약관 내용). 줄 간격은 글자 크기와 상관없이 1.75rem —
+ * 전역 .rich-text 는 글자 크기의 1.75배라 작은 글자에서 줄이 좁아진다. 두 클래스를 함께 걸어 전역 모양보다 앞세운다.
+ */
+.richSmall:global(.rich-text) {
+  font-size: 0.875rem;
+  line-height: 1.75rem;
+}

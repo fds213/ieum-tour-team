@@ -1,0 +1,136 @@
+/* C-04 인원 선택·예상 금액(PaxEstimate.jsx) — 상품 상세 오른쪽 출발일 칸의 맨 아래 */
+
+.ageList > li + li {
+  border-top: 1px solid var(--gray-100);
+}
+.ageRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+}
+.ageLabel {
+  color: var(--gray-900);
+  font-weight: 500;
+}
+.ageLabel span {
+  color: var(--gray-600);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.ageRule {
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.stepButton {
+  display: flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--gray-200);
+  color: var(--gray-700);
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+.stepButton:hover {
+  background: var(--gray-50);
+}
+.stepButton:disabled {
+  cursor: not-allowed;
+  color: var(--gray-300);
+}
+.stepButton:disabled:hover {
+  background: #fff;
+}
+.count {
+  width: 2rem;
+  font-weight: 600;
+  text-align: center;
+}
+.seatNote {
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.estimate {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--gray-50);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.estimate > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.estimate dt {
+  color: var(--gray-600);
+}
+.total {
+  color: var(--gray-900);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+}
+.depositRule {
+  color: var(--gray-600);
+  font-size: 0.75rem;
+}
+.deposit {
+  color: var(--brand-700);
+  font-weight: 600;
+}
+.estimateNote {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--gray-200);
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+.reserveButton {
+  display: flex;
+  height: 3rem;
+  margin-top: 1rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+  background: var(--accent-600);
+  box-shadow:
+    0 1px 3px 0 rgb(0 0 0 / 0.1),
+    0 1px 2px -1px rgb(0 0 0 / 0.1);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.reserveButton:hover {
+  background: var(--accent-700);
+}
+.reserveButton:focus-visible {
+  outline-color: var(--accent-600);
+}
+.reserveNote {
+  margin-top: 0.5rem;
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-align: center;
+}

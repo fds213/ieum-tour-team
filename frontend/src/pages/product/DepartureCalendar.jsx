@@ -5,18 +5,17 @@ import { getProductDepartures } from '../../api/product.js'
 import { DepartureBadge } from '../../components/DepartureBadge.jsx'
 import { addMonths, dayOfWeek, daysInMonth, isDate, isMonth, koreaThisMonth, koreaToday } from '../../utils/dates.js'
 import { formatDateTime, formatMonth, formatPrice, formatPriceShort, formatShortDate } from '../../utils/format.js'
-import { AGE_TYPE_LABEL } from '../../utils/labels.js'
 import { idParam, linkWith } from '../../utils/query.js'
 import styles from './DepartureCalendar.module.css'
+import { PaxEstimate } from './PaxEstimate.jsx'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
 /**
  * 달력에서 날짜를 누르고 출발편을 고른다. 고른 달·날짜·출발건은 화면 주소 뒤 값에 둔다(?month=2026-12&date=2026-12-24&departureId=…).
  * product 는 상품 상세 API 의 응답(ProductDetail).
- *
- * [미확정] 인원 선택·예상 금액(총액·예약금)은 docs/screens.md 의 C-04 에 있지만 이 본보기에는 넣지 않았다.
- * 금액 계산은 예약 영역의 핵심 로직이라 예약·결제 담당과 나눌 곳을 정한 뒤 만든다. 「예약 신청」은 예약 신청서(C-10)로 간다.
+ * 출발편을 고르면 맨 아래에 인원 선택·예상 금액(총액·예약금)과 「예약 신청하기」(→ C-10)가 보인다(PaxEstimate.jsx).
+ * 금액 계산 규칙은 예약 신청서·예약 가짜 데이터와 같이 쓰는 src/utils/estimate.js 에 있다.
  */
 function DepartureCalendar({ product }) {
   const [searchParams] = useSearchParams()
@@ -193,9 +192,27 @@ function DepartureCalendar({ product }) {
       {!noDepartures && (
         <div className={styles.selectedBox}>
           {selected ? (
-            <SelectedDeparture departure={selected} />
+            <>
+              <h3 className={styles.selectedTitle}>
+                인원 선택{' '}
+                <span>
+                  {formatShortDate(selected.departureDate)}
+                  {selected.startTime && ` ${selected.startTime}`} 출발
+                </span>
+              </h3>
+              <PaxEstimate
+                key={selected.id}
+                departure={selected}
+                depositRule={{
+                  depositType: product.depositType,
+                  depositAmount: product.depositAmount,
+                  depositRate: product.depositRate,
+                }}
+                balanceDueDays={product.balanceDueDays}
+              />
+            </>
           ) : (
-            <p className={styles.hint}>달력에서 날짜를 누르고 출발편을 고르면 연령별 요금을 볼 수 있습니다.</p>
+            <p className={styles.hint}>달력에서 날짜를 누르고 출발편을 고르면 인원과 예상 금액을 볼 수 있습니다.</p>
           )}
         </div>
       )}
@@ -266,32 +283,6 @@ function DepartureRow({ departure, selected, to }) {
     >
       {content}
     </Link>
-  )
-}
-
-// 고른 출발편의 연령별 1인 요금과 예약 신청 단추
-function SelectedDeparture({ departure }) {
-  return (
-    <>
-      <h3 className={styles.selectedTitle}>
-        {formatShortDate(departure.departureDate)}
-        {departure.startTime && ` ${departure.startTime}`} 출발
-      </h3>
-      <dl className={styles.prices}>
-        {departure.prices.map((p) => (
-          <div key={p.ageType}>
-            <dt>
-              {AGE_TYPE_LABEL[p.ageType]}
-              {p.ageRuleText && <span> ({p.ageRuleText})</span>}
-            </dt>
-            <dd className="num">{p.price === 0 ? '무료' : formatPrice(p.price)}</dd>
-          </div>
-        ))}
-      </dl>
-      <Link to={`/reservations/new?departureId=${departure.id}`} className={styles.reserveButton}>
-        예약 신청
-      </Link>
-    </>
   )
 }
 

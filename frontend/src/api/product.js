@@ -3,6 +3,7 @@ import {
   adminProductListMock,
   categoriesMock,
   departuresMock,
+  mainMock,
   productDetailMock,
   productListMock,
 } from '../mocks/product.js'
@@ -21,6 +22,19 @@ import { api, isMocked, mockResponse, toQueryString } from './client.js'
 export const PRODUCT_NOT_FOUND = 'PRODUCT_NOT_FOUND'
 
 // ── 고객 화면 ───────────────────────────────────────────────────
+
+/**
+ * 메인(C-01)의 상품·출발건·공지 묶음. 명세: docs/api/product.md 「C-01 메인」(상태: 명세 — 서버 API는 아직 없다).
+ * 응답(MainResponse):
+ *   featuredProducts: [ProductListItem] — 상품 목록의 한 줄과 같은 모양, 노출순서대로 8개까지
+ *   upcomingDepartures: [{ departureId, productId, productName, thumbnailUrl, nights, days, departureDate,
+ *     startTime, status("OPEN"·"GUARANTEED"), remainingPax, adultPrice }] — 30일 안에 출발, 8개까지
+ *   notices: [{ id, title, pinned, createdAt }] — 공지 5개까지(공지 목록 C-30 과 같은 순서)
+ */
+export function getMain() {
+  if (isMocked('main')) return mockResponse(() => mainMock())
+  return api.get('/api/main')
+}
 
 /**
  * 카테고리 메뉴(C-50): 보이는 카테고리 2단계 나무.

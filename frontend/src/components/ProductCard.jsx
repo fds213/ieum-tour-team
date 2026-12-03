@@ -4,10 +4,14 @@ import { REGION_TYPE_LABEL } from '../utils/labels.js'
 import { ProductImage } from './ProductImage.jsx'
 import styles from './ProductCard.module.css'
 
-// 상품 카드 한 장(목록·메인). product 는 상품 목록 API 의 한 줄(ProductListItem)
-function ProductCard({ product }) {
+/**
+ * 상품 카드 한 장(목록·메인). product 는 상품 목록 API 의 한 줄(ProductListItem).
+ * variant="featured" 는 메인의 추천 여행 카드 — 살구빛 바탕, 낮은 그림, 이름 두 줄까지, 금색 가격.
+ */
+function ProductCard({ product, variant = 'standard' }) {
+  const featured = variant === 'featured'
   return (
-    <Link to={`/products/${product.id}`} className={styles.card}>
+    <Link to={`/products/${product.id}`} className={`${styles.card} ${featured ? styles.featured : ''}`}>
       <div className={styles.imageBox}>
         <ProductImage src={product.thumbnailUrl} alt={product.name} className={styles.image} />
         {product.guaranteed && <span className={styles.guaranteed}>출발확정</span>}

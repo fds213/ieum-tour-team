@@ -60,6 +60,21 @@ export function formatDateTime(value) {
   return `${formatDate(korea.slice(0, 10))} ${korea.slice(11, 16)}`
 }
 
+/**
+ * 날짜+시각의 한국 날짜만. "2026-11-20T10:00:00+09:00" → "2026.11.20" (공지 등록일·약관 시행일)
+ * 읽을 수 없는 값이면 받은 글을 그대로 돌려준다.
+ */
+export function formatDateOfDateTime(value) {
+  const time = Date.parse(value)
+  if (Number.isNaN(time)) return value
+  return new Date(time + KOREA_OFFSET_MS).toISOString().slice(0, 10).replaceAll('-', '.')
+}
+
+/** 생년월일. "1985-03-02" → "1985.03.02" */
+export function formatBirthDate(date) {
+  return date.replaceAll('-', '.')
+}
+
 /** 박·일. (2, 3) → "2박 3일", (0, 1) → "당일" */
 export function formatTripLength(nights, days) {
   if (nights === 0) return days <= 1 ? '당일' : `${days}일`

@@ -1,5 +1,6 @@
 import { ApiError } from '../api/client.js'
 import { addDays, dayOfWeek, koreaToday } from '../utils/dates.js'
+import { noticeListMock } from './content.js'
 
 /*
  * 상품 영역의 가짜 데이터. 서버가 없을 때 src/api/product.js 의 함수가 이 값을 돌려준다.
@@ -671,12 +672,80 @@ function toPage(rows, page, size) {
   }
 }
 
+/** 상품 목록의 한 줄(ProductListItem). summary 는 summarize() 의 결과 — 상품 목록·메인이 같이 쓴다 */
+function toListItem(product, summary) {
+  return {
+    id: product.id,
+    productCode: product.productCode,
+    name: product.name,
+    summary: product.summary,
+    thumbnailUrl: thumbnailOf(product),
+    regionType: product.regionType,
+    countryRegion: product.countryRegion,
+    nights: product.nights,
+    days: product.days,
+    minPrice: summary.minPrice,
+    nextDepartureDate: summary.nextDepartureDate,
+    guaranteed: summary.guaranteed,
+  }
+}
+
+/** 상품 대표 그림 주소. 없으면 null */
+function thumbnailOf(product) {
+  return product.images.find((i) => i.imageType === 'THUMBNAIL')?.fileUrl ?? null
+}
+
 /** 없거나 보이지 않는 상품 — 서버와 같은 404 */
 function productNotFound() {
   return new ApiError(404, 'PRODUCT_NOT_FOUND', '판매가 끝났거나 없는 상품입니다.')
 }
 
 // ── API 별 가짜 응답 ──────────────────────────────────────────
+
+/** 메인의 「곧 출발하는 여행」에 넣는 출발건: 오늘부터 며칠 안에 출발하나(오늘·마지막 날 포함) [가정: 30일 — 명세] */
+const UPCOMING_DAYS = 30
+
+/**
+ * GET /api/main — 메인 묶음(MainResponse). 규칙은 명세(docs/api/product.md 「C-01 메인」)와 같다.
+ * - 대표 상품: 보이는 상품을 노출순서 → 최근 등록 순으로 8개까지
+ * - 곧 출발하는 여행: 상품마다 30일 안의 예약할 수 있는 가장 이른 출발건 하나, 출발일·시작 시각 순으로 8개까지
+ * - 공지: 공지 목록(C-30)과 같은 데이터·같은 순서에서 앞 5개(mocks/content.js)
+ */
+export function mainMock(now = new Date()) {
+  const lastDate = addDays(koreaToday(now), UPCOMING_DAYS)
+  const visible = PRODUCTS.filter(isVisible).sort(byRecommendation)
+
+  const featuredProducts = visible.slice(0, 8).map((product) => toListItem(product, summarize(departuresOf(product, now))))
+
+  const upcomingDepartures = visible
+    .flatMap((product) => {
+      const first = departuresOf(product, now).find((d) => d.bookable && d.departureDate <= lastDate)
+      if (!first) return []
+      return [
+        {
+          departureId: first.id,
+          productId: product.id,
+          productName: product.name,
+          thumbnailUrl: thumbnailOf(product),
+          nights: product.nights,
+          days: product.days,
+          departureDate: first.departureDate,
+          startTime: first.startTime,
+          status: first.status,
+          remainingPax: first.remainingPax,
+          adultPrice: first.prices.find((p) => p.ageType === 'ADULT')?.price ?? 0,
+        },
+      ]
+    })
+    .sort(
+      (a, b) =>
+        a.departureDate.localeCompare(b.departureDate) || (a.startTime ?? '').localeCompare(b.startTime ?? ''),
+    )
+    .slice(0, 8)
+
+  const notices = noticeListMock({ page: 0, size: 5 }).content
+  return { featuredProducts, upcomingDepartures, notices }
+}
 
 /** GET /api/categories — 보이는 카테고리 2단계 나무(CategoryResponse[]) */
 export function categoriesMock() {
@@ -716,21 +785,7 @@ export function productListMock(params = {}, now = new Date()) {
           (!params.month || d.departureDate.startsWith(params.month)) &&
           (!params.departureStatus || d.status === params.departureStatus),
       )
-      const summary = summarize(departures)
-      return {
-        id: product.id,
-        productCode: product.productCode,
-        name: product.name,
-        summary: product.summary,
-        thumbnailUrl: product.images.find((i) => i.imageType === 'THUMBNAIL')?.fileUrl ?? null,
-        regionType: product.regionType,
-        countryRegion: product.countryRegion,
-        nights: product.nights,
-        days: product.days,
-        minPrice: summary.minPrice,
-        nextDepartureDate: summary.nextDepartureDate,
-        guaranteed: summary.guaranteed,
-      }
+      return toListItem(product, summarize(departures))
     })
     // 조건을 골랐으면 그 조건에 예약할 수 있는 출발건이 없는 상품은 뺀다
     .filter((item) => !departureFiltered || item.nextDepartureDate !== null)
@@ -778,6 +833,35 @@ export function departuresMock(id, month, now = new Date()) {
   const product = PRODUCTS.find((p) => p.id === Number(id))
   if (!product || !isVisible(product)) throw productNotFound()
   return departuresOf(product, now).filter((d) => d.departureDate.startsWith(month))
+}
+
+/**
+ * 출발건 번호로 그 출발건과 상품을 찾는다 — 예약 가짜 데이터(mocks/reservation.js)의 신청서용 출발건
+ * GET /api/departures/{id}(docs/api/reservation.md)가 쓴다. 보이는 상품의 보이는 출발건이 아니면 null.
+ * 출발건 번호에서 상품 번호를 거꾸로 찾는다(makeDeparture 의 번호 규칙 — 서버 예시 데이터와 같다).
+ * 돌려주는 값: { departure(ProductDeparture), product: 신청서·예약 상세에 필요한 상품 칸 }
+ */
+export function departureWithProductMock(id, now = new Date()) {
+  const product = PRODUCTS.find((p) => p.id === Math.floor(Number(id) / 10_000_000))
+  if (!product || !isVisible(product)) return null
+  const departure = departuresOf(product, now).find((d) => d.id === Number(id))
+  if (!departure) return null
+  return {
+    departure,
+    product: {
+      id: product.id,
+      name: product.name,
+      thumbnailUrl: thumbnailOf(product),
+      regionType: product.regionType,
+      nights: product.nights,
+      days: product.days,
+      depositType: product.depositType,
+      depositAmount: product.depositAmount,
+      depositRate: product.depositRate,
+      balanceDueDays: product.balanceDueDays,
+      cancelPolicyHtml: product.cancelPolicyHtml,
+    },
+  }
 }
 
 /** GET /api/admin/products — 관리자 상품 목록(PagedModel<AdminProductListItem>). 판매상태·노출과 상관없이 모두 */

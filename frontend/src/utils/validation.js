@@ -1,0 +1,37 @@
+/*
+ * 입력값 검사의 작은 규칙. 예약 신청서·예약 조회(화면)와 예약 가짜 데이터(서버 대신)가 같이 쓴다.
+ * 규칙: docs/api/reservation.md 1.1(예약번호), 1.3(연락처). 서버도 같은 규칙으로 다시 검사한다.
+ */
+
+/** 휴대폰번호에서 하이픈·빈칸을 지운다. 비교·저장은 숫자만으로 한다. */
+export function normalizePhone(value) {
+  return value.replace(/[\s-]/g, '')
+}
+
+/** 휴대폰번호: 01로 시작하는 숫자 10–11자리. 하이픈·빈칸은 있어도 된다. */
+export function isValidPhone(value) {
+  return /^01\d{8,9}$/.test(normalizePhone(value))
+}
+
+/** 이메일: 100자 이하, 골뱅이와 점이 있는 모양 */
+export function isValidEmail(value) {
+  const email = value.trim()
+  return email.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+}
+
+/** 예약번호를 비교할 수 있는 모양으로: 앞뒤 빈칸을 지우고 대문자로 */
+export function normalizeReservationNo(value) {
+  return value.trim().toUpperCase()
+}
+
+/** 예약번호 모양: 영문 대문자·숫자·`-`, 5–40자. 번호를 정리(normalizeReservationNo)한 뒤에 검사한다. */
+export function isReservationNo(value) {
+  return /^[A-Z0-9][A-Z0-9-]{3,38}[A-Z0-9]$/.test(value)
+}
+
+/** 생년월일을 "YYYY-MM-DD"로. "19850302"처럼 숫자만 8자리로 적어도 받는다. 그 밖의 글은 빈칸만 지워 돌려준다. */
+export function normalizeBirthDate(value) {
+  const text = value.trim().replace(/\s/g, '')
+  const digits = /^(\d{4})(\d{2})(\d{2})$/.exec(text)
+  return digits ? `${digits[1]}-${digits[2]}-${digits[3]}` : text
+}
