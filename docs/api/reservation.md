@@ -9,8 +9,9 @@
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 명세 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 명세 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 |
+| [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 명세 |
 
-약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API(A-30–A-35)는 관리자 예약 목록(A-30)을 만들 때 이 파일에 더한다.
+약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API는 3장에 적는다.
 
 ## 1. 이 영역의 공통 규칙
 
@@ -481,3 +482,87 @@
 | 400 | `INVALID_INPUT` | 사유가 비었거나 500자를 넘었다 · 칸 옆에 이유를 보인다 |
 | 403 | `RESERVATION_ACCESS_DENIED` | 조회 확인이 없거나 만료됐다 · 예약 조회(C-12)로 보낸다 |
 | 409 | `RESERVATION_INVALID_STATUS` | 취소 요청을 할 수 없는 상태다 · 메시지를 보이고 예약 상세로 보낸다 |
+
+## 3. 관리자 화면 명세
+
+### A-30 예약 목록 — `GET /api/admin/reservations`
+
+| 화면 | [A-30 예약 목록](../ui/admin.md#a-30-예약-목록) |
+|---|---|
+| 권한 | 관리자(`ADMIN`, A-01 로그인 세션) |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 첫 주 통합에서는 고객 신청(C-10) 저장이 완료되면 A-30 기본 목록에 같은 예약번호가 `REQUESTED`(예약접수), `WEB`(고객 신청)으로 표시되는지 확인한다. 목록은 예약 한 건을 한 행으로 돌려준다.
+- 관리자 목록은 상품 노출 여부·판매 상태와 관계없이 저장된 예약을 조회한다. 요청한 조건은 함께 적용하며, 페이지의 전체 건수와 쪽 수는 조회 조건을 적용한 결과로 센다.
+- 신청 시각은 서버가 기록한 `requestedAt`을 쓰고 화면에서 경과 시간을 표시한다. 표의 인원은 성인·아동·유아 인원 합계이며, 총액은 저장된 `totalAmount`를 쓴다.
+- 예약자 휴대폰은 서버에서 가려서 돌려준다(1.3). 응답은 목록에 필요한 값으로 한정한다. 관리자 상세(A-31)에서 예약을 식별할 때는 행의 `id`를 쓴다.
+- 결제상태 표시·필터와 입금자명 검색은 둘째 주 입금 작업에 맞춰 적용한다. 첫 주 응답에는 `paymentStatus`를 보내지 않는다.
+
+**요청** (주소 뒤 값, 본문 없음)
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `q` | 문자열 | | 예약번호·예약자명·휴대폰 중 하나에서 찾는다. 입금자명은 둘째 주에 검색 대상에 더한다 |
+| `status` | 코드 | | 예약상태(1.4) |
+| `productId` | 정수 | | 상품 `id` |
+| `departureDateFrom`, `departureDateTo` | 날짜 | | 출발일 범위 |
+| `requestedAtFrom`, `requestedAtTo` | 날짜 | | 신청일 범위. 한국 날짜 기준으로 조회한다 |
+| `channel` | 코드(`WEB`·`PHONE`·`EMAIL`·`KAKAO`·`NAVER`·`VISIT`) | | 예약 경로([erd.md](../erd.md) 3.7). 고객 신청은 `WEB`이다 |
+| `paymentStatus` | 코드 | | 결제상태(1.4). 둘째 주 적용 |
+| `page`, `size` | 정수 | | `page`는 0부터, 기본 `0`. `size`는 1–100, 기본 `20` ([README.md](README.md) 3.5) |
+
+- 검색어는 앞뒤 빈칸을 지우고, 빈 값은 조건을 생략한 것으로 본다. [가정] 예약번호·이름은 대소문자를 가리지 않고 포함 검색한다. 휴대폰은 검색어가 숫자·공백·하이픈으로만 이루어진 경우 공백과 하이픈을 뺀 숫자로 저장된 번호를 포함 검색한다. 둘째 주 입금자명은 정정되지 않은 입금 기록에서 찾으며, 여러 입금 기록이 일치해도 예약은 한 행으로 표시한다.
+- 날짜 범위는 `YYYY-MM-DD`로 받고 양 끝 날짜를 포함한다. 한쪽만 보낼 수 있다. 신청일 종료 조건은 한국 시간 기준으로 종료일 다음 날 00:00 전까지다.
+- [가정] 첫 주 정렬은 `requestedAt` 내림차순, 같은 시각이면 `id` 내림차순으로 고정한다. `sort`는 받지 않는다.
+
+**응답 `data`**: `PagedModel<AdminReservationListItem>`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 관리자 상세(A-31)에 쓰는 예약 `id` |
+| `reservationNo` | 문자열 | 고객에게 발급한 예약번호 |
+| `requestedAt` | 날짜+시각 | 신청 시각(`+09:00`) |
+| `productName` | 문자열 | 상품명 |
+| `departureDate` | 날짜 | 출발일 |
+| `bookerName` | 문자열 | 예약자 이름 |
+| `bookerPhone` | 문자열 | 서버에서 가린 휴대폰 번호 |
+| `paxAdult`, `paxChild`, `paxInfant` | 정수 | 신청 인원. 각각 성인·아동·유아 |
+| `totalAmount` | 금액 | 예약 총액(원 단위 정수) |
+| `status` | 코드 | 예약상태(1.4) |
+| `channel` | 코드 | 예약 경로 |
+| `paymentStatus` | 코드 | 결제상태(1.4). 둘째 주 응답에 추가한다 |
+
+첫 주 응답의 `data` 예시다. 결과가 없으면 `200`으로 응답하고 `content`는 `[]`이다.
+
+```json
+{
+  "content": [
+    {
+      "id": 7,
+      "reservationNo": "IE-261124-K7M3Q9",
+      "requestedAt": "2026-11-24T10:00:12+09:00",
+      "productName": "제주 동쪽 오름과 우도 3일",
+      "departureDate": "2026-12-24",
+      "bookerName": "김이음",
+      "bookerPhone": "010-****-5678",
+      "paxAdult": 2,
+      "paxChild": 0,
+      "paxInfant": 1,
+      "totalAmount": 1028000,
+      "status": "REQUESTED",
+      "channel": "WEB"
+    }
+  ],
+  "page": { "size": 20, "number": 0, "totalElements": 1, "totalPages": 1 }
+}
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 페이지·필터의 형식이나 값 범위가 틀리거나 날짜 시작값이 종료값보다 늦다. `fieldErrors`에 있는 이유를 해당 입력에 표시한다 |
+| 401 | `UNAUTHORIZED` | 로그인 세션이 없거나 만료됐다. 관리자 로그인(A-01)으로 보낸다 |
+| 403 | `FORBIDDEN` | 로그인했지만 관리자 권한이 없다. 접근 권한이 없음을 안내한다 |
