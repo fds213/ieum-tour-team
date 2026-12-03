@@ -14,7 +14,10 @@ create table admin_user (
     -- 사용 중지된 계정의 아이디도 다시 쓰지 않는다(A-47 계정 추가).
     login_id                 varchar(50)  not null unique,
     -- BCrypt 해시(60자). 원문 비밀번호는 어디에도 남기지 않는다.
-    password_hash            varchar(100) not null,
+    -- DB를 직접 고쳐 복구할 때 틀린 값이 들어가지 않게 꼴을 검사한다($2a$·$2b$·$2y$, 비용 04–31, 뒤 53글자).
+    -- 비용이 범위 밖인 값이 들어가면 그 계정의 로그인이 로그인 실패가 아니라 서버 오류가 된다.
+    password_hash            varchar(100) not null
+        check (password_hash ~ '^\$2[aby]\$(0[4-9]|[12][0-9]|3[01])\$[./0-9A-Za-z]{53}$'),
     name                     varchar(50)  not null,
     -- MVP는 모두 SUPER다(member.md 1.2).
     role                     varchar(20)  not null check (role in ('SUPER', 'PRODUCT', 'RESERVATION')),
@@ -28,6 +31,9 @@ create table admin_user (
     -- 잠금이 풀리는 시각. 비었거나 지났으면 잠기지 않았다. 잠금은 상태(status)가 아니라 이 칸으로 정한다.
     locked_until             timestamptz,
     last_login_at            timestamptz,
+    -- 세션 판 번호. 사용 중지·비밀번호 초기화·자기 비밀번호 바꾸기 때 1 올린다. 서버는 관리자 API 요청마다 세션이 가진
+    -- 번호와 견주어 다르면 그 세션을 끝낸다(member.md 1.5). 다시 사용으로 바꿔도 내리지 않는다.
+    session_version          integer      not null default 0 check (session_version >= 0),
     created_at               timestamptz  not null default now(),
     updated_at               timestamptz  not null default now(),
     -- 이 계정을 추가한 관리자와 마지막으로 바꾼 관리자(erd.md 0.2). 맨 처음 계정은 비운다.
