@@ -68,14 +68,14 @@
 |---|---|---|
 | 400 | 입력값이 틀렸다. 칸별 이유는 `fieldErrors`에 | `INVALID_INPUT` |
 | 401 | 로그인이 필요하다 · 아이디·비밀번호가 틀렸다 | `UNAUTHORIZED` · `LOGIN_FAILED` |
-| 403 | 권한이 없다(관리자 API를 관리자가 아닌 사람이 불렀다, CSRF 토큰이 없다) | `FORBIDDEN` |
+| 403 | 권한이 없다(관리자 API를 관리자가 아닌 사람이 불렀다, CSRF 값이 없거나 맞지 않다) | `FORBIDDEN` |
 | 404 | 대상이 없다 | `PRODUCT_NOT_FOUND` |
 | 409 | 업무 규칙에 막혔다 (남은 자리가 없다, 이미 취소된 예약을 확정하려 한다) | `DEPARTURE_FULL`, `RESERVATION_INVALID_STATUS` |
 | 429 | 시도 횟수를 넘었다 (비회원 예약 조회, C-12) | `RESERVATION_LOOKUP_LIMITED` |
 | 500 | 서버 오류 | `INTERNAL_ERROR` |
 
 - 오류 코드는 도메인 이름으로 시작한다(`PRODUCT_…`, `RESERVATION_…`). 위 표의 코드 이름은 예시이고, 실제 이름은 영역 명세에 적는다.
-- 예외로 로그인·권한 오류는 모든 영역이 같은 코드를 쓴다: 로그인하지 않았거나 세션이 끝났으면 `401 UNAUTHORIZED`, 로그인에 실패하면 `401 LOGIN_FAILED`, 권한이 없거나 CSRF 머리글이 없으면 `403 FORBIDDEN`, 임시 비밀번호를 아직 바꾸지 않은 관리자면 `403 ADMIN_PASSWORD_CHANGE_REQUIRED`([member.md](member.md) 1장). 화면 공통이 한곳에서 처리하므로 영역 명세의 관리자 API는 이 넷을 따로 적지 않아도 된다.
+- 예외로 로그인·권한 오류는 모든 영역이 같은 코드를 쓴다: 로그인하지 않았거나 세션이 끝났으면 `401 UNAUTHORIZED`, 로그인에 실패하면 `401 LOGIN_FAILED`, 권한이 없거나 CSRF 값이 없거나 맞지 않으면(세션이 끝났어도 CSRF를 먼저 본다) `403 FORBIDDEN`, 임시 비밀번호를 아직 바꾸지 않은 관리자면 `403 ADMIN_PASSWORD_CHANGE_REQUIRED`([member.md](member.md) 1장). 화면 공통이 한곳에서 처리하므로 영역 명세의 관리자 API는 이 넷을 따로 적지 않아도 된다.
 - 화면은 `error.code`로 실패를 가르고, 문장은 `error.message`를 그대로 보여 준다. 명세에는 **화면이 따로 처리해야 하는 오류만** 적는다(예: 자리가 없으면 출발일 목록을 다시 불러온다).
 
 ### 3.4 칸 이름과 값
