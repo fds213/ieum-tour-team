@@ -10,8 +10,10 @@
 | [`GET /api/products/{id}`](#c-04-상품-상세--get-apiproductsid) | C-04 | 서버 |
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
+| [`GET /api/admin/products/{id}`](#a-11-상품-편집-조회--get-apiadminproductsid) | A-11, A-12 | 명세 |
 | [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 명세 |
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 명세 |
+| [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 명세 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
 
 관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
@@ -485,6 +487,66 @@
 
 **오류**: 화면이 따로 처리하는 것 없음. 틀린 조건(`400`)은 화면이 만들지 않는다.
 
+### A-11 상품 편집 조회 — `GET /api/admin/products/{id}`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-11 기본정보, A-12 상세내용 |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 등록한 상품의 수정 화면을 열 때 기본정보와 상세내용의 기존 값을 한 번에 읽는다. 모든 판매상태와 노출 여부의 상품을 읽을 수 있다.
+
+**요청**
+
+- 주소: `id` (양의 정수, 필수).
+
+**응답 `data`**: `AdminProductEditResponse` (성공 `200`)
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 상품 번호. 두 탭의 저장 주소에 쓴다. |
+| 기본정보 18칸 | [A-11 등록 요청](#a-11-상품-등록--post-apiadminproducts)과 같은 칸 이름·형식 | `displayOrder`도 응답에 포함한다. `status`는 `DRAFT`·`ON_SALE`·`STOPPED`·`ARCHIVED` 중 하나다. |
+| 상세내용 6칸 | [A-12 수정 요청](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail)과 같은 칸 이름·형식 | 저장된 HTML을 돌려준다. |
+
+응답의 각 칸은 한 객체에 담는다. 값이 비어 있는 칸은 `null`을 돌려준다.
+
+```json
+{
+  "id": 11,
+  "productCode": "JJ-NEW-001",
+  "name": "제주 오름 3일",
+  "summary": "제주 동쪽 오름을 걷는 2박 3일 여행",
+  "categoryId": 12,
+  "productType": "PACKAGE",
+  "regionType": "DOMESTIC",
+  "countryRegion": "제주 동부",
+  "nights": 2,
+  "days": 3,
+  "defaultMinPax": 6,
+  "defaultMaxPax": 20,
+  "depositType": "FIXED",
+  "depositAmount": 100000,
+  "depositRate": null,
+  "balanceDueDays": 14,
+  "status": "DRAFT",
+  "visible": false,
+  "displayOrder": 10,
+  "highlightsHtml": "<p>제주 동쪽의 오름을 걷습니다.</p>",
+  "detailHtml": "<p>제주 오름과 우도를 둘러보는 2박 3일 여행입니다.</p>",
+  "includedHtml": null,
+  "excludedHtml": null,
+  "noticeHtml": null,
+  "cancelPolicyHtml": null
+}
+```
+
+**오류와 화면 처리**
+
+- `404 PRODUCT_NOT_FOUND`면 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다.
+
 ### A-11 상품 등록 — `POST /api/admin/products`
 
 | 항목 | 값 |
@@ -521,7 +583,7 @@
 | `visible` | 참/거짓 | ✓ | 노출 여부. |
 | `displayOrder` | 정수 | | 추천 목록에서의 순서. 등록 요청에서 생략하면 서버가 `0`으로 채운다. |
 
-- 기본 최소·최대 인원은 상품 테이블의 필수값이므로 A-11 폼에서 받는다. 출발지는 출발건(A-21)의 값이다. [미확정] 짝 확인 뒤 [A-11 UI설계서](../ui/admin.md#a-11-기본정보)의 출발지·기본 인원 표기를 화면 문서 담당과 맞춘다.
+- 기본 최소·최대 인원은 A-11에서 받는다. 출발건(A-21)을 처음 만들 때 이 값을 기본으로 채우며, 출발건마다 인원을 수정할 수 있다. 출발지(`departurePlace`)는 A-21에서 받는다.
 - 쓰기 요청의 CSRF 헤더와 공통 응답은 [공통 규칙](README.md) 3.2~3.3을 따른다.
 
 예시 요청(개발용 카테고리 `12`, 제주):
@@ -598,13 +660,8 @@
 - 한 줄 소개·지역을 비울 때는 `null`을 보낸다. 기본정보만 고치면 A-12 상세내용과 이미지·일차별 일정·출발건은 유지한다.
 - 상품코드를 바꾸는 경우 자기 번호를 제외하고 다른 상품과 중복하는지 검사한다. 기존 작성자·등록 시각을 보존하고 수정자·수정 시각을 서버에서 갱신한다.
 - 같은 판매상태를 유지하면서 기본정보와 노출 여부를 고칠 수 있다. 판매상태 사이에 허용하는 전이와 보관 상품의 수정 범위는 [미확정]. 상태 변경 규칙은 A-10의 판매상태 변경에도 함께 적용한다.
-**수정 화면 구현 전 합의할 항목 [미확정]**
 
-- **기존 상품 조회.** A-10 목록 응답에는 기본 인원·예약금 등이 빠져 있고 고객 상세는 판매중·노출 상품만 볼 수 있다. 숨긴 상품도 편집할 수 있도록 관리자 단건 조회(`GET /api/admin/products/{id}`)를 추가하는 안을 검토한다. 채택하면 응답의 범위와 권한을 이 문서에 적고 [화면 정의](../screens.md)의 A-11 API 목록에도 반영한다.
-- **A-11·A-12 저장.** 현재 [화면 정의](../screens.md)는 두 탭이 같은 수정 API를 쓰고, [공통 규칙](README.md) 3.2는 `PUT`에 양식 전체를 보내도록 한다. 기존 상세내용을 지울 때와 유지할 때를 구분할 수 있도록 아래 두 안을 검토한다.
-  - `PUT /api/admin/products/{id}`를 유지하고, 조회한 A-11·A-12 값을 모두 담아 보낸다. 먼저 두 탭의 기존 값을 가져올 방법이 필요하다.
-  - 상세내용을 별도 주소(예: `PUT /api/admin/products/{id}/detail`)로 저장한다. 채택하면 [화면 정의](../screens.md)의 A-12 API도 수정한다.
-- 아래 수정 요청은 A-11 기본정보만 다룬다. 두 탭을 함께 보내기로 합의하면 요청 본문 명세를 함께 수정한다.
+- 수정 화면은 [상품 편집 조회](#a-11-상품-편집-조회--get-apiadminproductsid)로 기존 값을 읽는다. 기본정보는 아래 `PUT` 요청으로, 상세내용은 [A-12 별도 주소](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail)로 저장한다.
 
 **요청**
 
@@ -628,8 +685,59 @@
 **첫 주 검증**
 
 - 관리자가 상품을 판매중·노출로 등록하면 A-10과 C-02에 나오고, 응답의 `id`로 C-04를 열 수 있다.
+- 준비중·판매중지·보관 또는 숨김 상품도 관리자가 조회하면 수정 폼의 기본정보와 상세내용을 채울 수 있다.
 - 기본정보를 수정해도 기존 상품 번호와 상세·이미지·일정·출발건은 유지된다. 자기 상품코드는 그대로 저장할 수 있다.
+- A-12를 저장해도 기본정보는 유지된다. 상세내용 한 칸을 `null`로 보내면 그 칸을 비운다.
 - 이미 쓰는 상품코드를 저장하면 `409`가 나오고, 같은 코드가 동시에 들어온 경우에도 한 건만 저장된다. 없는 상품 번호를 수정하면 `404`가 나온다. 카테고리가 없거나 인원·예약금 조합이 틀리면 해당 칸에 오류가 나온다.
+
+### A-12 상품 상세내용 수정 — `PUT /api/admin/products/{id}/detail`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-12 상세내용 |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 상품 번호로 상세내용 여섯 칸을 저장하고 수정자·수정 시각을 갱신한다. A-11 기본정보, 이미지, 일차별 일정, 출발건은 유지한다.
+- 서버는 1장의 공통 규칙에 따라 HTML을 걸러 저장한다.
+
+**요청**
+
+- 주소: `id` (양의 정수, 필수).
+- 본문: `ProductDetailUpdateRequest` (JSON). 상세내용 폼의 여섯 칸을 모두 보낸다. 비울 칸은 `null`을 보낸다.
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `highlightsHtml` | HTML? | 핵심 포인트 |
+| `detailHtml` | HTML? | 상품 소개 |
+| `includedHtml` | HTML? | 포함 |
+| `excludedHtml` | HTML? | 불포함 |
+| `noticeHtml` | HTML? | 유의사항 |
+| `cancelPolicyHtml` | HTML? | 취소·환불 규정 |
+
+```json
+{
+  "highlightsHtml": "<p>제주 동쪽의 오름을 걷습니다.</p>",
+  "detailHtml": "<p>제주 오름과 우도를 둘러보는 2박 3일 여행입니다.</p>",
+  "includedHtml": null,
+  "excludedHtml": null,
+  "noticeHtml": null,
+  "cancelPolicyHtml": null
+}
+```
+
+**응답 `data`**: `AdminProductSaveResponse` (성공 `200`)
+
+[A-11 등록](#a-11-상품-등록--post-apiadminproducts)과 같은 모양으로 `id`, `productCode`, `name`, `status`, `visible`을 돌려준다.
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 누락·형식 오류를 `fieldErrors`의 해당 칸에 표시한다. |
+| 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
 
 ### A-10, A-16 카테고리 — `GET /api/admin/categories`
 
