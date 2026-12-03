@@ -57,8 +57,8 @@
 /frontend/src/pages/admin/member/         @fds213 @ksw1748
 
 # DB 담당
-/db/                      @jbjsw0716 @fds213
-/docs/erd.md              @jbjsw0716 @fds213
+/db/                      @jbjsw0716 @fds213 @kddong991121
+/docs/erd.md              @jbjsw0716 @fds213 @kddong991121
 
 # 화면 공통 (영역 줄보다 아래라 앞선다)
 /frontend/package.json            @jbjsw0716 @fds213
