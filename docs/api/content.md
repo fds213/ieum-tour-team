@@ -5,6 +5,8 @@
 | API | 화면 | 상태 |
 |---|---|---|
 | [`GET /api/site-settings`](#c-50-c-51-사이트-설정--get-apisite-settings) | C-50, C-51, C-01 | 명세 |
+| [`GET /api/admin/site-settings`](#a-49-관리자-사이트-설정--get-apiadminsite-settings) | A-49 | 명세 [검토안] |
+| [`PUT /api/admin/site-settings`](#a-49-관리자-사이트-설정-저장--put-apiadminsite-settings) | A-49 | 명세 [검토안] |
 | [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 명세 |
 | [`GET /api/notices`](#c-30-공지-목록--get-apinotices) | C-30 | 명세 |
 | [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 명세 |
@@ -82,6 +84,65 @@
 ```
 
 **오류**: 없음
+
+### A-49 관리자 사이트 설정 — `GET /api/admin/site-settings`
+
+> **요구사항 수령 전 검토용 초안.** 기존 화면 설계·ERD·공개 API에 적힌 내용을 기준으로 작성했다. `GET`·`PUT` 분리, 요청 필드, 저장 검증은 검토할 제안이다. 실제 요구사항을 받은 뒤 아래 확인 항목을 맞춰 API 계약을 확정한다.
+
+| 화면 | A-49 ([화면 설계](../ui/admin.md#a-49-사이트-설정)) |
+|---|---|
+| 권한 | `SUPER`. MVP에서는 기존 단일 관리자 권한으로 확인한다. |
+| 상태 | 명세 [검토안] |
+
+**하는 일·업무 규칙**
+
+- 저장 화면을 열 때 [SITE_SETTING](../erd.md#320-site_setting-mvp)의 값을 한 번에 읽는다. 고객용 `GET /api/site-settings`와 공통인 칸은 같은 이름과 형식을 쓴다.
+- 아래 표의 필드만 A-49에서 조회·저장한다. 비어 있는 선택 값은 `null`, 비어 있는 링크 목록은 `[]`로 돌려준다. 은행명·계좌번호·예금주 중 하나라도 없으면 `bankAccount`는 `null`이다.
+- `unpaidReleaseDays`와 `infantOccupiesSeat`는 관리자 조회와 서버 내부 운영 설정에서 읽는다. 고객 조회 응답은 기존 `SiteSettings` 형식을 유지한다. 기본값 `2`, `true`는 ERD 5.7의 가정이다.
+
+**요청**: 없음
+
+**응답 `data`**: `AdminSiteSettingsResponse`
+
+| 화면 요소 | 칸 | 형식·설명 |
+|---|---|---|
+| 1. 로고·사업자 정보 | `logoUrl` | URL? · 저장된 로고 주소 |
+| 1. 로고·사업자 정보 | `companyName` | 문자열 · 상호 |
+| 1. 로고·사업자 정보 | `ceoName`, `businessNo`, `tourismBusinessNo`, `mailOrderBusinessNo`, `address`, `guaranteeInsurance` | 문자열? · 고객 설정과 같은 형식 |
+| 2. 상담 | `phone`, `businessHours`, `email` | 문자열? |
+| 2. 상담 | `kakaoChannelUrl` | URL? |
+| 3. 입금 계좌 | `bankAccount` | 객체? · `bankName`, `accountNo`, `accountHolder`는 모두 문자열 |
+| 4. 관련 링크·SNS | `relatedLinks`, `snsLinks` | 목록 · 고객 설정과 같은 항목 형식과 코드. 목록 안의 순서 유지 |
+| 5. 운영 설정 | `unpaidReleaseDays` | 정수 · 미입금 자리 해제 기간(일). 값이 없으면 `2` [가정] |
+| 5. 운영 설정 | `infantOccupiesSeat` | 참/거짓 · 유아 좌석 포함 여부. 값이 없으면 `true` [가정] |
+
+**오류**: 미로그인 `401 UNAUTHORIZED`, 권한 없음 `403 FORBIDDEN`.
+
+### A-49 관리자 사이트 설정 저장 — `PUT /api/admin/site-settings`
+
+| 화면 | A-49 저장 버튼 |
+|---|---|
+| 권한 | 조회와 같음 |
+| 상태 | 명세 [검토안] |
+
+**하는 일·업무 규칙**
+
+- [제안] 저장 버튼은 위 표의 편집 대상 전체를 `PUT`으로 한 번에 보낸다. 서버는 요청 전체를 검증한 뒤 한 트랜잭션에서 저장한다. 유효하지 않은 칸이 하나라도 있으면 변경하지 않는다.
+- `companyName`은 공백만으로 저장할 수 없다. 입금 계좌를 저장할 때는 세 칸을 모두 채운다. 관련 링크와 SNS의 항목 순서는 요청 배열 순서를 유지한다.
+- [제안] 키-값 표의 키를 요청에서 직접 받지 않고 표에 정의한 API 필드만 받는다. 이 저장은 A-51에서 편집하는 `companyIntroHtml`을 변경하지 않는다. `cityTourUrl`은 전용 입력 위치가 확인되면 편집 범위에 넣을지 정한다.
+
+**요청**: `AdminSiteSettingsUpdateRequest` · 조회 표와 같은 칸의 JSON 객체. 선택 값을 비울 때는 `null`, 링크 목록을 비울 때는 `[]`를 보낸다. 저장 요청에는 공통 CSRF 헤더 `X-XSRF-TOKEN`을 사용한다.
+
+**응답 `data`**: `AdminSiteSettingsResponse` · 저장한 값 전체를 돌려준다(`200`).
+
+**오류**: 입력 오류는 `400 INVALID_INPUT`과 칸별 `fieldErrors`를 돌려준다. 미로그인은 `401 UNAUTHORIZED`, 권한 없음 또는 CSRF 오류는 공통 규칙을 따른다.
+
+**요구사항을 받은 뒤 확인할 항목**
+
+- [미확정] 화면의 필수 표시(대표·사업자등록번호·관광사업자 등록번호·주소·보증보험·입금 계좌)를 저장 API에서도 모두 적용할지 확인한다. ERD 5.7에는 상호 필수와 계좌 세 값의 묶음 규칙이 명시돼 있다.
+- [미확정] 미입금 자리 해제 기간의 허용 범위(`0`일 포함 여부)와 `PUT`에서 필드 누락을 오류로 볼지 확인한다. 명시적인 `null`과 `[]`로 비우는 경우도 함께 정한다.
+- [미확정] 인원 미달 취소 결정 기한(`min_pax_cancel_notice`)의 값 형식과 유아 좌석 포함 변경 시 좌석 수 재계산 방식을 관련 영역과 정한다. 재계산 방식을 정하기 전까지 유아 좌석 값을 읽기 전용으로 둘지는 검토 제안이다.
+- [미확정] 로고 파일 업로드 방식과 시티투어 주소의 편집 위치를 확인한다. 위 요청에는 로고의 저장된 URL만 들어간다. 회사 소개 글은 A-51에서 편집하며 저장 계약은 해당 명세에서 정한다.
 
 ### C-10, C-41 약관 — `GET /api/terms`
 
