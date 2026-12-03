@@ -1,0 +1,47 @@
+/* 제목 줄: 왼쪽 제목·설명, 오른쪽 링크. 좁으면 링크가 다음 줄로 내려간다 */
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.5rem;
+}
+.text {
+  min-width: 0;
+  flex: 1 1 120px;
+}
+.title {
+  color: var(--gray-900);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+  letter-spacing: -0.025em;
+}
+.description {
+  margin-top: 0.25rem;
+  color: var(--gray-600);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.link {
+  display: flex;
+  max-width: 100%;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.125rem;
+  color: var(--brand-700);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.link:hover {
+  color: var(--brand-800);
+}
+
+@media (min-width: 40rem) {
+  .title {
+    font-size: 1.5rem;
+    line-height: 2rem;
+  }
+}

@@ -8,7 +8,7 @@
 |---|---|---|
 | `backend/` | 서버 API | Spring Boot 4.2 · Java 21 · Gradle · JPA · Security |
 | `frontend/` | 고객 화면 + 관리자 화면(`/admin`) | React 19 · Vite · react-router |
-| `db/` | 표·초기 데이터 스크립트 | Oracle XE(도커) |
+| `db/` | 표·예시 데이터 스크립트 | PostgreSQL 18(도커) |
 | `docs/` | 요구사항·화면 목록·ERD·API 명세·UI설계서 | 마크다운 |
 
 ## 처음 한 번
@@ -20,7 +20,7 @@
    git clone https://github.com/fds213/ieum-tour-team.git
    ```
 
-3. 설정 파일을 만든다 — **처음 한 번만** 한다(다시 하면 채워 둔 값을 덮는다). `.env.example`을 `.env`로 복사하고 값을 채운다. 값은 팀장에게 받는다. TODO(회의): 비밀값을 나누는 곳.
+3. 설정 파일을 만든다 — **처음 한 번만** 한다(다시 하면 채워 둔 값을 덮는다). `.env.example`을 `.env`로 복사하고 값을 채운다. `DB_PASSWORD`·`DEV_ADMIN_PASSWORD`는 자기 PC에서만 쓰는 값이라 각자 정한다. 외부 서비스 키(소셜 로그인 등)는 팀장에게 받는다. TODO(회의): 비밀값을 나누는 곳.
    - 맥: `cp .env.example .env`
    - Windows PowerShell: `Copy-Item .env.example .env`
 4. 화면 패키지를 설치한다: `frontend/`에서 `npm install`
@@ -29,12 +29,14 @@
 
 | 무엇 | 명령 | 어디서 | 주소 |
 |---|---|---|---|
-| DB | `docker compose up -d` | 저장소 맨 위 | `localhost:1522` |
+| DB | `docker compose up -d` | 저장소 맨 위 | `localhost:5433` |
 | 서버 | `./gradlew bootRun` (Windows `gradlew.bat bootRun`) | `backend/` | `http://localhost:8080` |
 | 화면 | `npm run dev` | `frontend/` | `http://localhost:5173` |
 
-- DB는 처음 띄울 때 준비에 1~2분 걸린다. `docker compose ps`에서 `healthy`가 된 뒤 서버를 켠다.
-- DB 주소가 1521이 아니라 1522인 것은 PC에 따로 설치한 Oracle과 겹치지 않게 하려는 것이다.
+- DB를 처음 띄우면 `db/`의 스크립트가 차례로 돌아 표와 예시 데이터가 들어간다. `docker compose ps`에서 `healthy`가 된 뒤 서버를 켠다.
+- DB 주소가 5432가 아니라 5433인 것은 PC에 따로 설치한 PostgreSQL과 겹치지 않게 하려는 것이다.
+- 서버 시험(`./gradlew build`)은 도커로 시험용 DB를 잠깐 띄운다. 도커가 켜져 있어야 한다.
+- 관리자 API(`/api/admin/**`)는 로그인해야 부를 수 있다. 관리자 계정 표가 생기기 전까지는 `.env`의 `DEV_ADMIN_USERNAME`·`DEV_ADMIN_PASSWORD`로 `POST /api/admin/login`을 부른다.
 
 ## 협업 흐름
 

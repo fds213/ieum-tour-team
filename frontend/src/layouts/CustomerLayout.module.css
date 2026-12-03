@@ -1,0 +1,378 @@
+/* 고객 화면의 틀(머리글·바닥글). 좁은 화면(64rem 미만)에서는 상담 띠·카테고리 메뉴·검색창 대신 메뉴 단추가 보인다. */
+
+.page {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+}
+
+.inner {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.skipLink {
+  position: absolute;
+  top: -100px;
+  left: 0.5rem;
+  z-index: 50;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--gray-900);
+  font-weight: 600;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+}
+.skipLink:focus {
+  position: fixed;
+  top: 0.5rem;
+}
+
+/* ── 머리글 ─────────────────────────────────────────── */
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-bottom: 1px solid var(--sand-300);
+  background: rgb(255 255 255 / 0.95);
+  backdrop-filter: blur(8px);
+}
+
+/* 상담 띠: 상담 전화·운영 시간(왼쪽) + 고객 메뉴(오른쪽). PC 에서만 */
+.topBar {
+  display: none;
+  border-bottom: 1px solid var(--sand-300);
+  background: var(--sand-100);
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.topBarInner {
+  display: flex;
+  height: 2rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.topPhone {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.topPhone svg {
+  flex-shrink: 0;
+}
+.topLinks {
+  display: flex;
+  gap: 1rem;
+  margin-left: auto; /* 상담 전화가 없어도 오른쪽에 붙는다 */
+}
+.topLinks a:hover {
+  color: var(--brand-700);
+}
+
+.mainBar {
+  position: relative;
+  display: flex;
+  min-height: 4rem;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.categoryNav {
+  display: none;
+  min-width: 0;
+  flex: 1;
+}
+.categoryNav ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.categoryLink,
+.cityTourLink {
+  padding: 0.5rem 0.75rem;
+  border-radius: 999px;
+  color: var(--gray-800);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.categoryLink {
+  display: block;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cityTourLink {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.categoryLink:hover,
+.cityTourLink:hover {
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+
+/* 검색창(머리글·휴대폰 메뉴) */
+.search {
+  position: relative;
+}
+.search input {
+  width: 100%;
+  height: 2.5rem;
+  padding: 0 3rem 0 1rem;
+  border: 1px solid var(--gray-200);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--gray-900);
+  font-size: 0.875rem;
+}
+.search input::placeholder {
+  color: var(--gray-500);
+}
+.search input:focus {
+  border-color: var(--brand-400);
+  outline: 2px solid var(--brand-200);
+  outline-offset: 0;
+}
+.search button {
+  position: absolute;
+  top: 50%;
+  right: 0.375rem;
+  display: flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brand-600);
+  color: #fff;
+  transform: translateY(-50%);
+}
+.search button:hover {
+  background: var(--brand-700);
+}
+.headerSearch {
+  display: none;
+  width: 18rem;
+}
+
+/* 좁은 화면의 메뉴 단추와 펼친 메뉴(머리글 바로 아래에 겹쳐 열린다) */
+.menuArea {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.menuButton {
+  display: flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--gray-700);
+}
+.menuButton:hover {
+  background: var(--gray-100);
+}
+.mobileMenu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  max-height: calc(100dvh - 4rem);
+  overflow-y: auto;
+  padding: 1rem 1rem 1.5rem;
+  border-bottom: 1px solid var(--gray-100);
+  background: #fff;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+}
+.mobileNav {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+.mobileTop {
+  color: var(--gray-900);
+  font-weight: 600;
+}
+.mobileChildren {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.mobileChildren a {
+  display: block;
+  padding: 0.375rem 0.75rem;
+  border-radius: 999px;
+  background: var(--gray-100);
+  color: var(--gray-700);
+  font-size: 0.875rem;
+}
+.mobileLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--gray-100);
+  color: var(--gray-600);
+  font-size: 0.875rem;
+}
+.withIcon {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.main {
+  flex: 1;
+}
+.main:focus {
+  outline: none;
+}
+
+/* ── 바닥글 ─────────────────────────────────────────── */
+
+.footer {
+  margin-top: 6rem;
+  padding: 2.5rem 0;
+  background: var(--brand-900);
+  color: var(--brand-100);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.footerFlush {
+  margin-top: 0;
+}
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+  color: #fff;
+}
+.footerLinks a {
+  padding: 0.25rem 0;
+}
+.footerLinks a:hover {
+  text-decoration: underline;
+}
+.strong {
+  font-weight: 600;
+}
+
+.footerInfo {
+  display: grid;
+  gap: 2rem;
+  margin-top: 2rem;
+}
+/* 사업자 정보: 이름표 칸(많아야 40%) + 값 칸 */
+.business {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+.business > div {
+  display: contents;
+}
+.business dt {
+  color: var(--brand-300);
+  overflow-wrap: normal;
+}
+.footerContact {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.footerLabel {
+  color: var(--brand-300);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.footerPhone {
+  display: block;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+}
+.footerAccount {
+  color: #fff;
+  font-weight: 500;
+}
+.small {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+/* 관련 링크·SNS */
+.footerRelated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--brand-700);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.footerRelated a {
+  padding: 0.25rem 0;
+}
+.footerRelated a:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+.footerRelated .sns {
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: var(--brand-800);
+  box-shadow: 0 0 0 1px var(--brand-700);
+}
+.footerRelated .sns:hover {
+  text-decoration: none;
+}
+.copyright {
+  margin-top: 1.5rem;
+  color: var(--brand-300);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+/* 태블릿 이상: 사업자 정보 글자 키움 */
+@media (min-width: 40rem) {
+  .business {
+    font-size: 0.875rem;
+  }
+}
+
+/* 태블릿 이상: 사업자 정보(왼쪽) + 상담·계좌(오른쪽, 오른쪽 맞춤) */
+@media (min-width: 48rem) {
+  .footerInfo {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .footerContact {
+    text-align: right;
+  }
+}
+
+/* 넓은 화면(PC) */
+@media (min-width: 64rem) {
+  .topBar,
+  .categoryNav,
+  .headerSearch {
+    display: block;
+  }
+  .menuArea {
+    display: none;
+  }
+}

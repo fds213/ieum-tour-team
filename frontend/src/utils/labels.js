@@ -1,0 +1,89 @@
+/*
+ * 코드 값 → 화면에 보일 이름. 서버는 대문자 코드(ON_SALE 등)를 그대로 보내고 이름은 화면이 붙인다(docs/api/README.md).
+ * 이름은 docs/erd.md·docs/user-flow.md 의 표시명을 그대로 쓴다.
+ */
+
+/** 국내·해외 (erd.md TRAVEL_PRODUCT.region_type) */
+export const REGION_TYPE_LABEL = {
+  DOMESTIC: '국내',
+  OVERSEAS: '해외',
+}
+
+/** 상품 유형 (erd.md TRAVEL_PRODUCT.product_type) */
+export const PRODUCT_TYPE_LABEL = {
+  PACKAGE: '패키지',
+  FREE: '자유여행',
+  ACTIVITY: '체험',
+}
+
+/** 상품 판매상태 (erd.md TRAVEL_PRODUCT.status) */
+export const PRODUCT_STATUS_LABEL = {
+  DRAFT: '준비중',
+  ON_SALE: '판매중',
+  STOPPED: '판매중지',
+  ARCHIVED: '보관',
+}
+
+/** 고객에게 보이는 출발건 상태 (user-flow.md 출발건 상태) */
+export const DEPARTURE_STATUS_LABEL = {
+  OPEN: '모객중',
+  GUARANTEED: '출발확정',
+  CLOSED: '예약마감',
+}
+
+/** 연령 구분 (erd.md DEPARTURE_PRICE.age_type) */
+export const AGE_TYPE_LABEL = {
+  ADULT: '성인',
+  CHILD: '아동',
+  INFANT: '유아',
+}
+
+/** SNS 종류 (docs/api/content.md 사이트 설정 snsLinks[].type) — 바닥글(C-51)의 SNS 링크 이름 */
+export const SNS_LABEL = {
+  INSTAGRAM: '인스타그램',
+  FACEBOOK: '페이스북',
+  THREADS: '스레드',
+  YOUTUBE: '유튜브',
+  BLOG: '블로그',
+}
+
+// ── 예약 (docs/user-flow.md 4.1·4.2, docs/api/reservation.md 1.4·1.5) ──
+
+/** 예약상태 (user-flow.md 4.1) */
+export const RESERVATION_STATUS_LABEL = {
+  REQUESTED: '예약접수',
+  CONFIRMED: '예약확정',
+  CANCEL_REQUESTED: '취소요청',
+  CANCELLED: '취소완료',
+  REJECTED: '예약불가',
+  COMPLETED: '여행완료',
+}
+
+/** 결제상태 (user-flow.md 4.2) */
+export const PAYMENT_STATUS_LABEL = {
+  UNPAID: '입금대기',
+  DEPOSIT_PAID: '예약금입금 (잔금대기)',
+  PAID: '결제완료',
+  REFUND_PENDING: '환불대기',
+  REFUNDED: '환불완료',
+}
+
+/** 결제 방식 — 신청할 때 고른다 (reservation.md 1.5) */
+export const PAYMENT_PLAN_LABEL = {
+  FULL: '전액 결제',
+  DEPOSIT: '예약금 먼저, 잔금 나중',
+}
+
+/** 입금 종류 (reservation.md 예약 상세 payments[].paymentType) */
+export const PAYMENT_TYPE_LABEL = {
+  DEPOSIT: '예약금',
+  BALANCE: '잔금',
+  FULL: '전액',
+  EXTRA: '추가요금',
+}
+
+/** 성별 (reservation.md travelers[].gender) */
+export const GENDER_LABEL = {
+  MALE: '남',
+  FEMALE: '여',
+}

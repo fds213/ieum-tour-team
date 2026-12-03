@@ -1,0 +1,123 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--gray-200);
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s;
+}
+.card:hover {
+  box-shadow:
+    0 0 0 1px var(--brand-200),
+    0 10px 24px rgb(0 0 0 / 0.08);
+  transform: translateY(-2px);
+}
+.imageBox {
+  position: relative;
+  overflow: hidden;
+  background: var(--brand-50);
+}
+.image {
+  aspect-ratio: 4 / 3;
+  transition: transform 0.5s;
+}
+.card:hover .image {
+  transform: scale(1.05);
+}
+.guaranteed {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  background: var(--accent-600);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 1rem;
+}
+.meta {
+  color: var(--gray-600);
+  font-size: 0.75rem;
+}
+.name {
+  margin-top: 0.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.card:hover .name {
+  color: var(--brand-700);
+}
+.summary {
+  display: -webkit-box;
+  margin-top: 0.25rem;
+  overflow: hidden;
+  color: var(--gray-600);
+  font-size: 0.875rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.bottom {
+  display: flex;
+  margin-top: auto;
+  padding-top: 1rem;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.next {
+  color: var(--gray-600);
+  font-size: 0.75rem;
+}
+.price {
+  white-space: nowrap;
+}
+.price strong {
+  font-size: 1.125rem;
+}
+.price span {
+  color: var(--gray-500);
+  font-size: 0.75rem;
+}
+
+/* 메인 추천 여행(variant="featured"): 살구빛 카드, 그림 1.55:1, 이름 두 줄까지, 가격은 금색이고 좁으면 날짜 아래로 */
+.featured {
+  height: 100%;
+  background: var(--sand-50);
+  box-shadow: 0 0 0 1px var(--sand-300);
+}
+.featured .image {
+  aspect-ratio: 1.55;
+}
+.featured .name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.featured .bottom {
+  flex-wrap: wrap;
+}
+.featured .price {
+  min-width: 0;
+  white-space: normal;
+}
+.featured .price strong {
+  color: var(--accent-700);
+  line-height: 1.75rem;
+}
+.featured .meta,
+.featured .next {
+  line-height: 1rem;
+}
+.featured .summary {
+  line-height: 1.25rem;
+}

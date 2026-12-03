@@ -1,0 +1,11 @@
+.ok,
+.fail {
+  margin-top: 1.5rem;
+  font-size: 0.875rem;
+}
+.ok {
+  color: var(--green-700);
+}
+.fail {
+  color: var(--red-700);
+}

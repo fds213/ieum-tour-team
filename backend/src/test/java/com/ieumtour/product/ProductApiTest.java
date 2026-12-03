@@ -1,0 +1,262 @@
+package com.ieumtour.product;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_CLASS;
+import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_CLASS;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.ieumtour.support.FixedClockConfig;
+import com.ieumtour.support.TestcontainersConfig;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/**
+ * 고객 화면의 상품 API(docs/api/product.md 2장)를 진짜 PostgreSQL로 시험한다.
+ * 데이터: {@code product/fixtures.sql} (클래스마다 한 번 넣고 끝나면 지운다 — {@code @Nested}를 쓰면 안쪽 클래스마다 다시 넣어 번호가 겹친다), 시계: 2026-12-01 12:00 한국 시간({@link FixedClockConfig}).
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({TestcontainersConfig.class, FixedClockConfig.class})
+@Sql(scripts = "/product/fixtures.sql", executionPhase = BEFORE_TEST_CLASS)
+@Sql(scripts = "/product/cleanup.sql", executionPhase = AFTER_TEST_CLASS)
+class ProductApiTest {
+
+    @Autowired
+    MockMvc mockMvc;
+
+    /** GET 을 보내고 200·success 를 확인한다. */
+    ResultActions getOk(String url) throws Exception {
+        return mockMvc.perform(get(url))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
+
+    /** 검색어는 주소에 직접 쓰지 않고 param 으로 넘긴다 — 빈칸·%가 주소 모양에 맞게 바뀌어 서버에 그대로 닿는다. */
+    ResultActions searchOk(String q) throws Exception {
+        return mockMvc.perform(get("/api/products").param("q", q))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    @DisplayName("보이는 카테고리만 2단계 나무로, 노출순서대로. 숨긴 상위의 하위도 빠진다")
+    void visibleTree() throws Exception {
+        getOk("/api/categories")
+                .andExpect(jsonPath("$.data[*].id", contains(1, 3)))
+                .andExpect(jsonPath("$.data[0].children[*].name", contains("화성", "제주")))
+                .andExpect(jsonPath("$.data[0].children[0].children", empty()))
+                .andExpect(jsonPath("$.data[1].children", empty()));
+    }
+
+    @Test
+    @DisplayName("보이는 상품만 추천순(노출순서)으로. 최저가·다음 출발일은 예약할 수 있는 출발건으로 계산한다")
+    void defaultList() throws Exception {
+        getOk("/api/products")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 101, 103, 106)))
+                .andExpect(jsonPath("$.data.page.totalElements").value(4))
+                .andExpect(jsonPath("$.data.page.size").value(20))
+                // 101: 마감·정원·예약마감·지난 출발건을 빼면 1019(60만)·1011(50만)·1012(45만, 출발확정)·1017(52만)
+                .andExpect(jsonPath("$.data.content[1].minPrice").value(450000))
+                .andExpect(jsonPath("$.data.content[1].nextDepartureDate").value("2026-12-02"))
+                .andExpect(jsonPath("$.data.content[1].guaranteed").value(true))
+                .andExpect(jsonPath("$.data.content[1].thumbnailUrl").value("https://cdn.test/101/t1.jpg"))
+                .andExpect(jsonPath("$.data.content[1].regionType").value("DOMESTIC"))
+                // 102: 그림이 없다, 출발확정 출발건이 없다
+                .andExpect(jsonPath("$.data.content[0].thumbnailUrl").value(nullValue()))
+                .andExpect(jsonPath("$.data.content[0].guaranteed").value(false))
+                // 103: 출발건이 없어도 목록에 나온다
+                .andExpect(jsonPath("$.data.content[2].minPrice").value(nullValue()))
+                .andExpect(jsonPath("$.data.content[2].nextDepartureDate").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("month 를 보내면 그 달의 출발건으로 다시 계산하고, 그런 출발건이 없는 상품은 뺀다")
+    void listByMonth() throws Exception {
+        getOk("/api/products?month=2027-01")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101, 106)))
+                .andExpect(jsonPath("$.data.content[0].minPrice").value(520000))
+                .andExpect(jsonPath("$.data.content[0].nextDepartureDate").value("2027-01-12"))
+                .andExpect(jsonPath("$.data.content[0].guaranteed").value(false))
+                .andExpect(jsonPath("$.data.content[1].guaranteed").value(true));
+    }
+
+    @Test
+    @DisplayName("departureStatus=GUARANTEED 는 출발확정이면서 예약할 수 있는 출발건이 있는 상품만, 그 출발건으로 계산")
+    void guaranteedOnly() throws Exception {
+        getOk("/api/products?departureStatus=GUARANTEED")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101, 106)))
+                .andExpect(jsonPath("$.data.content[0].nextDepartureDate").value("2026-12-15"));
+    }
+
+    @Test
+    @DisplayName("departureStatus 는 GUARANTEED 만 받는다")
+    void otherDepartureStatus() throws Exception {
+        mockMvc.perform(get("/api/products?departureStatus=OPEN"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    @DisplayName("categoryId 는 그 카테고리와 하위 카테고리의 상품")
+    void category() throws Exception {
+        getOk("/api/products?categoryId=1").andExpect(jsonPath("$.data.content[*].id", contains(102, 101)));
+    }
+
+    @Test
+    @DisplayName("q 는 상품명·지역·상품코드에서 대소문자 없이 찾고, 앞뒤 빈칸은 지운다")
+    void keyword() throws Exception {
+        searchOk(" 제주 ").andExpect(jsonPath("$.data.content[*].id", contains(101)));
+        searchOk("hs-1").andExpect(jsonPath("$.data.content[*].id", contains(102)));
+        searchOk("오사카").andExpect(jsonPath("$.data.content[*].id", contains(106)));
+    }
+
+    @Test
+    @DisplayName("q 의 % 는 글자 그대로 찾는다")
+    void keywordWithPercent() throws Exception {
+        searchOk("0%").andExpect(jsonPath("$.data.content[*].id", contains(103)));
+    }
+
+    @Test
+    @DisplayName("daysFrom·daysTo 는 양 끝을 포함한 여행 일수 범위")
+    void days() throws Exception {
+        getOk("/api/products?daysFrom=2&daysTo=3").andExpect(jsonPath("$.data.content[*].id", contains(101, 103)));
+    }
+
+    @Test
+    @DisplayName("최저가순은 최저가가 없는 상품을 오름차순·내림차순 모두 맨 뒤에 둔다")
+    void sortByMinPrice() throws Exception {
+        getOk("/api/products?sort=minPrice,asc")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 101, 106, 103)));
+        getOk("/api/products?sort=minPrice,desc")
+                .andExpect(jsonPath("$.data.content[*].id", contains(106, 101, 102, 103)));
+    }
+
+    @Test
+    @DisplayName("출발일순")
+    void sortByNextDepartureDate() throws Exception {
+        getOk("/api/products?sort=nextDepartureDate,asc")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101, 102, 106, 103)));
+    }
+
+    @Test
+    @DisplayName("명세에 없는 정렬은 400")
+    void unknownSort() throws Exception {
+        mockMvc.perform(get("/api/products?sort=name,asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    @DisplayName("쪽 나누기: page 는 0부터")
+    void paging() throws Exception {
+        getOk("/api/products?page=1&size=3")
+                .andExpect(jsonPath("$.data.content[*].id", contains(106)))
+                .andExpect(jsonPath("$.data.page.number").value(1))
+                .andExpect(jsonPath("$.data.page.totalElements").value(4))
+                .andExpect(jsonPath("$.data.page.totalPages").value(2));
+    }
+
+    @Test
+    @DisplayName("내용·이미지(대표 먼저)·일정(일차 순)·예약금 규칙·예약할 수 있는 달")
+    void detail() throws Exception {
+        getOk("/api/products/101")
+                .andExpect(jsonPath("$.data.productCode").value("JJ-101"))
+                .andExpect(jsonPath("$.data.categoryId").value(11))
+                .andExpect(jsonPath("$.data.minPrice").value(450000))
+                .andExpect(jsonPath("$.data.depositType").value("FIXED"))
+                .andExpect(jsonPath("$.data.depositAmount").value(100000))
+                .andExpect(jsonPath("$.data.depositRate").value(nullValue()))
+                .andExpect(jsonPath("$.data.highlightsHtml").value("<ul><li>오름</li></ul>"))
+                .andExpect(jsonPath("$.data.detailHtml").value(nullValue()))
+                .andExpect(jsonPath(
+                        "$.data.images[*].fileUrl",
+                        contains(
+                                "https://cdn.test/101/t1.jpg",
+                                "https://cdn.test/101/t2.jpg",
+                                "https://cdn.test/101/g.jpg")))
+                .andExpect(jsonPath("$.data.images[0].imageType").value("THUMBNAIL"))
+                .andExpect(jsonPath("$.data.itineraries[*].dayNo", contains(1, 2)))
+                .andExpect(jsonPath("$.data.itineraries[0].hotel").value("성산 호텔"))
+                .andExpect(jsonPath("$.data.departureMonths", contains("2026-12", "2027-01")));
+    }
+
+    @Test
+    @DisplayName("숨김·준비중·없는 상품은 404 PRODUCT_NOT_FOUND")
+    void detailNotVisible() throws Exception {
+        for (long id : new long[] {104, 105, 999}) {
+            mockMvc.perform(get("/api/products/" + id))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("PRODUCT_NOT_FOUND"))
+                    .andExpect(jsonPath("$.error.message").value("판매가 끝났거나 없는 상품입니다."));
+        }
+    }
+
+    @Test
+    @DisplayName("한 달 치 보이는 출발건(준비·지난 출발일 제외)을 출발일 순으로, 예약 가능 여부와 남은 자리를 계산해")
+    void departuresOfMonth() throws Exception {
+        getOk("/api/products/101/departures?month=2026-12")
+                .andExpect(jsonPath("$.data[*].id", contains(1001, 1019, 1015, 1013, 1014, 1011, 1010, 1012)))
+                .andExpect(
+                        jsonPath("$.data[*].bookable", contains(false, true, false, false, false, true, false, true)))
+                .andExpect(jsonPath("$.data[*].remainingPax", contains(20, 20, 20, 20, 0, 15, 0, 10)))
+                .andExpect(jsonPath("$.data[3].status").value("CLOSED"))
+                .andExpect(jsonPath("$.data[5].returnDate").value("2026-12-12"))
+                .andExpect(jsonPath("$.data[5].flightInfo").value("가는 편 07:30 김포 출발"))
+                .andExpect(jsonPath("$.data[5].startTime").value(nullValue()))
+                .andExpect(jsonPath("$.data[5].bookingDeadline").value(nullValue()))
+                .andExpect(jsonPath("$.data[5].prices[*].ageType", contains("ADULT", "CHILD", "INFANT")))
+                .andExpect(jsonPath("$.data[5].prices[0].price").value(500000))
+                .andExpect(jsonPath("$.data[5].prices[0].ageRuleText").value("만 12세 이상"))
+                .andExpect(jsonPath("$.data[5].prices[1].ageRuleText").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("시각은 HH:mm, 날짜+시각은 +09:00 이 붙은 모양 (docs/api/README.md 3.4)")
+    void timeFormats() throws Exception {
+        getOk("/api/products/101/departures?month=2027-01")
+                .andExpect(jsonPath("$.data[0].departureDate").value("2027-01-12"))
+                .andExpect(jsonPath("$.data[0].startTime").value("09:30"))
+                .andExpect(jsonPath("$.data[0].bookingDeadline").value("2027-01-05T18:00:00+09:00"));
+    }
+
+    @Test
+    @DisplayName("같은 날 회차는 시작 시각 순")
+    void sameDaySlots() throws Exception {
+        getOk("/api/products/102/departures?month=2026-12")
+                .andExpect(jsonPath("$.data[*].startTime", contains("10:00", "14:00")));
+    }
+
+    @Test
+    @DisplayName("출발건이 없는 달은 빈 목록")
+    void emptyMonth() throws Exception {
+        getOk("/api/products/101/departures?month=2027-03").andExpect(jsonPath("$.data", empty()));
+    }
+
+    @Test
+    @DisplayName("보이지 않는 상품은 404")
+    void departuresNotVisible() throws Exception {
+        mockMvc.perform(get("/api/products/105/departures?month=2026-12"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("PRODUCT_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("month 가 없거나 모양이 틀리면 400")
+    void badMonth() throws Exception {
+        mockMvc.perform(get("/api/products/101/departures")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/products/101/departures?month=2026-13"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+}

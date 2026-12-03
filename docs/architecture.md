@@ -1,0 +1,215 @@
+# 아키텍처
+
+> - 기준: 팀 스택(2026-12-02). 프로그램이 어떻게 나뉘고 요청이 어디로 흐르는지 한 장에 모은다. 작업 규칙은 [AGENTS.md](../AGENTS.md), 실행 방법은 [README.md](../README.md).
+> - 지금 있는 것(서버 뼈대 + 상품 조회 본보기)과 아직 정하지 않은 것을 나눠 적는다. 정하지 않은 것은 **[미확정]**, 정해 두고 확인받지 않은 것은 **[가정]**이다.
+> - 그림은 Mermaid로 그렸다. GitHub에서 그림으로 보인다.
+
+## 1. 한눈에 보기
+
+프로그램은 둘이고 DB는 하나다. 화면은 브라우저에서 도는 React 앱 하나(고객 화면 + 관리자 화면 `/admin`)이고, 서버를 HTTP(JSON)로 부른다. DB는 서버만 만진다.
+
+```mermaid
+flowchart LR
+  customer(["고객 (브라우저)"])
+  staff(["직원 (브라우저)"])
+
+  subgraph web["화면 — frontend/"]
+    app["React 앱 하나<br/>고객 화면 · 관리자 화면(/admin)"]
+  end
+
+  subgraph api["서버 — backend/"]
+    boot["Spring Boot<br/>/api/** · /api/admin/**"]
+  end
+
+  db[("PostgreSQL<br/>표: db/ 스크립트")]
+
+  customer --> app
+  staff --> app
+  app -- "API 호출 (JSON)" --> boot
+  boot -- "JPA" --> db
+
+  files[("파일 저장소<br/>[미확정] T4")]
+  ext["소셜 로그인 · 카드결제 테스트 · 알림톡<br/>(P2)"]
+  boot -.-> files
+  boot -.-> ext
+```
+
+점선은 아직 없는 것이다(7장).
+
+| 구성 | 폴더 | 기술·판 | 하는 일 |
+|---|---|---|---|
+| 화면 | `frontend/` | React 19, Vite, react-router, JavaScript(JSX) | 고객 화면(상품·예약·게시판)과 관리자 화면(`/admin` — 상품·출발일·예약 관리)을 한 앱에 둔다 |
+| 서버 | `backend/` | Spring Boot 4.2, Java 21, Spring Data JPA, Spring Security, Gradle | 업무 규칙과 API. REST API만 만들고 화면을 그리지 않는다 |
+| DB | `db/`, `docker-compose.yml` | PostgreSQL 18(도커 `postgres:18-alpine`) | 표 구조와 예시 데이터는 번호 붙은 SQL 스크립트로 만든다(4장) |
+
+- 주소 규칙: 고객 화면이 부르는 API는 `/api/{자원}`, 관리자 화면이 부르는 API는 `/api/admin/{자원}`이다. 주소에 판 번호를 넣지 않는다([api/README.md](api/README.md) 3.1).
+- 응답 모양 하나: 모든 API가 `{ success, data, error: { code, message, fieldErrors } }` + HTTP 상태 코드로 답한다. 서버는 `common/response/ApiResponse`로 만들고, 화면은 `src/api/client.js` 한 곳에서 이 모양을 푼다([api/README.md](api/README.md) 3.3).
+
+### Spring Legacy와 다른 점
+
+| Legacy(XML 설정·JSP·Tomcat 배포) | 이 프로젝트 |
+|---|---|
+| 톰캣을 따로 설치하고 WAR를 올린다 | 서버가 톰캣을 품고 `./gradlew bootRun` 또는 jar 하나로 켜진다 |
+| JSP가 같은 서버에서 HTML을 만든다 | 화면은 따로 만든 React 앱이고, 서버는 JSON만 돌려준다 |
+| XML로 빈·DB 연결을 적는다 | 자동 설정 + `application.yml`. 사람마다 다른 값은 `.env` |
+| MyBatis 매퍼 XML에 SQL을 쓴다 | JPA 엔티티 + Repository. 조회는 JPA 메서드·JPQL·Specification(3.2) |
+| 로그인 확인을 필터·인터셉터로 직접 짠다 | Spring Security 설정 한 곳(`common/config/SecurityConfig`)에서 주소별로 막는다 |
+
+## 2. 화면 — 브라우저에서 도는 앱 하나
+
+| 무엇 | 어디 |
+|---|---|
+| 고객 화면 | `src/pages/<영역>/` |
+| 관리자 화면 | `src/pages/admin/<영역>/` (주소 `/admin/…`) |
+| 함께 쓰는 부품 | `src/components/` |
+| 서버 호출 | `src/api/client.js`(공통 응답 풀기·오류) + `src/api/<영역>.js`(API 함수) |
+| 가짜 데이터 | `src/mocks/<영역>.js` |
+
+- 화면은 `src/api/<영역>.js`의 함수만 부른다. 서버가 아직 없으면 같은 함수가 가짜 데이터를 돌려준다. 그래서 서버가 붙어도 화면 코드는 고치지 않는다([api/README.md](api/README.md) 2장).
+- 개발 중에는 Vite 개발 서버(`npm run dev`, 5173)가 `/api` 요청을 서버(8080)로 넘긴다(Vite 프록시). 브라우저는 화면과 API를 같은 주소로 보므로 세션 쿠키가 그대로 오가고 CORS 설정이 필요 없다.
+- GET이 아닌 요청은 **로그인 요청부터** `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 머리글로 보낸다(CSRF 막기, 3.3). 쿠키가 아직 없으면 먼저 GET 하나(예: `GET /api/ping`)를 불러 받는다. 로그인·로그아웃 응답이 새 토큰을 주므로 늘 가장 최근 쿠키 값을 쓴다. 이 처리는 `src/api/client.js`가 한 곳에서 한다.
+- 브라우저에서 그리는 앱이라 서버가 상품 화면의 HTML을 그려 보내지 않는다. 검색 노출을 어떻게 할지는 [미확정]이다([requirements.md](requirements.md) 6장).
+- 비회원 예약 조회 확인 토큰(`X-Reservation-Token`, [api/reservation.md](api/reservation.md) 1.2)을 화면이 어디에 둘지는 [미확정].
+
+## 3. 서버 안의 구조
+
+### 3.1 패키지 — 영역 안에 계층
+
+패키지는 `com.ieumtour.<영역>.<계층>`이다([AGENTS.md](../AGENTS.md) 「폴더·이름」). 영역은 `product`·`reservation`·`member`·`content`이고, 여럿이 함께 쓰는 것은 `common`에 둔다. 지금 있는 영역은 `product` 하나(본보기)다.
+
+```mermaid
+flowchart TB
+  subgraph c["common — 여러 영역이 함께 쓰는 것"]
+    direction LR
+    ccfg["config<br/>보안 · 시계 · JSON"]
+    cexc["exception<br/>ErrorCode · BusinessException · GlobalExceptionHandler"]
+    cres["response<br/>ApiResponse"]
+    cetc["entity · util · controller(ping)"]
+  end
+
+  subgraph p["product — 상품 영역 (본보기)"]
+    direction TB
+    ctrl["controller<br/>ProductController · AdminProductController"]
+    svc["service<br/>ProductService · AdminProductService · ProductErrorCode"]
+    repo["repository<br/>JPA Repository · ProductSpecs"]
+    ent["entity<br/>Product · Departure · Category … 코드 enum"]
+    dto["dto<br/>명세 이름의 record"]
+    ctrl --> svc
+    svc --> repo
+    repo --> ent
+    ctrl -.-> dto
+    svc -.-> dto
+  end
+
+  next["다음 영역<br/>reservation · member · content"] -. "같은 모양으로" .-> p
+  p --> c
+```
+
+- 다른 영역의 기능이 필요하면 그 영역 Service의 public 메서드를 부른다. Controller끼리 부르지 않는다([AGENTS.md](../AGENTS.md) 「수정 범위」).
+- 응답 record 이름은 API 명세의 이름과 같다. 엔티티와 이름이 겹치면 `…Response`를 붙인다(`CategoryResponse`).
+
+### 3.2 조회와 쓰기
+
+- 조회는 JPA 메서드와 JPQL(`@Query`)로 쓴다. 검색 조건이 여럿이면 Specification을 쓴다(`product/repository/ProductSpecs`). SQL을 직접 쓰는 native 쿼리는 쓰지 않고, 꼭 필요하면 PR에 이유를 적는다.
+- 고객 상품 목록은 조건에 맞는 상품을 모두 읽어 서비스에서 최저가·다음 출발일을 붙이고 정렬·쪽 나누기를 한다. 보이는 상품이 많아야 수백 개라서다 [가정]. 계속 늘어나는 목록(예약 등)은 이렇게 하지 않고 DB에서 쪽을 나눈다.
+- 응답을 만드는 동안 DB 연결을 붙잡지 않는다(`open-in-view: false`). 지연 로딩은 서비스(트랜잭션) 안에서 끝낸다.
+- `@Transactional`은 Service에 붙인다. 외부 호출(결제 승인·메일·알림)은 트랜잭션 안에서 하지 않는다([AGENTS.md](../AGENTS.md) 「핵심 로직(예약·좌석·결제·로그인)」).
+
+### 3.3 요청 하나가 지나는 곳
+
+```mermaid
+flowchart LR
+  req["HTTP 요청"] --> sec["Spring Security<br/>/api/admin/** 은 관리자만 · CSRF 확인"]
+  sec --> ctrl["Controller"]
+  ctrl --> svc["Service<br/>트랜잭션"]
+  svc --> repo["Repository"]
+  repo --> db[("PostgreSQL")]
+  svc -- "성공" --> ok["ApiResponse.ok(data)"]
+  svc -- "BusinessException" --> geh["GlobalExceptionHandler<br/>ErrorCode → 상태 코드 + 오류 응답"]
+  sec -- "401 · 403" --> err["오류 응답 JSON"]
+```
+
+- 오류 응답의 모양은 하나다. 컨트롤러·서비스에서 난 오류는 `GlobalExceptionHandler`가, 로그인·권한 오류(401·403)는 보안 필터(`SecurityConfig`)가 같은 모양으로 쓴다. 영역마다 `ErrorCode`를 구현한 enum(`ProductErrorCode`)을 두고, 서비스는 `BusinessException`을 던지기만 한다. 여러 영역이 같이 쓰는 코드는 `CommonErrorCode`(`INVALID_INPUT`·`UNAUTHORIZED`·`FORBIDDEN` 등)다.
+- 날짜·시각: DB `timestamptz` → 엔티티 `Instant` → 응답 `OffsetDateTime`(`+09:00`, `KoreaTime.toApi`). "오늘·지금"은 주입한 `Clock`(한국 시간, `ClockConfig`)으로 정해 시험에서 시계를 고정한다.
+- 로그인: Spring Security 세션 방식이다. `POST /api/admin/login`(JSON이 아니라 폼 값 `username`·`password`, CSRF 머리글 필요)이 맞으면 서버 세션에 로그인 정보를 담고 브라우저는 세션 쿠키를 받는다. 로그아웃은 `POST /api/admin/logout`. 주소는 [가정]이고 회원·운영 명세(A-01)를 쓸 때 맞춘다.
+- 권한: `/api/admin/**`는 관리자 역할만 통과한다. 로그인하지 않았으면 `401`, 권한이 없으면 `403`을 공통 응답 JSON으로 돌려준다. 데이터마다 다른 권한(내 예약 등)은 Service에서 확인한다.
+- CSRF: 서버가 `XSRF-TOKEN` 쿠키를 주고, 화면은 GET이 아닌 요청에 그 값을 `X-XSRF-TOKEN` 머리글로 보낸다. 세션 쿠키로 로그인하므로 CSRF 보호를 끄지 않는다.
+- 관리자 계정 표(ADMIN_USER)가 생기기 전까지는 `.env`의 개발용 관리자 계정(`DEV_ADMIN_…`) 하나로 로그인한다.
+
+## 4. 데이터
+
+### 4.1 표 구조는 `db/` 스크립트가 원본이다
+
+```mermaid
+flowchart LR
+  erd["erd.md<br/>설계 · 이유"] --> sql["db/NN_*.sql<br/>표 구조"]
+  sample["db/NN_*_sample.sql<br/>개발용 예시 데이터"]
+  sql --> dev["docker compose<br/>DB를 처음 만들 때 차례로 돈다"]
+  sample --> dev
+  sql --> test["Testcontainers<br/>시험 DB를 띄울 때 돈다"]
+  sql --> jpa["JPA 엔티티<br/>ddl-auto: none — 표를 만들지 않는다"]
+```
+
+- 표를 만드는 것은 `db/`의 SQL 스크립트이고, JPA는 표를 만들지 않는다(`ddl-auto: none`). 엔티티는 표·칸 이름을 `@Table`·`@Column`으로 적는다.
+- 표를 바꿀 때는 새 번호 파일을 더한다. `main`에 병합된 스크립트는 고치지 않는다(이미 돌린 PC와 어긋난다 — [AGENTS.md](../AGENTS.md) 「DB」). 표·칸을 더하거나 바꾸는 PR은 [erd.md](erd.md)도 같이 고친다.
+- 다국어(P2)는 원문 표를 그대로 두고 표마다 번역 표 `{원문 표}_TRANSLATION`을 더한다([erd.md](erd.md) 4장).
+
+### 4.2 DB가 있는 곳
+
+| 쓰임 | DB | 표를 만드는 것 | 예시 데이터 |
+|---|---|---|---|
+| 내 컴퓨터 개발 | `docker compose`의 PostgreSQL(`localhost:5433`) | DB 컨테이너를 처음 만들 때 `db/` 스크립트 | `db/*_sample.sql` |
+| 시험(`./gradlew build`) | Testcontainers가 띄우는 PostgreSQL(`support/TestcontainersConfig`) | 시험 DB를 띄울 때 `db/` 스크립트 | API 시험은 넣지 않고 시험마다 자기 데이터를 넣는다. 스크립트 시험(`DbScriptsTest`)만 예시 데이터까지 돌려 본다 |
+| 운영 | [미확정] 6장 | [미확정] | 넣지 않는다 |
+
+- 시험도 진짜 PostgreSQL로 돈다. 좌석 잠금처럼 DB마다 동작이 다른 부분이 핵심이라서다. 그래서 `./gradlew build`에는 도커가 켜져 있어야 한다.
+- 호스트 포트가 5432가 아니라 5433인 것은 PC에 따로 설치한 PostgreSQL과 겹치지 않게 하려는 것이다.
+- 스크립트는 DB 볼륨이 비어 있을 때만 돈다. 새 스크립트가 들어오면 그 파일만 SQL 도구로 돌리거나 DB를 새로 만든다(`docker compose down -v` — 로컬 데이터가 모두 지워진다).
+
+### 4.3 개발용 예시 데이터
+
+- `db/02_product_sample.sql`이 카테고리·상품·출발건 예시를 넣는다. 출발건은 DB를 만든 날부터 120일 치라, 날이 많이 지나면 DB를 새로 만든다.
+- 예시 상품 그림은 서버가 `/dev-images/`로 내준다(`backend/src/main/resources/static/dev-images/`).
+- 화면의 가짜 데이터(`src/mocks/`)는 예시 데이터와 번호·값을 맞춘다 [가정].
+
+## 5. 개발 환경과 검사
+
+```mermaid
+flowchart LR
+  subgraph pc["개발자 컴퓨터"]
+    direction LR
+    f["화면<br/>npm run dev :5173"]
+    s["서버<br/>./gradlew bootRun :8080"]
+    d[("PostgreSQL :5433<br/>docker compose")]
+    f -- "/api (Vite 프록시)" --> s
+    s --> d
+  end
+  env[".env<br/>(저장소 맨 위)"] -.-> s
+  env -.-> d
+```
+
+- 저장소 맨 위 `.env` 하나를 Docker Compose와 서버가 같이 읽는다(`.env.example`을 복사). 값은 커밋하지 않는다.
+- 판 고정: Java 21, PostgreSQL 18(이미지 태그).
+- 끝났다고 보고하기 전에 서버는 `./gradlew build`(시험 포함), 화면은 `npm run lint`와 `npm run build`를 통과시킨다([AGENTS.md](../AGENTS.md) 「실행·확인」).
+- PR마다 도는 자동 검사(CI)는 [미확정: 준비 중].
+
+## 6. 배포 [미확정]
+
+아직 배포 방법을 정하지 않았다.
+
+- 화면은 빌드하면 정적 파일(HTML·JS)만 남는다. 어디서 내줄지, 화면과 API를 한 도메인에 묶을지는 배포를 정할 때 정한다.
+- 서버는 국내 지역 [가정: 개인정보 국외 이전 고지를 피한다], DB는 매일 자동 백업([requirements.md](requirements.md) 6장).
+
+## 7. 아직 정하지 않은 것
+
+| 항목 | 지금 | 근거 |
+|---|---|---|
+| 파일 저장(그림 업로드) | [미확정] 오브젝트 스토리지 + CDN 후보. 지금 그림은 예시 데이터의 주소뿐 | [mvp-scope.md](mvp-scope.md) T4 |
+| 호스팅·배포 | [미확정] 6장 | mvp-scope T5 |
+| 리치텍스트 편집기 | [미확정] 저장 때 허용 태그만 남긴다 | mvp-scope T7 |
+| 좌석 동시성 제어 | 조건부 UPDATE / 비관적 잠금 중 예약 담당이 골라 PR에 쓴다 | mvp-scope T9, [erd.md](erd.md) 5.2 |
+| 백업·오류 알림 | 매일 백업. 오류 알림 방법은 [미확정] | mvp-scope T10 |
+| 외부 연동 | 소셜 로그인(카카오·네이버·구글), 카드결제 테스트 연동, 알림톡. 개발 중에는 시험 API로 확인한다 | [mvp-scope.md](mvp-scope.md) 0장·2장 |
+| 비회원 조회 확인 토큰을 화면이 둘 곳 | [미확정] | 2장 |
+| 상품 화면 검색 노출 | [미확정] | 2장 |
+| 자동 검사(CI) | [미확정: 준비 중] | 5장 |

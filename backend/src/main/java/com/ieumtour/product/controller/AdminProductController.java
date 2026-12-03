@@ -1,0 +1,37 @@
+package com.ieumtour.product.controller;
+
+import com.ieumtour.common.response.ApiResponse;
+import com.ieumtour.product.dto.AdminCategory;
+import com.ieumtour.product.dto.AdminProductListItem;
+import com.ieumtour.product.dto.AdminProductSearchCondition;
+import com.ieumtour.product.service.AdminProductService;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PagedModel;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 관리자 화면의 상품 API. 명세: docs/api/product.md 3장.
+ * 주소가 {@code /api/admin/**}라서 관리자로 로그인해야 부를 수 있다({@code SecurityConfig}). 여기서 따로 확인하지 않는다.
+ */
+@RestController
+@RequiredArgsConstructor
+public class AdminProductController {
+
+    private final AdminProductService adminProductService;
+
+    /** 상품 목록(A-10): {@code ?q=제주&status=ON_SALE&status=DRAFT&page=0&size=10&sort=displayOrder,asc} */
+    @GetMapping("/api/admin/products")
+    public ApiResponse<PagedModel<AdminProductListItem>> list(
+            AdminProductSearchCondition condition, Pageable pageable) {
+        return ApiResponse.ok(new PagedModel<>(adminProductService.getProducts(condition, pageable)));
+    }
+
+    /** 카테고리 나무(A-10 카테고리로 찾기, A-16). 개수가 정해진 목록이라 쪽을 나누지 않는다. */
+    @GetMapping("/api/admin/categories")
+    public ApiResponse<List<AdminCategory>> categories() {
+        return ApiResponse.ok(adminProductService.getCategories());
+    }
+}

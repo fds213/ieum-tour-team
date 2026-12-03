@@ -1,0 +1,23 @@
+.badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.guaranteed {
+  background: var(--accent-600);
+  color: #fff;
+}
+.open {
+  background: var(--brand-50);
+  color: var(--brand-700);
+  box-shadow: inset 0 0 0 1px var(--brand-200);
+}
+.closed {
+  background: var(--gray-100);
+  color: var(--gray-600);
+}

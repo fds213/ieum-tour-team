@@ -1,0 +1,123 @@
+import {
+  bookingDepartureMock,
+  cancelRequestMock,
+  createReservationMock,
+  DEMO_PHONE,
+  DEMO_RESERVATIONS,
+  lookupReservationMock,
+  reservationDetailMock,
+} from '../mocks/reservation.js'
+import { api, isMocked, mockResponse } from './client.js'
+
+/** 서버가 거절했을 때 오는 오류(status·code·message·fieldErrors). 화면이 client.js 를 직접 가져오지 않게 여기서 내보낸다 */
+export { ApiError } from './client.js'
+
+/*
+ * 예약 영역 API (신청서용 출발건·예약 신청·비회원 조회·예약 상세·취소 요청). 명세: docs/api/reservation.md
+ * — 칸을 바꾸려면 명세부터 고친다. 응답 칸 이름은 명세의 이름 그대로다.
+ * 서버 API가 아직 없어 client.js 의 MOCK_DOMAINS 에 'reservation' 이 있다 — 서버를 만들면 거기서 지운다.
+ *
+ * 조회 확인(accessToken)을 브라우저 어디에 두는지는 pages/reservation/reservationAccess.js 가 정한다.
+ * 이 파일의 함수는 받은 토큰을 머리글(X-Reservation-Token)로 보낼 뿐이다.
+ */
+
+// ── 화면이 따로 처리하는 오류 코드 (명세의 오류 표) ─────────────────
+// 가짜 데이터(mocks/reservation.js)가 같은 이름의 글을 쓴다. 이름을 바꾸면 둘 다 바꾼다.
+
+/** 없거나 보이지 않는 출발건(404) */
+export const DEPARTURE_NOT_FOUND = 'DEPARTURE_NOT_FOUND'
+/** 남은 자리가 신청 인원보다 적다(409) */
+export const DEPARTURE_FULL = 'DEPARTURE_FULL'
+/** 그 사이 마감됐다(409) */
+export const DEPARTURE_NOT_BOOKABLE = 'DEPARTURE_NOT_BOOKABLE'
+/** 화면이 본 총액과 서버 계산이 다르다(409) */
+export const RESERVATION_PRICE_CHANGED = 'RESERVATION_PRICE_CHANGED'
+/** 예약번호와 휴대폰이 맞지 않는다(404) */
+export const RESERVATION_LOOKUP_FAILED = 'RESERVATION_LOOKUP_FAILED'
+/** 조회 시도 횟수를 넘었다(429) */
+export const RESERVATION_LOOKUP_LIMITED = 'RESERVATION_LOOKUP_LIMITED'
+/** 조회 확인이 없거나 만료됐다(403) */
+export const RESERVATION_ACCESS_DENIED = 'RESERVATION_ACCESS_DENIED'
+/** 취소 요청을 할 수 없는 상태다(409) */
+export const RESERVATION_INVALID_STATUS = 'RESERVATION_INVALID_STATUS'
+
+/** 조회 확인(accessToken)을 보내는 요청 머리글 이름 (명세 1.2) */
+export const ACCESS_TOKEN_HEADER = 'X-Reservation-Token'
+
+// ── 고객 화면 ───────────────────────────────────────────────────
+
+/**
+ * 신청서(C-10)용 출발건. 없거나 보이지 않으면 ApiError(404, DEPARTURE_NOT_FOUND). 예약할 수 없는 출발건도 돌려준다(bookable 거짓).
+ * 응답(BookingDeparture): 출발건 한 줄(ProductDeparture)의 모든 칸 — id, departureDate, returnDate, startTime, departurePlace,
+ *   flightInfo, status, remainingPax, bookable, bookingDeadline, prices — 에 더해
+ *   productId, productName, thumbnailUrl, regionType, nights, days, depositType, depositAmount, depositRate, balanceDueDays,
+ *   paymentPlans(["FULL"] 또는 ["FULL", "DEPOSIT"] — 지금 고를 수 있는 결제 방식)
+ */
+export function getBookingDeparture(id) {
+  if (isMocked('reservation')) return mockResponse(() => bookingDepartureMock(id))
+  return api.get(`/api/departures/${id}`)
+}
+
+/**
+ * 예약 신청(C-10). 성공하면 C-11 로 간다.
+ * request(ReservationCreateRequest): departureId, paymentPlan("FULL"·"DEPOSIT"), expectedTotalAmount(화면이 보여 준 총액),
+ *   bookerName, bookerPhone, bookerEmail, travelers: [{ ageType, name, birthDate, gender("MALE"·"FEMALE"), phone, email }],
+ *   customerRequest(없으면 null), agreedTermIds([약관 id])
+ * 응답(ReservationCreated): reservationNo, accessToken, accessExpiresAt
+ * 오류: 400 INVALID_INPUT(fieldErrors — 칸 이름은 travelers[0].birthDate 모양), 404 DEPARTURE_NOT_FOUND,
+ *   409 DEPARTURE_FULL · DEPARTURE_NOT_BOOKABLE · RESERVATION_PRICE_CHANGED
+ */
+export function createReservation(request) {
+  if (isMocked('reservation')) return mockResponse(() => createReservationMock(request))
+  return api.post('/api/reservations', request)
+}
+
+/**
+ * 비회원 예약 조회 확인(C-12). request: { reservationNo, bookerPhone }
+ * 응답(ReservationAccess): reservationNo(정리한 값), accessToken, accessExpiresAt
+ * 오류: 400 INVALID_INPUT, 404 RESERVATION_LOOKUP_FAILED(맞지 않음), 429 RESERVATION_LOOKUP_LIMITED(횟수 초과)
+ */
+export function lookupReservation(request) {
+  if (isMocked('reservation')) return mockResponse(() => lookupReservationMock(request))
+  return api.post('/api/reservations/lookup', request)
+}
+
+/**
+ * 예약 상세(C-11, C-13, C-14). 조회 확인이 없거나 만료되면 ApiError(403, RESERVATION_ACCESS_DENIED).
+ * 응답(ReservationDetail): reservationNo, status, paymentStatus, paymentPlan, requestedAt, confirmedAt, cancelRequestedAt,
+ *   cancelReason, cancelable, departure: { id, productId, productName, thumbnailUrl, nights, days, departureDate, returnDate,
+ *   startTime, departurePlace, flightInfo }, paxAdult, paxChild, paxInfant, totalAmount, depositAmount, paidAmount,
+ *   depositDueAt, balanceDueAt, nextPayment({ paymentType, amount, dueAt } 또는 null), payments: [{ paymentType, amount, paidAt }],
+ *   bookerName, bookerPhone(가린 값), bookerEmail(가린 값), customerRequest,
+ *   travelers: [{ ageType, name, birthDate, gender, price }], cancelPolicyHtml
+ */
+export function getReservation(reservationNo, accessToken) {
+  if (isMocked('reservation')) return mockResponse(() => reservationDetailMock(reservationNo, accessToken))
+  return api.get(`/api/reservations/${encodeURIComponent(reservationNo)}`, {
+    headers: { [ACCESS_TOKEN_HEADER]: accessToken },
+  })
+}
+
+/**
+ * 취소 요청(C-14). reason 은 취소 사유(1–500자).
+ * 응답(CancelRequestResult): reservationNo, status("CANCEL_REQUESTED"), cancelRequestedAt(접수 시각 — 서버 시각)
+ * 오류: 400 INVALID_INPUT(reason), 403 RESERVATION_ACCESS_DENIED, 409 RESERVATION_INVALID_STATUS
+ */
+export function requestCancel(reservationNo, accessToken, reason) {
+  if (isMocked('reservation')) return mockResponse(() => cancelRequestMock(reservationNo, accessToken, reason))
+  return api.post(
+    `/api/reservations/${encodeURIComponent(reservationNo)}/cancel-request`,
+    { reason },
+    { headers: { [ACCESS_TOKEN_HEADER]: accessToken } },
+  )
+}
+
+/**
+ * 예약 조회(C-12)에 보여 줄 시험용 예약(docs/ui/customer.md C-12 의 4). 서버 API 가 아니다 —
+ * 가짜 데이터로 돌 때만 { phone, reservations: [{ reservationNo, state }] }, 실제 서버로 돌 때는 null.
+ * 화면이 mocks/ 를 직접 가져오지 않게 여기서 건넨다.
+ */
+export function getLookupDemo() {
+  if (!isMocked('reservation')) return null
+  return { phone: DEMO_PHONE, reservations: DEMO_RESERVATIONS }
+}

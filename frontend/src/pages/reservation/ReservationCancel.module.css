@@ -1,0 +1,83 @@
+/* C-14 취소 요청(ReservationCancel.jsx)만 쓰는 모양 */
+
+/* 취소할 예약: 예약번호·상태 줄 */
+.target {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--gray-100);
+  color: var(--gray-700);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+@media (min-width: 40rem) {
+  .detailButton {
+    width: 14rem;
+  }
+}
+
+/* 사유 입력 */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  color: var(--gray-700);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+.confirm input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  margin: 0.25rem 0 0;
+  accent-color: var(--accent-600);
+}
+.buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+@media (min-width: 40rem) {
+  .buttons {
+    flex-direction: row-reverse;
+  }
+}
+.submit,
+.back {
+  display: flex;
+  height: 3rem;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1.5rem;
+  border-radius: 0.75rem;
+}
+.submit {
+  border: 0;
+  background: var(--accent-600);
+  color: #fff;
+  font-weight: 700;
+}
+.submit:hover {
+  background: var(--accent-700);
+}
+.submit:disabled {
+  cursor: not-allowed;
+  background: var(--gray-300);
+}
+.back {
+  box-shadow: 0 0 0 1px var(--gray-300);
+  color: var(--gray-700);
+  font-weight: 600;
+}
+.back:hover {
+  background: var(--gray-50);
+}

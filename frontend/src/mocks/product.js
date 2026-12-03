@@ -1,0 +1,925 @@
+import { ApiError } from '../api/client.js'
+import { addDays, dayOfWeek, koreaToday } from '../utils/dates.js'
+import { noticeListMock } from './content.js'
+
+/*
+ * 상품 영역의 가짜 데이터. 서버가 없을 때 src/api/product.js 의 함수가 이 값을 돌려준다.
+ *
+ * - 번호·값은 서버 예시 데이터(db/02_product_sample.sql)와 같다. 그래서 서버를 붙여도 화면에 보이는 것이 같다.
+ *   예시 데이터를 고치면 이 파일도 같이 고친다.
+ * - 출발건은 오늘(한국 날짜)부터 120일 치를 SQL 과 같은 규칙(makeDeparture)으로 만든다 → 언제 열어도 출발일이 있다.
+ *   서버 DB 는 DB 를 만든 날부터 120일 치라서, DB 를 오래 쓰면 마지막 달 근처가 조금 다를 수 있다.
+ * - "보이는 상품·예약할 수 있는 출발건·최저가" 같은 서버 규칙(docs/api/product.md 1장)을 흉내 낸다.
+ *   이 파일과 명세가 다르면 명세가 맞다.
+ * - 함수의 now 는 "지금"이다. 시험할 때 날짜를 고정하려고 받는다. 화면에서는 넘기지 않는다.
+ */
+
+// ── 카테고리 (erd.md CATEGORY) ──────────────────────────────────
+
+const CATEGORIES = [
+  { id: 1, parentId: null, name: '국내여행', displayOrder: 1, visible: true },
+  { id: 2, parentId: null, name: '해외여행', displayOrder: 2, visible: true },
+  { id: 3, parentId: null, name: '체험', displayOrder: 3, visible: true },
+  { id: 11, parentId: 1, name: '화성', displayOrder: 1, visible: true },
+  { id: 12, parentId: 1, name: '제주', displayOrder: 2, visible: true },
+  { id: 13, parentId: 1, name: '서울', displayOrder: 3, visible: true },
+  { id: 14, parentId: 1, name: '강원', displayOrder: 4, visible: true },
+  { id: 21, parentId: 2, name: '일본', displayOrder: 1, visible: true },
+  { id: 22, parentId: 2, name: '동남아', displayOrder: 2, visible: true },
+  { id: 23, parentId: 2, name: '몽골', displayOrder: 3, visible: true },
+]
+
+// ── 상품 (erd.md TRAVEL_PRODUCT·PRODUCT_IMAGE·PRODUCT_ITINERARY) ──
+
+const CANCEL_DOMESTIC =
+  '<p>(예시) 국내여행 표준약관과 소비자분쟁해결기준에 따릅니다.</p><ul><li>여행 시작 5일 전까지 알리면: 전액 환불</li><li>2일 전까지: 여행요금의 10% 공제</li><li>1일 전까지: 20% 공제</li><li>당일: 30% 공제</li></ul>'
+const CANCEL_OVERSEAS =
+  '<p>(예시) 국외여행 표준약관과 소비자분쟁해결기준에 따릅니다.</p><ul><li>여행 시작 30일 전까지 알리면: 계약금 환불</li><li>20일 전까지: 여행요금의 10% 배상</li><li>10일 전까지: 15% 배상</li><li>8일 전까지: 20% 배상</li><li>1일 전까지: 30% 배상</li><li>당일: 50% 배상</li></ul><p>항공권 발권 뒤에는 항공사 규정에 따른 수수료가 더해질 수 있습니다.</p>'
+
+/** 연령 구분의 기본 나이 기준. 상품마다 다르면 그 상품의 가격에 따로 적는다 */
+const ADULT_12 = '만 12세 이상'
+const CHILD_2_12 = '만 2세 이상 12세 미만'
+const INFANT_2 = '만 2세 미만'
+
+/** 마지막으로 고친 시각(관리자 목록). 서버는 DB 를 만든 시각이라 PC 마다 다르다 */
+const UPDATED_AT = '2026-12-01T09:00:00+09:00'
+
+/** 상품 그림. 서버가 내보내는 예시 그림(backend/src/main/resources/static/dev-images) — 서버(8080)가 켜져 있어야 보인다 */
+function images(productId, altTexts) {
+  return altTexts.map((altText, i) => ({
+    imageType: i === 0 ? 'THUMBNAIL' : 'GALLERY',
+    fileUrl: `http://localhost:8080/dev-images/${productId}-${i}.svg`,
+    altText,
+  }))
+}
+
+/** 하루 일정. meals = [아침, 점심, 저녁] */
+function day(dayNo, title, contentHtml, hotel, [mealBreakfast, mealLunch, mealDinner]) {
+  return { dayNo, title, contentHtml, hotel, mealBreakfast, mealLunch, mealDinner }
+}
+
+/** 출발건의 연령별 기본 1인 가격 */
+function price(ageType, amount, ageRuleText) {
+  return { ageType, price: amount, ageRuleText }
+}
+
+/*
+ * plan: 출발건을 만드는 규칙(실제로는 관리자가 출발일을 등록한다 — A-21, A-22).
+ *   weekdays: 출발 요일(0 = 일요일) · startTimes: 회차 시작 시각(회차가 없으면 [null]) · maxPax: 정원
+ *   deadlineDaysBefore: 출발 며칠 전 18:00에 마감하나(null 이면 마감일시 없음 — 출발일 전날까지)
+ *   peak: 12/20–1/3 출발이면 15% 더함 · weekendExtra: 금·토 출발이면 10% 더함 · prices: 기본 가격
+ */
+const PRODUCTS = [
+  {
+    id: 1,
+    productCode: 'HS-001',
+    categoryId: 11,
+    name: '제부도 바닷길과 서해 낙조 당일여행',
+    summary: '하루 두 번 열리는 바닷길을 건너 제부도를 걷고, 궁평항 해넘이까지',
+    productType: 'PACKAGE',
+    regionType: 'DOMESTIC',
+    countryRegion: '경기 화성 서신면',
+    nights: 0,
+    days: 1,
+    depositType: 'FIXED',
+    depositAmount: 20000,
+    depositRate: null,
+    balanceDueDays: 3,
+    highlightsHtml:
+      '<ul><li>물때에 맞춰 건너는 제부도 바닷길</li><li>제부도 해안 데크길과 빨간 등대</li><li>궁평항 해넘이</li></ul>',
+    detailHtml:
+      '<p>화성 서쪽 바다를 하루에 돌아보는 당일 여행입니다. 바닷길이 열리는 시간에 맞춰 일정을 짭니다.</p><p>물때에 따라 일정 순서가 바뀔 수 있습니다.</p>',
+    includedHtml: '<ul><li>전용 버스</li><li>점심 (바지락 칼국수)</li><li>여행자 보험</li></ul>',
+    excludedHtml: '<ul><li>저녁 식사</li><li>개인 경비</li></ul>',
+    noticeHtml: '<h4>모이는 곳</h4><p>화성시청 정문 앞, 오전 8시 30분</p><h4>준비물</h4><p>바람막이, 편한 신발</p>',
+    cancelPolicyHtml: CANCEL_DOMESTIC,
+    status: 'ON_SALE',
+    visible: true,
+    displayOrder: 3,
+    images: images(1, ['제부도 바닷길', '제부도 해안 데크길', '궁평항 해넘이']),
+    itineraries: [
+      day(
+        1,
+        '화성시청 → 제부도 → 궁평항 → 화성시청',
+        '<ul><li>08:30 화성시청 출발</li><li>10:00 제부도 바닷길 건너기</li><li>12:00 점심</li><li>14:00 해안 데크길 산책</li><li>17:00 궁평항 해넘이</li><li>19:30 화성시청 도착</li></ul>',
+        null,
+        ['불포함', '바지락 칼국수', '불포함'],
+      ),
+    ],
+    plan: {
+      weekdays: [0, 3, 6],
+      startTimes: [null],
+      maxPax: 40,
+      departurePlace: '화성시청',
+      flightInfo: null,
+      deadlineDaysBefore: 1,
+      peak: false,
+      weekendExtra: false,
+      prices: [price('ADULT', 59000, ADULT_12), price('CHILD', 49000, CHILD_2_12), price('INFANT', 0, INFANT_2)],
+    },
+  },
+  {
+    id: 2,
+    productCode: 'HS-002',
+    categoryId: 3,
+    name: '전곡항 요트 타고 서해 바다 체험',
+    summary: '전곡항 마리나에서 요트로 1시간 30분, 바다 위에서 보는 화성',
+    productType: 'ACTIVITY',
+    regionType: 'DOMESTIC',
+    countryRegion: '경기 화성 전곡항',
+    nights: 0,
+    days: 1,
+    depositType: 'RATE',
+    depositAmount: null,
+    depositRate: 30,
+    balanceDueDays: 1,
+    highlightsHtml: '<ul><li>회차별 12명 정원의 세일링 요트</li><li>선장님이 들려주는 서해 이야기</li></ul>',
+    detailHtml: '<p>전곡항 마리나에서 출발해 누에섬 앞바다까지 다녀오는 요트 체험입니다. 회차를 골라 신청합니다.</p>',
+    includedHtml: '<ul><li>요트 승선</li><li>구명조끼</li><li>음료 1잔</li></ul>',
+    excludedHtml: '<ul><li>교통편 (전곡항까지 각자 오셔야 합니다)</li></ul>',
+    noticeHtml:
+      '<h4>모이는 곳</h4><p>전곡항 마리나 매표소 앞, 시작 20분 전</p><h4>나이</h4><p>만 7세 미만은 탈 수 없습니다.</p><h4>날씨</h4><p>풍랑 특보가 나면 전액 환불합니다.</p>',
+    cancelPolicyHtml: CANCEL_DOMESTIC,
+    status: 'ON_SALE',
+    visible: true,
+    displayOrder: 5,
+    images: images(2, ['전곡항 요트', '누에섬 앞바다']),
+    itineraries: [
+      day(
+        1,
+        '전곡항 마리나 → 누에섬 앞바다 → 전곡항',
+        '<p>요트 승선 1시간 30분. 시작 시각은 회차마다 다릅니다.</p>',
+        null,
+        [null, null, null],
+      ),
+    ],
+    plan: {
+      weekdays: [0, 5, 6],
+      startTimes: ['10:00', '14:00', '16:30'],
+      maxPax: 12,
+      departurePlace: '전곡항 마리나',
+      flightInfo: null,
+      deadlineDaysBefore: null,
+      peak: false,
+      weekendExtra: false,
+      prices: [price('ADULT', 45000, '만 13세 이상'), price('CHILD', 35000, '만 7세 이상 13세 미만')],
+    },
+  },
+  {
+    id: 3,
+    productCode: 'JJ-001',
+    categoryId: 12,
+    name: '제주 동쪽 오름과 우도 3일',
+    summary: '다랑쉬오름 일출, 우도 자전거, 성산 해녀의 집까지',
+    productType: 'PACKAGE',
+    regionType: 'DOMESTIC',
+    countryRegion: '제주 동부',
+    nights: 2,
+    days: 3,
+    depositType: 'FIXED',
+    depositAmount: 100000,
+    depositRate: null,
+    balanceDueDays: 14,
+    highlightsHtml:
+      '<ul><li>다랑쉬오름에서 맞는 일출</li><li>우도 해안도로 자전거 한 바퀴</li><li>성산 해녀의 집 점심</li></ul>',
+    detailHtml: '<p>제주 동쪽의 오름과 바다를 천천히 걷는 3일입니다. 하루 걷는 거리는 6km 안팎입니다.</p>',
+    includedHtml:
+      '<ul><li>왕복 항공 (김포–제주)</li><li>숙박 2박 (2인 1실)</li><li>일정표의 식사</li><li>전용 차량·가이드</li></ul>',
+    excludedHtml: '<ul><li>1인실 추가 요금</li><li>개인 경비</li></ul>',
+    noticeHtml:
+      '<h4>준비물</h4><p>편한 운동화, 얇은 겉옷 여러 벌</p><h4>미팅 장소</h4><p>김포공항 국내선 2층 3번 출구 앞, 출발 1시간 전</p>',
+    cancelPolicyHtml: CANCEL_DOMESTIC,
+    status: 'ON_SALE',
+    visible: true,
+    displayOrder: 1,
+    images: images(3, ['다랑쉬오름 능선', '우도 해안도로', '성산일출봉']),
+    itineraries: [
+      day(
+        1,
+        '김포 → 제주, 성산',
+        '<p>제주 도착 후 성산일출봉에 오르고 섭지코지를 걷습니다.</p>',
+        '성산 바다호텔 또는 동급',
+        ['불포함', '고기국수', '흑돼지 구이'],
+      ),
+      day(2, '우도', '<p>배로 우도에 들어가 해안도로를 자전거로 돕니다.</p>', '성산 바다호텔 또는 동급', [
+        '호텔식',
+        '해녀의 집',
+        '자유식',
+      ]),
+      day(3, '다랑쉬오름 → 제주 → 김포', '<p>새벽에 다랑쉬오름에서 일출을 보고 공항으로 갑니다.</p>', null, [
+        '도시락',
+        '자유식',
+        '불포함',
+      ]),
+    ],
+    plan: {
+      weekdays: [1, 4],
+      startTimes: [null],
+      maxPax: 20,
+      departurePlace: '김포',
+      flightInfo: '가는 편 07:30 김포 출발 · 오는 편 19:40 제주 출발',
+      deadlineDaysBefore: 3,
+      peak: true,
+      weekendExtra: false,
+      prices: [price('ADULT', 489000, ADULT_12), price('CHILD', 449000, CHILD_2_12), price('INFANT', 50000, INFANT_2)],
+    },
+  },
+  {
+    id: 4,
+    productCode: 'JJ-002',
+    categoryId: 12,
+    name: '제주 올레 7·8코스 걷기 4일',
+    summary: '외돌개에서 대평포구까지, 서귀포 바닷길을 사흘에 나눠 걷는다',
+    productType: 'PACKAGE',
+    regionType: 'DOMESTIC',
+    countryRegion: '제주 서귀포',
+    nights: 3,
+    days: 4,
+    depositType: 'FIXED',
+    depositAmount: 150000,
+    depositRate: null,
+    balanceDueDays: 14,
+    highlightsHtml: '<ul><li>올레 7코스 외돌개 길</li><li>대평포구 박수기정</li></ul>',
+    detailHtml: '<p>하루 10–15km를 걷습니다. 걷기에 익숙한 분께 맞습니다.</p>',
+    includedHtml: '<ul><li>왕복 항공</li><li>숙박 3박</li><li>짐 옮기기</li></ul>',
+    excludedHtml: '<ul><li>점심·저녁</li></ul>',
+    noticeHtml: '<p>만 7세 미만은 신청할 수 없습니다.</p>',
+    cancelPolicyHtml: CANCEL_DOMESTIC,
+    status: 'ON_SALE',
+    visible: true,
+    displayOrder: 9,
+    images: images(4, ['외돌개', '박수기정']),
+    itineraries: [
+      day(1, '김포 → 제주, 서귀포', '<p>서귀포 숙소에 짐을 풀고 이중섭 거리를 걷습니다.</p>', '서귀포 게스트하우스', [
+        null,
+        null,
+        null,
+      ]),
+      day(2, '올레 7코스', null, '서귀포 게스트하우스', ['포함', null, null]),
+      day(3, '올레 8코스', null, '중문 숙소', ['포함', null, null]),
+      day(4, '제주 → 김포', null, null, ['포함', null, null]),
+    ],
+    plan: {
+      weekdays: [2],
+      startTimes: [null],
+      maxPax: 16,
+      departurePlace: '김포',
+      flightInfo: '가는 편 08:10 김포 출발 · 오는 편 18:20 제주 출발',
+      deadlineDaysBefore: 5,
+      peak: true,
+      weekendExtra: false,
+      prices: [price('ADULT', 620000, ADULT_12), price('CHILD', 590000, '만 7세 이상 12세 미만')],
+    },
+  },
+  {
+    id: 5,
+    productCode: 'SE-001',
+    categoryId: 13,
+    name: '서울 궁궐 산책과 북촌 한옥 1박 2일',
+    summary: '경복궁·창덕궁 후원을 해설과 함께 걷고, 한옥에서 하룻밤',
+    productType: 'PACKAGE',
+    regionType: 'DOMESTIC',
+    countryRegion: '서울 종로',
+    nights: 1,
+    days: 2,
+    depositType: 'FIXED',
+    depositAmount: 50000,
+    depositRate: null,
+    balanceDueDays: 7,
+    highlightsHtml: '<ul><li>창덕궁 후원 해설 관람</li><li>북촌 한옥 숙박</li></ul>',
+    detailHtml: '<p>화성에서 버스로 출발해 서울 궁궐을 돌아봅니다.</p>',
+    includedHtml: '<ul><li>전용 버스</li><li>한옥 숙박 1박</li><li>궁궐 입장료</li></ul>',
+    excludedHtml: '<ul><li>개인 경비</li></ul>',
+    noticeHtml: '<p>한옥은 방마다 화장실을 함께 씁니다.</p>',
+    cancelPolicyHtml: CANCEL_DOMESTIC,
+    status: 'ON_SALE',
+    visible: true,
+    displayOrder: 6,
+    images: images(5, ['경복궁 근정전', '북촌 한옥 골목']),
+    itineraries: [
+      day(1, '병점역 → 경복궁 → 북촌', null, '북촌 한옥 스테이', [null, '한정식', '자유식']),
+      day(2, '창덕궁 후원 → 병점역', null, null, ['한식', '자유식', null]),
+    ],
+    plan: {
+      weekdays: [6],
+      startTimes: [null],
+      maxPax: 25,
+      departurePlace: '병점역 1번 출구',
+      flightInfo: null,
+      deadlineDaysBefore: 2,
+      peak: false,
+      weekendExtra: false,
+      prices: [price('ADULT', 189000, ADULT_12), price('CHILD', 159000, CHILD_2_12), price('INFANT', 30000, INFANT_2)],
+    },
+  },
+  {
+    id: 6,
+    productCode: 'GW-001',
+    categoryId: 14,
+    name: '설악산 눈꽃과 속초 대포항 1박 2일',
+    summary: '권금성 케이블카로 오르는 겨울 설악, 대포항 회센터 저녁',
+    productType: 'PACKAGE',
+    regionType: 'DOMESTIC',
+    countryRegion: '강원 속초',
+    nights: 1,
+    days: 2,
+    depositType: 'FIXED',
+    depositAmount: 50000,
+    depositRate: null,
+    balanceDueDays: 7,
+    highlightsHtml: '<ul><li>권금성 케이블카</li><li>속초 중앙시장·대포항</li></ul>',
+    detailHtml: '<p>눈이 많이 오면 케이블카가 쉬고 신흥사 산책으로 바뀝니다.</p>',
+    includedHtml: '<ul><li>전용 버스</li><li>숙박 1박</li><li>케이블카</li></ul>',
+    excludedHtml: '<ul><li>저녁 식사</li></ul>',
+    noticeHtml: '<p>아이젠을 챙겨 주세요.</p>',
+    cancelPolicyHtml: CANCEL_DOMESTIC,
+    status: 'ON_SALE',
+    visible: true,
+    displayOrder: 7,
+    images: images(6, ['설악산 눈꽃', '대포항']),
+    itineraries: [
+      day(1, '화성시청 → 설악산', null, '속초 리조트', [null, '산채비빔밥', '자유식']),
+      day(2, '속초 중앙시장 → 화성시청', null, null, ['리조트 조식', '자유식', null]),
+    ],
+    plan: {
+      weekdays: [3, 6],
+      startTimes: [null],
+      maxPax: 35,
+      departurePlace: '화성시청',
+      flightInfo: null,
+      deadlineDaysBefore: 2,
+      peak: true,
+      weekendExtra: true,
+      prices: [price('ADULT', 219000, ADULT_12), price('CHILD', 189000, CHILD_2_12), price('INFANT', 40000, INFANT_2)],
+    },
+  },
+  {
+    id: 7,
+    productCode: 'JP-001',
+    categoryId: 21,
+    name: '오사카·교토 4일 — 료칸 1박 포함',
+    summary: '도톤보리 먹거리, 교토 기요미즈데라, 아라시야마 대나무숲과 온천 료칸',
+    productType: 'PACKAGE',
+    regionType: 'OVERSEAS',
+    countryRegion: '일본 오사카·교토',
+    nights: 3,
+    days: 4,
+    depositType: 'FIXED',
+    depositAmount: 300000,
+    depositRate: null,
+    balanceDueDays: 21,
+    highlightsHtml:
+      '<ul><li>교토 기요미즈데라와 기온 거리</li><li>아라시야마 대나무숲</li><li>온천 료칸 1박 (가이세키 저녁)</li></ul>',
+    detailHtml: '<p>오사카에서 2박, 교토 근교 료칸에서 1박 합니다. 인솔자가 함께 갑니다.</p>',
+    includedHtml:
+      '<ul><li>왕복 항공·유류할증료</li><li>숙박 3박</li><li>일정표의 식사·입장료</li><li>여행자 보험</li></ul>',
+    excludedHtml: '<ul><li>가이드·기사 경비 (1인 4만 원, 현지 지불)</li><li>개인 경비</li></ul>',
+    noticeHtml:
+      '<h4>여권</h4><p>출발일 기준 6개월 이상 남은 여권이 필요합니다. 여권 정보는 예약 확정 뒤 담당자가 따로 받습니다.</p><h4>쇼핑</h4><p>쇼핑 센터 방문 없음</p>',
+    cancelPolicyHtml: CANCEL_OVERSEAS,
+    status: 'ON_SALE',
+    visible: true,
+    displayOrder: 2,
+    images: images(7, ['도톤보리', '기요미즈데라', '아라시야마 대나무숲']),
+    itineraries: [
+      day(
+        1,
+        '인천 → 오사카',
+        '<p>간사이 공항 도착 후 오사카성과 도톤보리를 돌아봅니다.</p>',
+        '오사카 난바 호텔 또는 동급',
+        ['기내식', '오코노미야키', '자유식'],
+      ),
+      day(2, '교토', '<p>기요미즈데라, 산넨자카, 기온 거리를 걷습니다.</p>', '오사카 난바 호텔 또는 동급', [
+        '호텔식',
+        '유도후 정식',
+        '자유식',
+      ]),
+      day(3, '아라시야마 → 료칸', '<p>대나무숲과 도게쓰교를 지나 료칸으로 갑니다.</p>', '교토 근교 온천 료칸', [
+        '호텔식',
+        '소바',
+        '가이세키',
+      ]),
+      day(4, '오사카 → 인천', null, null, ['료칸 조식', '기내식', null]),
+    ],
+    plan: {
+      weekdays: [4],
+      startTimes: [null],
+      maxPax: 24,
+      departurePlace: '인천',
+      flightInfo: '가는 편 7C1302 09:10 인천 출발 · 오는 편 7C1305 15:20 간사이 출발',
+      deadlineDaysBefore: 10,
+      peak: true,
+      weekendExtra: false,
+      prices: [
+        price('ADULT', 1190000, ADULT_12),
+        price('CHILD', 1090000, CHILD_2_12),
+        price('INFANT', 150000, INFANT_2),
+      ],
+    },
+  },
+  {
+    id: 8,
+    productCode: 'VN-001',
+    categoryId: 22,
+    name: '다낭·호이안 5일 — 바나힐과 올드타운',
+    summary: '바나힐 골든브릿지, 호이안 등불 거리, 미케 해변 리조트',
+    productType: 'PACKAGE',
+    regionType: 'OVERSEAS',
+    countryRegion: '베트남 다낭',
+    nights: 3,
+    days: 5,
+    depositType: 'RATE',
+    depositAmount: null,
+    depositRate: 20,
+    balanceDueDays: 21,
+    highlightsHtml: '<ul><li>바나힐 케이블카</li><li>호이안 올드타운 야경</li></ul>',
+    detailHtml: '<p>밤 비행기로 출발해 5일째 아침에 돌아옵니다.</p>',
+    includedHtml: '<ul><li>왕복 항공</li><li>리조트 3박</li><li>바나힐 입장권</li></ul>',
+    excludedHtml: '<ul><li>가이드 경비 (1인 50달러)</li></ul>',
+    noticeHtml: '<p>여권 정보는 예약 확정 뒤 담당자가 따로 받습니다.</p>',
+    cancelPolicyHtml: CANCEL_OVERSEAS,
+    status: 'ON_SALE',
+    visible: true,
+    displayOrder: 4,
+    images: images(8, ['바나힐', '호이안 등불 거리']),
+    itineraries: [
+      day(1, '인천 → 다낭', null, '미케 해변 리조트', [null, null, '기내식']),
+      day(2, '바나힐', null, '미케 해변 리조트', ['리조트식', '뷔페', '해산물']),
+      day(3, '호이안', null, '미케 해변 리조트', ['리조트식', '현지식', '자유식']),
+      day(4, '자유 시간 → 공항', null, '기내', ['리조트식', '자유식', '현지식']),
+      day(5, '인천 도착', null, null, ['기내식', null, null]),
+    ],
+    plan: {
+      weekdays: [3, 6],
+      startTimes: [null],
+      maxPax: 30,
+      departurePlace: '인천',
+      flightInfo: '가는 편 VJ879 18:50 인천 출발 · 오는 편 VJ878 00:45 다낭 출발',
+      deadlineDaysBefore: 10,
+      peak: true,
+      weekendExtra: false,
+      prices: [price('ADULT', 899000, ADULT_12), price('CHILD', 799000, CHILD_2_12), price('INFANT', 120000, INFANT_2)],
+    },
+  },
+  {
+    id: 9,
+    productCode: 'MN-001',
+    categoryId: 23,
+    name: '몽골 테를지 겨울 게르와 개썰매 5일',
+    summary: '얼어붙은 툴강 위의 개썰매, 게르 난롯가에서 보는 겨울 별',
+    productType: 'PACKAGE',
+    regionType: 'OVERSEAS',
+    countryRegion: '몽골 테를지',
+    nights: 4,
+    days: 5,
+    depositType: 'FIXED',
+    depositAmount: 1000000,
+    depositRate: null,
+    balanceDueDays: 21,
+    highlightsHtml: '<ul><li>개썰매·말썰매</li><li>게르 2박</li></ul>',
+    detailHtml: '<p>영하 25도까지 내려갑니다. 방한 장비 목록을 꼭 확인해 주세요.</p>',
+    includedHtml: '<ul><li>왕복 항공</li><li>게르 2박·호텔 2박</li><li>모든 식사</li></ul>',
+    excludedHtml: '<ul><li>1인 게르 추가 요금</li></ul>',
+    noticeHtml: '<p>만 7세 미만은 신청할 수 없습니다. 특수지역 특별약관이 적용됩니다.</p>',
+    cancelPolicyHtml: CANCEL_OVERSEAS,
+    status: 'ON_SALE',
+    visible: true,
+    displayOrder: 8,
+    images: images(9, ['테를지 겨울 밤하늘', '게르']),
+    itineraries: [
+      day(1, '인천 → 울란바토르', null, '울란바토르 호텔', [null, '기내식', '현지식']),
+      day(2, '테를지 국립공원', null, '테를지 게르', ['호텔식', '허르헉', '게르식']),
+      day(3, '개썰매·말썰매', null, '테를지 게르', ['게르식', '게르식', '게르식']),
+      day(4, '울란바토르 시내', null, '울란바토르 호텔', ['게르식', '현지식', '샤부샤부']),
+      day(5, '울란바토르 → 인천', null, null, ['기내식', null, null]),
+    ],
+    plan: {
+      weekdays: [5],
+      startTimes: [null],
+      maxPax: 15,
+      departurePlace: '인천',
+      flightInfo: '가는 편 OM302 09:40 인천 출발 · 오는 편 OM301 01:30 울란바토르 출발',
+      deadlineDaysBefore: 14,
+      peak: false,
+      weekendExtra: false,
+      prices: [price('ADULT', 1590000, ADULT_12), price('CHILD', 1490000, '만 7세 이상 12세 미만')],
+    },
+  },
+  {
+    id: 10,
+    productCode: 'JP-002',
+    categoryId: 21,
+    name: '홋카이도 노보리베쓰 온천 5일',
+    summary: '오타루 운하, 비에이 설원, 노보리베쓰 지옥계곡 온천',
+    productType: 'FREE',
+    regionType: 'OVERSEAS',
+    countryRegion: '일본 홋카이도',
+    nights: 4,
+    days: 5,
+    depositType: 'FIXED',
+    depositAmount: 300000,
+    depositRate: null,
+    balanceDueDays: 21,
+    highlightsHtml: '<ul><li>비에이 설원</li><li>노보리베쓰 온천 2박</li></ul>',
+    detailHtml: '<p>출발일을 준비하고 있습니다.</p>',
+    includedHtml: null,
+    excludedHtml: null,
+    noticeHtml: null,
+    cancelPolicyHtml: CANCEL_OVERSEAS,
+    status: 'ON_SALE',
+    visible: true,
+    displayOrder: 10,
+    images: images(10, ['비에이 설원']),
+    itineraries: [],
+    plan: null, // 출발건이 아직 없는 상품 — 화면은 "출발일 준비 중"
+  },
+]
+
+// ── 출발건 만들기 (erd.md TRAVEL_DEPARTURE·DEPARTURE_PRICE) ──────
+
+/** 오늘부터 며칠 치 출발건을 만드나 */
+const WINDOW_DAYS = 120
+
+/** 같은 글이면 늘 같은 수(FNV-1a 32비트). 출발건의 예약 인원·상태가 날마다 바뀌지 않게 정한다 */
+function hash(text) {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return h >>> 0
+}
+
+/** 성수기(12/20–1/3) 출발인지 */
+function isPeak(date) {
+  const monthDay = date.slice(5)
+  return monthDay >= '12-20' || monthDay <= '01-03'
+}
+
+/**
+ * 출발건 하나 — 응답 모양(ProductDeparture). 규칙은 db/02_product_sample.sql 「출발건」 주석과 같다.
+ *   번호 = 상품 번호 × 10,000,000 + 출발일(YYMMDD) × 10 + 회차
+ *   예약 인원 = 해시 % (정원 + 1). 상태 = 해시를 256으로 나눈 몫이 11의 배수면 예약마감, 예약 인원이 정원의 절반 이상이면 출발확정, 아니면 모객중
+ */
+function makeDeparture(product, date, startTime, slot, now) {
+  const plan = product.plan
+  const h = hash(`${product.id}:${date}:${slot}`)
+  const reservedPax = h % (plan.maxPax + 1)
+  const status = Math.floor(h / 256) % 11 === 0 ? 'CLOSED' : reservedPax * 2 >= plan.maxPax ? 'GUARANTEED' : 'OPEN'
+  const remainingPax = Math.max(plan.maxPax - reservedPax, 0)
+  const bookingDeadline =
+    plan.deadlineDaysBefore === null ? null : `${addDays(date, -plan.deadlineDaysBefore)}T18:00:00+09:00`
+
+  // 예약할 수 있는 출발건(명세 1장): 모객중·출발확정이고, 남은 자리가 있고, 마감 전.
+  // 마감일시가 없으면 출발일 전날까지 — 출발일이 오늘보다 뒤면 된다.
+  const beforeDeadline = bookingDeadline === null ? date > koreaToday(now) : Date.parse(bookingDeadline) > now.getTime()
+  const bookable = status !== 'CLOSED' && remainingPax >= 1 && beforeDeadline
+
+  const weekday = dayOfWeek(date)
+  const factor =
+    (plan.peak && isPeak(date) ? 1.15 : 1) * (plan.weekendExtra && (weekday === 5 || weekday === 6) ? 1.1 : 1)
+
+  return {
+    id: product.id * 10_000_000 + Number(date.replaceAll('-', '').slice(2)) * 10 + slot,
+    departureDate: date,
+    returnDate: addDays(date, product.days - 1),
+    startTime,
+    departurePlace: plan.departurePlace,
+    flightInfo: plan.flightInfo,
+    status,
+    remainingPax,
+    bookable,
+    bookingDeadline,
+    // 천 원 단위로 반올림
+    prices: plan.prices.map((base) => ({ ...base, price: Math.round((base.price * factor) / 1000) * 1000 })),
+  }
+}
+
+/** 상품의 보이는 출발건 — 오늘부터 120일, 출발일·회차 순 */
+function departuresOf(product, now) {
+  if (!product.plan) return []
+  const today = koreaToday(now)
+  const departures = []
+  for (let offset = 0; offset <= WINDOW_DAYS; offset++) {
+    const date = addDays(today, offset)
+    if (!product.plan.weekdays.includes(dayOfWeek(date))) continue
+    product.plan.startTimes.forEach((startTime, slot) => {
+      departures.push(makeDeparture(product, date, startTime, slot, now))
+    })
+  }
+  return departures
+}
+
+/** 출발건들 중 예약할 수 있는 것으로 최저가·가장 이른 출발일·출발확정 여부를 계산한다 */
+function summarize(departures) {
+  const bookable = departures.filter((d) => d.bookable)
+  const adultPrices = bookable.flatMap((d) => d.prices.filter((p) => p.ageType === 'ADULT').map((p) => p.price))
+  return {
+    minPrice: adultPrices.length > 0 ? Math.min(...adultPrices) : null,
+    nextDepartureDate: bookable.length > 0 ? bookable[0].departureDate : null,
+    guaranteed: bookable.some((d) => d.status === 'GUARANTEED'),
+  }
+}
+
+// ── 도움 함수 ─────────────────────────────────────────────────
+
+/** 고객에게 보이는 상품: 판매중이면서 노출 */
+function isVisible(product) {
+  return product.status === 'ON_SALE' && product.visible
+}
+
+/** 그 카테고리와 하위 카테고리의 번호 */
+function categoryWithChildren(categoryId) {
+  return [categoryId, ...CATEGORIES.filter((c) => c.parentId === categoryId).map((c) => c.id)]
+}
+
+/** 같은 단계 카테고리의 순서: 노출순서 → 번호 */
+function byDisplayOrder(a, b) {
+  return a.displayOrder - b.displayOrder || a.id - b.id
+}
+
+/** 추천순: 노출순서 → 최근 등록(번호가 큰 것) 먼저 */
+function byRecommendation(a, b) {
+  return a.displayOrder - b.displayOrder || b.id - a.id
+}
+
+/** 값 비교. null 은 방향과 상관없이 언제나 맨 뒤. direction 은 1(오름차순) 또는 -1(내림차순) */
+function compareNullsLast(a, b, direction) {
+  if (a === b) return 0
+  if (a === null) return 1
+  if (b === null) return -1
+  return (a < b ? -1 : 1) * direction
+}
+
+/** "minPrice,asc" → { field: 'minPrice', direction: 1 }. 방향을 빼면 오름차순 */
+function parseSort(sort) {
+  const [field, order = 'asc'] = sort.split(',')
+  return { field, direction: order === 'desc' ? -1 : 1, text: `${field},${order}` }
+}
+
+/** 지원하지 않는 정렬 — 서버와 같은 400 */
+function invalidSort() {
+  return new ApiError(400, 'INVALID_INPUT', '지원하지 않는 정렬입니다.')
+}
+
+/** 서버의 쪽 나누기(PagedModel)와 같은 모양으로 자른다. 쪽 번호는 0부터, 한 쪽은 기본 20개·많아야 100개 */
+function toPage(rows, page, size) {
+  const pageSize = size >= 1 ? Math.min(size, 100) : 20
+  const number = Math.max(page ?? 0, 0)
+  return {
+    content: rows.slice(number * pageSize, (number + 1) * pageSize),
+    page: { size: pageSize, number, totalElements: rows.length, totalPages: Math.ceil(rows.length / pageSize) },
+  }
+}
+
+/** 상품 목록의 한 줄(ProductListItem). summary 는 summarize() 의 결과 — 상품 목록·메인이 같이 쓴다 */
+function toListItem(product, summary) {
+  return {
+    id: product.id,
+    productCode: product.productCode,
+    name: product.name,
+    summary: product.summary,
+    thumbnailUrl: thumbnailOf(product),
+    regionType: product.regionType,
+    countryRegion: product.countryRegion,
+    nights: product.nights,
+    days: product.days,
+    minPrice: summary.minPrice,
+    nextDepartureDate: summary.nextDepartureDate,
+    guaranteed: summary.guaranteed,
+  }
+}
+
+/** 상품 대표 그림 주소. 없으면 null */
+function thumbnailOf(product) {
+  return product.images.find((i) => i.imageType === 'THUMBNAIL')?.fileUrl ?? null
+}
+
+/** 없거나 보이지 않는 상품 — 서버와 같은 404 */
+function productNotFound() {
+  return new ApiError(404, 'PRODUCT_NOT_FOUND', '판매가 끝났거나 없는 상품입니다.')
+}
+
+// ── API 별 가짜 응답 ──────────────────────────────────────────
+
+/** 메인의 「곧 출발하는 여행」에 넣는 출발건: 오늘부터 며칠 안에 출발하나(오늘·마지막 날 포함) [가정: 30일 — 명세] */
+const UPCOMING_DAYS = 30
+
+/**
+ * GET /api/main — 메인 묶음(MainResponse). 규칙은 명세(docs/api/product.md 「C-01 메인」)와 같다.
+ * - 대표 상품: 보이는 상품을 노출순서 → 최근 등록 순으로 8개까지
+ * - 곧 출발하는 여행: 상품마다 30일 안의 예약할 수 있는 가장 이른 출발건 하나, 출발일·시작 시각 순으로 8개까지
+ * - 공지: 공지 목록(C-30)과 같은 데이터·같은 순서에서 앞 5개(mocks/content.js)
+ */
+export function mainMock(now = new Date()) {
+  const lastDate = addDays(koreaToday(now), UPCOMING_DAYS)
+  const visible = PRODUCTS.filter(isVisible).sort(byRecommendation)
+
+  const featuredProducts = visible.slice(0, 8).map((product) => toListItem(product, summarize(departuresOf(product, now))))
+
+  const upcomingDepartures = visible
+    .flatMap((product) => {
+      const first = departuresOf(product, now).find((d) => d.bookable && d.departureDate <= lastDate)
+      if (!first) return []
+      return [
+        {
+          departureId: first.id,
+          productId: product.id,
+          productName: product.name,
+          thumbnailUrl: thumbnailOf(product),
+          nights: product.nights,
+          days: product.days,
+          departureDate: first.departureDate,
+          startTime: first.startTime,
+          status: first.status,
+          remainingPax: first.remainingPax,
+          adultPrice: first.prices.find((p) => p.ageType === 'ADULT')?.price ?? 0,
+        },
+      ]
+    })
+    .sort(
+      (a, b) =>
+        a.departureDate.localeCompare(b.departureDate) || (a.startTime ?? '').localeCompare(b.startTime ?? ''),
+    )
+    .slice(0, 8)
+
+  const notices = noticeListMock({ page: 0, size: 5 }).content
+  return { featuredProducts, upcomingDepartures, notices }
+}
+
+/** GET /api/categories — 보이는 카테고리 2단계 나무(CategoryResponse[]) */
+export function categoriesMock() {
+  const visible = CATEGORIES.filter((c) => c.visible).sort(byDisplayOrder)
+  return visible
+    .filter((c) => c.parentId === null)
+    .map((top) => ({
+      id: top.id,
+      name: top.name,
+      children: visible.filter((c) => c.parentId === top.id).map((c) => ({ id: c.id, name: c.name, children: [] })),
+    }))
+}
+
+/** GET /api/products — 상품 목록(PagedModel<ProductListItem>) */
+export function productListMock(params = {}, now = new Date()) {
+  const sort = params.sort ? parseSort(params.sort) : null
+  const sortable = ['minPrice,asc', 'minPrice,desc', 'nextDepartureDate,asc']
+  if (sort && !sortable.includes(sort.text)) throw invalidSort()
+
+  const categoryIds = params.categoryId == null ? null : categoryWithChildren(Number(params.categoryId))
+  const q = params.q?.trim().toLowerCase()
+  if (params.departureStatus && params.departureStatus !== 'GUARANTEED') {
+    throw new ApiError(400, 'INVALID_INPUT', '출발 상태는 출발확정(GUARANTEED)만 고를 수 있습니다.')
+  }
+  const departureFiltered = Boolean(params.month || params.departureStatus)
+
+  const rows = PRODUCTS.filter(isVisible)
+    .filter((p) => !categoryIds || categoryIds.includes(p.categoryId))
+    .filter((p) => !q || [p.name, p.countryRegion ?? '', p.productCode].some((t) => t.toLowerCase().includes(q)))
+    .filter((p) => params.daysFrom === undefined || p.days >= params.daysFrom)
+    .filter((p) => params.daysTo === undefined || p.days <= params.daysTo)
+    .sort(byRecommendation)
+    .map((product) => {
+      // 출발월·출발 상태를 고르면 최저가·출발일도 그 조건에 맞는 출발건으로 계산한다(명세)
+      const departures = departuresOf(product, now).filter(
+        (d) =>
+          (!params.month || d.departureDate.startsWith(params.month)) &&
+          (!params.departureStatus || d.status === params.departureStatus),
+      )
+      return toListItem(product, summarize(departures))
+    })
+    // 조건을 골랐으면 그 조건에 예약할 수 있는 출발건이 없는 상품은 뺀다
+    .filter((item) => !departureFiltered || item.nextDepartureDate !== null)
+
+  // 고른 정렬로 다시 줄 세운다. 값이 같으면 추천순 그대로(sort 는 같은 값끼리 원래 순서를 지킨다)
+  if (sort) rows.sort((a, b) => compareNullsLast(a[sort.field], b[sort.field], sort.direction))
+  return toPage(rows, params.page, params.size)
+}
+
+/** GET /api/products/{id} — 상품 상세(ProductDetail). 없거나 보이지 않으면 404 */
+export function productDetailMock(id, now = new Date()) {
+  const product = PRODUCTS.find((p) => p.id === Number(id))
+  if (!product || !isVisible(product)) throw productNotFound()
+  const departures = departuresOf(product, now)
+  const months = departures.filter((d) => d.bookable).map((d) => d.departureDate.slice(0, 7))
+  return {
+    id: product.id,
+    productCode: product.productCode,
+    name: product.name,
+    summary: product.summary,
+    categoryId: product.categoryId,
+    regionType: product.regionType,
+    countryRegion: product.countryRegion,
+    nights: product.nights,
+    days: product.days,
+    minPrice: summarize(departures).minPrice,
+    depositType: product.depositType,
+    depositAmount: product.depositAmount,
+    depositRate: product.depositRate,
+    balanceDueDays: product.balanceDueDays,
+    highlightsHtml: product.highlightsHtml,
+    detailHtml: product.detailHtml,
+    includedHtml: product.includedHtml,
+    excludedHtml: product.excludedHtml,
+    noticeHtml: product.noticeHtml,
+    cancelPolicyHtml: product.cancelPolicyHtml,
+    images: product.images,
+    itineraries: product.itineraries,
+    departureMonths: [...new Set(months)],
+  }
+}
+
+/** GET /api/products/{id}/departures?month= — 그 달의 보이는 출발건(ProductDeparture[]). 상품이 없으면 404 */
+export function departuresMock(id, month, now = new Date()) {
+  const product = PRODUCTS.find((p) => p.id === Number(id))
+  if (!product || !isVisible(product)) throw productNotFound()
+  return departuresOf(product, now).filter((d) => d.departureDate.startsWith(month))
+}
+
+/**
+ * 출발건 번호로 그 출발건과 상품을 찾는다 — 예약 가짜 데이터(mocks/reservation.js)의 신청서용 출발건
+ * GET /api/departures/{id}(docs/api/reservation.md)가 쓴다. 보이는 상품의 보이는 출발건이 아니면 null.
+ * 출발건 번호에서 상품 번호를 거꾸로 찾는다(makeDeparture 의 번호 규칙 — 서버 예시 데이터와 같다).
+ * 돌려주는 값: { departure(ProductDeparture), product: 신청서·예약 상세에 필요한 상품 칸 }
+ */
+export function departureWithProductMock(id, now = new Date()) {
+  const product = PRODUCTS.find((p) => p.id === Math.floor(Number(id) / 10_000_000))
+  if (!product || !isVisible(product)) return null
+  const departure = departuresOf(product, now).find((d) => d.id === Number(id))
+  if (!departure) return null
+  return {
+    departure,
+    product: {
+      id: product.id,
+      name: product.name,
+      thumbnailUrl: thumbnailOf(product),
+      regionType: product.regionType,
+      nights: product.nights,
+      days: product.days,
+      depositType: product.depositType,
+      depositAmount: product.depositAmount,
+      depositRate: product.depositRate,
+      balanceDueDays: product.balanceDueDays,
+      cancelPolicyHtml: product.cancelPolicyHtml,
+    },
+  }
+}
+
+/** GET /api/admin/products — 관리자 상품 목록(PagedModel<AdminProductListItem>). 판매상태·노출과 상관없이 모두 */
+export function adminProductListMock(params = {}, now = new Date()) {
+  const sort = parseSort(params.sort ?? 'displayOrder,asc')
+  if (!['displayOrder', 'productCode', 'name', 'updatedAt'].includes(sort.field)) throw invalidSort()
+
+  const categoryIds = params.categoryId == null ? null : categoryWithChildren(Number(params.categoryId))
+  const q = params.q?.trim().toLowerCase()
+  const statuses = params.status ?? []
+
+  const rows = PRODUCTS.filter((p) => !q || [p.name, p.productCode].some((t) => t.toLowerCase().includes(q)))
+    .filter((p) => !categoryIds || categoryIds.includes(p.categoryId))
+    .filter((p) => statuses.length === 0 || statuses.includes(p.status))
+    .filter((p) => params.visible === undefined || p.visible === params.visible)
+    .map((product) => {
+      const category = CATEGORIES.find((c) => c.id === product.categoryId)
+      const parent = CATEGORIES.find((c) => c.id === category.parentId)
+      const summary = summarize(departuresOf(product, now))
+      return {
+        id: product.id,
+        productCode: product.productCode,
+        name: product.name,
+        categoryId: product.categoryId,
+        categoryPath: parent ? `${parent.name} › ${category.name}` : category.name,
+        productType: product.productType,
+        regionType: product.regionType,
+        nights: product.nights,
+        days: product.days,
+        status: product.status,
+        visible: product.visible,
+        displayOrder: product.displayOrder,
+        minPrice: summary.minPrice,
+        nextDepartureDate: summary.nextDepartureDate,
+        updatedAt: UPDATED_AT,
+      }
+    })
+    // 고른 칸으로 줄 세우고, 값이 같으면 번호 내림차순(최근 등록 먼저)
+    .sort((a, b) => compareNullsLast(a[sort.field], b[sort.field], sort.direction) || b.id - a.id)
+  return toPage(rows, params.page, params.size)
+}
+
+/** GET /api/admin/categories — 모든 카테고리(숨김 포함) 2단계 나무(AdminCategory[]) */
+export function adminCategoriesMock() {
+  const sorted = [...CATEGORIES].sort(byDisplayOrder)
+  const toItem = (c, children) => ({
+    id: c.id,
+    name: c.name,
+    visible: c.visible,
+    displayOrder: c.displayOrder,
+    children,
+  })
+  return sorted
+    .filter((c) => c.parentId === null)
+    .map((top) =>
+      toItem(
+        top,
+        sorted.filter((c) => c.parentId === top.id).map((c) => toItem(c, [])),
+      ),
+    )
+}
