@@ -1,0 +1,46 @@
+# 의존성의 새 판을 한 달에 한 번 PR로 알려 준다. 병합은 그 파일의 공통 담당이 확인하고 한다(AGENTS.md 「기술 스택」).
+# 작은 판올림(minor·patch)은 생태계(gradle·npm)마다 PR 하나로 묶어 받는다. 큰 판올림(major)은 코드를 고쳐야 할 수 있어 받지 않는다.
+# 이 설정은 판올림 PR에만 적용된다. 보안 업데이트를 켜면 그 PR은 일정·묶음·major 제외와 상관없이 열린다.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /backend
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "[common] "
+    labels: ["환경설정"]
+    groups:
+      backend:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "[common] "
+    labels: ["환경설정"]
+    groups:
+      frontend:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # CI가 쓰는 actions/* 는 큰 판올림도 받는다(옛 판은 GitHub 러너에서 지원이 끝난다).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "[common] "
+    labels: ["환경설정"]
+    groups:
+      actions:
+        patterns: ["*"]
