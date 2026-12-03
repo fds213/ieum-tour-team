@@ -1,4 +1,4 @@
-# 콘텐츠 API 명세 (상품·콘텐츠 영역)
+# 콘텐츠 API 명세 (콘텐츠·운영 영역)
 
 > 공통 규칙은 [README.md](README.md)를 따른다. 화면 ID: [screens.md](../screens.md) · 표: [erd.md](../erd.md) 3.15–3.20
 

@@ -1,4 +1,4 @@
-# 상품 API 명세 (상품·콘텐츠 영역)
+# 상품 API 명세 (상품 영역)
 
 > 공통 규칙(주소·칸 이름·날짜·금액·목록·오류)은 [README.md](README.md)를 따른다. 화면 ID: [screens.md](../screens.md) · 상태 코드: [user-flow.md](../user-flow.md) 4.3 · 표: [erd.md](../erd.md) 3.1–3.6
 
