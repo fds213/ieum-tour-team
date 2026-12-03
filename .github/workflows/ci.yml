@@ -1,0 +1,100 @@
+# PR과 main에서 서버 빌드·시험, 화면 린트·빌드가 통과하는지 확인한다.
+#
+# - job 이름(backend·frontend)은 main 룰셋의 필수 검사 이름이다. 바꾸면 룰셋도 같이 바꾼다.
+# - 워크플로 전체에 paths 필터를 걸지 않는다. 워크플로가 아예 돌지 않으면 필수 검사가 "대기 중"에 머물러 병합할 수 없다.
+#   대신 두 job은 늘 돌고, main이 대상인 PR에서만 관련 파일이 바뀌었는지 보고 빌드한다. 바뀐 파일을 알아내지 못하면 job이 실패한다.
+#   다른 브랜치가 대상인 PR은 모두 빌드한다. 그 성공은 대상을 main으로 바꿔도 남기 때문이다.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 같은 PR의 앞선 실행은 취소한다. main에 병합한 실행은 하나씩 따로 돌아 어느 병합에서 깨졌는지 남는다.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: 서버를 빌드할지 정하기
+        id: changed
+        run: |
+          # PR의 HEAD는 대상 브랜치에 합쳐 본 커밋이고 HEAD^1이 대상 브랜치다. main이 대상인 PR이 아니면 늘 빌드한다.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$GITHUB_BASE_REF" = main ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD -- backend db .gitattributes .github/workflows/ci.yml)
+          else
+            files=all
+          fi
+          if [ -n "$files" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "backend/·db/가 바뀌지 않아 빌드하지 않습니다."
+          fi
+      - uses: actions/setup-java@v6
+        if: steps.changed.outputs.run == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      # 시험은 Testcontainers가 러너의 도커로 PostgreSQL을 띄우고 db/ 스크립트를 돌린다.
+      - name: 서버 빌드와 시험
+        if: steps.changed.outputs.run == 'true'
+        working-directory: backend
+        run: ./gradlew build --no-daemon
+
+  frontend:
+    name: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: 화면을 빌드할지 정하기
+        id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$GITHUB_BASE_REF" = main ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD -- frontend .gitattributes .github/workflows/ci.yml)
+          else
+            files=all
+          fi
+          if [ -n "$files" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "frontend/가 바뀌지 않아 빌드하지 않습니다."
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.changed.outputs.run == 'true'
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 패키지 설치
+        if: steps.changed.outputs.run == 'true'
+        working-directory: frontend
+        run: npm ci
+      - name: 린트
+        if: steps.changed.outputs.run == 'true'
+        working-directory: frontend
+        run: npm run lint
+      - name: 빌드
+        if: steps.changed.outputs.run == 'true'
+        working-directory: frontend
+        run: npm run build

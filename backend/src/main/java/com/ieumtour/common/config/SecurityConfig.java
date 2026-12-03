@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       회원만 부르는 API가 생기면 그 영역 PR에서 줄을 더한다.
  *   <li>로그인: {@code POST /api/admin/login}에 폼 값 {@code username}·{@code password}를 보낸다. 맞으면 서버 세션에 로그인
  *       정보를 담고 브라우저는 세션 쿠키(JSESSIONID)를 받는다. 로그아웃: {@code POST /api/admin/logout}.
- *       [가정] 주소·응답 모양은 관리자 로그인 명세(A-01, 회원·운영 영역)를 쓸 때 맞춘다.
+ *       [가정] 주소·응답 모양은 관리자 로그인 명세(A-01, 콘텐츠·운영 영역)를 쓸 때 맞춘다.
  *   <li>로그인이 필요하면 401, 권한이 없으면 403을 공통 응답 형식으로 보낸다. 로그인 화면으로 넘기지(redirect) 않는다 —
  *       화면은 React가 그린다.
  *   <li>CSRF: 세션 쿠키로 로그인하므로 막는다. 서버가 {@code XSRF-TOKEN} 쿠키를 주고, 화면은 GET이 아닌 요청에 그 값을
@@ -100,7 +100,7 @@ public class SecurityConfig {
 
     /**
      * 개발용 관리자 계정 하나를 메모리에 둔다(.env 의 DEV_ADMIN_USERNAME·DEV_ADMIN_PASSWORD). 값이 비면 계정이 없다.
-     * 관리자 계정 표가 생기면 회원·운영 영역이 그 표를 읽는 UserDetailsService 로 바꾸고 이 메서드를 지운다.
+     * 관리자 계정 표가 생기면 콘텐츠·운영 영역이 그 표를 읽는 UserDetailsService 로 바꾸고 이 메서드를 지운다.
      */
     @Bean
     UserDetailsService userDetailsService(

@@ -1,6 +1,7 @@
 # PR이 바꾼 파일의 담당에게 리뷰를 자동으로 요청한다.
 # 담당은 AGENTS.md 「수정 범위」의 담당표와 같게 둔다. 둘 중 하나를 고치면 다른 쪽도 고친다.
-# TODO(회의): 담당이 정해지면 아래 주석을 풀고 GitHub 아이디를 채운다. 아래쪽 줄이 위쪽 줄보다 앞선다.
+# 아래쪽 줄이 위쪽 줄보다 앞선다(마지막에 맞는 줄이 이긴다). 영역 줄에는 짝 두 사람을 모두 적어, 작성자가 아닌 짝에게 요청이 간다.
+# 룰셋은 승인 1명만 요구하고 이 파일의 담당 승인을 강제하지 않는다 — 누가 승인할지는 AGENTS.md 「수정 범위」.
 
 # 팀장 — 지침·저장소 설정
 /AGENTS.md                @fds213
@@ -8,28 +9,69 @@
 /.github/                 @fds213
 /docker-compose.yml       @fds213
 
-# 기준 문서 — 팀 합의
-# /docs/                  @<팀장> @<영역 담당>
+# 서버 공통·화면 공통의 기본 (아래 영역 줄이 앞선다)
+/backend/                 @fds213
+/frontend/                @jbjsw0716 @fds213
+
+# 기준 문서
+/docs/                    @fds213
+/docs/api/product.md      @yohan-02 @kddong991121
+/docs/api/reservation.md  @wishufeelthesame @jbjsw0716
+/docs/api/content.md      @ksw1748 @fds213
+/docs/api/member.md       @fds213 @ksw1748
+
+# 서버 공통
+/backend/src/main/java/com/ieumtour/common/           @fds213
+
+# 영역 — 서버(코드·시험)
+/backend/src/main/java/com/ieumtour/product/          @yohan-02 @kddong991121
+/backend/src/test/java/com/ieumtour/product/          @yohan-02 @kddong991121
+/backend/src/test/resources/product/                  @yohan-02 @kddong991121
+/backend/src/main/resources/static/dev-images/        @yohan-02 @kddong991121
+/backend/src/main/java/com/ieumtour/reservation/      @wishufeelthesame @jbjsw0716
+/backend/src/test/java/com/ieumtour/reservation/      @wishufeelthesame @jbjsw0716
+/backend/src/test/resources/reservation/              @wishufeelthesame @jbjsw0716
+/backend/src/main/java/com/ieumtour/content/          @ksw1748 @fds213
+/backend/src/test/java/com/ieumtour/content/          @ksw1748 @fds213
+/backend/src/test/resources/content/                  @ksw1748 @fds213
+/backend/src/main/java/com/ieumtour/member/           @fds213 @ksw1748
+/backend/src/test/java/com/ieumtour/member/           @fds213 @ksw1748
+/backend/src/test/resources/member/                   @fds213 @ksw1748
+
+# 영역 — 화면
+/frontend/src/api/product.js              @yohan-02 @kddong991121
+/frontend/src/mocks/product.js            @yohan-02 @kddong991121
+/frontend/src/pages/product/              @yohan-02 @kddong991121
+/frontend/src/pages/admin/product/        @yohan-02 @kddong991121
+/frontend/public/home/                    @yohan-02 @kddong991121
+/frontend/src/api/reservation.js          @wishufeelthesame @jbjsw0716
+/frontend/src/mocks/reservation.js        @wishufeelthesame @jbjsw0716
+/frontend/src/pages/reservation/          @wishufeelthesame @jbjsw0716
+/frontend/src/pages/admin/reservation/    @wishufeelthesame @jbjsw0716
+/frontend/src/api/content.js              @ksw1748 @fds213
+/frontend/src/mocks/content.js            @ksw1748 @fds213
+/frontend/src/pages/content/              @ksw1748 @fds213
+/frontend/src/pages/admin/content/        @ksw1748 @fds213
+/frontend/src/api/member.js               @fds213 @ksw1748
+/frontend/src/mocks/member.js             @fds213 @ksw1748
+/frontend/src/pages/admin/member/         @fds213 @ksw1748
 
 # DB 담당
-# /db/                    @<DB 담당>
-# /docs/erd.md            @<DB 담당>
+/db/                      @jbjsw0716 @fds213 @kddong991121
+/docs/erd.md              @jbjsw0716 @fds213 @kddong991121
 
-# 서버 공통 담당
-# /backend/build.gradle                              @<서버 공통>
-# /backend/src/main/resources/                       @<서버 공통>
-# /backend/src/main/java/com/ieumtour/common/        @<서버 공통>
+# 화면 공통 (영역 줄보다 아래라 앞선다)
+/frontend/package.json            @jbjsw0716 @fds213
+/frontend/vite.config.js          @jbjsw0716 @fds213
+/frontend/src/main.jsx            @jbjsw0716 @fds213
+/frontend/src/App.jsx             @jbjsw0716 @fds213
+/frontend/src/index.css           @jbjsw0716 @fds213
+/frontend/src/components/         @jbjsw0716 @fds213
+/frontend/src/layouts/            @jbjsw0716 @fds213
+/frontend/src/utils/              @jbjsw0716 @fds213
+/frontend/src/api/client.js       @jbjsw0716 @fds213
+/frontend/src/api/common.js       @jbjsw0716 @fds213
+/frontend/src/mocks/common.js     @jbjsw0716 @fds213
 
-# 화면 공통 담당
-# /frontend/package.json            @<화면 공통>
-# /frontend/vite.config.js          @<화면 공통>
-# /frontend/src/components/         @<화면 공통>
-# /frontend/src/api/client.js       @<화면 공통>
-
-# 영역 담당 — 서버 패키지와 화면 폴더
-# /backend/src/main/java/com/ieumtour/product/       @<상품 담당>
-# /frontend/src/pages/product/                       @<상품 담당>
-# /frontend/src/pages/admin/product/                 @<상품 담당>
-# /backend/src/main/java/com/ieumtour/reservation/   @<예약 담당>
-# /backend/src/main/java/com/ieumtour/member/        @<회원 담당>
-# /backend/src/main/java/com/ieumtour/content/       @<콘텐츠 담당>
+# 예상 금액·인원 규칙(금액은 wishufeelthesame, 인원은 C-04의 yohan-02) — utils 줄보다 아래라 앞선다
+/frontend/src/utils/estimate.js   @wishufeelthesame @yohan-02 @jbjsw0716 @fds213
