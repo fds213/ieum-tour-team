@@ -92,7 +92,7 @@ public class AdminProductService {
     public AdminProductSaveResponse create(@Valid @NotNull ProductBasicInfoRequest request, @NotNull @Positive Long adminId) {
         validateRegistration(request);
         Category category = categoryRepository.findById(request.categoryId())
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_INPUT, "존재하지 않는 카테고리입니다."));
+                .orElseThrow(() -> BusinessException.invalidField("categoryId", "존재하지 않는 카테고리입니다."));
         Product product = Product.registration()
                 .productCode(request.productCode())
                 .category(category)
@@ -130,15 +130,16 @@ public class AdminProductService {
     /** 필드 하나씩 검사해서는 알 수 없는 등록값 조합을 확인한다. */
     private static void validateRegistration(ProductBasicInfoRequest request) {
         if (request.defaultMinPax() > request.defaultMaxPax()) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT, "최대 인원은 최소 인원보다 작을 수 없습니다.");
+            throw BusinessException.invalidField("defaultMaxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
         }
         boolean fixed = request.depositType() == DepositType.FIXED;
         if (fixed && (request.depositAmount() == null || request.depositRate() != null)
                 || !fixed && (request.depositAmount() != null || request.depositRate() == null)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT, "예약금 방식에 맞는 금액 또는 비율을 입력해 주세요.");
+            String field = fixed ? "depositAmount" : "depositRate";
+            throw BusinessException.invalidField(field, "예약금 방식에 맞는 금액 또는 비율을 입력해 주세요.");
         }
         if (request.status() != ProductStatus.DRAFT && request.status() != ProductStatus.ON_SALE) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT, "등록 시 준비중 또는 판매중을 선택해 주세요.");
+            throw BusinessException.invalidField("status", "등록 시 준비중 또는 판매중을 선택해 주세요.");
         }
     }
 

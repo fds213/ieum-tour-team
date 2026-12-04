@@ -17,6 +17,8 @@ import com.ieumtour.support.WithLoginAdmin;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -93,15 +95,20 @@ class AdminProductRegistrationApiTest {
                 .andExpect(jsonPath("$.error.code").value("PRODUCT_CODE_DUPLICATE"));
     }
 
-    @Test
     @WithLoginAdmin
-    @DisplayName("존재하지 않는 카테고리는 400을 돌려준다")
-    void missingCategory() throws Exception {
+    @ParameterizedTest(name = "{0} 입력 오류에 입력칸 이름이 포함된다")
+    @CsvSource(value = {"categoryId, 999", "defaultMaxPax, 5", "depositAmount, NONE"}, nullValues = "NONE")
+    void invalidRegistrationField(String field, Integer value) throws Exception {
+        String invalidRequest = JsonPath.parse(request("A11-INVALID-001", 11))
+                .set("$." + field, value)
+                .jsonString();
+
         mockMvc.perform(withCsrf(mockMvc, post("/api/admin/products")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(request("A11-INVALID-001", 999))))
+                        .content(invalidRequest)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains(field)));
     }
 
     /** 노출순서를 생략한 제주 2박 3일 상품 등록 요청을 만든다. */
