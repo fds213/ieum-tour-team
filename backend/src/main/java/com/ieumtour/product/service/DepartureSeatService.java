@@ -1,0 +1,100 @@
+package com.ieumtour.product.service;
+
+import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.product.entity.Departure;
+import com.ieumtour.product.entity.DepartureStatus;
+import com.ieumtour.product.repository.DepartureRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 출발건 좌석 잡기·풀기 (이슈 #14). 예약 영역이 예약을 바꾸는 트랜잭션 안에서만 부른다.
+ * 출발건 한 줄을 비관적 잠금으로 읽어, 동시에 신청해도 정원을 넘지 않게 한다.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class DepartureSeatService {
+
+    private final DepartureRepository departureRepository;
+    private final Clock clock;
+
+    /** 손님 신청·관리자 대리 등록 때 자리를 잡는다. 예약받는 중이 아니면 DEPARTURE_NOT_BOOKABLE, 자리가 모자라면 DEPARTURE_FULL. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void occupySeats(Long departureId, int seats) {
+        if (isZero(seats)) {
+            return;
+        }
+        Departure departure = lock(departureId);
+        if (!isBookable(departure)) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_BOOKABLE);
+        }
+        addSeats(departure, seats);
+    }
+
+    /** 관리자가 예약 인원을 늘릴 때(A-34) 자리를 잡는다. 마감일시는 보지 않고, 행사취소된 출발건만 막는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void occupySeatsByAdmin(Long departureId, int seats) {
+        if (isZero(seats)) {
+            return;
+        }
+        Departure departure = lock(departureId);
+        if (departure.getStatus() == DepartureStatus.CANCELLED) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_BOOKABLE);
+        }
+        addSeats(departure, seats);
+    }
+
+    /** 예약이 취소완료·예약불가가 되거나 인원이 줄 때 자리를 푼다. 예약 인원보다 많이 풀면 IllegalStateException. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseSeats(Long departureId, int seats) {
+        if (isZero(seats)) {
+            return;
+        }
+        Departure departure = lock(departureId);
+        departure.release(seats);
+    }
+
+    /** seats가 0이면 참, 음수면 IllegalArgumentException. */
+    private boolean isZero(int seats) {
+        if (seats < 0) {
+            throw new IllegalArgumentException("좌석 수는 0 이상이어야 한다: " + seats);
+        }
+        return seats == 0;
+    }
+
+    /** 출발건을 잠가 읽는다. 없으면 DEPARTURE_NOT_FOUND. */
+    private Departure lock(Long departureId) {
+        return departureRepository.findByIdForUpdate(departureId)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND));
+    }
+
+    /**
+     * 손님이 예약할 수 있는 출발건인가: 모객중·출발확정이고, 출발일이 오늘 이후이고, 마감 전.
+     * {@code DepartureRepository.BOOKABLE}과 같은 규칙이다(남은 자리는 {@link #addSeats}가 본다).
+     */
+    private boolean isBookable(Departure departure) {
+        Instant now = Instant.now(clock);
+        LocalDate today = LocalDate.now(clock);
+        boolean openStatus = departure.getStatus() == DepartureStatus.OPEN
+                || departure.getStatus() == DepartureStatus.GUARANTEED;
+        boolean notDeparted = !departure.getDepartureDate().isBefore(today);
+        boolean beforeDeadline = departure.getBookingDeadline() != null
+                ? now.isBefore(departure.getBookingDeadline())
+                : today.isBefore(departure.getDepartureDate());
+        return openStatus && notDeparted && beforeDeadline;
+    }
+
+    /** 정원을 검사하고 자리를 더한다. 남은 자리가 모자라면 DEPARTURE_FULL. */
+    private void addSeats(Departure departure, int seats) {
+        if (departure.remainingPax() < seats) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_FULL);
+        }
+        departure.occupy(seats);
+    }
+}
