@@ -14,13 +14,14 @@ export const ADMIN_PASSWORD_PATH = '/admin/password'
 
 /**
  * state 로 받은 「가려던 주소」를 믿을 수 있으면 그대로, 아니면 null. 관리자 화면 주소만 받는다(로그인·비밀번호 화면 말고).
- * 상위 폴더(..)·겹친 빗금(//)·역빗금이 든 주소는 받지 않는다 — 관리자 밖이나 다른 사이트로 풀릴 수 있다.
+ * 검사는 경로(? 와 # 앞)에만 한다. 상위 폴더(..)·겹친 빗금(//)·역빗금이 든 경로는 관리자 밖이나 다른 사이트로 풀릴 수 있어 받지 않는다.
+ * 검색 조건(? 뒤)과 # 뒤는 경로를 바꾸지 못하므로 그대로 둔다 — 검색어가 「제주..여행」이어도 그 목록으로 돌아온다.
  */
 export function safeReturnPath(from) {
   if (typeof from !== 'string') return null
-  if (!/^\/admin(?:[/?#]|$)/.test(from)) return null
-  if (from.includes('..') || from.includes('//') || from.includes('\\')) return null
   const pathname = from.split(/[?#]/)[0]
+  if (!/^\/admin(?:\/|$)/.test(pathname)) return null
+  if (pathname.includes('..') || pathname.includes('//') || pathname.includes('\\')) return null
   if (pathname === ADMIN_LOGIN_PATH || pathname === ADMIN_PASSWORD_PATH) return null
   return from
 }
