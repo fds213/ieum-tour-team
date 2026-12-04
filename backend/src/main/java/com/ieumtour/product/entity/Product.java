@@ -13,14 +13,14 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
  * 상품 {@code travel_product} (erd.md 3.2). 일정·그림은 상품에, 날짜·정원·가격은 출발건({@link Departure})에 둔다.
  *
- * <p>지금은 읽기만 한다. 등록·수정(A-11)을 만들 때 값을 바꾸는 메서드를 여기에 더한다 — setter 대신 뜻이 있는 이름으로
- * (예: {@code changeStatus(ProductStatus)}).
+ * <p>기본정보(A-11)는 등록할 때 한 번에 채운다.
  */
 @Entity
 @Table(name = "travel_product")
@@ -112,4 +112,38 @@ public class Product extends BaseTimeEntity {
 
     @Column(name = "display_order")
     private int displayOrder;
+
+    @Column(name = "created_by", updatable = false)
+    private Long createdBy;
+
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
+    /** 관리자 번호와 상품 기본정보를 채워 새 상품을 만든다. */
+    @Builder(builderMethodName = "registration")
+    private Product(String productCode, Category category, String name, String summary, ProductType productType,
+            RegionType regionType, String countryRegion, int nights, int days, int defaultMinPax, int defaultMaxPax,
+            DepositType depositType, Long depositAmount, Integer depositRate, int balanceDueDays, ProductStatus status,
+            boolean visible, int displayOrder, Long adminId) {
+        this.productCode = productCode;
+        this.category = category;
+        this.name = name;
+        this.summary = summary;
+        this.productType = productType;
+        this.regionType = regionType;
+        this.countryRegion = countryRegion;
+        this.nights = nights;
+        this.days = days;
+        this.defaultMinPax = defaultMinPax;
+        this.defaultMaxPax = defaultMaxPax;
+        this.depositType = depositType;
+        this.depositAmount = depositAmount;
+        this.depositRate = depositRate;
+        this.balanceDueDays = balanceDueDays;
+        this.status = status;
+        this.visible = visible;
+        this.displayOrder = displayOrder;
+        this.createdBy = adminId;
+        this.updatedBy = adminId;
+    }
 }
