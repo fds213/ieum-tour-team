@@ -27,12 +27,6 @@ spring:
 server:
   port: 8080
 
-app:
-  # 개발용 관리자 계정(.env 의 DEV_ADMIN_*). 비우면 만들지 않는다. 설명: common/config/SecurityConfig.java
-  dev-admin:
-    username: ${DEV_ADMIN_USERNAME:}
-    password: ${DEV_ADMIN_PASSWORD:}
-
 # 실행되는 SQL을 보고 싶으면 아래 두 줄의 주석을 푼다(커밋하지 않는다).
 #logging.level.org.hibernate.SQL: debug
 #logging.level.org.hibernate.orm.jdbc.bind: trace

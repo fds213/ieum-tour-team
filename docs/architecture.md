@@ -134,7 +134,7 @@ flowchart LR
 - 로그인: Spring Security 세션 방식이다. `POST /api/admin/login`(JSON이 아니라 폼 값 `username`·`password`, CSRF 머리글 필요)이 맞으면 서버 세션에 로그인 정보를 담고 브라우저는 세션 쿠키를 받는다. 로그아웃은 `POST /api/admin/logout`. 주소는 [가정]이고 콘텐츠·운영 명세(A-01)를 쓸 때 맞춘다.
 - 권한: `/api/admin/**`는 관리자 역할만 통과한다. 로그인하지 않았으면 `401`, 권한이 없으면 `403`을 공통 응답 JSON으로 돌려준다. 데이터마다 다른 권한(내 예약 등)은 Service에서 확인한다.
 - CSRF: 서버가 `XSRF-TOKEN` 쿠키를 주고, 화면은 GET이 아닌 요청에 그 값을 `X-XSRF-TOKEN` 머리글로 보낸다. 세션 쿠키로 로그인하므로 CSRF 보호를 끄지 않는다.
-- 관리자 계정 표(ADMIN_USER)가 생기기 전까지는 `.env`의 개발용 관리자 계정(`DEV_ADMIN_…`) 하나로 로그인한다.
+- 로그인 확인은 관리자 계정 표(ADMIN_USER)를 읽는다(`member/service/AdminAuthenticationProvider`). 관리자 API 요청마다 계정을 다시 읽어 사용 중지·비밀번호 초기화된 세션을 끝낸다(`AdminSessionFilter`, 이슈 #47).
 
 ## 4. 데이터
 

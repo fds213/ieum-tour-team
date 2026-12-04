@@ -20,7 +20,7 @@
    git clone https://github.com/fds213/ieum-tour-team.git
    ```
 
-3. 설정 파일을 만든다 — **처음 한 번만** 한다(다시 하면 채워 둔 값을 덮는다). `.env.example`을 `.env`로 복사하고 값을 채운다. `DB_PASSWORD`·`DEV_ADMIN_PASSWORD`는 자기 PC에서만 쓰는 값이라 각자 정한다. 외부 서비스 키(소셜 로그인 등)는 팀장에게 받는다. TODO(회의): 비밀값을 나누는 곳.
+3. 설정 파일을 만든다 — **처음 한 번만** 한다(다시 하면 채워 둔 값을 덮는다). `.env.example`을 `.env`로 복사하고 값을 채운다. `DB_PASSWORD`는 자기 PC에서만 쓰는 값이라 각자 정한다. 외부 서비스 키(소셜 로그인 등)는 팀장에게 받는다. TODO(회의): 비밀값을 나누는 곳.
    - 맥: `cp .env.example .env`
    - Windows PowerShell: `Copy-Item .env.example .env`
 4. 화면 패키지를 설치한다: `frontend/`에서 `npm install`
@@ -36,7 +36,7 @@
 - DB를 처음 띄우면 `db/`의 스크립트가 차례로 돌아 표와 예시 데이터가 들어간다. `docker compose ps`에서 `healthy`가 된 뒤 서버를 켠다.
 - DB 주소가 5432가 아니라 5433인 것은 PC에 따로 설치한 PostgreSQL과 겹치지 않게 하려는 것이다.
 - 서버 시험(`./gradlew build`)은 도커로 시험용 DB를 잠깐 띄운다. 도커가 켜져 있어야 한다.
-- 관리자 API(`/api/admin/**`)는 로그인해야 부를 수 있다. 관리자 계정 표가 생기기 전까지는 `.env`의 `DEV_ADMIN_USERNAME`·`DEV_ADMIN_PASSWORD`로 `POST /api/admin/login`을 부른다.
+- 관리자 API(`/api/admin/**`)는 로그인해야 부를 수 있다. 로컬 DB의 예시 관리자(아이디 `admin`, 비밀번호 `dev-admin-1234` — `db/03_admin_sample.sql`)로 `POST /api/admin/login`을 부른다. 예전에 만든 DB라 `admin_user` 표가 없으면 `AGENTS.md` 「DB」대로 `db/03_…` 두 파일을 넣는다.
 
 ## 협업 흐름
 
