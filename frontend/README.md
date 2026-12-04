@@ -49,7 +49,7 @@ ieum-tour에서 옮겨 온 화면: 메인(C-01), 예약 신청·완료·조회·
    ```
 
 3. **가짜 데이터**(`mocks/<영역>.js`)는 API 명세(`docs/api/<영역>.md`)의 응답 모양 그대로 만든다. 칸 이름은 서버 DTO와 같게, 번호·값은 서버 예시 데이터(`db/*_sample.sql`)와 같게 둔다 — 서버를 붙여도 화면이 그대로다.
-4. 서버에 아직 없는 API는 `api/client.js`의 `MOCK_API_GROUPS`에 있어 `npm run dev`에서도 가짜 데이터가 돈다. 영역이 아니라 API 묶음 단위로 바꾼다 — `isMocked`에 넘기는 묶음 이름은 주소에서 `/api/` 바로 다음 마디다(`/api/products/{id}` → `products`, 관리자 API는 `admin/` 뒤 마디까지 — `/api/admin/products` → `admin/products`). 이 목록은 화면 공통 담당만 고친다 — API 주인은 서버에 그 묶음이 생기면 화면 공통에 이슈로 실제 서버 전환을 요청한다(`AGENTS.md` 「수정 범위」).
+4. 서버에 아직 없는 API는 `api/client.js`의 `MOCK_API_GROUPS`에 있어 `npm run dev`에서도 가짜 데이터가 돈다. 영역이 아니라 API 묶음 단위로 바꾼다 — `isMocked`에 넘기는 묶음 이름은 주소에서 `/api/` 바로 다음 마디다(`/api/products/{id}` → `products`, 관리자 API는 `admin/` 뒤 마디까지 — `/api/admin/products` → `admin/products`). 같은 마디인데 서버에 생기는 때가 다르면 API 주인과 정해 묶음을 나누고, 나눈 묶음은 주소의 마디를 하나 더 붙여 부른다(`/api/admin/me/password` → `admin/me/password`). 이 목록은 화면 공통 담당만 고친다 — API 주인은 서버에 그 묶음이 생기면 화면 공통에 이슈로 실제 서버 전환을 요청한다(`AGENTS.md` 「수정 범위」).
 
 화면에서 서버를 부를 때의 틀(`pages/product/ProductList.jsx`):
 

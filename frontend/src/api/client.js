@@ -38,7 +38,8 @@ export class ApiError extends Error {
  * 같은 영역에서도 서버에 먼저 생긴 API부터 실제 서버로 돌릴 수 있게.
  * 묶음 이름은 주소에서 /api/ 바로 다음 마디다(/api/terms → terms, /api/reservations/lookup → reservations).
  * 관리자 API는 admin/ 뒤 마디까지 붙인다(/api/admin/products → admin/products).
- * 같은 마디인데 서버에 생기는 때가 다르면 그 API 주인과 정해 묶음을 나누고 이름을 따로 붙인다.
+ * 같은 마디인데 서버에 생기는 때가 다르면 그 API 주인과 정해 묶음을 나눈다. 나눈 묶음은 주소의 마디를 하나 더 붙여 부른다
+ * (/api/admin/me/password → admin/me/password — /api/admin/me 의 내 정보와 따로 바꾼다).
  * 이 목록은 화면 공통 담당만 고친다. API 주인은 서버에 그 묶음이 생기면 화면 공통에 이슈로 실제 서버 전환을 요청하고,
  * 화면 공통이 목록에서 지운다(AGENTS.md 「수정 범위」).
  * 가짜 데이터(src/mocks/)는 지우지 않는다 — 서버 없이 화면을 볼 때(npm run dev:mock) 쓴다.
