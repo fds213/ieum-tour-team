@@ -75,7 +75,7 @@ flowchart LR
 
 ### 3.1 패키지 — 영역 안에 계층
 
-패키지는 `com.ieumtour.<영역>.<계층>`이다([AGENTS.md](../AGENTS.md) 「폴더·이름」). 영역은 `product`·`reservation`·`member`·`content`이고, 여럿이 함께 쓰는 것은 `common`에 둔다. 지금 있는 영역은 `product` 하나(본보기)다.
+패키지는 `com.ieumtour.<영역>.<계층>`이다([AGENTS.md](../AGENTS.md) 「폴더·이름」). 영역은 `product`·`reservation`·`member`·`content`이고, 여럿이 함께 쓰는 것은 `common`에 둔다. 지금 있는 영역은 `product`(본보기)와 `member`의 관리자 로그인 부분이다.
 
 ```mermaid
 flowchart TB
