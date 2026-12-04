@@ -1,0 +1,37 @@
+package com.ieumtour.reservation.service;
+
+import static com.ieumtour.reservation.entity.ReservationStatus.CANCELLED;
+import static com.ieumtour.reservation.entity.ReservationStatus.CANCEL_REQUESTED;
+import static com.ieumtour.reservation.entity.ReservationStatus.COMPLETED;
+import static com.ieumtour.reservation.entity.ReservationStatus.CONFIRMED;
+import static com.ieumtour.reservation.entity.ReservationStatus.REJECTED;
+import static com.ieumtour.reservation.entity.ReservationStatus.REQUESTED;
+
+import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.reservation.entity.ReservationStatus;
+import com.ieumtour.reservation.entity.ReservationStatusHistory.Actor;
+
+/** 예약 상태의 MVP 전이만 검사한다. 입금 계산과 좌석 변경은 호출하는 서비스가 맡는다. */
+public final class ReservationStatusPolicy {
+
+    private ReservationStatusPolicy() {}
+
+    /** 취소요청 철회 시에는 이력에서 조회한 요청 직전 상태도 함께 받는다. */
+    public static void requireAllowed(
+            ReservationStatus current, ReservationStatus target, Actor actor, ReservationStatus beforeCancelRequest) {
+        boolean allowed = switch (actor) {
+            case CUSTOMER -> (current == REQUESTED || current == CONFIRMED) && target == CANCEL_REQUESTED;
+            case ADMIN -> switch (current) {
+                case REQUESTED -> target == CONFIRMED || target == REJECTED || target == CANCELLED;
+                case CONFIRMED -> target == CANCELLED || target == COMPLETED;
+                case CANCEL_REQUESTED -> target == CANCELLED || (
+                        target == beforeCancelRequest && (target == REQUESTED || target == CONFIRMED));
+                case CANCELLED, REJECTED, COMPLETED -> false;
+            };
+            case SYSTEM -> false;
+        };
+        if (!allowed) {
+            throw new BusinessException(ReservationErrorCode.RESERVATION_INVALID_STATUS);
+        }
+    }
+}
