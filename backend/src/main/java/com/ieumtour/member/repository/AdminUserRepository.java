@@ -23,4 +23,13 @@ public interface AdminUserRepository extends JpaRepository<AdminUser, Long> {
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
     @Query("select a from AdminUser a where a.loginId = :loginId")
     Optional<AdminUser> findByLoginIdForUpdate(@Param("loginId") String loginId);
+
+    /**
+     * 번호로 계정 행을 잠가 읽는다 — 비밀번호 바꾸기(로그인한 관리자 자신). 기다림 상한과 「처음 읽는 조회로 쓴다」는
+     * {@link #findByLoginIdForUpdate}와 같다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+    @Query("select a from AdminUser a where a.id = :id")
+    Optional<AdminUser> findByIdForUpdate(@Param("id") Long id);
 }

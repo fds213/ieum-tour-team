@@ -269,7 +269,7 @@ class AdminLoginApiTest {
                 .andExpect(jsonPath("$.data.passwordChangeRequired").value(true));
         expectPasswordChangeRequired(mockMvc.perform(get("/api/admin/categories").session(session)));
         expectPasswordChangeRequired(mockMvc.perform(withCsrf(mockMvc, post("/api/admin/me").session(session))));
-        // 비밀번호 바꾸기 API는 다음 PR이라 아직 없다(404). 이 필터가 막지 않는 것만 본다.
+        // 본문 없이 보내 400이다. 이 필터가 막지 않는 것만 본다(바꾸는 시험은 AdminPasswordChangeApiTest).
         mockMvc.perform(withCsrf(mockMvc, put("/api/admin/me/password").session(session)))
                 .andExpect(jsonPath("$.error.code").value(not("ADMIN_PASSWORD_CHANGE_REQUIRED")));
         mockMvc.perform(withCsrf(mockMvc, post("/api/admin/logout").session(session))).andExpect(status().isOk());
