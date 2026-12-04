@@ -4,7 +4,6 @@ import { api, ApiError, isMocked, mockResponse, startNewAdminSession, UNAUTHORIZ
 /*
  * 관리자 계정 영역 API (로그인·로그아웃·내 정보·비밀번호 바꾸기). 명세: docs/api/member.md A-01 — 칸을 바꾸려면 명세부터 고친다.
  * 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig, 내 정보·비밀번호 바꾸기는 member/controller/AdminMeController.
- * 내 정보 API 가 없던 서버와도 돌게 둔 임시 처리(ME_UNTIL_SERVER)가 아래에 있다 — 이슈 #62 에서 지운다.
  *
  * 로그인 확인과 화면 이동(401 → 로그인 화면, 403 ADMIN_PASSWORD_CHANGE_REQUIRED → 비밀번호 바꾸기 화면)은
  * 관리자 틀(src/layouts/)과 client.js 가 한곳에서 한다(member.md 1.6). 영역 화면은 따로 하지 않는다.
@@ -36,24 +35,12 @@ export function logout() {
 }
 
 /**
- * 서버에 내 정보 API 가 생기기 전(PR #54 병합 전)까지 쓰는 값. 그 서버는 로그인하지 않았으면 401 을 돌려주지만(보안 설정이 먼저 막는다),
- * 로그인했으면 그 주소가 없어 404 다. 그래서 404 는 "로그인했다"로 보고 이 값을 쓴다. #54 뒤의 서버는 내 정보를 돌려주므로 이 값을 쓰지 않는다.
- * TODO(#62): #51·#54 가 모두 병합되면 이 값과 getMe 의 404 처리를 지운다.
- */
-const ME_UNTIL_SERVER = { id: null, loginId: '', name: '관리자', role: 'SUPER', passwordChangeRequired: false }
-
-/**
  * 지금 로그인한 관리자(AdminMe): { id, loginId, name, role, passwordChangeRequired }.
  * 로그인하지 않았거나 세션이 끝났으면 ApiError(401, UNAUTHORIZED).
  */
 export async function getMe() {
   if (isMocked('member')) return mockResponse(() => meMock())
-  try {
-    return await api.get('/api/admin/me')
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return { ...ME_UNTIL_SERVER }
-    throw error
-  }
+  return api.get('/api/admin/me')
 }
 
 /**
