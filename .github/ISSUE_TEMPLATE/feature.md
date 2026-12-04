@@ -2,7 +2,7 @@
 name: 기능
 about: 만들 기능 하나 (이슈 하나 = 브랜치 하나 = PR 하나)
 title: "[영역] "
-labels: enhancement
+labels: 기능
 ---
 
 ## 무엇을

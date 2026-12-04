@@ -2,7 +2,7 @@
 name: 버그
 about: 잘못 동작하는 것
 title: "[영역] "
-labels: bug
+labels: 버그
 ---
 
 ## 무엇이 잘못됐나

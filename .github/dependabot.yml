@@ -1,6 +1,10 @@
 # 의존성의 새 판을 한 달에 한 번 PR로 알려 준다. 병합은 그 파일의 공통 담당이 확인하고 한다(AGENTS.md 「기술 스택」).
-# 작은 판올림(minor·patch)은 생태계(gradle·npm)마다 PR 하나로 묶어 받는다. 큰 판올림(major)은 코드를 고쳐야 할 수 있어 받지 않는다.
-# 이 설정은 판올림 PR에만 적용된다. 보안 업데이트를 켜면 그 PR은 일정·묶음·major 제외와 상관없이 열린다.
+# PR의 담당자(assignees)에는 그 파일의 공통 담당을 적는다. 담당이 바뀌면 CODEOWNERS와 같이 고친다.
+# 작은 판올림(minor·patch)은 생태계(gradle·npm)마다 PR 하나로 묶어 받는다. 큰 판올림(major)은 코드를 고쳐야 할 수 있어 판올림 PR로는 받지 않는다.
+# 보안 업데이트(저장소 설정에서 켬)는 판올림과 따로, 고친 판이 있는 열린 취약점 알림마다 고친 판 가운데 가장 낮은 판으로 올리는 PR을 만들려고 한다.
+# - 일정(schedule)과 아래 묶음(groups — applies-to를 적지 않아 판올림에만 걸린다)은 보안 PR에 해당하지 않는다. 보안 PR은 라이브러리 하나에 PR 하나가 기본이고, 열린 보안 PR은 최대 10개다.
+# - 라벨·커밋 머리말·담당자는 보안 PR에도 붙는다. ignore의 major 제외(update-types)는 보안 PR에는 걸리지 않아, 고친 판이 major여도 보안 PR이 열린다.
+# - 서버(Gradle)는 의존성 제출로만 아는 간접 라이브러리에 알림이 떠도 보안 PR을 만들지 못한다. 커밋 번호로 고정한 액션은 알림이 뜨지 않는다.
 version: 2
 updates:
   - package-ecosystem: gradle
@@ -10,6 +14,7 @@ updates:
     commit-message:
       prefix: "[common] "
     labels: ["환경설정"]
+    assignees: ["fds213"]
     groups:
       backend:
         patterns: ["*"]
@@ -25,6 +30,7 @@ updates:
     commit-message:
       prefix: "[common] "
     labels: ["환경설정"]
+    assignees: ["jbjsw0716", "fds213"]
     groups:
       frontend:
         patterns: ["*"]
@@ -41,6 +47,7 @@ updates:
     commit-message:
       prefix: "[common] "
     labels: ["환경설정"]
+    assignees: ["fds213"]
     groups:
       actions:
         patterns: ["*"]

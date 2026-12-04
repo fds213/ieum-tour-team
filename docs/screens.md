@@ -86,7 +86,7 @@
 
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
-| A-01 | 관리자 로그인 | ID/PW, 실패 잠금 (P2: IP제한·2FA) | - | `POST /api/admin/login` · `POST /api/admin/logout` [가정: 서버 뼈대의 주소] · ADMIN_USER | MVP |
+| A-01 | 관리자 로그인 | ID/PW, 실패 잠금, 첫 로그인 때 비밀번호 바꾸기 (P2: IP제한·2FA) | - | `POST /api/admin/login` · `POST /api/admin/logout` · `GET /api/admin/me` · `PUT /api/admin/me/password` · ADMIN_USER | MVP |
 | A-02 | 대시보드 | 미처리 신청(경과시간), 오늘 신청, 입금기한 경과, 잔금기한 임박, 취소요청, 환불대기, 출발 30일 내 출발건 모객현황(예약/최소/최대) | ADMIN | `GET /api/admin/dashboard` · RESERVATION, TRAVEL_DEPARTURE, REFUND | MVP |
 
 ### 2.2 상품관리
@@ -94,8 +94,8 @@
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
 | A-10 | 상품 목록 | 검색(명·코드·카테고리·상태), 판매상태 변경, 노출순서, 복사 | ADMIN(P2: PRODUCT) | `GET /api/admin/products` · TRAVEL_PRODUCT | MVP |
-| A-11 | 상품 등록/수정 — 기본정보 | 코드, 명, 카테고리, 유형, 지역, 박/일, 기본 인원, **예약금(정액·비율 중 선택 + 값)** [가정], **잔금기한(출발 N일 전)** [가정], 판매상태, 노출여부. 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products` · `PUT /api/admin/products/{id}` | MVP |
-| A-12 | 상품 등록/수정 — 상세내용 | 리치텍스트: 소개·핵심포인트·포함/불포함·유의사항·취소규정. 「사이트에서 보기」(C-04) | ADMIN | A-11과 같은 API · TRAVEL_PRODUCT | MVP |
+| A-11 | 상품 등록/수정 — 기본정보 | 코드, 명, 카테고리, 유형, 지역, 박/일, 기본 인원, **예약금(정액·비율 중 선택 + 값)** [가정], **잔금기한(출발 N일 전)** [가정], 판매상태, 노출여부. 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products` · `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}` | MVP |
+| A-12 | 상품 등록/수정 — 상세내용 | 리치텍스트: 소개·핵심포인트·포함/불포함·유의사항·취소규정. 「사이트에서 보기」(C-04) | ADMIN | `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}/detail` · TRAVEL_PRODUCT | MVP |
 | A-13 | 상품 등록/수정 — 이미지 | 대표/상세 업로드, 순서 변경. 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products/{id}/images` · PRODUCT_IMAGE | MVP |
 | A-14 | 상품 등록/수정 — 일정 | 일차 추가/삭제/순서, 숙소·식사. 「사이트에서 보기」(C-04) | ADMIN | PRODUCT_ITINERARY | MVP |
 | A-15 | 상품 옵션 | 1인실 추가 등 | ADMIN | PRODUCT_OPTION | [조건부] |

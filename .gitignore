@@ -10,6 +10,7 @@
 CLAUDE.local.md
 .claude/settings.local.json
 .claude/worktrees/
+/.agents/
 
 # 서버 (Gradle)
 backend/build/
@@ -36,3 +37,4 @@ frontend/dist/
 .DS_Store
 Thumbs.db
 *.log
+/.agents

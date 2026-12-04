@@ -1,0 +1,66 @@
+# 서버(backend/)가 실제로 쓰는 라이브러리 목록을 GitHub 의존성 그래프에 보낸다. 그래야 서버 라이브러리의 취약점이 Dependabot 알림에 뜬다.
+# GitHub은 build.gradle만 읽어서는 서버 라이브러리를 알 수 없어, Gradle로 목록을 만들어 보낸다.
+#
+# - job을 둘로 나눈다. Gradle을 돌려 목록을 만드는 job은 읽기 권한만 갖고, 보내는 job만 저장소 쓰기 권한(contents: write)을 갖는다.
+#   빌드 스크립트와 플러그인이 쓰기 권한이 있는 곳에서 돌지 않게 하기 위해서다.
+# - main에서만 돈다. 필수 검사가 아니라서, 서버의 Gradle 설정이나 이 파일이 바뀐 때만 돈다.
+#   다시 돌릴 때는 Actions 탭의 Re-run all jobs. 보내는 job만 다시 돌리면 하루 뒤에는 목록 파일이 없다.
+# - gradle/actions는 GitHub 밖의 도구라 태그 대신 커밋 번호로 고정한다.
+name: Dependency Submission
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**/*.gradle'
+      - 'backend/gradle/**'
+      - 'backend/gradle.properties'
+      - '.github/workflows/dependency-submission.yml'
+
+permissions:
+  contents: read
+
+# 한 번에 하나만 돈다. 그사이 병합이 여러 번이면 가장 새 실행만 기다린다(새 목록이 옛 목록을 대신한다).
+concurrency:
+  group: dependency-submission
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    name: dependency-generate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          build-root-directory: backend
+          dependency-graph: generate-and-upload
+          # 만든 목록 파일은 다음 job이 받아 가면 끝이라 하루만 남긴다.
+          artifact-retention-days: 1
+          # 가끔 도는 일이라 캐시를 쓰지 않는다. 기본 캐시 부품은 오픈 소스가 아니라서 basic을 고른다.
+          cache-provider: basic
+          cache-disabled: true
+          validate-wrappers: true
+
+  submit:
+    name: dependency-submit
+    needs: generate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      # 저장소를 받지 않고 Gradle도 돌리지 않는다. 앞 job이 올린 목록 파일을 받아 보내기만 한다.
+      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          dependency-graph: download-and-submit
+          cache-provider: basic
+          cache-disabled: true
