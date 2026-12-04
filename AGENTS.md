@@ -108,7 +108,7 @@
 
 ## 로그인·보안
 
-- 로그인은 Spring Security 세션 방식이다(수업과 같다). 화면은 개발 중 Vite 프록시로 서버를 같은 주소처럼 부른다. 로그인·CSRF 처리는 서버 공통 담당이 만든 본보기(`common/config/SecurityConfig`)를 따른다. 관리자 계정 표가 생기기 전까지는 `.env`의 개발용 관리자 계정(`DEV_ADMIN_…`)으로 로그인해 관리자 API를 시험한다.
+- 로그인은 Spring Security 세션 방식이다(수업과 같다). 화면은 개발 중 Vite 프록시로 서버를 같은 주소처럼 부른다. 로그인·CSRF 처리는 서버 공통 담당이 만든 본보기(`common/config/SecurityConfig`)를 따른다. 로컬에서는 관리자 계정 표의 예시 관리자(`db/03_admin_sample.sql`)로 로그인한다. 관리자 API 시험은 `@WithMockUser` 대신 시험용 관리자(`backend/src/test/resources/member/`)와 `@WithLoginAdmin`을 쓴다. 지금 관리자의 번호는 `@AuthenticationPrincipal LoginAdmin`에서 꺼낸다.
 - 관리자 API(`/api/admin/**`)는 Security에서 관리자 역할만 통과시킨다. 메뉴를 숨기는 것만으로 권한을 처리하지 않는다.
 - 내 예약처럼 데이터마다 다른 권한은 Service에서 확인한다. 주소나 파라미터의 ID만 바꿔서 남의 자료를 볼 수 없어야 한다. 로그인 사용자 정보는 서버의 인증 정보에서만 꺼낸다.
 - 비밀번호는 BCrypt로 해시해 저장한다. 비밀번호·인증 코드·비회원 조회 확인 토큰은 로그에 남기지 않는다.
