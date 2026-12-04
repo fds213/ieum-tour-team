@@ -2,10 +2,13 @@ import {
   adminCategoriesMock,
   adminProductListMock,
   categoriesMock,
+  createAdminProductMock,
+  adminProductEditMock,
   departuresMock,
   mainMock,
   productDetailMock,
   productListMock,
+  updateAdminProductMock,
 } from '../mocks/product.js'
 import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
@@ -94,6 +97,29 @@ export function getProductDepartures(id, month) {
 export function getAdminProducts(params = {}) {
   if (isMocked('product')) return mockResponse(() => adminProductListMock(params))
   return api.get(`/api/admin/products${toQueryString(params)}`)
+}
+
+/** 관리자 로그인과 A-11 서버가 연결되기 전에는 가짜 데이터 모드에서 편집을 연다. */
+export function canPreviewAdminProductForm() {
+  return isMocked('product')
+}
+
+/** A-11 수정 폼을 채울 상품 기본정보와 상세내용을 읽는다. */
+export function getAdminProductForEdit(id) {
+  if (isMocked('product')) return mockResponse(() => adminProductEditMock(id))
+  return api.get(`/api/admin/products/${id}`)
+}
+
+/** A-11 신규 상품 기본정보를 저장하고 상품 번호를 받는다. */
+export function createAdminProduct(request) {
+  if (isMocked('product')) return mockResponse(() => createAdminProductMock(request))
+  return api.post('/api/admin/products', request)
+}
+
+/** A-11 기존 상품의 기본정보만 수정한다. */
+export function updateAdminProduct(id, request) {
+  if (isMocked('product')) return mockResponse(() => updateAdminProductMock(id, request))
+  return api.put(`/api/admin/products/${id}`, request)
 }
 
 /**

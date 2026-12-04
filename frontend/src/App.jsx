@@ -4,6 +4,8 @@ import { NotFound, PageNotFound } from './components/NotFound.jsx'
 import { AdminLayout } from './layouts/AdminLayout.jsx'
 import { ADMIN_MENU } from './layouts/adminMenu.js'
 import { CustomerLayout } from './layouts/CustomerLayout.jsx'
+import { AdminLogin } from './pages/admin/member/AdminLogin.jsx'
+import { AdminPasswordChange } from './pages/admin/member/AdminPasswordChange.jsx'
 import { AdminProductList } from './pages/admin/product/AdminProductList.jsx'
 import { Company } from './pages/content/Company.jsx'
 import { Faq } from './pages/content/Faq.jsx'
@@ -22,6 +24,7 @@ import { ReservationNew } from './pages/reservation/ReservationNew.jsx'
 
 /*
  * 주소별 화면. 고객 화면은 CustomerLayout(머리글·바닥글) 안에, 관리자 화면은 /admin 아래 AdminLayout(왼쪽 메뉴) 안에 그린다.
+ * 관리자 로그인(/admin/login)·비밀번호 바꾸기(/admin/password)는 왼쪽 메뉴 틀 밖에 그린다(docs/api/member.md 1.6).
  * 화면 ID 와 주소: docs/screens.md · docs/ui/
  *
  * 화면을 새로 만들면: ① 아래 "아직 만들지 않은 화면" 목록(또는 adminMenu.js 의 메뉴)에서 그 주소를 찾아
@@ -67,6 +70,10 @@ function App() {
           ))}
           <Route path="*" element={<PageNotFound />} />
         </Route>
+
+        {/* 관리자 로그인 — 메뉴 틀 밖. AdminLayout 이 로그인을 확인하고 이리로 보낸다 */}
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin/password" element={<AdminPasswordChange />} />
 
         <Route path="/admin" element={<AdminLayout />}>
           {/* 만든 화면 */}

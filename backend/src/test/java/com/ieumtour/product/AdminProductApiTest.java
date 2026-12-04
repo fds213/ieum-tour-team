@@ -10,27 +10,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
+import com.ieumtour.support.WithLoginAdmin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * 관리자 화면의 상품 API(docs/api/product.md 3장). 데이터·시계는 {@link ProductApiTest}와 같다.
- * 고객 API와 달리 숨김·준비중 상품과 숨긴 카테고리도 다룬다. 관리자로 로그인한 것으로 보고 부른다({@code @WithMockUser}).
+ * 고객 API와 달리 숨김·준비중 상품과 숨긴 카테고리도 다룬다. 시험용 관리자로 로그인한 것으로 보고 부른다({@code @WithLoginAdmin}).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
-@Sql(scripts = "/product/fixtures.sql", executionPhase = BEFORE_TEST_CLASS)
-@Sql(scripts = "/product/cleanup.sql", executionPhase = AFTER_TEST_CLASS)
-@WithMockUser(roles = "ADMIN")
+@Sql(scripts = {"/member/fixtures.sql", "/product/fixtures.sql"}, executionPhase = BEFORE_TEST_CLASS)
+@Sql(scripts = {"/product/cleanup.sql", "/member/cleanup.sql"}, executionPhase = AFTER_TEST_CLASS)
+@WithLoginAdmin
 class AdminProductApiTest {
 
     @Autowired

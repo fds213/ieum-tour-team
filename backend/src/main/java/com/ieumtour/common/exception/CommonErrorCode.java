@@ -6,14 +6,15 @@ import org.springframework.http.HttpStatusCode;
 /**
  * 특정 영역에 속하지 않는 공통 오류.
  *
- * <p>[가정] 401·403의 코드 이름(UNAUTHORIZED·FORBIDDEN·LOGIN_FAILED)은 docs/api/README.md 3.6에서 아직 정하지 않았다.
- * 관리자 로그인 명세를 쓸 때 맞춘다.
+ * <p>로그인·권한 오류 넷(UNAUTHORIZED·LOGIN_FAILED·FORBIDDEN·ADMIN_PASSWORD_CHANGE_REQUIRED)은 모든 영역이 같이 쓴다
+ * (docs/api/README.md 3.3, 규칙은 docs/api/member.md 1장).
  */
 public enum CommonErrorCode implements ErrorCode {
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값을 확인해 주세요."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
-    LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않습니다."),
+    LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않습니다. 5번 틀리면 10분 동안 로그인할 수 없습니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
+    ADMIN_PASSWORD_CHANGE_REQUIRED(HttpStatus.FORBIDDEN, "임시 비밀번호를 바꾼 뒤에 쓸 수 있습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
     UNSUPPORTED_REQUEST(HttpStatus.BAD_REQUEST, "처리할 수 없는 요청입니다."),

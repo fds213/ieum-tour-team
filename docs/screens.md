@@ -86,7 +86,7 @@
 
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
-| A-01 | 관리자 로그인 | ID/PW, 실패 잠금 (P2: IP제한·2FA) | - | `POST /api/admin/login` · `POST /api/admin/logout` [가정: 서버 뼈대의 주소] · ADMIN_USER | MVP |
+| A-01 | 관리자 로그인 | ID/PW, 실패 잠금, 첫 로그인 때 비밀번호 바꾸기 (P2: IP제한·2FA) | - | `POST /api/admin/login` · `POST /api/admin/logout` · `GET /api/admin/me` · `PUT /api/admin/me/password` · ADMIN_USER | MVP |
 | A-02 | 대시보드 | 미처리 신청(경과시간), 오늘 신청, 입금기한 경과, 잔금기한 임박, 취소요청, 환불대기, 출발 30일 내 출발건 모객현황(예약/최소/최대) | ADMIN | `GET /api/admin/dashboard` · RESERVATION, TRAVEL_DEPARTURE, REFUND | MVP |
 
 ### 2.2 상품관리

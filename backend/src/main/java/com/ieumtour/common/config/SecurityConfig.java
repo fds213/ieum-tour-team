@@ -3,37 +3,39 @@ package com.ieumtour.common.config;
 import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.exception.ErrorCode;
 import com.ieumtour.common.response.ApiResponse;
+import com.ieumtour.member.service.AdminAuthService;
+import com.ieumtour.member.service.AdminSessionFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 보안 설정 — 세션 로그인 골격(AGENTS.md 「로그인·보안」).
+ * 보안 설정 — 세션 로그인(AGENTS.md 「로그인·보안」, 관리자 로그인 규칙은 docs/api/member.md 1장).
  *
  * <ul>
- *   <li>관리자 API({@code /api/admin/**})는 관리자 역할(ADMIN)만 부를 수 있다. 그 밖의 주소는 누구나 부른다.
+ *   <li>관리자 API({@code /api/admin/**})는 관리자 권한(ADMIN)만 부를 수 있다. 그 밖의 주소는 누구나 부른다.
  *       회원만 부르는 API가 생기면 그 영역 PR에서 줄을 더한다.
- *   <li>로그인: {@code POST /api/admin/login}에 폼 값 {@code username}·{@code password}를 보낸다. 맞으면 서버 세션에 로그인
- *       정보를 담고 브라우저는 세션 쿠키(JSESSIONID)를 받는다. 로그아웃: {@code POST /api/admin/logout}.
- *       [가정] 주소·응답 모양은 관리자 로그인 명세(A-01, 콘텐츠·운영 영역)를 쓸 때 맞춘다.
+ *   <li>로그인: {@code POST /api/admin/login}에 폼 값 {@code username}·{@code password}를 보낸다. 확인은 관리자 계정 표를 읽는
+ *       {@code member/service/AdminAuthenticationProvider}가 한다(빈으로 두면 Spring Security가 저절로 쓴다 — 여기서 또 넣지
+ *       않는다). 맞으면 서버 세션에 로그인 정보({@code LoginAdmin})를 담고 브라우저는 세션 쿠키(JSESSIONID)를 받는다.
+ *       로그아웃: {@code POST /api/admin/logout}.
+ *   <li>관리자 API 요청마다 {@code AdminSessionFilter}가 계정을 다시 읽어, 사용 중지·판 번호가 바뀐 세션은 끝내고(401) 임시 비밀번호를
+ *       바꾸기 전이면 막는다(403 ADMIN_PASSWORD_CHANGE_REQUIRED).
  *   <li>로그인이 필요하면 401, 권한이 없으면 403을 공통 응답 형식으로 보낸다. 로그인 화면으로 넘기지(redirect) 않는다 —
  *       화면은 React가 그린다.
  *   <li>CSRF: 세션 쿠키로 로그인하므로 막는다. 서버가 {@code XSRF-TOKEN} 쿠키를 주고, 화면은 GET이 아닌 요청에 그 값을
@@ -50,9 +52,12 @@ public class SecurityConfig {
 
     private final JsonMapper jsonMapper;
 
-    /** 주소별 권한, 로그인·로그아웃, 401·403 응답, CSRF를 정한다. */
+    /**
+     * 주소별 권한, 로그인·로그아웃, 세션 확인 필터, 401·403 응답, CSRF를 정한다. {@code AdminAuthService}는 생성자가 아니라 여기서
+     * 받는다 — 그 서비스가 이 클래스의 {@code PasswordEncoder}를 쓰므로 생성자로 받으면 서로를 기다린다.
+     */
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, AdminAuthService adminAuthService) throws Exception {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .anyRequest().permitAll());
@@ -80,6 +85,9 @@ public class SecurityConfig {
                 .authenticationEntryPoint((request, response, e) -> writeError(response, CommonErrorCode.UNAUTHORIZED))
                 .accessDeniedHandler((request, response, e) -> writeError(response, CommonErrorCode.FORBIDDEN)));
 
+        // 관리자 권한으로 통과한 요청만 보도록 주소별 권한 확인 뒤에 둔다. 빈이 아니라 여기서 만든다(AdminSessionFilter 주석).
+        http.addFilterAfter(new AdminSessionFilter(adminAuthService, this::writeError), AuthorizationFilter.class);
+
         // 로그인 뒤 원래 화면 주소로 돌려보내는 기능(서버가 화면을 그릴 때 쓰던 것)은 쓰지 않는다.
         http.requestCache(cache -> cache.disable());
 
@@ -96,24 +104,6 @@ public class SecurityConfig {
                 CsrfFilter.class);
 
         return http.build();
-    }
-
-    /**
-     * 개발용 관리자 계정 하나를 메모리에 둔다(.env 의 DEV_ADMIN_USERNAME·DEV_ADMIN_PASSWORD). 값이 비면 계정이 없다.
-     * 관리자 계정 표가 생기면 콘텐츠·운영 영역이 그 표를 읽는 UserDetailsService 로 바꾸고 이 메서드를 지운다.
-     */
-    @Bean
-    UserDetailsService userDetailsService(
-            @Value("${app.dev-admin.username}") String username,
-            @Value("${app.dev-admin.password}") String password,
-            PasswordEncoder passwordEncoder) {
-        if (username.isBlank() || password.isBlank()) {
-            return new InMemoryUserDetailsManager();
-        }
-        return new InMemoryUserDetailsManager(User.withUsername(username)
-                .password(passwordEncoder.encode(password))
-                .roles("ADMIN")
-                .build());
     }
 
     /** 비밀번호를 BCrypt로 해시한다. */

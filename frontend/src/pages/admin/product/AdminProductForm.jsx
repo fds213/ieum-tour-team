@@ -1,0 +1,288 @@
+// A-11 관리자 상품 등록·수정 — 기본정보
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { createAdminProduct, getAdminCategories, getAdminProductForEdit, updateAdminProduct } from '../../../api/product.js'
+import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
+import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
+import { Loading } from '../../../components/Loading.jsx'
+import { DEPOSIT_TYPE_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, REGION_TYPE_LABEL } from '../../../utils/labels.js'
+import styles from './AdminProductForm.module.css'
+import listStyles from './AdminProductList.module.css'
+
+const INITIAL_STATUSES = ['DRAFT', 'ON_SALE']
+const INTEGER_MAX = 2_147_483_647
+const EMPTY_PRODUCT = {
+  status: 'DRAFT',
+  visible: true,
+  depositType: 'FIXED',
+}
+
+/** 카테고리와 수정할 상품을 불러와 A-11 폼을 연다. */
+function AdminProductForm({ productId, onBack, onSaved }) {
+  const [loaded, setLoaded] = useState(null)
+  const [loadError, setLoadError] = useState(null)
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    let stopped = false
+    Promise.all([getAdminCategories(), productId == null ? null : getAdminProductForEdit(productId)])
+      .then(([categories, product]) => {
+        if (!stopped) setLoaded({ categories, product: product ?? EMPTY_PRODUCT })
+      })
+      .catch((error) => {
+        if (!stopped) setLoadError(error)
+      })
+    return () => {
+      stopped = true
+    }
+  }, [productId, retry])
+
+  if (loaded) {
+    return <ProductFields {...loaded} onBack={onBack} onSaved={onSaved} />
+  }
+
+  return (
+    <section className={styles.editor}>
+      <button type="button" className={styles.backLink} onClick={onBack}>← 상품 목록</button>
+      <h1>{productId == null ? '상품 등록' : '상품 수정'}</h1>
+      {loadError ? (
+        <ErrorMessage error={loadError} onRetry={() => {
+          setLoadError(null)
+          setRetry((value) => value + 1)
+        }} />
+      ) : <Loading />}
+    </section>
+  )
+}
+
+/** 입력 폼을 그려 신규·수정 요청을 보낸다. */
+function ProductFields({ product, categories, onBack, onSaved }) {
+  const [saved, setSaved] = useState(null)
+  const [depositType, setDepositType] = useState(product.depositType)
+  const [displayOrder, setDisplayOrder] = useState(product.displayOrder ?? '')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [message, setMessage] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const productId = saved?.id ?? product.id
+  const visibleProduct = saved ?? product
+  const statuses = productId == null ? INITIAL_STATUSES : Object.keys(PRODUCT_STATUS_LABEL)
+  const heading = productId == null ? '상품 등록' : '상품 수정'
+  const fixed = depositType === 'FIXED'
+
+  /** 값을 명세에 맞는 형식으로 바꾼 뒤 저장한다. */
+  async function handleSave(event) {
+    event.preventDefault()
+    if (saving) return
+    const request = toRequest(new FormData(event.currentTarget))
+    const errors = checkForm(request)
+    setFieldErrors(errors)
+    setMessage('')
+    setSaved((previous) => previous ? { ...previous, confirmed: false } : previous)
+    if (Object.keys(errors).length) return
+
+    setSaving(true)
+    try {
+      const response = productId == null
+        ? await createAdminProduct(request)
+        : await updateAdminProduct(productId, request)
+      setSaved({ ...response, confirmed: true })
+      setDisplayOrder(request.displayOrder ?? 0)
+      onSaved?.(response)
+    } catch (error) {
+      const fields = Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason]))
+      if (error.code === 'PRODUCT_CODE_DUPLICATE') fields.productCode = error.message
+      setFieldErrors(fields)
+      setMessage(error.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /** 기존 값 또는 입력한 값을 이름표가 있는 입력 칸에 표시한다. */
+  function inputField(name, label, props = {}, wide) {
+    const id = `product-${name}`
+    return (
+      <Field key={name} id={id} label={label} required={props.required} error={fieldErrors[name]} className={wide}>
+        <TextInput id={id} name={name} error={fieldErrors[name]}
+          {...('value' in props ? {} : { defaultValue: product[name] ?? '' })} {...props} />
+      </Field>
+    )
+  }
+
+  /** 명세의 코드 값을 읽기 쉬운 선택 칸으로 표시한다. */
+  function selectField(name, label, children, initial = product[name], wide) {
+    const id = `product-${name}`
+    const error = fieldErrors[name]
+    return (
+      <Field id={id} label={label} required error={error} className={wide}>
+        <select
+          id={id}
+          name={name}
+          className={styles.select}
+          defaultValue={initial ?? ''}
+          aria-invalid={Boolean(error) || undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          required
+        >
+          {children}
+        </select>
+      </Field>
+    )
+  }
+
+  /** 정수 칸의 최솟값과 최댓값을 붙인다. */
+  const integer = (min, max = INTEGER_MAX) => ({ type: 'number', min, max, step: 1, required: true })
+
+  return (
+    <section className={styles.editor} aria-labelledby="product-editor-title">
+      <header className={listStyles.header}>
+        <div>
+          <button type="button" className={styles.backLink} onClick={onBack} disabled={saving}>← 상품 목록</button>
+          <h1 id="product-editor-title">{heading}{visibleProduct.productCode ? ` — ${visibleProduct.productCode}` : ''}</h1>
+        </div>
+        {productId != null && visibleProduct.status === 'ON_SALE' && visibleProduct.visible && (
+          <Link to={`/products/${productId}`} className={listStyles.secondary}>사이트에서 보기</Link>
+        )}
+      </header>
+      <div className={styles.tabs} aria-label="상품 편집 항목">
+        <span className={styles.current} aria-current="page">기본정보</span>
+        <button type="button" disabled>상세내용</button>
+        <button type="button" disabled>이미지</button>
+        <button type="button" disabled>일정</button>
+      </div>
+      {saved?.confirmed && <Notice tone="info">상품을 저장했습니다.</Notice>}
+      {message && <Notice>{message}</Notice>}
+
+      <form className={styles.form} onSubmit={handleSave}>
+        <fieldset className={styles.fields} disabled={saving}>
+          <section className={styles.card} aria-labelledby="product-basic">
+            <h2 id="product-basic">기본정보</h2>
+            <div className={styles.identity}>
+              {inputField('productCode', '상품코드', { required: true, maxLength: 30, placeholder: '예: JJ-001' })}
+              {inputField('name', '상품명', { required: true, maxLength: 200 }, styles.double)}
+              {inputField('summary', '한 줄 소개', { maxLength: 300 }, styles.double)}
+            </div>
+            <div className={styles.details}>
+              {selectField('categoryId', '카테고리', categoryOptions(categories))}
+              {selectField('productType', '상품 유형', options(PRODUCT_TYPE_LABEL))}
+              {selectField('regionType', '국내·해외', options(REGION_TYPE_LABEL))}
+              {inputField('countryRegion', '지역', { maxLength: 100 })}
+            </div>
+            <div className={styles.details}>
+              {inputField('nights', '숙박(박)', integer(0))}
+              {inputField('days', '여행 기간(일)', integer(1))}
+              {inputField('defaultMinPax', '기본 최소 인원', integer(1))}
+              {inputField('defaultMaxPax', '기본 최대 인원', integer(1))}
+            </div>
+          </section>
+
+          <div className={styles.cards}>
+            <section className={styles.card} aria-labelledby="product-deposit">
+              <h2 id="product-deposit">예약금 <span className={styles.assumption}>[가정]</span></h2>
+              <fieldset className={styles.deposit}>
+                <legend>예약금 방식</legend>
+                <div className={styles.radios}>
+                  {Object.entries(DEPOSIT_TYPE_LABEL).map(([value, label]) => (
+                    <label key={value}>
+                      <input type="radio" name="depositType" value={value} checked={depositType === value}
+                        onChange={() => setDepositType(value)} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {fixed
+                ? inputField('depositAmount', '1인 예약금(원)', integer(0, Number.MAX_SAFE_INTEGER))
+                : inputField('depositRate', '예약금 비율(%)', integer(1, 100))}
+            </section>
+            <section className={styles.card} aria-labelledby="product-balance">
+              <h2 id="product-balance">잔금 기한 <span className={styles.assumption}>[가정]</span></h2>
+              {inputField('balanceDueDays', '출발 며칠 전까지', integer(0))}
+            </section>
+            <section className={styles.card} aria-labelledby="product-sale">
+              <h2 id="product-sale">판매·노출</h2>
+              {selectField('status', '판매상태', options(PRODUCT_STATUS_LABEL, statuses))}
+              <label className={styles.checkbox}>
+                <input type="checkbox" name="visible" defaultChecked={product.visible} /> 고객 화면에 노출
+              </label>
+              {inputField('displayOrder', '노출순서', {
+                type: 'number', step: 1, min: -2_147_483_648, max: INTEGER_MAX,
+                required: productId != null, placeholder: '0', value: displayOrder,
+                onChange: (event) => setDisplayOrder(event.target.value),
+              })}
+            </section>
+          </div>
+        </fieldset>
+
+        <div className={styles.footer}>
+          <button type="button" className={listStyles.secondary} onClick={onBack} disabled={saving}>목록으로</button>
+          <button type="submit" className={listStyles.primary} disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
+/** 서버 코드와 표시 이름으로 선택지를 만든다. */
+function options(labels, allowed = Object.keys(labels)) {
+  return [
+    <option key="" value="">선택하세요</option>,
+    ...allowed.map((value) => <option key={value} value={value}>{labels[value]}</option>),
+  ]
+}
+
+/** 카테고리 이름에 상위 경로와 숨김 상태를 함께 표시한다. */
+function categoryOptions(categories) {
+  const hidden = (item) => item.visible ? '' : ' (숨김)'
+  return [
+    <option key="" value="">선택하세요</option>,
+    ...categories.flatMap((top) => [
+      <option key={top.id} value={top.id}>{top.name}{hidden(top)}</option>,
+      ...top.children.map((child) => (
+        <option key={child.id} value={child.id}>{top.name} › {child.name}{hidden(child)}</option>
+      )),
+    ]),
+  ]
+}
+
+/** 빈 선택 값은 명세에 따른 null 또는 생략으로 바꾼다. */
+function toRequest(form) {
+  const text = (name) => form.get(name)?.trim() || null
+  const number = (name) => text(name) == null ? null : Number(text(name))
+  const depositType = form.get('depositType')
+  const displayOrder = number('displayOrder')
+  return {
+    productCode: text('productCode'),
+    name: text('name'),
+    summary: text('summary'),
+    categoryId: number('categoryId'),
+    productType: form.get('productType'),
+    regionType: form.get('regionType'),
+    countryRegion: text('countryRegion'),
+    nights: number('nights'),
+    days: number('days'),
+    defaultMinPax: number('defaultMinPax'),
+    defaultMaxPax: number('defaultMaxPax'),
+    depositType,
+    depositAmount: depositType === 'FIXED' ? number('depositAmount') : null,
+    depositRate: depositType === 'RATE' ? number('depositRate') : null,
+    balanceDueDays: number('balanceDueDays'),
+    status: form.get('status'),
+    visible: form.has('visible'),
+    ...(displayOrder == null ? {} : { displayOrder }),
+  }
+}
+
+/** 브라우저의 기본 검사로 알 수 없는 입력값을 확인한다. */
+function checkForm(request) {
+  const errors = {}
+  if (!request.productCode) errors.productCode = '상품코드를 입력해 주세요.'
+  if (!request.name) errors.name = '상품명을 입력해 주세요.'
+  if (request.defaultMaxPax < request.defaultMinPax) {
+    errors.defaultMaxPax = '최대 인원은 최소 인원 이상이어야 합니다.'
+  }
+  return errors
+}
+
+export { AdminProductForm }
