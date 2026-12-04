@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표: 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`). 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. `created_by`·`updated_by`의 FK는 ADMIN_USER를 만들 때 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표: 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`). 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -549,15 +549,21 @@ erDiagram
 
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| login_id | 문자열 UK | ✓ | |
-| password_hash | 문자열 | ✓ | |
+| login_id | 문자열 UK | ✓ | 사용 중지된 계정의 아이디도 다시 쓰지 않는다 |
+| password_hash | 문자열 | ✓ | BCrypt 해시. 원문 비밀번호는 어디에도 남기지 않는다. 꼴(`$2a$`·`$2b$`·`$2y$`, 비용 04–31)은 검사 제약으로 막는다 — DB를 직접 고쳐 복구할 때 틀린 값이 들어가지 않게 |
 | name | 문자열 | ✓ | |
 | role | 코드 | ✓ | `SUPER` / `PRODUCT` / `RESERVATION`. MVP는 모두 `SUPER` [가정: user-flow.md 1.1] |
 | status | 코드 | ✓ | `ACTIVE` / `DISABLED` |
-| failed_login_count, locked_until | 정수, 일시 | | 로그인 실패 잠금(A-01) |
+| password_change_required | 참/거짓 | ✓ | 임시 비밀번호(계정 추가·비밀번호 초기화)면 참. 참이면 비밀번호를 바꾸기 전까지 다른 관리자 API를 막는다. 기본 참 |
+| failed_login_count | 정수 | ✓ | 로그인·비밀번호 바꾸기에서 틀린 횟수. 기본 0 |
+| locked_until | 일시 | | 로그인 실패 잠금이 풀리는 시각. 잠금은 `status`가 아니라 이 칸으로 정한다 |
 | last_login_at | 일시 | | |
+| session_version | 정수 | ✓ | 세션 판 번호. 사용 중지·비밀번호 초기화·자기 비밀번호 바꾸기 때 1 올린다. 서버는 관리자 API 요청마다 세션이 가진 번호와 견주어 다르면 그 세션을 끝낸다([api/member.md](api/member.md) 1.5). 다시 사용으로 바꿔도 내리지 않는다. 기본 0 |
 
-- 로그인은 Spring Security 세션 방식이다([AGENTS.md](../AGENTS.md) 「로그인·보안」). 이 표가 생기기 전까지 서버는 `.env`의 개발용 관리자 계정 하나로 로그인한다.
+- 잠금·임시 비밀번호의 규칙은 [api/member.md](api/member.md) 1.3·1.4다. 아이디·이름 길이와 잠금 횟수·시간 같은 [가정] 숫자는 서버가 지키고 표에는 걸지 않는다.
+- 계정은 지우지 않는다. 그만둔 관리자는 사용 중지한다(A-47). 상품의 작성자 칸(0.2), 입금·환불·상태 이력·메모의 처리자 칸이 이 표를 가리킨다.
+- 0.2의 `created_by`·`updated_by`도 둔다 — 이 계정을 추가한 관리자와 마지막으로 바꾼 관리자다. 맨 처음 계정은 비운다.
+- 로그인은 Spring Security 세션 방식이다([AGENTS.md](../AGENTS.md) 「로그인·보안」). 서버가 이 표로 로그인하게 바꾸기 전까지는 `.env`의 개발용 관리자 계정 하나로 로그인한다. 로컬 DB의 개발용 예시 계정은 `db/03_admin_sample.sql`에 있다.
 
 ### 3.22 조건부·P2 표
 
