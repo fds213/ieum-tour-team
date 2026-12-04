@@ -794,7 +794,9 @@
 - 한 상품의 한 달 치 출발건을 **상태와 상관없이 모두**(준비중·행사취소·출발일이 지난 것 포함) 출발일 → 시작 시각(없는 것 먼저) → `id` 순으로 돌려준다.
 - 목록 보기와 달력 보기가 같은 응답을 쓴다. 달력은 날짜 칸마다 출발건의 상태와 `reservedPax`/`maxPax`를 보인다.
 - `remainingPax`·`bookable`은 서버가 1장의 규칙으로 계산해 보낸다. 이때 상품의 판매상태·노출은 따지지 않는다(A-10과 같다).
-- **자동 마감 표시**: 상태가 `OPEN`·`GUARANTEED`인데 `bookable`이 거짓이면 화면은 "예약마감"과 그 이유를 보인다. 이유는 `remainingPax`가 0이면 "정원 참 — 자동", 아니면 "마감일시 지남 — 자동"이다. 상태 칸은 바꾸지 않는다([user-flow.md](../user-flow.md) 4.3). [가정: 제안 — 출발일이 지난 출발건은 화면이 "출발완료"로 보인다]
+- **자동 마감 표시**: 상태가 `OPEN`·`GUARANTEED`인데 `bookable`이 거짓이면 화면은 "예약마감"과 그 이유를 보인다. 이유는 `remainingPax`가 0이면 "정원 참 — 자동", 아니면 "마감일시 지남 — 자동"이다. 상태 칸은 바꾸지 않는다([user-flow.md](../user-flow.md) 4.3).
+- **출발완료**: 출발일이 오늘(한국 날짜)보다 앞인 출발건은 칸 값과 상관없이 `status`를 `DEPARTED`로 보고 거르고 돌려준다([erd.md](../erd.md) 3.5). 출발완료는 자동 마감보다 먼저 보인다.
+- 정원이 차서 자동 마감된 줄(`remainingPax` 0)에는 「정원 늘리기」 단추도 보인다. 누르면 수정 양식(A-21)으로 간다.
 - 「상태 바꾸기」 단추는 [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)를 부른다. 단추는 그 상태에서 갈 수 있는 상태만 보인다.
 
 **요청** (주소 뒤 값)
@@ -803,7 +805,7 @@
 |---|---|---|---|
 | `productId` | 정수 | ✓ | 상품 `id`. 판매상태·노출과 상관없이 모든 상품 |
 | `month` | 달 | ✓ | 출발일이 이 달인 출발건 |
-| `status` | 코드(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`·`CANCELLED`·`DEPARTED`) | | 여럿이면 같은 이름을 여러 번. 그중 하나인 출발건. 칸에 저장된 값으로 거른다 |
+| `status` | 코드(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`·`CANCELLED`·`DEPARTED`) | | 여럿이면 같은 이름을 여러 번. 그중 하나인 출발건. 출발일이 지난 출발건은 `DEPARTED`로 보고 거른다 |
 
 **응답 `data`**: `AdminDepartureListItem[]` (한 상품의 한 달 치 → 배열, [README.md](README.md) 3.5)
 
@@ -815,7 +817,7 @@
 | `returnDate` | 날짜 | |
 | `startTime` | 시각? | 체험 상품의 회차 시작 시각 [가정] |
 | `flightInfo` | 문자열? | 항공편(자유 글). 표의 「가는 편」 칸에 보인다 |
-| `status` | 코드(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`·`CANCELLED`·`DEPARTED`) | 칸에 저장된 출발건상태 |
+| `status` | 코드(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`·`CANCELLED`·`DEPARTED`) | 출발건상태. 출발일이 지났으면 `DEPARTED` |
 | `reservedPax` | 정수 | 예약 인원 |
 | `minPax` | 정수 | 최소 출발 인원 |
 | `maxPax` | 정수 | 정원 |
@@ -875,7 +877,7 @@
 | 상태 | 명세 |
 
 **하는 일·업무 규칙**
-- 출발건상태를 [user-flow.md](../user-flow.md) 4.3이 허용한 방향으로만 바꾼다. 상태를 바꾸는 곳은 이 API 하나다(등록 때 첫 상태를 고르는 것만 빼고 — A-21).
+- 출발건상태를 [user-flow.md](../user-flow.md) 4.3이 허용한 방향으로만 바꾼다. 상태를 바꾸는 곳은 이 API 하나다.
 - 이 API로 바꿀 수 있는 것:
 
 | 지금 | 바꿀 수 있는 상태 | 화면 단추 |
@@ -886,7 +888,8 @@
 | `CLOSED` | `OPEN`, `GUARANTEED` | 다시 열기(관리자가 고른다 — 닫기 전 상태는 저장하지 않는다) |
 
 - `CANCELLED`(행사취소)로는 이 API로 바꾸지 않는다. 소속 예약을 함께 취소해야 하므로 A-24(`POST /api/admin/departures/{id}/cancel`)로만 간다. `DEPARTED`는 출발일이 지나면 저절로 그렇게 본다(칸에 저장할지 [미확정: erd.md 3.5]).
-- 출발일이 지난 출발건(출발일 < 오늘)은 바꾸지 않는다.
+- 출발일이 지난 출발건은 `DEPARTED`로 보므로 바꿀 수 없다(`409 DEPARTURE_INVALID_STATUS`).
+- 출발건을 잠금 조회(`@Lock(PESSIMISTIC_WRITE)`, 좌석 잡기와 같은 조회)로 읽은 뒤, 지금 상태가 `fromStatus`와 같은지와 그 방향으로 갈 수 있는지 확인하고 바꾼다. 다른 관리자가 먼저 바꿨으면 `409`다.
 - 출발확정은 최소인원에 닿아도 자동으로 하지 않고 관리자가 누른다([user-flow.md](../user-flow.md) 3장 [가정]). 최소인원에 못 미쳐도 누를 수 있다 [가정: 제안 — 발권 판단은 사람이 한다].
 - 같은 상태로 바꾸면(`OPEN` → `OPEN`) 허용하지 않는다.
 
@@ -895,10 +898,11 @@
 | 이름 | 형식 | 필수 | 설명 |
 |---|---|---|---|
 | `id` (주소) | 정수 | ✓ | 출발건 `id` |
+| `fromStatus` | 코드 | ✓ | 화면이 본 지금 상태. 서버의 지금 상태와 다르면 `409` |
 | `status` | 코드(`OPEN`·`GUARANTEED`·`CLOSED`) | ✓ | 바꿀 상태 |
 
 ```json
-{ "status": "GUARANTEED" }
+{ "fromStatus": "OPEN", "status": "GUARANTEED" }
 ```
 
 **응답 `data`**: `null`. 화면은 목록을 다시 불러온다.
@@ -907,8 +911,9 @@
 
 | 상태 | 코드 | 언제 · 화면이 하는 일 |
 |---|---|---|
+| 400 | `INVALID_INPUT` | `status`가 `OPEN`·`GUARANTEED`·`CLOSED`가 아니거나 `fromStatus`가 비었다 |
 | 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없다. 목록을 다시 불러온다 |
-| 409 | `DEPARTURE_INVALID_STATUS` | 지금 상태에서 그 상태로 갈 수 없다(다른 관리자가 먼저 바꾼 경우 등). `error.message`를 보이고 목록을 다시 불러온다 |
+| 409 | `DEPARTURE_INVALID_STATUS` | 지금 상태가 `fromStatus`와 다르거나(다른 관리자가 먼저 바꿈) 그 상태로 갈 수 없다(출발일이 지난 출발건 포함). `error.message`를 보이고 목록을 다시 불러온다 |
 
 ### A-21 출발건 하나 — `GET /api/admin/departures/{id}`
 
@@ -999,9 +1004,9 @@
 **하는 일·업무 규칙**
 - 상품 하나에 출발건 하나와 그 연령별 가격을 함께 만든다. 출발건과 가격은 한 트랜잭션에 저장한다. 하나라도 실패하면 아무것도 저장하지 않는다.
 - 상품의 판매상태·노출과 상관없이 등록할 수 있다. 판매중으로 바꾸기 전에 출발건을 미리 준비할 수 있게 한다.
-- 첫 상태는 `READY`(준비중) 또는 `OPEN`(모객중)이고, 보내지 않으면 `READY`다([user-flow.md](../user-flow.md) 4.3 「등록」). [가정: 제안 — `OPEN`을 고르면 "등록 → 모객 시작"을 한 번에 한 것으로 본다]
+- 첫 상태는 언제나 `READY`(준비중)다([user-flow.md](../user-flow.md) 4.3 「등록」). 모객은 [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)로 연다.
 - `reservedPax`는 0으로 시작한다. 관리자가 정하지 않는다([erd.md](../erd.md) 3.5).
-- 양식을 처음 열면 화면이 상품의 기본 인원(`defaultMinPax`·`defaultMaxPax`)을 최소·최대 인원 칸에 미리 넣는다. 관리자는 고칠 수 있다([erd.md](../erd.md) 3.5).
+- 양식을 처음 열면 화면이 상품의 기본 인원(`defaultMinPax`·`defaultMaxPax`)을 최소·최대 인원 칸에 미리 넣는다. 관리자는 고칠 수 있다([erd.md](../erd.md) 3.5). 기본 인원은 [상품 편집 조회](#a-11-상품-편집-조회--get-apiadminproductsid)로 읽는다.
 - **입력 검사** (어기면 `400 INVALID_INPUT`, 칸별 이유는 `fieldErrors`)
   - `returnDate`는 `departureDate`와 같거나 뒤다.
   - `departureDate`는 오늘(한국 날짜)이거나 뒤다. [가정]
@@ -1024,7 +1029,6 @@
 | `minPax` | 정수 | ✓ | |
 | `maxPax` | 정수 | ✓ | |
 | `bookingDeadline` | 날짜+시각? | | 비우면 출발일 전날까지 받는다 [가정] |
-| `status` | 코드(`READY`·`OPEN`)? | | 첫 상태. 비우면 `READY` |
 | `adminNote` | 문자열? | | 내부 메모 |
 | `prices` | 목록 | ✓ | 연령별 1인 가격 |
 | `prices[].ageType` | 코드(`ADULT`·`CHILD`·`INFANT`) | ✓ | |
@@ -1043,7 +1047,6 @@
   "minPax": 8,
   "maxPax": 20,
   "bookingDeadline": "2026-12-02T23:59:00+09:00",
-  "status": "OPEN",
   "adminNote": null,
   "prices": [
     { "ageType": "ADULT", "price": 489000, "ageRuleText": "만 12세 이상" },
@@ -1074,13 +1077,14 @@
 
 **하는 일·업무 규칙**
 - 등록 양식 전체를 통째로 고친다. 연령별 가격도 보낸 목록으로 통째로 바꾼다(빠진 연령의 가격은 지운다).
-- 본문은 등록과 같은 `AdminDepartureSaveRequest`이되, **`productId`와 `status`는 받지 않는다**(보내면 무시한다). 출발건을 다른 상품으로 옮기지 않는다 [가정]. 상태는 [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)로만 바꾼다.
-- 입력 검사는 등록과 같다. 다만 `departureDate`가 오늘보다 앞인지는 보지 않는다(이미 있는 출발건의 메모 등을 고칠 수 있게) [가정].
+- 본문은 등록과 같은 `AdminDepartureSaveRequest`이되, **`productId`는 받지 않는다**(보내면 무시한다). 출발건을 다른 상품으로 옮기지 않는다 [가정]. 상태는 수정 양식에서 보이기만 하고, [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)로만 바꾼다.
+- 입력 검사는 등록과 같다.
 - `maxPax`는 지금 `reservedPax`보다 작게 고칠 수 없다. 정원이 찬 출발건을 다시 열려면 정원을 늘린다([user-flow.md](../user-flow.md) 4.3).
+- 출발건을 잠금 조회(`@Lock(PESSIMISTIC_WRITE)`, 좌석 잡기와 같은 조회)로 읽은 뒤 검사하고 저장한다. 정원을 줄이는 수정과 고객 신청이 겹쳐도 늦게 온 쪽이 앞의 결과를 보고 판단한다([AGENTS.md](../../AGENTS.md) 「핵심 로직」).
 - 행사취소(`CANCELLED`)했거나 출발일이 지난 출발건은 고치지 않는다 [가정].
 - 이미 예약이 있는 출발건의 가격을 고쳐도 이미 신청한 예약의 금액은 바뀌지 않는다(예약은 신청한 순간의 가격을 복사해 둔다 — [erd.md](../erd.md) 5.1).
 
-**요청** (본문): `AdminDepartureSaveRequest` (위 표에서 `productId`·`status` 뺀 것)
+**요청** (본문): `AdminDepartureSaveRequest` (위 표에서 `productId` 뺀 것)
 
 **응답 `data`**: `null`
 
@@ -1098,6 +1102,6 @@
 | 무엇 | 누구와 · 언제 |
 |---|---|
 | 와이어프레임(A-21)은 「가는 편」·「오는 편」을 따로 받지만 표([erd.md](../erd.md) 3.5)는 `flight_info` 한 칸이다. 이 명세는 한 칸(자유 글)으로 두었다. 칸을 나눌지 | DB 담당 · 첫 회의 |
-| 등록·수정한 관리자(`created_by`·`updated_by`) 저장 | fds213의 `db/03`과 "현재 관리자" 메서드(첫날 약속 5)가 들어온 뒤 |
+| 등록·수정한 관리자(`created_by`·`updated_by`) 저장 | 서버가 로그인 정보에서 꺼낸다([member.md](member.md) 1.6). 꺼내는 방법은 이슈 #40·PR #54(`LoginAdmin.getId()`) |
 | 예약이 있는 출발건의 출발일·귀국일을 고칠 수 있는지 | 예약 담당(wishufeelthesame·jbjsw0716) |
 | 출발일이 지난 출발건의 칸 값을 `DEPARTED`로 바꿀지 | [erd.md](../erd.md) 3.5 [미확정] |
