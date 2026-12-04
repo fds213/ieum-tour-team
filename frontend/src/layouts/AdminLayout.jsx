@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ADMIN_PASSWORD_CHANGE_REQUIRED, ApiError, isAdminAuthError } from '../api/client.js'
-import { getMe, isPasswordChangeAvailable, logout } from '../api/member.js'
+import { getMe, logout } from '../api/member.js'
 import { ErrorMessage } from '../components/ErrorMessage.jsx'
 import { Loading } from '../components/Loading.jsx'
 import { Logo } from '../components/Logo.jsx'
@@ -133,11 +133,9 @@ function AdminHeader({ me }) {
       <p className={styles.who}>
         <strong>{me.name}</strong>님
       </p>
-      {isPasswordChangeAvailable() && (
-        <Link to={ADMIN_PASSWORD_PATH} state={{ from: here }} className={styles.headerLink}>
-          비밀번호 바꾸기
-        </Link>
-      )}
+      <Link to={ADMIN_PASSWORD_PATH} state={{ from: here }} className={styles.headerLink}>
+        비밀번호 바꾸기
+      </Link>
       <button type="button" onClick={onLogout} disabled={pending} className={styles.headerButton}>
         {pending ? '로그아웃하는 중…' : '로그아웃'}
       </button>
