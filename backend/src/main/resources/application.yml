@@ -26,13 +26,12 @@ spring:
 
 server:
   port: 8080
+  # 이 PC 안에서 온 요청만 받는다. 로컬 DB의 예시 관리자는 비밀번호가 공개돼 있어, 같은 와이파이의 다른 기기가 관리자로 로그인하지
+  # 못하게 한다. 다른 기기에서 받아야 하는 서버(시연·운영)는 예시 데이터(db/*_sample.sql) 없이 만든 DB로 열고 .env 에
+  # SERVER_ADDRESS=0.0.0.0 을 적는다. 그 서버의 첫 관리자를 만드는 법은 아직 정하지 않았다(이슈 #47).
+  address: ${SERVER_ADDRESS:127.0.0.1}
 
-app:
-  # 개발용 관리자 계정(.env 의 DEV_ADMIN_*). 비우면 만들지 않는다. 설명: common/config/SecurityConfig.java
-  dev-admin:
-    username: ${DEV_ADMIN_USERNAME:}
-    password: ${DEV_ADMIN_PASSWORD:}
-
-# 실행되는 SQL을 보고 싶으면 아래 두 줄의 주석을 푼다(커밋하지 않는다).
+# 실행되는 SQL을 보고 싶으면 아래 두 줄의 주석을 푼다(커밋하지 않는다). 둘째 줄은 SQL에 넣는 값까지 찍어 비밀번호 해시 같은 값도
+# 로그에 남으니, 그 로그를 남에게 보내지 않는다.
 #logging.level.org.hibernate.SQL: debug
 #logging.level.org.hibernate.orm.jdbc.bind: trace

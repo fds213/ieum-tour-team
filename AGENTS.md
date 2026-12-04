@@ -17,14 +17,14 @@
 - 문서에 없는 기능·표·칸·화면·API를 임의로 만들지 않는다. 요구가 불분명하거나 문서와 다르면 추측하지 말고 사람에게 묻는다. 모양을 바꿔야 하면 문서부터 고친다.
 - `requirements.md`에 문장이 있어도 `mvp-scope.md`에서 이번 범위에 넣지 않은 기능은 만들지 않는다. 먼저 1장 MVP를 만들고, 그 밖으로 넓히는 것은 회의에서 정한다(0장).
 - 개발과 시험은 가짜 데이터로 한다. 실제 고객 정보·실제 사업자 정보는 코드·데이터·문서에 넣지 않는다.
-- 만드는 순서: 세로 한 줄(상품 등록 → 목록·상세 → 예약 신청 → 관리자 확인)을 먼저 끝까지 돌게 만들고, 그다음 영역별로 넓힌다. TODO(회의): 기간·중간 점검일·마감·발표일.
+- 만드는 순서: 세로 한 줄(상품 등록 → 목록·상세 → 예약 신청 → 관리자 확인)을 먼저 끝까지 돌게 만들고, 그다음 영역별로 넓힌다. 일정: 마지막 날은 2026-12-24이고, 12-22까지 마무리한다. 발표일·제출 기한과 중간 점검일(세로 한 줄 완성)·기능 마감일은 [미확정]이다.
 
 ## 기술 스택
 
 - 서버: Spring Boot 4.2, Java 21, Gradle. REST API만 만든다(화면은 React가 그린다). Spring Data JPA, Spring Security(세션 로그인)·OAuth2 Client(카카오·네이버·구글), Bean Validation, Lombok.
 - DB: PostgreSQL 18(도커 `postgres:18-alpine`), 드라이버 `org.postgresql:postgresql`. 표는 `db/`의 SQL 스크립트로 만든다(JPA `ddl-auto: none`).
 - 화면: React 19 + Vite + react-router, JavaScript(JSX). 고객 화면과 관리자 화면(`/admin`)을 한 앱(`frontend/`)에 둔다.
-- 쓰지 않는다: MyBatis, JSP·Thymeleaf 화면, jQuery, TypeScript, Next.js, Flyway, 상태 관리 라이브러리(Redux 등). TODO(회의): 검색 조건이 복잡해지면 QueryDSL을 더할지.
+- 쓰지 않는다: MyBatis, JSP·Thymeleaf 화면, jQuery, TypeScript, Next.js, Flyway, 상태 관리 라이브러리(Redux 등), QueryDSL. 여러 조건 검색은 Specification으로 하고(「DB」), 그것으로 버거우면 그 영역 담당이 이유를 정리해 서버 공통 담당에게 요청한다.
 - 의존성(`build.gradle`·`package.json`)을 더하거나 판을 바꾸는 일은 공통 담당이 한다. 에이전트는 더하지 않고, 필요하면 이유를 정리해 사람에게 요청한다.
 - Boot 방식을 설명할 때는 Spring Legacy(XML 설정·JSP·Tomcat 배포)와 무엇이 다른지 함께 알려 준다.
 
@@ -49,7 +49,7 @@
 - 서버 패키지는 `com.ieumtour.<영역>.<계층>`이다.
   - 영역: `product`(상품·출발일·카테고리), `reservation`(예약·좌석), `member`(회원·관리자 계정·로그인·관리자 대시보드), `content`(게시판·약관·회사 정보). 여럿이 함께 쓰는 것은 `common`.
   - 계층: 수업과 같은 `controller`·`service`·`repository`·`entity`·`dto`.
-- 클래스 이름은 영역 이름으로 시작한다: `ProductController`, `ProductService`, `ProductRepository`, `Product`(엔티티). DTO는 용도를 붙인다: `ProductCreateRequest`, `ProductListResponse`.
+- 클래스 이름: 영역(`product`·`reservation`·`member`·`content`)의 Controller·Service는 영역 이름으로 시작하고, 관리자 화면용은 앞에 `Admin`을 붙인다(`ProductController`, `AdminProductController`, `AdminProductService`). 관리자 계정·로그인은 `Admin`으로 시작한다(`AdminAuthService`, `AdminMeController`). 엔티티와 Repository는 엔티티 이름으로 짓고(`Departure`, `DepartureRepository`, `AdminUser`), 코드 값 enum은 그 값이 나타내는 것으로 짓는다(`DepartureStatus`, `AgeType`, `AdminRole`). DTO는 용도를 붙인다(`CategoryResponse`, `AdminProductListItem`, `AdminProductSearchCondition`).
 - 표·칸 이름은 `docs/erd.md` 그대로 쓰고, 엔티티에 `@Table`·`@Column(name = …)`으로 적는다. 표·칸 이름은 소문자 snake_case, Java 필드는 카멜 케이스다. SQL 예약어(`user`·`order`·`group`·`date`·`comment` 등)는 이름으로 쓰지 않는다.
 - 화면 폴더: 고객은 `src/pages/<영역>/`, 관리자는 `src/pages/admin/<영역>/`, 함께 쓰는 부품은 `src/components/`.
 - 서버 호출은 `src/api/<영역>.js`의 함수로만 한다. 서버가 아직 없을 때는 같은 함수가 `src/mocks/<영역>.js`의 가짜 데이터를 돌려준다. 화면은 함수만 부르므로 서버가 붙어도 고치지 않는다.
@@ -108,7 +108,7 @@
 
 ## 로그인·보안
 
-- 로그인은 Spring Security 세션 방식이다(수업과 같다). 화면은 개발 중 Vite 프록시로 서버를 같은 주소처럼 부른다. 로그인·CSRF 처리는 서버 공통 담당이 만든 본보기(`common/config/SecurityConfig`)를 따른다. 관리자 계정 표가 생기기 전까지는 `.env`의 개발용 관리자 계정(`DEV_ADMIN_…`)으로 로그인해 관리자 API를 시험한다.
+- 로그인은 Spring Security 세션 방식이다(수업과 같다). 화면은 개발 중 Vite 프록시로 서버를 같은 주소처럼 부른다. 로그인·CSRF 처리는 서버 공통 담당이 만든 본보기(`common/config/SecurityConfig`)를 따른다. 로컬에서는 관리자 계정 표의 예시 관리자(`db/03_admin_sample.sql`)로 로그인한다. 관리자 API 시험은 `@WithMockUser` 대신 시험용 관리자(`backend/src/test/resources/member/`)와 `@WithLoginAdmin`을 쓴다. 지금 관리자의 번호는 `@AuthenticationPrincipal LoginAdmin`에서 꺼낸다.
 - 관리자 API(`/api/admin/**`)는 Security에서 관리자 역할만 통과시킨다. 메뉴를 숨기는 것만으로 권한을 처리하지 않는다.
 - 내 예약처럼 데이터마다 다른 권한은 Service에서 확인한다. 주소나 파라미터의 ID만 바꿔서 남의 자료를 볼 수 없어야 한다. 로그인 사용자 정보는 서버의 인증 정보에서만 꺼낸다.
 - 비밀번호는 BCrypt로 해시해 저장한다. 비밀번호·인증 코드·비회원 조회 확인 토큰은 로그에 남기지 않는다.

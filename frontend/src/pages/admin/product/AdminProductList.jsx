@@ -1,13 +1,14 @@
 // A-10 상품 목록(관리자). 명세: docs/api/product.md 「A-10 상품 목록」
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { getAdminCategories, getAdminProducts } from '../../../api/product.js'
+import { canPreviewAdminProductForm, getAdminCategories, getAdminProducts } from '../../../api/product.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { Pagination } from '../../../components/Pagination.jsx'
 import { formatCount, formatDate, formatDateTime, formatPrice, formatTripLength } from '../../../utils/format.js'
 import { PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, REGION_TYPE_LABEL } from '../../../utils/labels.js'
 import { intParam, linkWith } from '../../../utils/query.js'
+import { AdminProductForm } from './AdminProductForm.jsx'
 import styles from './AdminProductList.module.css'
 
 /*
@@ -29,6 +30,8 @@ function AdminProductList() {
   // 목록 API 의 응답({ content, page }) 또는 오류를, 그것을 부른 조건(key)과 함께 둔다
   const [loaded, setLoaded] = useState({ key: null, data: null, error: null })
   const [retry, setRetry] = useState(0)
+  const [editor, setEditor] = useState(null)
+  const showEditorActions = canPreviewAdminProductForm()
 
   // 화면 주소 뒤 값 → 검색 조건. 모르는 값은 버린다.
   const q = searchParams.get('q')?.trim() || undefined
@@ -115,11 +118,20 @@ function AdminProductList() {
     </th>
   )
 
+  if (editor) {
+    return <AdminProductForm productId={editor.id} onBack={() => setEditor(null)} onSaved={() => setRetry((n) => n + 1)} />
+  }
+
   return (
     <div>
       <div className={styles.header}>
-        <h1>상품</h1>
-        <p>판매상태·노출과 상관없이 모든 상품을 봅니다.</p>
+        <div>
+          <h1>상품</h1>
+          <p>판매상태·노출과 상관없이 모든 상품을 봅니다.</p>
+        </div>
+        {showEditorActions && (
+          <button type="button" className={styles.primary} onClick={() => setEditor({ id: null })}>+ 상품 등록</button>
+        )}
       </div>
 
       {/* key: 주소의 조건이 바뀌거나(조건 지우기·뒤로 가기) 카테고리 목록이 도착하면 입력 칸을 그 값으로 새로 그린다.
@@ -203,12 +215,13 @@ function AdminProductList() {
                   </th>
                   <th scope="col">다음 출발일</th>
                   {sortHeader('updatedAt', '수정 시각')}
+                  {showEditorActions && <th scope="col">관리</th>}
                 </tr>
               </thead>
               <tbody>
                 {result.content.length === 0 && (
                   <tr>
-                    <td colSpan={9} className={styles.empty}>
+                    <td colSpan={showEditorActions ? 10 : 9} className={styles.empty}>
                       {result.page.totalElements > 0 ? (
                         // 상품은 있는데 이 쪽이 비었다 = 주소의 쪽 번호가 마지막 쪽보다 크다
                         <>
@@ -249,6 +262,12 @@ function AdminProductList() {
                       )}
                     </td>
                     <td className="num">{formatDateTime(product.updatedAt)}</td>
+                    {showEditorActions && (
+                      <td>
+                        <button type="button" className={styles.secondary} aria-label={`${product.name} 수정`}
+                          onClick={() => setEditor({ id: product.id })}>수정</button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

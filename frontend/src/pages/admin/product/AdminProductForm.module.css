@@ -1,0 +1,159 @@
+.editor {
+  display: grid;
+  gap: 1rem;
+  color: var(--gray-900);
+  font-size: 0.875rem;
+}
+
+.editor h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.backLink {
+  margin: 0 0 0.4rem;
+  padding: 0;
+  border: 0;
+  color: var(--brand-700);
+  background: transparent;
+  cursor: pointer;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--gray-300);
+}
+
+.tabs > * {
+  padding: 0.55rem 0;
+}
+
+.tabs .current {
+  border-bottom: 2px solid var(--brand-700);
+  color: var(--brand-800);
+  font-weight: 700;
+}
+
+.tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--gray-500);
+  cursor: default;
+}
+
+.form, .fields, .identity, .details, .cards {
+  display: grid;
+  gap: 1rem;
+}
+
+.fields, .deposit {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.identity {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.details {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.double {
+  grid-column: span 2;
+}
+
+.cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+
+.card {
+  display: grid;
+  gap: 0.875rem;
+  padding: 1.1rem;
+  border: 1px solid var(--gray-200);
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.card h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.assumption {
+  color: var(--gray-600);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.select {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--gray-300);
+  border-radius: 0.45rem;
+  background: #fff;
+}
+
+.select[aria-invalid='true'] {
+  border-color: var(--red-700);
+}
+
+.deposit legend {
+  margin-bottom: 0.35rem;
+  padding: 0;
+  color: var(--gray-700);
+  font-weight: 500;
+}
+
+.radios, .checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.radios label, .checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.form button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+@media (max-width: 65rem) {
+  .identity, .details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 48rem) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 34rem) {
+  .identity, .details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .double {
+    grid-column: auto;
+  }
+}

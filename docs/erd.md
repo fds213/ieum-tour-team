@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표: 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`). 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -49,8 +49,6 @@
 | REFUND | MVP | 환불 기록 | A-24, A-35 |
 | RESERVATION_STATUS_HISTORY | MVP | 예약상태·결제상태가 바뀐 이력 | C-14, A-31 |
 | RESERVATION_MEMO | MVP | 예약별 관리자 메모 | A-31 |
-| RESERVATION_ACCESS | MVP [미확정: 표 또는 캐시] | 비회원 조회 확인 토큰 | C-11–C-14 · reservation.md 1.2 |
-| RESERVATION_LOOKUP_ATTEMPT | MVP [미확정: 표 또는 캐시] | 비회원 조회 실패 횟수·잠금 | C-12 |
 | TERMS | MVP | 약관 판 | C-10, C-41, A-42 · [content.md](api/content.md) |
 | TERMS_AGREEMENT | MVP | 예약별 약관 동의 기록 | C-10 |
 | NOTICE | MVP | 공지 | C-01, C-30, A-40 · content.md |
@@ -96,7 +94,6 @@ erDiagram
     RESERVATION ||--o{ REFUND : "refunded by"
     RESERVATION ||--o{ RESERVATION_STATUS_HISTORY : logs
     RESERVATION ||--o{ RESERVATION_MEMO : notes
-    RESERVATION ||--o{ RESERVATION_ACCESS : "opened by"
     RESERVATION |o--|{ TERMS_AGREEMENT : agrees
     TERMS ||--o{ TERMS_AGREEMENT : "version agreed"
     ADMIN_USER |o--o{ RESERVATION_STATUS_HISTORY : "changed by"
@@ -199,12 +196,6 @@ erDiagram
         string status
         datetime refunded_at
     }
-    RESERVATION_ACCESS {
-        bigint id PK
-        bigint reservation_id FK
-        string token_hash UK
-        datetime expires_at
-    }
     TERMS {
         bigint id PK
         string terms_type
@@ -219,7 +210,9 @@ erDiagram
     }
 ```
 
-다른 표와 잇지 않는 MVP 표: NOTICE, FAQ, COMPANY_HISTORY, SITE_SETTING, RESERVATION_LOOKUP_ATTEMPT(예약번호 글자로 센다 — 3.14).
+다른 표와 잇지 않는 MVP 표: NOTICE, FAQ, COMPANY_HISTORY, SITE_SETTING.
+
+비회원 조회 확인 토큰과 조회 실패 횟수는 서버 메모리에 저장한다(3.13–3.14).
 
 ### 2.3 P2·조건부 표
 
@@ -359,18 +352,18 @@ erDiagram
 | reservation_no | 문자열 UK | ✓ | `IE-YYMMDD-XXXXXX` [가정: reservation.md 1.1]. 고객에게 보이는 번호 |
 | departure_id | FK | ✓ | |
 | product_id | FK | ✓ | 조회 편의를 위한 중복 |
-| member_id | FK → MEMBER | | P2. 비회원이면 비운다 |
+| member_id | FK → MEMBER | | P2에 추가한다. 비회원이면 비운다 |
 | channel | 코드 | ✓ | 예약 경로 `WEB`(고객 신청) / `PHONE` / `EMAIL` / `KAKAO` / `NAVER` / `VISIT`. `WEB` 밖은 관리자 대리 등록(A-33). `NAVER`는 네이버 예약으로 받은 예약이다 |
 | payment_plan | 코드 | ✓ | `FULL`(전액) / `DEPOSIT`(예약금 먼저 + 잔금 나중). 고객이 고른다 |
 | booker_name | 문자열 | ✓ | 1–50자 |
 | booker_phone | 문자열 | ✓ | 숫자만 저장(`01`로 시작하는 10–11자리). 조회 확인에 쓴다 |
 | booker_email | 문자열 | ✓ | |
-| pax_adult, pax_child, pax_infant | 정수 | ✓ | 여행자 행의 연령 구분 개수와 같게 저장한다 |
+| pax_adult, pax_child, pax_infant | 정수 | ✓ | 각각 0 이상, 전체 1명 이상. 여행자 행의 연령 구분 개수와 같게 저장한다 |
 | total_amount | 금액 | ✓ | 신청 때는 여행자 `price`의 합(+옵션 [조건부]). 관리자가 금액을 고치면(A-34) 그 값 |
 | deposit_amount | 금액 | ✓ | 예약금 규칙으로 계산한 값. `FULL`이어도 저장한다 |
-| amount_adjusted_reason | 문자열 | | 관리자가 금액을 고칠 때 사유(A-34) |
+| amount_adjusted_reason | 긴 글 | | 관리자가 금액을 고칠 때 사유(A-34) |
 | deposit_due_at | 일시 | ✓ | 첫 입금 기한(reservation.md 1.5) |
-| balance_due_at | 일시 | | 잔금 기한. `DEPOSIT`일 때만 |
+| balance_due_at | 일시 | | `DEPOSIT`이면 필수이며 첫 입금 기한보다 뒤다. `FULL`이면 비운다 |
 | status | 코드 | ✓ | 예약상태(user-flow.md 4.1) |
 | payment_status | 코드 | ✓ | 결제상태(user-flow.md 4.2). 입금·환불 기록으로 갱신한다 |
 | customer_request | 문자열 | | 요청사항 500자 이하 |
@@ -380,7 +373,8 @@ erDiagram
 | cancel_reason | 문자열 | | 500자 이하 |
 
 - 금액·기한은 서버가 계산한다. 계산 규칙은 reservation.md 1.5에 있고 여기에 다시 적지 않는다.
-- 새 신청은 언제나 `REQUESTED` + `UNPAID`.
+- 새 신청은 언제나 `REQUESTED` + `UNPAID`. 두 값은 DB 기본값으로도 둔다.
+- A-30의 최신순 조회에는 `requested_at` 내림차순, 같은 시각이면 `id` 내림차순 인덱스를 쓴다. 상품·출발건별 조회 인덱스도 둔다.
 
 ### 3.8 RESERVATION_TRAVELER (MVP)
 
@@ -391,7 +385,7 @@ erDiagram
 | name | 문자열 | ✓ | 1–50자. 고객이 쓴 철자 그대로 |
 | birth_date | 날짜 | ✓ | |
 | gender | 코드 | ✓ | `MALE` / `FEMALE` |
-| phone | 문자열 | ✓ [가정] | 숫자만 저장 |
+| phone | 문자열 | ✓ [가정] | 숫자만 저장(`01`로 시작하는 10–11자리) |
 | email | 문자열 | ✓ [가정] | |
 | price | 금액 | ✓ | 신청한 순간의 1인 가격 — 스냅샷(5.1). API `travelers[].price` |
 
@@ -438,12 +432,14 @@ erDiagram
 |---|---|---|---|
 | reservation_id | FK | ✓ | |
 | field | 코드 | ✓ | `STATUS` / `PAYMENT_STATUS` |
-| from_value, to_value | 코드 | | 새 신청은 `from_value`가 빈다 |
+| from_value | 코드 | | 이전 값. 새 신청의 첫 기록은 비운다 |
+| to_value | 코드 | ✓ | 바뀐 값 |
 | changed_by_type | 코드 | ✓ | `CUSTOMER` / `ADMIN` / `SYSTEM` |
-| changed_by_id | FK → ADMIN_USER | | 관리자일 때 |
-| reason | 문자열 | | 확정·거절·취소의 사유(A-31은 필수), 고객 취소 사유 |
+| changed_by_id | FK → ADMIN_USER | | `ADMIN`일 때 필수. `CUSTOMER`·`SYSTEM`이면 비운다 |
+| reason | 긴 글 | | 확정·거절·취소의 사유(A-31은 필수), 고객 취소 사유 |
 | created_at | 일시 | ✓ | 바뀐 시각 |
 
+- DB는 `field`에 해당하는 상태 코드만 받는다. 상태 전이는 예약 서비스가 검사한다([user-flow.md](user-flow.md) 4장).
 - 취소 요청을 철회할 때 돌아갈 상태를 이 이력에서 찾는다(user-flow.md 4.1).
 
 ### 3.12 RESERVATION_MEMO (MVP)
@@ -455,30 +451,18 @@ erDiagram
 | content | 긴 글 | ✓ | |
 | created_at | 일시 | ✓ | |
 
-### 3.13 RESERVATION_ACCESS (MVP) — 비회원 조회 확인 토큰
+### 3.13 비회원 조회 확인 토큰 (MVP)
 
-| 칸 | 타입 | 필수 | 설명 |
-|---|---|---|---|
-| reservation_id | FK | ✓ | 토큰을 쓸 수 있는 예약 하나 |
-| token_hash | 문자열 UK | ✓ | 토큰의 해시(SHA-256). **토큰 원문은 저장하지 않는다** [가정]. 받은 토큰을 해시해 비교하므로 명세의 "만든 값과 짝지어 저장해 두고 비교한다"를 지킨다 |
-| expires_at | 일시 | ✓ | 만든 때 + 30분 [가정: reservation.md 1.2] |
-| created_at | 일시 | ✓ | |
+- API 서버 한 대를 전제로 토큰의 SHA-256 해시, 예약 ID, 만료 시각을 서버 메모리에 저장한다 [가정]. 받은 토큰은 해시해 비교한다. [저장 방식 합의](https://github.com/fds213/ieum-tour-team/issues/20#issuecomment-7377700950)
+- 유효기간은 발급 후 30분이다 [가정: reservation.md 1.2]. 만료된 토큰은 요청 시 거절하고, 만료 기록은 주기적으로 지운다.
+- 서버를 재시작하면 메모리 기록이 초기화되므로 고객은 예약을 다시 조회한다.
 
-- [미확정: 이 표로 둘지 캐시에 둘지는 서버를 만들 때 정한다]. 표로 두면 만료된 행을 정기적으로 지운다.
-- 원문 대신 해시를 두는 이유: DB가 새어도 살아 있는 토큰으로 남의 예약을 열 수 없다. 토큰은 난수라 소금(salt) 없는 해시로 충분하다.
+### 3.14 비회원 조회 실패 횟수 (MVP)
 
-### 3.14 RESERVATION_LOOKUP_ATTEMPT (MVP) — 조회 실패 횟수
-
-| 칸 | 타입 | 필수 | 설명 |
-|---|---|---|---|
-| reservation_no | 문자열 UK | ✓ | 받은 예약번호를 정리한 값(빈칸 제거·대문자) |
-| failed_count | 정수 | ✓ | 연속으로 틀린 횟수 |
-| locked_until | 일시 | | 5번 틀리면 지금 + 10분 [가정] |
-| last_failed_at | 일시 | ✓ | |
-
-- **없는 예약번호에도 행을 만든다.** 있는 번호에서만 세면 `429`가 나오는지로 있는 번호를 알아낼 수 있다(조회 실패를 구별하지 않는 규칙, reservation.md C-12). 그래서 RESERVATION과 잇지 않는다.
-- 예약번호마다 센다 [가정: 접속 IP도 함께 셀지는 서버를 만들 때 정한다]. 잠금이 풀린 뒤 다시 틀리면 1부터 센다 [가정].
-- 성공하면 그 행을 지운다. 마지막 실패에서 하루가 지난 행은 정기적으로 지운다(없는 예약번호의 행이 쌓이지 않게) [가정]. 표·캐시 [미확정]은 3.13과 같다.
+- 정규화한 예약번호를 키로 연속 실패 횟수·잠금 만료 시각·마지막 실패 시각을 서버 메모리에 저장한다(3.13과 같은 전제). 존재하지 않는 예약번호도 같은 방식으로 센다.
+- 같은 예약번호의 잠금 확인·휴대폰 확인·실패 횟수 갱신 또는 초기화는 한 번에 하나씩 처리한다. 5회 연속 실패하면 10분 동안 잠그고, 잠금이 풀린 뒤 실패하면 1부터 센다 [가정].
+- 조회에 성공하면 해당 기록을 지운다. 마지막 실패에서 하루가 지난 기록은 주기적으로 지운다 [가정].
+- 메모리의 기록 수에 상한을 둔다. 상한에 닿아도 잠금·누적 실패 기록은 보존한다. 상한값과 상한에 닿았을 때의 처리는 구현 PR에서 정한다 [미확정].
 
 ### 3.15 TERMS (MVP) — 약관 판
 
@@ -563,7 +547,7 @@ erDiagram
 - 잠금·임시 비밀번호의 규칙은 [api/member.md](api/member.md) 1.3·1.4다. 아이디·이름 길이와 잠금 횟수·시간 같은 [가정] 숫자는 서버가 지키고 표에는 걸지 않는다.
 - 계정은 지우지 않는다. 그만둔 관리자는 사용 중지한다(A-47). 상품의 작성자 칸(0.2), 입금·환불·상태 이력·메모의 처리자 칸이 이 표를 가리킨다.
 - 0.2의 `created_by`·`updated_by`도 둔다 — 이 계정을 추가한 관리자와 마지막으로 바꾼 관리자다. 맨 처음 계정은 비운다.
-- 로그인은 Spring Security 세션 방식이다([AGENTS.md](../AGENTS.md) 「로그인·보안」). 서버가 이 표로 로그인하게 바꾸기 전까지는 `.env`의 개발용 관리자 계정 하나로 로그인한다. 로컬 DB의 개발용 예시 계정은 `db/03_admin_sample.sql`에 있다.
+- 로그인은 Spring Security 세션 방식이다([AGENTS.md](../AGENTS.md) 「로그인·보안」). 서버는 이 표로 로그인을 확인한다. 로컬 DB의 개발용 예시 계정은 `db/03_admin_sample.sql`에 있다.
 
 ### 3.22 조건부·P2 표
 
@@ -636,8 +620,8 @@ erDiagram
 - 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록).
 
 ### 5.5 비회원 예약 조회
-- 예약을 신청했을 때, 그리고 `reservation_no` + `booker_phone`이 맞았을 때 RESERVATION_ACCESS에 토큰을 만들어 준다(30분). 이어지는 호출은 토큰으로 확인한다.
-- 실패는 RESERVATION_LOOKUP_ATTEMPT에 예약번호별로 센다(3.14).
+- 예약 신청이 끝났거나 `reservation_no`와 `booker_phone`이 일치하면 토큰을 발급하고, 서버 메모리에 해시와 만료 시각을 보관한다(3.13). 이어지는 호출은 토큰으로 확인한다.
+- 조회 실패 횟수와 잠금은 서버 메모리에서 예약번호별로 관리한다(3.14).
 - 예약번호는 순번이 아닌 짐작하기 어려운 형식이고, 고객 API는 예약의 `id`를 내보내지 않는다.
 - 회원 도입(P2) 때 휴대폰·이메일로 지난 비회원 예약을 회원에 잇는 기능을 검토한다.
 

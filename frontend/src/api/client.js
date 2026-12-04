@@ -1,5 +1,6 @@
 /*
- * 서버 API 호출의 공통 부분. 화면은 이 파일을 직접 쓰지 않고 src/api/<영역>.js 의 함수만 부른다.
+ * 서버 API 호출의 공통 부분. 화면은 이 파일을 직접 쓰지 않고 src/api/<영역>.js 의 함수만 부른다
+ * (관리자 틀 src/layouts/ 만 로그인 풀림 알림을 받으려고 쓴다).
  *
  * 서버의 모든 응답은 { success, data, error } 모양이다(서버 common/response/ApiResponse.java, docs/api/README.md).
  *   성공: { "success": true,  "data": { … },  "error": null }
@@ -35,7 +36,8 @@ export class ApiError extends Error {
 /**
  * 아직 서버 API가 없는 영역. 이름은 src/api/<영역>.js 의 영역 이름이다(product·reservation·member·content).
  * 영역의 다른 API는 서버에 있고 하나만 없으면 그 API 이름을 따로 적는다(예: main).
- * 서버 API보다 화면을 먼저 만들면 그 영역을 여기에 더하고, 서버 API가 생기면 지운다.
+ * 이 목록은 화면 공통 담당만 고친다. 영역은 서버 API가 생기면 화면 공통에 이슈로 실제 서버 전환을 요청하고,
+ * 화면 공통이 목록에서 지운다(AGENTS.md 「수정 범위」).
  * 가짜 데이터(src/mocks/)는 지우지 않는다 — 서버 없이 화면을 볼 때(npm run dev:mock) 쓴다.
  * - content: 사이트 설정·약관·공지·FAQ·회사 연혁(docs/api/content.md) — 서버 API가 아직 없다.
  * - main: 메인(C-01) 묶음 GET /api/main(docs/api/product.md) — 상품 영역의 다른 API는 있고 이것만 없다.
@@ -67,18 +69,23 @@ export async function mockResponse(makeData, delayMs = 200) {
  * 서버를 부르고 공통 응답을 풀어 data 만 돌려준다.
  * 주소는 /api/… 로 쓴다. 개발 중에는 Vite 가 서버(8080)로 넘긴다(vite.config.js 의 proxy).
  */
-async function request(path, { method = 'GET', body, headers = {} } = {}) {
+async function request(path, { method = 'GET', body, form, headers = {} } = {}) {
+  const sessionAtStart = adminSession // 보낼 때의 로그인 차례 — 늦게 온 옛 응답으로 화면을 옮기지 않게
   const sendHeaders = { Accept: 'application/json', ...headers }
-  if (body !== undefined) sendHeaders['Content-Type'] = 'application/json'
+  let sendBody
+  if (form !== undefined) {
+    // 폼 값(username=…&password=…). 관리자 로그인이 이 모양으로 받는다(docs/api/member.md A-01 로그인)
+    sendHeaders['Content-Type'] = 'application/x-www-form-urlencoded;charset=UTF-8'
+    sendBody = new URLSearchParams(form).toString()
+  } else if (body !== undefined) {
+    sendHeaders['Content-Type'] = 'application/json'
+    sendBody = JSON.stringify(body)
+  }
   if (method !== 'GET') sendHeaders['X-XSRF-TOKEN'] = await csrfToken()
 
   let response
   try {
-    response = await fetch(path, {
-      method,
-      headers: sendHeaders,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
+    response = await fetch(path, { method, headers: sendHeaders, body: sendBody })
   } catch {
     throw new ApiError(0, NETWORK_ERROR, '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.')
   }
@@ -101,14 +108,61 @@ async function request(path, { method = 'GET', body, headers = {} } = {}) {
   }
   if (!result.success || !response.ok) {
     const error = result.error ?? {}
-    throw new ApiError(
+    const apiError = new ApiError(
       response.status,
       error.code ?? INVALID_RESPONSE,
       error.message ?? '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.',
       error.fieldErrors ?? [],
     )
+    if (path.startsWith('/api/admin/') && sessionAtStart === adminSession) notifyAdminAuthError(apiError)
+    throw apiError
   }
   return result.data
+}
+
+// ── 관리자 로그인이 풀렸을 때 ──────────────────────────────────
+
+/** 로그인하지 않았거나 세션이 끝났을 때 관리자 API가 돌려주는 코드(401) */
+export const UNAUTHORIZED = 'UNAUTHORIZED'
+/** 임시 비밀번호를 바꾸기 전에 다른 관리자 API를 불렀을 때의 코드(403, docs/api/member.md 1.4) */
+export const ADMIN_PASSWORD_CHANGE_REQUIRED = 'ADMIN_PASSWORD_CHANGE_REQUIRED'
+
+/** 관리자 화면을 로그인·비밀번호 바꾸기 화면으로 옮겨야 하는 오류인지. 상태와 코드를 함께 본다 */
+export function isAdminAuthError(error) {
+  if (!(error instanceof ApiError)) return false
+  return (
+    (error.status === 401 && error.code === UNAUTHORIZED) ||
+    (error.status === 403 && error.code === ADMIN_PASSWORD_CHANGE_REQUIRED)
+  )
+}
+
+/**
+ * 로그인 차례. 로그인·로그아웃·비밀번호 바꾸기 때 1씩 올린다(src/api/member.js). 그 앞에 보낸 요청이 늦게 401·403 으로
+ * 돌아와도 알리지 않는다 — 다시 로그인한 뒤 옛 요청의 401 로 로그인 화면에 또 쫓겨나지 않게.
+ */
+let adminSession = 0
+
+/** 로그인 차례를 넘긴다. 이 앞에 보낸 관리자 API 의 401·403 은 화면을 옮기지 않는다 */
+export function startNewAdminSession() {
+  adminSession += 1
+}
+
+/** 관리자 API가 위 오류를 돌려줄 때 부를 함수들. 관리자 틀(src/layouts/adminAuth.js)이 화면을 옮기려고 등록한다 */
+const adminAuthListeners = new Set()
+
+/**
+ * 관리자 API의 401 UNAUTHORIZED·403 ADMIN_PASSWORD_CHANGE_REQUIRED 를 받을 함수를 등록한다. 지우는 함수를 돌려준다.
+ * 로그인 실패(401 LOGIN_FAILED)는 코드가 달라 부르지 않는다 — 로그인 화면이 문장으로 보인다(docs/api/member.md 1.6).
+ */
+export function onAdminAuthError(listener) {
+  adminAuthListeners.add(listener)
+  return () => adminAuthListeners.delete(listener)
+}
+
+// 등록한 함수에 알린다. 오류는 그대로 던지므로 화면의 불러오기는 멈춘다
+function notifyAdminAuthError(error) {
+  if (!isAdminAuthError(error)) return
+  adminAuthListeners.forEach((listener) => listener(error))
 }
 
 /**
@@ -141,10 +195,12 @@ function readCookie(name) {
  * 요청 방식별로 부르는 함수. body 는 객체를 넘기면 JSON 으로 바꿔 보낸다.
  * get·post 의 마지막 값 options 로 요청 머리글을 더할 수 있다: { headers: { 'X-Reservation-Token': … } }
  * (비회원 예약의 조회 확인 — docs/api/reservation.md 1.2)
+ * postForm 은 JSON 대신 폼 값으로 보낸다: postForm('/api/admin/login', { username, password })
  */
 export const api = {
   get: (path, options = {}) => request(path, { headers: options.headers }),
   post: (path, body, options = {}) => request(path, { method: 'POST', body, headers: options.headers }),
+  postForm: (path, form) => request(path, { method: 'POST', form }),
   put: (path, body) => request(path, { method: 'PUT', body }),
   patch: (path, body) => request(path, { method: 'PATCH', body }),
   delete: (path) => request(path, { method: 'DELETE' }),

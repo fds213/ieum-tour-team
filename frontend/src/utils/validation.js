@@ -1,6 +1,6 @@
 /*
- * 입력값 검사의 작은 규칙. 예약 신청서·예약 조회(화면)와 예약 가짜 데이터(서버 대신)가 같이 쓴다.
- * 규칙: docs/api/reservation.md 1.1(예약번호), 1.3(연락처). 서버도 같은 규칙으로 다시 검사한다.
+ * 입력값 검사의 작은 규칙. 예약 신청서·예약 조회·관리자 비밀번호 바꾸기(화면)와 가짜 데이터(서버 대신)가 같이 쓴다.
+ * 규칙: docs/api/reservation.md 1.1(예약번호), 1.3(연락처), docs/api/member.md 1.4(관리자 비밀번호). 서버도 같은 규칙으로 다시 검사한다.
  */
 
 /** 휴대폰번호에서 하이픈·빈칸을 지운다. 비교·저장은 숫자만으로 한다. */
@@ -34,4 +34,16 @@ export function normalizeBirthDate(value) {
   const text = value.trim().replace(/\s/g, '')
   const digits = /^(\d{4})(\d{2})(\d{2})$/.exec(text)
   return digits ? `${digits[1]}-${digits[2]}-${digits[3]}` : text
+}
+
+/**
+ * 관리자 새 비밀번호 규칙(docs/api/member.md 1.4 [가정]): 10–64자, 영문·숫자·키보드 특수문자(ASCII)만, 아이디와 다르게.
+ * 빈칸(공백)은 특수문자로 보지 않아 받지 않는다 [가정 — 서버 구현(#47)과 맞춘다].
+ * 맞으면 null, 틀리면 칸 아래에 보일 이유. 지금 비밀번호와 같은지는 서버만 안다. 서버도 같은 규칙으로 다시 검사한다.
+ */
+export function adminPasswordProblem(newPassword, loginId) {
+  if (newPassword.length < 10 || newPassword.length > 64) return '10자 이상 64자 이하로 입력해 주세요.'
+  if (!/^[\x21-\x7E]+$/.test(newPassword)) return '영문·숫자·키보드 특수문자만 쓸 수 있습니다. 한글과 빈칸은 쓸 수 없습니다.'
+  if (loginId && newPassword === loginId) return '아이디와 다른 비밀번호를 입력해 주세요.'
+  return null
 }
