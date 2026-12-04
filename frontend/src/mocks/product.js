@@ -1,5 +1,5 @@
 import { ApiError } from '../api/client.js'
-import { addDays, dayOfWeek, koreaToday } from '../utils/dates.js'
+import { addDays, dayOfWeek, koreaIso, koreaToday } from '../utils/dates.js'
 import { noticeListMock } from './content.js'
 
 /*
@@ -69,7 +69,7 @@ function price(ageType, amount, ageRuleText) {
  *   deadlineDaysBefore: 출발 며칠 전 18:00에 마감하나(null 이면 마감일시 없음 — 출발일 전날까지)
  *   peak: 12/20–1/3 출발이면 15% 더함 · weekendExtra: 금·토 출발이면 10% 더함 · prices: 기본 가격
  */
-const PRODUCTS = [
+const SAMPLE_PRODUCTS = [
   {
     id: 1,
     productCode: 'HS-001',
@@ -81,6 +81,8 @@ const PRODUCTS = [
     countryRegion: '경기 화성 서신면',
     nights: 0,
     days: 1,
+    defaultMinPax: 10,
+    defaultMaxPax: 40,
     depositType: 'FIXED',
     depositAmount: 20000,
     depositRate: null,
@@ -129,6 +131,8 @@ const PRODUCTS = [
     countryRegion: '경기 화성 전곡항',
     nights: 0,
     days: 1,
+    defaultMinPax: 2,
+    defaultMaxPax: 12,
     depositType: 'RATE',
     depositAmount: null,
     depositRate: 30,
@@ -176,6 +180,8 @@ const PRODUCTS = [
     countryRegion: '제주 동부',
     nights: 2,
     days: 3,
+    defaultMinPax: 6,
+    defaultMaxPax: 20,
     depositType: 'FIXED',
     depositAmount: 100000,
     depositRate: null,
@@ -235,6 +241,8 @@ const PRODUCTS = [
     countryRegion: '제주 서귀포',
     nights: 3,
     days: 4,
+    defaultMinPax: 6,
+    defaultMaxPax: 16,
     depositType: 'FIXED',
     depositAmount: 150000,
     depositRate: null,
@@ -282,6 +290,8 @@ const PRODUCTS = [
     countryRegion: '서울 종로',
     nights: 1,
     days: 2,
+    defaultMinPax: 6,
+    defaultMaxPax: 25,
     depositType: 'FIXED',
     depositAmount: 50000,
     depositRate: null,
@@ -323,6 +333,8 @@ const PRODUCTS = [
     countryRegion: '강원 속초',
     nights: 1,
     days: 2,
+    defaultMinPax: 10,
+    defaultMaxPax: 35,
     depositType: 'FIXED',
     depositAmount: 50000,
     depositRate: null,
@@ -364,6 +376,8 @@ const PRODUCTS = [
     countryRegion: '일본 오사카·교토',
     nights: 3,
     days: 4,
+    defaultMinPax: 6,
+    defaultMaxPax: 24,
     depositType: 'FIXED',
     depositAmount: 300000,
     depositRate: null,
@@ -428,6 +442,8 @@ const PRODUCTS = [
     countryRegion: '베트남 다낭',
     nights: 3,
     days: 5,
+    defaultMinPax: 6,
+    defaultMaxPax: 30,
     depositType: 'RATE',
     depositAmount: null,
     depositRate: 20,
@@ -472,6 +488,8 @@ const PRODUCTS = [
     countryRegion: '몽골 테를지',
     nights: 4,
     days: 5,
+    defaultMinPax: 5,
+    defaultMaxPax: 15,
     depositType: 'FIXED',
     depositAmount: 1000000,
     depositRate: null,
@@ -516,6 +534,8 @@ const PRODUCTS = [
     countryRegion: '일본 홋카이도',
     nights: 4,
     days: 5,
+    defaultMinPax: 2,
+    defaultMaxPax: 20,
     depositType: 'FIXED',
     depositAmount: 300000,
     depositRate: null,
@@ -534,6 +554,20 @@ const PRODUCTS = [
     plan: null, // 출발건이 아직 없는 상품 — 화면은 "출발일 준비 중"
   },
 ]
+
+const PRODUCT_STORE_KEY = 'ieum-admin-product-mock-v1'
+const PRODUCTS = loadMockProducts()
+
+/** 이번 브라우저 탭에서 가짜로 저장한 상품을 읽는다. */
+function loadMockProducts() {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(PRODUCT_STORE_KEY))
+    if (Array.isArray(stored) && stored.every((product) => Number.isSafeInteger(product?.id))) return stored
+  } catch {
+    // sessionStorage를 쓸 수 없으면 이 실행에서만 값을 유지한다.
+  }
+  return structuredClone(SAMPLE_PRODUCTS)
+}
 
 // ── 출발건 만들기 (erd.md TRAVEL_DEPARTURE·DEPARTURE_PRICE) ──────
 
@@ -896,7 +930,7 @@ export function adminProductListMock(params = {}, now = new Date()) {
         displayOrder: product.displayOrder,
         minPrice: summary.minPrice,
         nextDepartureDate: summary.nextDepartureDate,
-        updatedAt: UPDATED_AT,
+        updatedAt: product.updatedAt ?? UPDATED_AT,
       }
     })
     // 고른 칸으로 줄 세우고, 값이 같으면 번호 내림차순(최근 등록 먼저)
@@ -922,4 +956,65 @@ export function adminCategoriesMock() {
         sorted.filter((c) => c.parentId === top.id).map((c) => toItem(c, [])),
       ),
     )
+}
+
+const BASIC_FIELDS = [
+  'productCode', 'name', 'summary', 'categoryId', 'productType', 'regionType', 'countryRegion',
+  'nights', 'days', 'defaultMinPax', 'defaultMaxPax', 'depositType', 'depositAmount', 'depositRate',
+  'balanceDueDays', 'status', 'visible', 'displayOrder',
+]
+const DETAIL_FIELDS = ['highlightsHtml', 'detailHtml', 'includedHtml', 'excludedHtml', 'noticeHtml', 'cancelPolicyHtml']
+
+/** 판매상태나 노출 여부에 상관없이 수정할 상품 하나를 찾는다. */
+function findProductForEdit(id) {
+  const product = PRODUCTS.find((entry) => entry.id === Number(id))
+  if (!product) throw new ApiError(404, 'PRODUCT_NOT_FOUND', '상품이 없습니다.')
+  return product
+}
+
+/** GET /api/admin/products/{id} — 관리자 수정 폼의 기존 값. */
+export function adminProductEditMock(id) {
+  const product = findProductForEdit(id)
+  return Object.fromEntries(['id', ...BASIC_FIELDS, ...DETAIL_FIELDS].map((field) => [field, product[field] ?? null]))
+}
+
+/** POST /api/admin/products — 아직 출발일·이미지·일정이 없는 상품을 등록한다. */
+export function createAdminProductMock(request) {
+  return saveAdminProductMock(request)
+}
+
+/** PUT /api/admin/products/{id} — 기존 상품의 기본정보만 바꾼다. */
+export function updateAdminProductMock(id, request) {
+  return saveAdminProductMock(request, findProductForEdit(id))
+}
+
+/** 등록·수정의 입력을 확인하고 가짜 서버의 상품에 반영한다. */
+function saveAdminProductMock(request, existing) {
+  const errors = []
+  if (!request.productCode?.trim()) errors.push({ field: 'productCode', reason: '상품코드를 입력해 주세요.' })
+  if (!request.name?.trim()) errors.push({ field: 'name', reason: '상품명을 입력해 주세요.' })
+  if (!CATEGORIES.some((category) => category.id === request.categoryId)) {
+    errors.push({ field: 'categoryId', reason: '존재하는 카테고리를 선택해 주세요.' })
+  }
+  if (request.defaultMaxPax < request.defaultMinPax) {
+    errors.push({ field: 'defaultMaxPax', reason: '최대 인원은 최소 인원 이상이어야 합니다.' })
+  }
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+  if (PRODUCTS.some((product) => product.id !== existing?.id && product.productCode === request.productCode)) {
+    throw new ApiError(409, 'PRODUCT_CODE_DUPLICATE', '이미 등록된 상품코드입니다.')
+  }
+  const product = existing ?? { id: Math.max(0, ...PRODUCTS.map(({ id }) => id)) + 1, images: [], itineraries: [] }
+  const basic = Object.fromEntries(BASIC_FIELDS.map((field) => [field, request[field]]))
+  Object.assign(product, basic, { displayOrder: request.displayOrder ?? 0, updatedAt: koreaIso() })
+  if (!existing) {
+    DETAIL_FIELDS.forEach((field) => { product[field] = null })
+    PRODUCTS.push(product)
+  }
+  try {
+    sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify(PRODUCTS))
+  } catch {
+    // sessionStorage가 없는 실행에서는 메모리에만 보관한다.
+  }
+  const { id, productCode, name, status, visible } = product
+  return { id, productCode, name, status, visible }
 }
