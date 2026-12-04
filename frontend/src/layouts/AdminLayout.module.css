@@ -71,6 +71,59 @@
   color: #fff;
 }
 
+/* 오른쪽: 머리(이름·비밀번호 바꾸기·로그아웃) + 화면 */
+.body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--gray-200);
+  background: #fff;
+  font-size: 0.875rem;
+}
+.headerError {
+  margin-right: auto;
+  color: var(--accent-700);
+  font-weight: 500;
+}
+.who {
+  color: var(--gray-700);
+}
+.who strong {
+  color: var(--gray-900);
+  font-weight: 600;
+}
+.headerLink {
+  color: var(--brand-700);
+}
+.headerLink:hover {
+  text-decoration: underline;
+}
+.headerButton {
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--gray-300);
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--gray-800);
+  font: inherit;
+  cursor: pointer;
+}
+.headerButton:hover:not(:disabled) {
+  background: var(--gray-50);
+}
+.headerButton:disabled {
+  color: var(--gray-400);
+  cursor: default;
+}
+
 .main {
   min-width: 0;
   flex: 1;

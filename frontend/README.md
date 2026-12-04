@@ -11,7 +11,8 @@
 | 화면만 (가짜 데이터) | `npm run dev:mock` | 서버 없이 모든 API를 `src/mocks/`의 가짜 데이터로 돌린다. 상품 그림은 서버가 내보내는 파일이라 서버가 꺼져 있으면 「사진 준비 중」으로 보인다 |
 | 검사 | `npm run lint` · `npm run build` | 끝났다고 하기 전에 둘 다 통과시킨다 |
 
-- 관리자 API(`/api/admin/**`)는 관리자로 로그인해야 부를 수 있다. 관리자 로그인 화면(A-01)이 생기기 전에는 실제 서버로 관리자 화면을 열면 「로그인이 필요합니다.」가 보인다 — `npm run dev:mock`으로 본다.
+- 관리자 화면(`/admin`)은 로그인해야 열린다. 로그인하지 않았으면 로그인 화면(`/admin/login`)으로 가고, 로그인하면 가려던 화면으로 돌아온다. 실제 서버(`npm run dev`)에서 로그인할 관리자 계정은 맨 위 `README.md` 「실행」에 있다. 서버에 비밀번호 바꾸기 API(이슈 #52)가 생기기 전까지 실제 서버에서는 머리의 「비밀번호 바꾸기」가 보이지 않는다(가짜 데이터에서는 보인다). `npm run dev:mock`에서는 처음부터 가짜 관리자로 로그인해 있고, 로그아웃한 뒤 로그인 화면에 보이는 시험용 계정으로 다시 들어간다.
+- 로그인 확인과 이동은 관리자 틀(`layouts/AdminLayout.jsx`·`layouts/adminAuth.js`)과 `api/client.js`가 한다. 관리자 API가 `401 UNAUTHORIZED`면 로그인 화면으로, `403 ADMIN_PASSWORD_CHANGE_REQUIRED`면 비밀번호 바꾸기 화면으로 간다(`docs/api/member.md` 1.6). 영역 화면은 로그인을 따로 확인하지 않는다.
 
 ## 폴더
 
@@ -19,11 +20,12 @@
 src/
   main.jsx · App.jsx     시작 파일 · 주소별 화면(라우터)
   index.css              전역 CSS — 사이트 색(--brand-…·--accent-…·--sand-…)·글꼴·기본 모양
-  layouts/               고객 틀(머리글·바닥글), 관리자 틀(왼쪽 메뉴), 관리자 메뉴 목록(adminMenu.js)
+  layouts/               고객 틀(머리글·바닥글), 관리자 틀(왼쪽 메뉴·머리·로그인 확인), 관리자 메뉴 목록(adminMenu.js),
+                         로그인·비밀번호 바꾸기 화면으로 옮기기(adminAuth.js)
   components/            여럿이 함께 쓰는 부품(상품 카드, 쪽 이동, 오류·준비 중 안내 …)
   pages/<영역>/          고객 화면        예: pages/product/ProductList.jsx (C-02)
   pages/admin/<영역>/    관리자 화면      예: pages/admin/product/AdminProductList.jsx (A-10)
-  api/client.js          서버 호출 공통: 공통 응답 풀기, 오류(ApiError), CSRF 머리글, 가짜 데이터 전환
+  api/client.js          서버 호출 공통: 공통 응답 풀기, 오류(ApiError), CSRF 머리글, 폼 값 보내기, 관리자 로그인 풀림 알림, 가짜 데이터 전환
   api/<영역>.js          영역의 API 함수   예: api/product.js
   mocks/<영역>.js        서버가 없을 때 돌려줄 가짜 데이터
   utils/                 금액·날짜 표시(format.js), 날짜 계산(dates.js), 코드 값 이름(labels.js), 주소 뒤 값(query.js),
@@ -47,7 +49,7 @@ ieum-tour에서 옮겨 온 화면: 메인(C-01), 예약 신청·완료·조회·
    ```
 
 3. **가짜 데이터**(`mocks/<영역>.js`)는 API 명세(`docs/api/<영역>.md`)의 응답 모양 그대로 만든다. 칸 이름은 서버 DTO와 같게, 번호·값은 서버 예시 데이터(`db/*_sample.sql`)와 같게 둔다 — 서버를 붙여도 화면이 그대로다.
-4. 서버 API보다 화면을 먼저 만들면 `api/client.js`의 `MOCK_DOMAINS`에 영역 이름을 더하고, 서버 API가 생기면 지운다.
+4. 서버 API가 아직 없는 영역은 `api/client.js`의 `MOCK_DOMAINS`에 있어 `npm run dev`에서도 가짜 데이터가 돈다. 이 목록은 화면 공통 담당만 고친다 — 영역은 서버 API가 생기면 화면 공통에 이슈로 실제 서버 전환을 요청한다(`AGENTS.md` 「수정 범위」).
 
 화면에서 서버를 부를 때의 틀(`pages/product/ProductList.jsx`):
 
