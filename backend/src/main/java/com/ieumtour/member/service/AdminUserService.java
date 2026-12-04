@@ -48,7 +48,8 @@ public class AdminUserService {
     /**
      * 계정을 추가하고 임시 비밀번호를 돌려준다(A-47 계정 추가). 아이디·이름은 요청에서 앞뒤 빈칸을 지우고 규칙을 본 값이다. 요청한 관리자의
      * 행을 잠가 다시 본 뒤 아이디가 겹치는지 본다. 같은 아이디를 두 관리자가 동시에 추가하면 늦은 쪽은 아이디의 고유 제약에 걸려
-     * {@code DataIntegrityViolationException}이 난다 — 컨트롤러가 {@link #loginIdExists}로 다시 보고 409로 바꾼다.
+     * {@code DataIntegrityViolationException}이 난다 — 컨트롤러가 {@link #loginIdExists}로 다시 보고 409로 바꾼다. 늦은 쪽의 INSERT가
+     * 앞 트랜잭션의 끝을 기다리는 데에는 3초 상한이 걸리지 않는다(잠금 힌트는 잠금 조회 동안만 듣는다 — {@code AdminUserRepository}).
      */
     @Transactional
     public AdminUserTemporaryPassword create(LoginAdmin requester, String loginId, String name) {

@@ -1,16 +1,21 @@
 package com.ieumtour.member.controller;
 
 import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.common.security.LoginAdmin;
 import com.ieumtour.member.dto.AdminUserCreateRequest;
 import com.ieumtour.member.dto.AdminUserListItem;
 import com.ieumtour.member.dto.AdminUserStatusRequest;
 import com.ieumtour.member.dto.AdminUserTemporaryPassword;
+import com.ieumtour.member.service.AdminSessions;
 import com.ieumtour.member.service.AdminUserService;
 import com.ieumtour.member.service.MemberErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,10 +52,12 @@ public class AdminUserController {
      */
     @PostMapping("/api/admin/admin-users")
     public ApiResponse<AdminUserTemporaryPassword> create(
-            @AuthenticationPrincipal LoginAdmin loginAdmin, @Valid @RequestBody AdminUserCreateRequest request) {
+            @AuthenticationPrincipal LoginAdmin loginAdmin,
+            @Valid @RequestBody AdminUserCreateRequest request,
+            HttpServletRequest httpRequest) {
         try {
-            return ApiResponse.ok(whenRowsFree(
-                    () -> adminUserService.create(loginAdmin, request.loginId(), request.name())));
+            return ApiResponse.ok(call(loginAdmin, httpRequest,
+                    requester -> adminUserService.create(requester, request.loginId(), request.name())));
         } catch (DataIntegrityViolationException e) {
             if (adminUserService.loginIdExists(request.loginId())) {
                 throw new BusinessException(MemberErrorCode.ADMIN_USER_LOGIN_ID_DUPLICATE);
@@ -62,8 +69,8 @@ public class AdminUserController {
     /** 다른 관리자의 비밀번호를 초기화하고 새 임시 비밀번호를 한 번만 돌려준다. */
     @PostMapping("/api/admin/admin-users/{id}/password-reset")
     public ApiResponse<AdminUserTemporaryPassword> resetPassword(
-            @AuthenticationPrincipal LoginAdmin loginAdmin, @PathVariable("id") long id) {
-        return ApiResponse.ok(whenRowsFree(() -> adminUserService.resetPassword(loginAdmin, id)));
+            @AuthenticationPrincipal LoginAdmin loginAdmin, @PathVariable("id") long id, HttpServletRequest httpRequest) {
+        return ApiResponse.ok(call(loginAdmin, httpRequest, requester -> adminUserService.resetPassword(requester, id)));
     }
 
     /** 다른 관리자 계정을 사용 중지하거나 다시 사용으로 바꾼다. */
@@ -71,12 +78,32 @@ public class AdminUserController {
     public ApiResponse<Void> changeStatus(
             @AuthenticationPrincipal LoginAdmin loginAdmin,
             @PathVariable("id") long id,
-            @Valid @RequestBody AdminUserStatusRequest request) {
-        whenRowsFree(() -> {
-            adminUserService.changeStatus(loginAdmin, id, request.status());
+            @Valid @RequestBody AdminUserStatusRequest request,
+            HttpServletRequest httpRequest) {
+        call(loginAdmin, httpRequest, requester -> {
+            adminUserService.changeStatus(requester, id, request.toStatus());
             return null;
         });
         return ApiResponse.ok();
+    }
+
+    /**
+     * 요청한 관리자로 서비스를 부른다. 서비스가 계정 행을 잠근 뒤 요청한 관리자의 판 번호가 달라 401을 냈는데, 세션에 같은 관리자의 더 새
+     * 로그인 정보가 저장돼 있으면 그 정보로 한 번 더 부른다 — 같은 세션의 비밀번호 바꾸기가 이 요청보다 먼저 끝나 새 판 번호를 저장한
+     * 때다(member.md 1.5, 세션 확인 필터·비밀번호 바꾸기와 같은 규칙). 앞 시도는 트랜잭션이 되돌려져 아무것도 바뀌지 않았다.
+     */
+    private static <T> T call(LoginAdmin loginAdmin, HttpServletRequest httpRequest, Function<LoginAdmin, T> work) {
+        try {
+            return whenRowsFree(() -> work.apply(loginAdmin));
+        } catch (BusinessException e) {
+            Optional<LoginAdmin> newer = e.getErrorCode() == CommonErrorCode.UNAUTHORIZED
+                    ? AdminSessions.newerStoredLoginAdmin(httpRequest, loginAdmin)
+                    : Optional.empty();
+            if (newer.isEmpty()) {
+                throw e;
+            }
+            return whenRowsFree(() -> work.apply(newer.get()));
+        }
     }
 
     /**

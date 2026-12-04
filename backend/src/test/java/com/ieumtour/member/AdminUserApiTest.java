@@ -1,5 +1,6 @@
 package com.ieumtour.member;
 
+import static com.ieumtour.member.AdminPasswordChangeApiTest.SESSION_CONTEXT;
 import static com.ieumtour.member.AdminPasswordChangeApiTest.invalidField;
 import static com.ieumtour.support.AdminLogin.PASSWORD;
 import static com.ieumtour.support.AdminLogin.PASSWORD_HASH;
@@ -18,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ieumtour.common.security.LoginAdmin;
 import com.ieumtour.member.AdminLoginApiTest.CountingPasswordEncoder;
 import com.ieumtour.member.AdminPasswordChangeApiTest.WhileHeld;
 import com.ieumtour.support.FixedClockConfig;
@@ -52,6 +54,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -136,6 +140,7 @@ class AdminUserApiTest {
                 .andExpect(jsonPath("$.data.temporaryPassword").value(matchesPattern(TEMPORARY_PASSWORD)))
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("$2a$").doesNotContain("passwordHash");
         long id = jsonMapper.readTree(body).at("/data/id").asLong();
         String temporaryPassword = jsonMapper.readTree(body).at("/data/temporaryPassword").asString();
 
@@ -162,7 +167,7 @@ class AdminUserApiTest {
     }
 
     @Test
-    @DisplayName("계정 추가의 아이디·이름이 규칙에 어긋나면 400 INVALID_INPUT, 이미 있는 아이디(사용 중지된 계정 것·빈칸을 지우면 같은 것 포함)면 409이고, 계정이 생기지 않는다")
+    @DisplayName("계정 추가의 아이디·이름(제어 문자 포함)이 규칙에 어긋나면 400 INVALID_INPUT, 이미 있는 아이디(사용 중지된 계정 것·빈칸을 지우면 같은 것 포함)면 409이고, 계정이 생기지 않는다")
     void createRejected() throws Exception {
         String loginIdRule = "영문 소문자로 시작하고, 영문 소문자·숫자·_·-로 4–30자를 입력해 주세요.";
         invalidField(create(admin, "Park", "박담당"), "loginId", loginIdRule);
@@ -173,6 +178,8 @@ class AdminUserApiTest {
         invalidField(create(admin, null, "박담당"), "loginId", "아이디를 입력해 주세요.");
         invalidField(create(admin, "park", "   "), "name", "이름을 입력해 주세요.");
         invalidField(create(admin, "park", "가".repeat(31)), "name", "이름은 30자 이하로 입력해 주세요.");
+        invalidField(create(admin, "park", "박\n담당"), "name", "이름에 줄바꿈 같은 제어 문자는 쓸 수 없습니다.");
+        invalidField(create(admin, "park", "박\u0000담당"), "name", "이름에 줄바꿈 같은 제어 문자는 쓸 수 없습니다.");
         create(admin, "test-disabled", "박담당")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("ADMIN_USER_LOGIN_ID_DUPLICATE"));
@@ -198,6 +205,7 @@ class AdminUserApiTest {
                 .andExpect(jsonPath("$.data.temporaryPassword").value(matchesPattern(TEMPORARY_PASSWORD)))
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("$2a$").doesNotContain("passwordHash");
         String temporaryPassword = jsonMapper.readTree(body).at("/data/temporaryPassword").asString();
 
         Map<String, Object> row = row(9002);
@@ -220,7 +228,7 @@ class AdminUserApiTest {
     }
 
     @Test
-    @DisplayName("API로 사용 중지하면 판 번호가 오르고 그 관리자의 세션은 401이다. 다시 사용으로 바꾸면 판 번호·틀린 횟수는 그대로이고, 예전 세션은 사용 중지 뒤 한 번도 부르지 않은 것까지 401이며, 새로 로그인하면 된다")
+    @DisplayName("API로 사용 중지하면 판 번호가 오르고 그 관리자의 세션은 401이다. 다시 사용으로 바꾸면 판 번호·틀린 횟수·잠금은 그대로이고, 예전 세션은 사용 중지 뒤 한 번도 부르지 않은 것까지 401이며, 잠금이 풀린 뒤 새로 로그인하면 된다")
     void disableThenEnable() throws Exception {
         MockHttpSession used = login(mockMvc, "test-super2");
         MockHttpSession untouched = login(mockMvc, "test-super2");
@@ -233,23 +241,31 @@ class AdminUserApiTest {
         mockMvc.perform(get("/api/admin/admin-users").session(used)).andExpect(status().isUnauthorized());
         mockMvc.perform(loginRequest(mockMvc, "test-super2", PASSWORD)).andExpect(status().isUnauthorized());
 
+        jdbcTemplate.update("update admin_user set locked_until = ? where id = 9002", at(Duration.ofMinutes(5)));
         changeStatus(admin, 9002, "ACTIVE").andExpect(status().isOk());
         assertThat(row(9002)).containsEntry("status", "ACTIVE")
                 .containsEntry("session_version", 1)
                 .containsEntry("failed_login_count", 2);
+        assertThat(jdbcTemplate.queryForObject("select locked_until from admin_user where id = 9002", OffsetDateTime.class)
+                        .toInstant())
+                .as("다시 사용은 잠금을 풀지 않는다")
+                .isEqualTo(FixedClockConfig.NOW.plus(Duration.ofMinutes(5)));
         mockMvc.perform(get("/api/admin/admin-users").session(untouched)).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/admin/admin-users").session(used)).andExpect(status().isUnauthorized());
+        clock.advance(Duration.ofMinutes(6));
         mockMvc.perform(get("/api/admin/admin-users").session(login(mockMvc, "test-super2")))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @DisplayName("이미 그 상태로 바꾸면 아무것도 바꾸지 않고 성공이다. 자기 계정은 409 SELF_CHANGE, 없는 계정은 404, 상태가 없거나 모르는 값이면 400이다")
+    @DisplayName("이미 그 상태로 바꾸면 아무것도 바꾸지 않고 성공이다. 자기 계정은 409 SELF_CHANGE, 없는 계정은 404, 상태가 없거나 모르는 값·숫자(순번)면 400이다")
     void statusEdges() throws Exception {
+        Map<String, Object> disabledBefore = row(9003);
+        Map<String, Object> activeBefore = row(9002);
         changeStatus(admin, 9003, "DISABLED").andExpect(status().isOk());
         changeStatus(admin, 9002, "ACTIVE").andExpect(status().isOk());
-        assertThat(row(9003)).containsEntry("session_version", 0).containsEntry("updated_by", null);
-        assertThat(row(9002)).containsEntry("session_version", 0).containsEntry("updated_by", null);
+        assertThat(row(9003)).isEqualTo(disabledBefore);
+        assertThat(row(9002)).isEqualTo(activeBefore);
 
         changeStatus(admin, 9001, "DISABLED")
                 .andExpect(status().isConflict())
@@ -264,9 +280,15 @@ class AdminUserApiTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("ADMIN_USER_NOT_FOUND"));
         invalidField(changeStatus(admin, 9002, null), "status", "바꿀 상태를 골라 주세요.");
-        changeStatus(admin, 9002, "LOCKED")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        for (String body : List.of("{\"status\":\"LOCKED\"}", "{\"status\":1}", "{\"status\":\"1\"}")) {
+            mockMvc.perform(withCsrf(mockMvc, patch("/api/admin/admin-users/9002/status")
+                            .session(admin)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        }
+        assertThat(row(9002)).containsEntry("status", "ACTIVE");
         assertThat(row(9001)).containsEntry("status", "ACTIVE").containsEntry("session_version", 0);
     }
 
@@ -298,6 +320,25 @@ class AdminUserApiTest {
 
         assertThat(responses).singleElement().asString().startsWith("401 ").contains("\"code\":\"UNAUTHORIZED\"");
         assertThat(row(9002)).containsEntry("password_hash", PASSWORD_HASH).containsEntry("session_version", 0);
+    }
+
+    @Test
+    @DisplayName("요청한 관리자의 행을 기다리는 사이 같은 세션의 비밀번호 바꾸기가 먼저 끝나 새 판 번호를 세션에 저장했으면, 401로 끝내지 않고 새 번호로 처리한다")
+    void sameSessionPasswordChangeWhileWaiting() throws Exception {
+        // 비밀번호 바꾸기가 한 일을 그대로 한다: 행을 잡은 채 판 번호를 올리고, 커밋하기 전에 세션에 새 판 번호를 저장한다.
+        List<String> responses = sendWhileHeld(
+                "select id from admin_user where id = 9001 for update",
+                held -> {
+                    held.executeUpdate("update admin_user set session_version = session_version + 1 where id = 9001");
+                    SecurityContext changed = SecurityContextHolder.createEmptyContext();
+                    changed.setAuthentication(new LoginAdmin(9001L, "test-super", "시험 관리자", 1).toAuthentication());
+                    admin.setAttribute(SESSION_CONTEXT, changed);
+                },
+                statusRequest(admin, 9002, "DISABLED"));
+
+        assertThat(responses).singleElement().asString().startsWith("200 ");
+        assertThat(row(9002)).containsEntry("status", "DISABLED").containsEntry("updated_by", 9001L);
+        mockMvc.perform(get("/api/admin/admin-users").session(admin)).andExpect(status().isOk());
     }
 
     @Test
