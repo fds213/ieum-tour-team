@@ -101,24 +101,24 @@ export function getAdminProducts(params = {}) {
 
 /** 관리자 로그인과 A-11 서버가 연결되기 전에는 가짜 데이터 모드에서 편집을 연다. */
 export function canPreviewAdminProductForm() {
-  return isMocked('product')
+  return isMocked('admin/products')
 }
 
 /** A-11 수정 폼을 채울 상품 기본정보와 상세내용을 읽는다. */
 export function getAdminProductForEdit(id) {
-  if (isMocked('product')) return mockResponse(() => adminProductEditMock(id))
+  if (isMocked('admin/products')) return mockResponse(() => adminProductEditMock(id))
   return api.get(`/api/admin/products/${id}`)
 }
 
 /** A-11 신규 상품 기본정보를 저장하고 상품 번호를 받는다. */
 export function createAdminProduct(request) {
-  if (isMocked('product')) return mockResponse(() => createAdminProductMock(request))
+  if (isMocked('admin/products')) return mockResponse(() => createAdminProductMock(request))
   return api.post('/api/admin/products', request)
 }
 
 /** A-11 기존 상품의 기본정보만 수정한다. */
 export function updateAdminProduct(id, request) {
-  if (isMocked('product')) return mockResponse(() => updateAdminProductMock(id, request))
+  if (isMocked('admin/products')) return mockResponse(() => updateAdminProductMock(id, request))
   return api.put(`/api/admin/products/${id}`, request)
 }
 
