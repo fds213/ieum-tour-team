@@ -1,4 +1,5 @@
 import {
+  adminReservationListMock,
   bookingDepartureMock,
   cancelRequestMock,
   createReservationMock,
@@ -7,7 +8,7 @@ import {
   lookupReservationMock,
   reservationDetailMock,
 } from '../mocks/reservation.js'
-import { api, isMocked, mockResponse } from './client.js'
+import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
 /** 서버가 거절했을 때 오는 오류(status·code·message·fieldErrors). 화면이 client.js 를 직접 가져오지 않게 여기서 내보낸다 */
 export { ApiError } from './client.js'
@@ -15,7 +16,7 @@ export { ApiError } from './client.js'
 /*
  * 예약 영역 API (신청서용 출발건·예약 신청·비회원 조회·예약 상세·취소 요청). 명세: docs/api/reservation.md
  * — 칸을 바꾸려면 명세부터 고친다. 응답 칸 이름은 명세의 이름 그대로다.
- * 서버 API가 아직 없어 client.js 의 MOCK_DOMAINS 에 'reservation' 이 있다 — 서버를 만들면 거기서 지운다.
+ * 고객 예약 API는 client.js의 MOCK_DOMAINS에 있는 'reservation'을 따른다. 관리자 목록은 따로 전환한다.
  *
  * 조회 확인(accessToken)을 브라우저 어디에 두는지는 pages/reservation/reservationAccess.js 가 정한다.
  * 이 파일의 함수는 받은 토큰을 머리글(X-Reservation-Token)로 보낼 뿐이다.
@@ -120,4 +121,17 @@ export function requestCancel(reservationNo, accessToken, reason) {
 export function getLookupDemo() {
   if (!isMocked('reservation')) return null
   return { phone: DEMO_PHONE, reservations: DEMO_RESERVATIONS }
+}
+
+/** A-30 관리자 예약 목록. 공통 세션으로 조회하며 정렬은 서버의 신청 시각 최신순을 따른다. */
+export function getAdminReservations({
+  q, status, paymentStatus, productId, departureDateFrom, departureDateTo,
+  requestedAtFrom, requestedAtTo, channel, page, size,
+} = {}) {
+  const query = {
+    q, status, paymentStatus, productId, departureDateFrom, departureDateTo,
+    requestedAtFrom, requestedAtTo, channel, page, size,
+  }
+  if (isMocked('admin-reservations')) return mockResponse(() => adminReservationListMock(query))
+  return api.get(`/api/admin/reservations${toQueryString(query)}`)
 }
