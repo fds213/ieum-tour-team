@@ -36,7 +36,7 @@
 - DB를 처음 띄우면 `db/`의 스크립트가 차례로 돌아 표와 예시 데이터가 들어간다. `docker compose ps`에서 `healthy`가 된 뒤 서버를 켠다.
 - DB 주소가 5432가 아니라 5433인 것은 PC에 따로 설치한 PostgreSQL과 겹치지 않게 하려는 것이다.
 - 서버 시험(`./gradlew build`)은 도커로 시험용 DB를 잠깐 띄운다. 도커가 켜져 있어야 한다.
-- 관리자 API(`/api/admin/**`)는 로그인해야 부를 수 있다. 로컬 DB의 예시 관리자(아이디 `admin`, 비밀번호 `dev-admin-1234` — `db/03_admin_sample.sql`)로 `POST /api/admin/login`을 부른다. 예전에 만든 DB라 `admin_user` 표가 없으면 `AGENTS.md` 「DB」대로 `db/03_…` 두 파일을 넣는다. 표는 있는데 로그인이 `LOGIN_FAILED`면 `select login_id from admin_user`로 `admin` 행이 있는지 보고, 없으면 `db/03_admin_sample.sql`만 넣는다.
+- 관리자 API(`/api/admin/**`)는 로그인해야 부를 수 있다. 로컬 DB의 예시 관리자(아이디 `admin`, 비밀번호 `dev-admin-1234` — `db/03_admin_sample.sql`)로 `POST /api/admin/login`을 부른다. 예전에 만든 DB라 `admin_user` 표가 없으면 `AGENTS.md` 「DB」대로 `db/03_…` 두 파일을 넣는다. 표는 있는데 로그인이 `LOGIN_FAILED`면 `select id, login_id from admin_user order by id`로 `admin` 행이 있는지, 번호 1이 비어 있는지 본다. `admin`이 없고 번호 1도 비어 있으면 `db/03_admin_sample.sql`만 넣는다. 이 파일은 번호를 1로 정해 넣으므로, `admin`이 없어도 번호 1을 다른 계정이 쓰고 있으면 기본 키가 겹쳐 실패한다. 그때는 있던 계정을 지우지 말고 관리자 계정 표의 DB 담당(`fds213`)에게 넣는 방법을 묻는다.
 
 ## 협업 흐름
 
