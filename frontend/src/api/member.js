@@ -3,8 +3,7 @@ import { api, ApiError, isMocked, mockResponse, startNewAdminSession, UNAUTHORIZ
 
 /*
  * 관리자 계정 영역 API (로그인·로그아웃·내 정보·비밀번호 바꾸기). 명세: docs/api/member.md A-01 — 칸을 바꾸려면 명세부터 고친다.
- * 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig, 내 정보는 member/controller/AdminMeController.
- * 비밀번호 바꾸기는 이슈 #52 에서 생긴다 — 그 전 서버와도 돌게 둔 임시 처리가 아래에 있다(isPasswordChangeAvailable).
+ * 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig, 내 정보·비밀번호 바꾸기는 member/controller/AdminMeController.
  *
  * 로그인 확인과 화면 이동(401 → 로그인 화면, 403 ADMIN_PASSWORD_CHANGE_REQUIRED → 비밀번호 바꾸기 화면)은
  * 관리자 틀(src/layouts/)과 client.js 가 한곳에서 한다(member.md 1.6). 영역 화면은 따로 하지 않는다.
@@ -45,23 +44,15 @@ export async function getMe() {
 }
 
 /**
- * 내 비밀번호 바꾸기. 응답 data 는 null.
- * 실패: ApiError(400, INVALID_INPUT — fieldErrors 의 newPassword), ApiError(400, ADMIN_CURRENT_PASSWORD_MISMATCH)
+ * 내 비밀번호 바꾸기. 응답 data 는 null. 바꾸면 이 화면의 세션만 남고 같은 관리자의 다른 세션은 끝난다.
+ * 실패: ApiError(400, INVALID_INPUT — fieldErrors 의 newPassword·currentPassword), ApiError(400, ADMIN_CURRENT_PASSWORD_MISMATCH),
+ * ApiError(409, ADMIN_USER_BUSY), ApiError(401, UNAUTHORIZED — 그 사이 다른 관리자가 초기화·사용 중지했다)
  */
 export async function changeMyPassword({ currentPassword, newPassword }) {
   if (isMocked('admin/me/password')) return mockResponse(() => changePasswordMock({ currentPassword, newPassword }))
   const data = await api.put('/api/admin/me/password', { currentPassword, newPassword })
   startNewAdminSession() // 바꾸기 전에 보낸 요청의 403(비밀번호를 바꿔야 함)으로 되돌아가지 않게
   return data
-}
-
-/**
- * 비밀번호 바꾸기를 쓸 수 있는지. 가짜 데이터로 돌 때만 참이다 — 서버에는 이 API 가 아직 없어(이슈 #52) 실제 서버에서 저장하면 404 다.
- * 그동안 관리자 틀은 머리의 「비밀번호 바꾸기」를 숨긴다 — 명세(docs/api/member.md 1.6)는 보이게 정했고, 숨기는 것은 임시다.
- * TODO(#52): 비밀번호 바꾸기 API 를 만드는 #52 의 PR 에서 이 함수와 부르는 곳을 지워 명세대로 다시 보이게 한다.
- */
-export function isPasswordChangeAvailable() {
-  return isMocked('admin/me/password')
 }
 
 /** 로그인 화면에 보일 시험용 계정. 가짜 데이터로 돌 때만 있고, 실제 서버면 null */
