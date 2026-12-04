@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ADMIN_PASSWORD_CHANGE_REQUIRED, ApiError, isAdminAuthError } from '../api/client.js'
-import { getMe, logout } from '../api/member.js'
+import { getMe, isPasswordChangeAvailable, logout } from '../api/member.js'
 import { ErrorMessage } from '../components/ErrorMessage.jsx'
 import { Loading } from '../components/Loading.jsx'
 import { Logo } from '../components/Logo.jsx'
@@ -98,7 +98,7 @@ function AdminLayout() {
   )
 }
 
-// 머리: 로그인한 관리자 이름, 비밀번호 바꾸기, 로그아웃
+// 머리: 로그인한 관리자 이름, 비밀번호 바꾸기(쓸 수 있을 때만 — api/member.js), 로그아웃
 function AdminHeader({ me }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -133,9 +133,11 @@ function AdminHeader({ me }) {
       <p className={styles.who}>
         <strong>{me.name}</strong>님
       </p>
-      <Link to={ADMIN_PASSWORD_PATH} state={{ from: here }} className={styles.headerLink}>
-        비밀번호 바꾸기
-      </Link>
+      {isPasswordChangeAvailable() && (
+        <Link to={ADMIN_PASSWORD_PATH} state={{ from: here }} className={styles.headerLink}>
+          비밀번호 바꾸기
+        </Link>
+      )}
       <button type="button" onClick={onLogout} disabled={pending} className={styles.headerButton}>
         {pending ? '로그아웃하는 중…' : '로그아웃'}
       </button>
