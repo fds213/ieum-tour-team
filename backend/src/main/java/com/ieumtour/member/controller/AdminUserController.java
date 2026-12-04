@@ -90,19 +90,28 @@ public class AdminUserController {
     /**
      * 요청한 관리자로 서비스를 부른다. 서비스가 계정 행을 잠근 뒤 요청한 관리자의 판 번호가 달라 401을 냈는데, 세션에 같은 관리자의 더 새
      * 로그인 정보가 저장돼 있으면 그 정보로 한 번 더 부른다 — 같은 세션의 비밀번호 바꾸기가 이 요청보다 먼저 끝나 새 판 번호를 저장한
-     * 때다(member.md 1.5, 세션 확인 필터·비밀번호 바꾸기와 같은 규칙). 앞 시도는 트랜잭션이 되돌려져 아무것도 바뀌지 않았다.
+     * 때다(member.md 1.5, 세션 확인 필터·비밀번호 바꾸기와 같은 규칙). 앞 시도는 트랜잭션이 되돌려져 아무것도 바뀌지 않았다. 다시 해도
+     * 401이면(또는 새 정보가 없으면) 세션 확인 필터처럼 세션을 끝낸다 — {@code XSRF-TOKEN} 쿠키는 그대로다. 다시 할 때 잠금 대기도 다시
+     * 3초까지다.
      */
     private static <T> T call(LoginAdmin loginAdmin, HttpServletRequest httpRequest, Function<LoginAdmin, T> work) {
         try {
-            return whenRowsFree(() -> work.apply(loginAdmin));
-        } catch (BusinessException e) {
-            Optional<LoginAdmin> newer = e.getErrorCode() == CommonErrorCode.UNAUTHORIZED
-                    ? AdminSessions.newerStoredLoginAdmin(httpRequest, loginAdmin)
-                    : Optional.empty();
-            if (newer.isEmpty()) {
-                throw e;
+            try {
+                return whenRowsFree(() -> work.apply(loginAdmin));
+            } catch (BusinessException e) {
+                Optional<LoginAdmin> newer = e.getErrorCode() == CommonErrorCode.UNAUTHORIZED
+                        ? AdminSessions.newerStoredLoginAdmin(httpRequest, loginAdmin)
+                        : Optional.empty();
+                if (newer.isEmpty()) {
+                    throw e;
+                }
+                return whenRowsFree(() -> work.apply(newer.get()));
             }
-            return whenRowsFree(() -> work.apply(newer.get()));
+        } catch (BusinessException e) {
+            if (e.getErrorCode() == CommonErrorCode.UNAUTHORIZED) {
+                AdminSessions.end(httpRequest);
+            }
+            throw e;
         }
     }
 

@@ -132,10 +132,11 @@ class AdminUserApiTest {
     }
 
     @Test
-    @DisplayName("계정을 추가하면 앞뒤 빈칸을 지운 아이디·이름의 SUPER·사용 중·임시 비밀번호 계정이 생기고, 임시 비밀번호는 저장되지 않는 응답에 한 번만 오며 DB에는 해시만, 로그에는 남지 않는다. 그 비밀번호로 로그인하면 바꾸기 전 상태다")
+    @DisplayName("계정을 추가하면 앞뒤 빈칸을 지운 아이디·이름의 SUPER·사용 중·임시 비밀번호 계정이 생기고, 임시 비밀번호는 저장되지 않는 응답에 한 번만(id·아이디·임시 비밀번호 세 칸만) 오며 DB에는 해시만, 로그에는 남지 않는다. 그 비밀번호로 로그인하면 바꾸기 전 상태다")
     void create(CapturedOutput output) throws Exception {
         String body = create(admin, "  park_01 ", " 박담당 ")
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(3))
                 .andExpect(jsonPath("$.data.loginId").value("park_01"))
                 .andExpect(jsonPath("$.data.temporaryPassword").value(matchesPattern(TEMPORARY_PASSWORD)))
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
@@ -180,6 +181,8 @@ class AdminUserApiTest {
         invalidField(create(admin, "park", "가".repeat(31)), "name", "이름은 30자 이하로 입력해 주세요.");
         invalidField(create(admin, "park", "박\n담당"), "name", "이름에 줄바꿈 같은 제어 문자는 쓸 수 없습니다.");
         invalidField(create(admin, "park", "박\u0000담당"), "name", "이름에 줄바꿈 같은 제어 문자는 쓸 수 없습니다.");
+        invalidField(create(admin, "park", "박\u0085담당"), "name", "이름에 줄바꿈 같은 제어 문자는 쓸 수 없습니다.");
+        invalidField(create(admin, "park", "박\u2028담당"), "name", "이름에 줄바꿈 같은 제어 문자는 쓸 수 없습니다.");
         create(admin, "test-disabled", "박담당")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("ADMIN_USER_LOGIN_ID_DUPLICATE"));
@@ -200,6 +203,7 @@ class AdminUserApiTest {
 
         String body = reset(admin, 9002)
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(3))
                 .andExpect(jsonPath("$.data.id").value(9002))
                 .andExpect(jsonPath("$.data.loginId").value("test-super2"))
                 .andExpect(jsonPath("$.data.temporaryPassword").value(matchesPattern(TEMPORARY_PASSWORD)))
@@ -311,7 +315,7 @@ class AdminUserApiTest {
     }
 
     @Test
-    @DisplayName("요청한 관리자의 행을 기다리는 사이 그 관리자가 초기화(판 번호가 오름)되면, 차례가 와도 대상을 바꾸지 않고 401이다")
+    @DisplayName("요청한 관리자의 행을 기다리는 사이 그 관리자가 초기화(판 번호가 오름)되면, 차례가 와도 대상을 바꾸지 않고 401로 세션을 끝낸다")
     void requesterChangedWhileWaiting() throws Exception {
         List<String> responses = sendWhileHeld(
                 "select id from admin_user where id = 9001 for update",
@@ -320,25 +324,44 @@ class AdminUserApiTest {
 
         assertThat(responses).singleElement().asString().startsWith("401 ").contains("\"code\":\"UNAUTHORIZED\"");
         assertThat(row(9002)).containsEntry("password_hash", PASSWORD_HASH).containsEntry("session_version", 0);
+        assertThat(admin.isInvalid()).as("세션을 끝냈다").isTrue();
     }
 
     @Test
-    @DisplayName("요청한 관리자의 행을 기다리는 사이 같은 세션의 비밀번호 바꾸기가 먼저 끝나 새 판 번호를 세션에 저장했으면, 401로 끝내지 않고 새 번호로 처리한다")
+    @DisplayName("요청한 관리자의 행을 기다리는 사이 같은 세션의 비밀번호 바꾸기가 먼저 끝나 새 판 번호를 세션에 저장했으면, 401로 끝내지 않고 새 번호로 한 번만 처리한다(초기화의 판 번호는 1만 오르고 응답의 임시 비밀번호가 저장된 해시와 맞다)")
     void sameSessionPasswordChangeWhileWaiting() throws Exception {
-        // 비밀번호 바꾸기가 한 일을 그대로 한다: 행을 잡은 채 판 번호를 올리고, 커밋하기 전에 세션에 새 판 번호를 저장한다.
+        // 비밀번호 바꾸기가 한 일을 그대로 한다: 행을 잡은 채 판 번호를 올리고, 세션에 새 판 번호를 저장한다.
         List<String> responses = sendWhileHeld(
                 "select id from admin_user where id = 9001 for update",
                 held -> {
                     held.executeUpdate("update admin_user set session_version = session_version + 1 where id = 9001");
-                    SecurityContext changed = SecurityContextHolder.createEmptyContext();
-                    changed.setAuthentication(new LoginAdmin(9001L, "test-super", "시험 관리자", 1).toAuthentication());
-                    admin.setAttribute(SESSION_CONTEXT, changed);
+                    admin.setAttribute(SESSION_CONTEXT, storedLogin(1));
+                },
+                withCsrf(mockMvc, post("/api/admin/admin-users/9002/password-reset").session(admin)));
+
+        String response = responses.getFirst();
+        assertThat(response).startsWith("200 ");
+        String temporaryPassword = jsonMapper.readTree(response.substring(4)).at("/data/temporaryPassword").asString();
+        assertThat(row(9002)).containsEntry("session_version", 1).containsEntry("updated_by", 9001L);
+        assertThat(passwordEncoder.matches(temporaryPassword, (String) row(9002).get("password_hash"))).isTrue();
+        mockMvc.perform(get("/api/admin/admin-users").session(admin)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("요청한 관리자의 행을 기다리는 사이 그 관리자가 초기화되고 같은 세션에서 임시 비밀번호로 다시 로그인했으면, 새 로그인 정보로 다시 해도 403 ADMIN_PASSWORD_CHANGE_REQUIRED이고 대상은 그대로다")
+    void temporaryPasswordReloginWhileWaiting() throws Exception {
+        List<String> responses = sendWhileHeld(
+                "select id from admin_user where id = 9001 for update",
+                held -> {
+                    held.executeUpdate("update admin_user set session_version = session_version + 1,"
+                            + " password_change_required = true where id = 9001");
+                    admin.setAttribute(SESSION_CONTEXT, storedLogin(1));
                 },
                 statusRequest(admin, 9002, "DISABLED"));
 
-        assertThat(responses).singleElement().asString().startsWith("200 ");
-        assertThat(row(9002)).containsEntry("status", "DISABLED").containsEntry("updated_by", 9001L);
-        mockMvc.perform(get("/api/admin/admin-users").session(admin)).andExpect(status().isOk());
+        assertThat(responses).singleElement().asString()
+                .startsWith("403 ").contains("ADMIN_PASSWORD_CHANGE_REQUIRED");
+        assertThat(row(9002)).containsEntry("status", "ACTIVE").containsEntry("session_version", 0);
     }
 
     @Test
@@ -488,6 +511,13 @@ class AdminUserApiTest {
             Thread.sleep(20);
         }
         throw new AssertionError("요청 " + count + "개가 잠금을 기다리지 않았다");
+    }
+
+    /** 세션에 저장할 시험용 관리자 9001의 로그인 정보 — 이 판 번호로. */
+    static SecurityContext storedLogin(int sessionVersion) {
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new LoginAdmin(9001L, "test-super", "시험 관리자", sessionVersion).toAuthentication());
+        return context;
     }
 
     /** 시험 시계의 처음 시각에서 이만큼 옮긴 일시(DB에 넣는 값). */

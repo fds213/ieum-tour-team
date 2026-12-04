@@ -120,7 +120,8 @@ public class AdminUserService {
     /**
      * 잠가 읽은 행으로 요청한 관리자를 다시 본다(이슈 #47 3). 세션 확인 필터를 지난 뒤 행을 기다리는 사이 다른 관리자가 이 관리자를 바꿨을
      * 수 있다. 사용 중지 요청인데 요청한 관리자가 사용 중지됐으면 409(서로 사용 중지한 뒤 요청), 그 밖에 이 세션을 더 쓸 수 없으면 —
-     * 사용 중지·판 번호가 바뀜(그 사이 초기화)·SUPER가 아님 — 401이다.
+     * 사용 중지·판 번호가 바뀜(그 사이 초기화)·SUPER가 아님 — 401이다. 판 번호가 맞아도 임시 비밀번호를 아직 바꾸지 않았으면 403이다 —
+     * 컨트롤러가 세션에 저장된 더 새 로그인 정보로 다시 할 때, 그 정보가 초기화 뒤 임시 비밀번호로 다시 로그인한 것일 수 있다(member.md 1.4).
      */
     private static void checkRequester(Optional<AdminUser> row, LoginAdmin requester, boolean disabling) {
         if (disabling && row.isPresent() && row.get().getStatus() == AdminStatus.DISABLED) {
@@ -128,6 +129,9 @@ public class AdminUserService {
         }
         if (row.isEmpty() || !row.get().acceptsSession(requester.getSessionVersion())) {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+        }
+        if (row.get().isPasswordChangeRequired()) {
+            throw new BusinessException(CommonErrorCode.ADMIN_PASSWORD_CHANGE_REQUIRED);
         }
     }
 
