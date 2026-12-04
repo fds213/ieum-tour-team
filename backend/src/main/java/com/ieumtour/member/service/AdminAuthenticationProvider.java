@@ -49,6 +49,11 @@ public class AdminAuthenticationProvider implements AuthenticationProvider {
     public Authentication authenticate(Authentication authentication) {
         String loginId = authentication.getName();
         String password = Objects.toString(authentication.getCredentials(), "");
+        if (password.isEmpty()) {
+            // 빈 비밀번호는 BCrypt가 견주지 않고 바로 거짓이라, 계정을 찾으면 있는 아이디만 횟수 기록 시간이 더 든다.
+            // 계정을 찾지 않고 누구에게나 같은 실패로 끝낸다(틀린 횟수로 세지 않는다). 화면도 빈 칸을 보내기 전에 막는다.
+            throw new BadCredentialsException("로그인 실패");
+        }
         LoginResult result;
         try {
             result = adminAuthService.login(loginId, password);

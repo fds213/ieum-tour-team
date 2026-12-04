@@ -35,6 +35,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -166,6 +167,15 @@ class AdminLoginApiTest {
     }
 
     @Test
+    @DisplayName("빈 비밀번호는 계정을 찾지 않고 같은 실패로 끝나며, 틀린 횟수로 세지 않는다")
+    void emptyPassword() throws Exception {
+        loginFails("test-super", "");
+        loginFails("no-such-admin", "");
+        assertThat(failedCount(9001)).isZero();
+        assertThat(passwordEncoder.allMatches.get()).isZero();
+    }
+
+    @Test
     @DisplayName("아이디 앞뒤의 빈칸은 지우고 찾는다")
     void loginIdIsTrimmed() throws Exception {
         mockMvc.perform(loginRequest(mockMvc, "  test-super ", PASSWORD)).andExpect(status().isOk());
@@ -215,14 +225,14 @@ class AdminLoginApiTest {
     }
 
     @Test
-    @DisplayName("사용 중지(판 번호 올림) 뒤 세션은 401이고, 한 번도 부르지 않고 다시 사용으로 바꾼 세션도 첫 요청이 401이다")
+    @DisplayName("사용 중지면 판 번호가 같아도 401이고, 판 번호를 올린 뒤 다시 사용으로 바꾸면 한 번도 부르지 않은 세션도 첫 요청이 401이다")
     void disableEndsSessions() throws Exception {
         MockHttpSession first = login(mockMvc, "test-super");
         MockHttpSession second = login(mockMvc, "test-super");
-        jdbcTemplate.update(
-                "update admin_user set status = 'DISABLED', session_version = session_version + 1 where id = 9001");
+        jdbcTemplate.update("update admin_user set status = 'DISABLED' where id = 9001");
         expectUnauthorized(first);
-        jdbcTemplate.update("update admin_user set status = 'ACTIVE' where id = 9001");
+        jdbcTemplate.update(
+                "update admin_user set status = 'ACTIVE', session_version = session_version + 1 where id = 9001");
         expectUnauthorized(second);
     }
 
@@ -255,17 +265,30 @@ class AdminLoginApiTest {
     @Test
     @DisplayName("다른 트랜잭션이 계정 행을 잡고 있으면 로그인은 3초 뒤 LOGIN_FAILED로 끝나고 틀린 횟수는 그대로다")
     void lockWaitLimit() throws Exception {
+        var request = loginRequest(mockMvc, "test-super", PASSWORD);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
         long elapsed;
         try (Connection other = dataSource.getConnection(); Statement statement = other.createStatement()) {
             other.setAutoCommit(false);
-            statement.execute("select id from admin_user where id = 9001 for update");
-            long started = System.nanoTime();
-            loginFails("test-super", PASSWORD);
-            elapsed = Duration.ofNanos(System.nanoTime() - started).toMillis();
-            other.rollback();
+            try {
+                statement.execute("select id from admin_user where id = 9001 for update");
+                long started = System.nanoTime();
+                // 상한이 듣지 않으면 로그인이 끝없이 기다리므로, 시험 쪽에서 8초까지만 기다린다.
+                Future<?> result = pool.submit(() -> {
+                    mockMvc.perform(request)
+                            .andExpect(status().isUnauthorized())
+                            .andExpect(jsonPath("$.error.code").value("LOGIN_FAILED"));
+                    return null;
+                });
+                result.get(8, TimeUnit.SECONDS);
+                elapsed = Duration.ofNanos(System.nanoTime() - started).toMillis();
+            } finally {
+                other.rollback();
+                pool.shutdownNow();
+            }
         }
-        assertThat(elapsed).isBetween(2_500L, 10_000L);
-        assertThat(passwordEncoder.realHashMatches.get()).isZero();
+        assertThat(elapsed).isBetween(2_900L, 5_000L);
+        assertThat(passwordEncoder.allMatches.get()).as("비밀번호를 견주지 않는다").isZero();
         assertThat(failedCount(9001)).isZero();
         assertThat(instant(9001, "last_login_at")).isNull();
     }

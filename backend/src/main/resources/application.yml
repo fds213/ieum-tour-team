@@ -26,7 +26,11 @@ spring:
 
 server:
   port: 8080
+  # 이 PC 안에서 온 요청만 받는다. 로컬 DB의 예시 관리자는 비밀번호가 공개돼 있어, 같은 와이파이의 다른 기기가 관리자로 로그인하지
+  # 못하게 한다. 다른 기기에서 받아야 하는 서버(배포 등)는 .env 에 SERVER_ADDRESS=0.0.0.0 을 적는다.
+  address: ${SERVER_ADDRESS:127.0.0.1}
 
-# 실행되는 SQL을 보고 싶으면 아래 두 줄의 주석을 푼다(커밋하지 않는다).
+# 실행되는 SQL을 보고 싶으면 아래 두 줄의 주석을 푼다(커밋하지 않는다). 둘째 줄은 SQL에 넣는 값까지 찍어 비밀번호 해시 같은 값도
+# 로그에 남으니, 그 로그를 남에게 보내지 않는다.
 #logging.level.org.hibernate.SQL: debug
 #logging.level.org.hibernate.orm.jdbc.bind: trace

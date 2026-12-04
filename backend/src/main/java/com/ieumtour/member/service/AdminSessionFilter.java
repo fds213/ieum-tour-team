@@ -99,7 +99,11 @@ public class AdminSessionFilter extends OncePerRequestFilter {
     private static void endSession(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) {
-            session.invalidate();
+            try {
+                session.invalidate();
+            } catch (IllegalStateException alreadyInvalidated) {
+                // 같은 세션의 다른 요청이 먼저 끝냈다(화면이 API 여럿을 한꺼번에 부를 때). 이미 끝난 것이니 그대로 401이다.
+            }
         }
         SecurityContextHolder.clearContext();
     }

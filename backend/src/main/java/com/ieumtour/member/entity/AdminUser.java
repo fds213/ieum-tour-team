@@ -15,13 +15,18 @@ import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * 관리자 계정 {@code admin_user} (erd.md 3.21, 스크립트 db/03_admin_account.sql). 로그인 규칙은 docs/api/member.md 1장이다.
  * 작성자·수정자 칸({@code created_by}·{@code updated_by})은 계정 관리(A-47)를 만들 때 더한다.
+ *
+ * <p>{@code @DynamicUpdate}: 바뀐 칸만 UPDATE 한다. 로그인 기록(틀린 횟수 등)을 쓸 때 비밀번호 해시까지 SQL 값으로 보내면,
+ * SQL 값 로그를 켰을 때 해시가 로그에 남는다.
  */
 @Entity
 @Table(name = "admin_user")
+@DynamicUpdate
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AdminUser extends BaseTimeEntity {

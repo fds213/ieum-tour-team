@@ -6,6 +6,7 @@ import static com.ieumtour.support.AdminLogin.latestCsrfCookie;
 import static com.ieumtour.support.AdminLogin.login;
 import static com.ieumtour.support.AdminLogin.loginRequest;
 import static com.ieumtour.support.AdminLogin.withCsrf;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
@@ -94,16 +95,21 @@ class IeumTourApplicationTests {
     @Test
     @DisplayName("로그인·로그아웃 응답이 새 XSRF-TOKEN 쿠키를 줘서, 화면은 GET 없이 바로 로그아웃하고 다시 로그인할 수 있다")
     void csrfTokenSurvivesLoginAndLogout() throws Exception {
-        MvcResult login = mockMvc.perform(loginRequest(mockMvc, "test-super", PASSWORD))
+        Cookie beforeLogin = csrfCookie(mockMvc);
+        MvcResult login = mockMvc.perform(withCsrf(
+                        post("/api/admin/login").param("username", "test-super").param("password", PASSWORD),
+                        beforeLogin))
                 .andExpect(status().isOk())
                 .andReturn();
         MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
         Cookie afterLogin = latestCsrfCookie(login.getResponse());
+        assertThat(afterLogin.getValue()).isNotEqualTo(beforeLogin.getValue());
 
         MvcResult logout = mockMvc.perform(withCsrf(post("/api/admin/logout").session(session), afterLogin))
                 .andExpect(status().isOk())
                 .andReturn();
         Cookie afterLogout = latestCsrfCookie(logout.getResponse());
+        assertThat(afterLogout.getValue()).isNotEqualTo(afterLogin.getValue());
 
         mockMvc.perform(withCsrf(
                         post("/api/admin/login").param("username", "test-super").param("password", PASSWORD),
