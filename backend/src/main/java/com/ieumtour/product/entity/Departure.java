@@ -83,4 +83,18 @@ public class Departure extends BaseTimeEntity {
     public int remainingPax() {
         return Math.max(maxPax - reservedPax, 0);
     }
+
+    /** 자리를 잡는다 — 예약 인원을 늘린다. 예약할 수 있는지·정원 검사는 {@code DepartureSeatService}가 먼저 한다. */
+    public void occupy(int seats) {
+        this.reservedPax += seats;
+    }
+
+    /** 자리를 푼다 — 예약 인원을 줄인다. 0 아래로 내려가면 부르는 쪽의 잘못이라 {@link IllegalStateException}을 던진다. */
+    public void release(int seats) {
+        if (this.reservedPax < seats) {
+            throw new IllegalStateException(
+                    "예약 인원(" + this.reservedPax + ")보다 많이 풀 수 없다: 출발건 " + this.id + ", 풀려는 자리 " + seats);
+        }
+        this.reservedPax -= seats;
+    }
 }
