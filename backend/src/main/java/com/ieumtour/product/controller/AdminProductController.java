@@ -2,14 +2,17 @@ package com.ieumtour.product.controller;
 
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.product.dto.AdminCategory;
+import com.ieumtour.product.dto.AdminProductEditResponse;
 import com.ieumtour.product.dto.AdminProductListItem;
 import com.ieumtour.product.dto.AdminProductSearchCondition;
 import com.ieumtour.product.service.AdminProductService;
+import jakarta.validation.constraints.Positive;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -27,6 +30,12 @@ public class AdminProductController {
     public ApiResponse<PagedModel<AdminProductListItem>> list(
             AdminProductSearchCondition condition, Pageable pageable) {
         return ApiResponse.ok(new PagedModel<>(adminProductService.getProducts(condition, pageable)));
+    }
+
+    /** A-11·A-12에서 편집할 상품의 기존 기본정보와 상세내용을 읽는다. */
+    @GetMapping("/api/admin/products/{id}")
+    public ApiResponse<AdminProductEditResponse> get(@PathVariable @Positive long id) {
+        return ApiResponse.ok(adminProductService.getProductForEdit(id));
     }
 
     /** 카테고리 나무(A-10 카테고리로 찾기, A-16). 개수가 정해진 목록이라 쪽을 나누지 않는다. */
