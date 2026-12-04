@@ -16,6 +16,12 @@ export const PRODUCT_TYPE_LABEL = {
   ACTIVITY: '체험',
 }
 
+/** 상품 예약금 방식 (erd.md TRAVEL_PRODUCT.deposit_type) */
+export const DEPOSIT_TYPE_LABEL = {
+  FIXED: '정액',
+  RATE: '비율',
+}
+
 /** 상품 판매상태 (erd.md TRAVEL_PRODUCT.status) */
 export const PRODUCT_STATUS_LABEL = {
   DRAFT: '준비중',
