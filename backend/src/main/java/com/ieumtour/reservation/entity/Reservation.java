@@ -1,0 +1,123 @@
+package com.ieumtour.reservation.entity;
+
+import com.ieumtour.common.entity.BaseTimeEntity;
+import com.ieumtour.product.entity.Departure;
+import com.ieumtour.product.entity.Product;
+import com.ieumtour.reservation.dto.ReservationSaveCommand;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@Entity
+@Table(name = "reservation")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Reservation extends BaseTimeEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id")
+    private Long id;
+
+    @Column(name = "reservation_no", nullable = false, unique = true, length = 16)
+    private String reservationNo;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "departure_id", nullable = false)
+    private Departure departure;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "product_id", nullable = false)
+    private Product product;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "channel", nullable = false, length = 10)
+    private ReservationChannel channel;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_plan", nullable = false, length = 10)
+    private PaymentPlan paymentPlan;
+
+    @Column(name = "booker_name", nullable = false, length = 50)
+    private String bookerName;
+
+    @Column(name = "booker_phone", nullable = false, length = 11)
+    private String bookerPhone;
+
+    @Column(name = "booker_email", nullable = false, length = 254)
+    private String bookerEmail;
+
+    @Column(name = "pax_adult", nullable = false)
+    private int paxAdult;
+
+    @Column(name = "pax_child", nullable = false)
+    private int paxChild;
+
+    @Column(name = "pax_infant", nullable = false)
+    private int paxInfant;
+
+    @Column(name = "total_amount", nullable = false)
+    private long totalAmount;
+
+    @Column(name = "deposit_amount", nullable = false)
+    private long depositAmount;
+
+    @Column(name = "deposit_due_at", nullable = false)
+    private Instant depositDueAt;
+
+    @Column(name = "balance_due_at")
+    private Instant balanceDueAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private ReservationStatus status;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status", nullable = false, length = 20)
+    private PaymentStatus paymentStatus;
+
+    @Column(name = "customer_request", length = 500)
+    private String customerRequest;
+
+    @Column(name = "requested_at", nullable = false)
+    private Instant requestedAt;
+
+    /** 서버에서 검증한 웹 신청과 가격 스냅샷으로 처음 저장할 예약을 만든다. */
+    public Reservation(ReservationSaveCommand command, Departure departure, Instant requestedAt) {
+        this.reservationNo = command.reservationNo();
+        this.departure = departure;
+        this.product = departure.getProduct();
+        this.channel = ReservationChannel.WEB;
+        this.paymentPlan = command.paymentPlan();
+        this.bookerName = command.bookerName();
+        this.bookerPhone = command.bookerPhone();
+        this.bookerEmail = command.bookerEmail();
+        for (var traveler : command.travelers()) {
+            switch (traveler.ageType()) {
+                case ADULT -> paxAdult++;
+                case CHILD -> paxChild++;
+                case INFANT -> paxInfant++;
+            }
+        }
+        this.totalAmount = command.totalAmount();
+        this.depositAmount = command.depositAmount();
+        this.depositDueAt = command.depositDueAt();
+        this.balanceDueAt = command.balanceDueAt();
+        this.status = ReservationStatus.REQUESTED;
+        this.paymentStatus = PaymentStatus.UNPAID;
+        this.customerRequest = command.customerRequest();
+        this.requestedAt = requestedAt;
+    }
+}
