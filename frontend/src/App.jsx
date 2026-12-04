@@ -24,6 +24,7 @@ import { ReservationComplete } from './pages/reservation/ReservationComplete.jsx
 import { ReservationDetail } from './pages/reservation/ReservationDetail.jsx'
 import { ReservationLookup } from './pages/reservation/ReservationLookup.jsx'
 import { ReservationNew } from './pages/reservation/ReservationNew.jsx'
+import { idParam } from './utils/query.js'
 
 /*
  * 주소별 화면. 고객 화면은 CustomerLayout(머리글·바닥글) 안에, 관리자 화면은 /admin 아래 AdminLayout(왼쪽 메뉴) 안에 그린다.
@@ -121,12 +122,13 @@ function AdminProductEditorPage() {
   const navigate = useNavigate()
 
   if (!canPreviewAdminProductForm()) return <ComingSoon screenId="A-11" title="상품 등록·수정" />
-  // 수정 주소의 번호 자리는 1 이상의 정수만 받는다(/admin/products/abc/edit → 없는 화면)
-  if (id !== undefined && !/^[1-9]\d*$/.test(id)) {
+  // 수정 주소의 번호 자리는 1 이상의 자료 번호만 받는다. idParam 은 15자리까지만 숫자로 바꾼다(16자리부터는 다른 번호로 반올림될 수 있다).
+  // /admin/products/abc/edit·/admin/products/0/edit·16자리 이상 → 없는 화면
+  const productId = id === undefined ? null : idParam(id)
+  if (productId === undefined || productId === 0) {
     return <NotFound linkTo={ADMIN_PRODUCTS_PATH} linkText="상품 목록으로" />
   }
 
-  const productId = id === undefined ? null : Number(id)
   const back = productListReturnPath(location.state?.from) ?? ADMIN_PRODUCTS_PATH
   // key: 상품이 바뀌면 폼을 새로 그린다 — 앞 상품의 입력값이 남지 않게
   return <AdminProductForm key={productId ?? 'new'} productId={productId} onBack={() => navigate(back)} />
