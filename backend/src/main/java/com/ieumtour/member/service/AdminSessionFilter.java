@@ -105,9 +105,7 @@ public class AdminSessionFilter extends OncePerRequestFilter {
      * 저장된 것도 DB와 다르면(또는 다른 관리자거나 같은 번호면) 그대로 끝낸다.
      */
     private SessionStatus recheckWithStoredLoginAdmin(HttpServletRequest request, LoginAdmin loginAdmin) {
-        Optional<LoginAdmin> stored = AdminSessions.storedLoginAdmin(request)
-                .filter(candidate -> candidate.getId().equals(loginAdmin.getId())
-                        && candidate.getSessionVersion() != loginAdmin.getSessionVersion());
+        Optional<LoginAdmin> stored = AdminSessions.newerStoredLoginAdmin(request, loginAdmin);
         if (stored.isEmpty()) {
             return SessionStatus.ENDED;
         }

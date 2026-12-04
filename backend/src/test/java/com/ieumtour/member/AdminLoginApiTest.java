@@ -271,6 +271,7 @@ class AdminLoginApiTest {
         expectPasswordChangeRequired(mockMvc.perform(withCsrf(mockMvc, post("/api/admin/me").session(session))));
         // 본문 없이 보내 400이다. 이 필터가 막지 않는 것만 본다(바꾸는 시험은 AdminPasswordChangeApiTest).
         mockMvc.perform(withCsrf(mockMvc, put("/api/admin/me/password").session(session)))
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value(not("ADMIN_PASSWORD_CHANGE_REQUIRED")));
         mockMvc.perform(withCsrf(mockMvc, post("/api/admin/logout").session(session))).andExpect(status().isOk());
         mockMvc.perform(get("/api/admin/me").session(session)).andExpect(status().isUnauthorized());

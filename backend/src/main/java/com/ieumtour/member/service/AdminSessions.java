@@ -54,6 +54,16 @@ public final class AdminSessions {
         return Optional.empty();
     }
 
+    /**
+     * 세션에 저장된 로그인 정보가 이 요청이 들고 있는 것보다 새것이면(같은 관리자 · 다른 판 번호) 그것. 같은 세션의 비밀번호 바꾸기가
+     * 이 요청보다 먼저 끝나 새 판 번호를 저장한 때다(이슈 #47 2). 그 정보가 아직 쓸 수 있는지는 부르는 쪽이 DB와 견줘 본다.
+     */
+    public static Optional<LoginAdmin> newerStoredLoginAdmin(HttpServletRequest request, LoginAdmin current) {
+        return storedLoginAdmin(request)
+                .filter(stored -> stored.getId().equals(current.getId())
+                        && stored.getSessionVersion() != current.getSessionVersion());
+    }
+
     /** 이 요청이 남은 처리(컨트롤러 등)에서 이 로그인 정보를 쓰게 한다. 세션에는 저장하지 않는다. */
     public static void useForThisRequest(LoginAdmin loginAdmin) {
         SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();

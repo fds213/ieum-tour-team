@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ieumtour.common.security.LoginAdmin;
 import com.ieumtour.member.AdminLoginApiTest.CountingPasswordEncoder;
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.MovableClockConfig;
@@ -49,6 +50,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -128,7 +130,8 @@ class AdminPasswordChangeApiTest {
         MockHttpSession changing = login(mockMvc, "test-super");
         MockHttpSession other = login(mockMvc, "test-super");
         Instant lastLogin = instant("last_login_at");
-        jdbcTemplate.update("update admin_user set failed_login_count = 3, locked_until = ? where id = 9001",
+        jdbcTemplate.update("update admin_user set failed_login_count = 3, locked_until = ?,"
+                        + " password_change_required = true where id = 9001",
                 OffsetDateTime.ofInstant(FixedClockConfig.NOW.minusSeconds(60), ZoneOffset.UTC));
         clock.advance(Duration.ofMinutes(1));
 
@@ -248,34 +251,51 @@ class AdminPasswordChangeApiTest {
     }
 
     @Test
-    @DisplayName("계정 행을 기다리는 사이 다른 관리자가 비밀번호를 초기화(판 번호를 올림)하면, 차례가 와도 비밀번호를 보지 않고 401로 세션을 끝낸다")
+    @DisplayName("계정 행을 기다리는 사이 다른 관리자가 비밀번호를 초기화(해시·판 번호를 바꿈)하면, 차례가 와도 비밀번호를 보지 않고 401로 세션을 끝내며 틀린 횟수도 세지 않는다")
     void resetWhileWaitingForRow() throws Exception {
         MockHttpSession session = login(mockMvc, "test-super");
+        String resetHash = passwordEncoder.encode("temporary-pw-12");
         passwordEncoder.reset();
-        MockHttpServletRequestBuilder request = withCsrf(mockMvc, changeRequest(session, PASSWORD, NEW_PASSWORD));
-        ExecutorService pool = Executors.newSingleThreadExecutor();
-        Future<String> result;
-        try (Connection other = dataSource.getConnection(); Statement statement = other.createStatement()) {
-            other.setAutoCommit(false);
-            try {
-                statement.execute("select id from admin_user where id = 9001 for update");
-                result = pool.submit(() -> mockMvc.perform(request).andReturn().getResponse().getContentAsString());
-                waitUntilSomeoneWaitsForRowLock();
-                statement.executeUpdate("update admin_user set session_version = session_version + 1,"
-                        + " password_change_required = true where id = 9001");
-                other.commit();
-            } catch (Exception e) {
-                other.rollback();
-                throw e;
-            }
-            assertThat(result.get(10, TimeUnit.SECONDS)).contains("\"code\":\"UNAUTHORIZED\"");
-        } finally {
-            pool.shutdownNow();
-        }
+        String response = changeWhileRowHeld(session, other -> other.executeUpdate(
+                "update admin_user set password_hash = '" + resetHash + "', password_change_required = true,"
+                        + " session_version = session_version + 1 where id = 9001"));
+        assertThat(response).startsWith("401 ").contains("\"code\":\"UNAUTHORIZED\"");
         assertThat(passwordEncoder.allMatches.get()).as("비밀번호를 보지 않았다").isZero();
-        assertThat(passwordHash()).isEqualTo(PASSWORD_HASH);
-        assertThat(failedCount()).isZero();
+        assertThat(passwordHash()).isEqualTo(resetHash);
+        assertThat(failedCount()).as("방금 초기화한 계정에 틀린 횟수를 더하지 않는다").isZero();
         assertThat(session.isInvalid()).as("세션을 끝냈다").isTrue();
+    }
+
+    @Test
+    @DisplayName("계정 행을 기다리는 사이 사용 중지되면, 차례가 와도 비밀번호를 바꾸지 않고 401로 세션을 끝낸다")
+    void disabledWhileWaitingForRow() throws Exception {
+        MockHttpSession session = login(mockMvc, "test-super");
+        passwordEncoder.reset();
+        String response = changeWhileRowHeld(session, other -> other.executeUpdate(
+                "update admin_user set status = 'DISABLED', session_version = session_version + 1 where id = 9001"));
+        assertThat(response).startsWith("401 ");
+        assertThat(passwordEncoder.allMatches.get()).isZero();
+        assertThat(passwordHash()).isEqualTo(PASSWORD_HASH);
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("같은 세션의 비밀번호 바꾸기 둘이 겹쳐 앞 요청이 먼저 바꾸면, 뒤 요청은 세션을 끝내지 않고 바뀐 비밀번호 기준으로 본다(지금 비밀번호 틀림)")
+    void doubleSubmitInSameSession() throws Exception {
+        MockHttpSession session = login(mockMvc, "test-super");
+        String changedHash = passwordEncoder.encode(NEW_PASSWORD);
+        // 앞 요청이 한 일을 그대로 한다: 행을 잡은 채 해시·판 번호를 바꾸고, 커밋하기 전에 세션에 새 판 번호를 저장한다.
+        String response = changeWhileRowHeld(session, other -> {
+            other.executeUpdate("update admin_user set password_hash = '" + changedHash + "',"
+                    + " session_version = session_version + 1 where id = 9001");
+            SecurityContext changed = SecurityContextHolder.createEmptyContext();
+            changed.setAuthentication(new LoginAdmin(9001L, "test-super", "시험 관리자", 1).toAuthentication());
+            session.setAttribute(SESSION_CONTEXT, changed);
+        });
+        assertThat(response).startsWith("400 ").contains("ADMIN_CURRENT_PASSWORD_MISMATCH");
+        assertThat(session.isInvalid()).as("앞 요청이 바꾼 세션을 끝내지 않는다").isFalse();
+        assertThat(failedCount()).isEqualTo(1);
+        mockMvc.perform(get("/api/admin/me").session(session)).andExpect(status().isOk());
     }
 
     @Test
@@ -344,6 +364,42 @@ class AdminPasswordChangeApiTest {
     /** 요청 본문 JSON. */
     String body(String currentPassword, String newPassword) {
         return jsonMapper.writeValueAsString(Map.of("currentPassword", currentPassword, "newPassword", newPassword));
+    }
+
+    /** 행을 잡은 다른 연결에서 할 일. */
+    interface WhileHeld {
+
+        /** 다른 연결의 문장으로 할 일을 한다. 커밋은 부르는 쪽이 한다. */
+        void run(Statement other) throws Exception;
+    }
+
+    /**
+     * 다른 연결이 계정 행을 잡은 채 이 세션으로 비밀번호 바꾸기(지금 비밀번호는 맞음)를 보내고, 그 요청이 행을 기다리기 시작하면 할 일을
+     * 하고 커밋한다. 응답을 「상태 본문」으로 돌려준다.
+     */
+    String changeWhileRowHeld(MockHttpSession session, WhileHeld whileHeld) throws Exception {
+        MockHttpServletRequestBuilder request = withCsrf(mockMvc, changeRequest(session, PASSWORD, NEW_PASSWORD));
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection other = dataSource.getConnection(); Statement statement = other.createStatement()) {
+            other.setAutoCommit(false);
+            Future<String> result;
+            try {
+                statement.execute("select id from admin_user where id = 9001 for update");
+                result = pool.submit(() -> {
+                    var response = mockMvc.perform(request).andReturn().getResponse();
+                    return response.getStatus() + " " + response.getContentAsString();
+                });
+                waitUntilSomeoneWaitsForRowLock();
+                whileHeld.run(statement);
+                other.commit();
+            } catch (Exception e) {
+                other.rollback();
+                throw e;
+            }
+            return result.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     /** 다른 연결이 행 잠금을 기다리기 시작할 때까지 기다린다(2초까지). */
