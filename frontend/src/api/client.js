@@ -34,24 +34,36 @@ export class ApiError extends Error {
 // ── 가짜 데이터 ↔ 실제 서버 ──────────────────────────────────────
 
 /**
- * 아직 서버 API가 없는 영역. 이름은 src/api/<영역>.js 의 영역 이름이다(product·reservation·member·content).
- * 영역의 다른 API는 서버에 있고 하나만 없으면 그 API 이름을 따로 적는다(예: main).
- * 이 목록은 화면 공통 담당만 고친다. 영역은 서버 API가 생기면 화면 공통에 이슈로 실제 서버 전환을 요청하고,
+ * 아직 서버에 없는 API 묶음. 가짜 데이터와 실제 서버는 영역이 아니라 이 묶음 단위로 바꾼다 —
+ * 같은 영역에서도 서버에 먼저 생긴 API부터 실제 서버로 돌릴 수 있게.
+ * 묶음 이름은 주소에서 /api/ 바로 다음 마디다(/api/terms → terms, /api/reservations/lookup → reservations).
+ * 관리자 API는 admin/ 뒤 마디까지 붙인다(/api/admin/products → admin/products).
+ * 같은 마디인데 서버에 생기는 때가 다르면 그 API 주인과 정해 묶음을 나누고 이름을 따로 붙인다.
+ * 이 목록은 화면 공통 담당만 고친다. API 주인은 서버에 그 묶음이 생기면 화면 공통에 이슈로 실제 서버 전환을 요청하고,
  * 화면 공통이 목록에서 지운다(AGENTS.md 「수정 범위」).
  * 가짜 데이터(src/mocks/)는 지우지 않는다 — 서버 없이 화면을 볼 때(npm run dev:mock) 쓴다.
- * - content: 사이트 설정·약관·공지·FAQ·회사 연혁(docs/api/content.md) — 서버 API가 아직 없다.
- * - main: 메인(C-01) 묶음 GET /api/main(docs/api/product.md) — 상품 영역의 다른 API는 있고 이것만 없다.
- * - reservation: 신청서용 출발건·예약 신청·조회 확인·예약 상세·취소 요청(docs/api/reservation.md) — 서버 API가 아직 없다.
  */
-const MOCK_DOMAINS = ['content', 'main', 'reservation']
+const MOCK_API_GROUPS = [
+  // 콘텐츠(docs/api/content.md)
+  'site-settings', // GET /api/site-settings — 머리글·바닥글·상담 안내
+  'terms', // GET /api/terms
+  'notices', // GET /api/notices, GET /api/notices/{id}
+  'faqs', // GET /api/faqs
+  'company-histories', // GET /api/company-histories
+  // 상품(docs/api/product.md) — 상품의 다른 API는 서버에 있고 이것만 없다
+  'main', // GET /api/main — 메인(C-01) 묶음
+  // 예약(docs/api/reservation.md)
+  'departures', // GET /api/departures/{id} — 신청서용 출발건
+  'reservations', // 예약 신청·조회 확인·예약 상세·취소 요청. 조회 확인 토큰을 주고받아 넷을 함께 바꾼다
+]
 
 /**
- * 이 영역을 가짜 데이터로 돌릴지. `npm run dev:mock`(Vite 모드 mock)으로 켜면 모든 영역이 가짜 데이터다.
- * 그 밖에는 MOCK_DOMAINS 에 있는 영역만 가짜 데이터다.
+ * 이 API 묶음을 가짜 데이터로 돌릴지. group 은 묶음 이름이다(위 MOCK_API_GROUPS 의 설명).
+ * `npm run dev:mock`(Vite 모드 mock)으로 켜면 모든 묶음이 가짜 데이터다. 그 밖에는 MOCK_API_GROUPS 에 있는 묶음만 가짜 데이터다.
  */
-export function isMocked(domain) {
+export function isMocked(group) {
   if (import.meta.env.MODE === 'mock') return true
-  return MOCK_DOMAINS.includes(domain)
+  return MOCK_API_GROUPS.includes(group)
 }
 
 /**

@@ -18,8 +18,8 @@ import styles from './Home.module.css'
  * 묶음마다 따로 불러온다 — 먼저 온 묶음부터 보인다.
  *   첫 화면·검색 칸: 부르는 것 없음 · 카테고리 바로가기: GET /api/categories · 추천·곧 출발·공지: GET /api/main
  *   상담 안내: GET /api/site-settings (못 불러오면 그 칸만 뺀다)
- * GET /api/main 은 상품 영역이지만 서버에 아직 없어 api/client.js 의 MOCK_DOMAINS('main')로 `npm run dev` 에서도 가짜 데이터다.
- * 서버에 생기면 MOCK_DOMAINS 에서 'main' 을 지운다. 못 불러오면 그 묶음 자리에 오류 안내가 보인다.
+ * GET /api/main 은 상품 영역이지만 서버에 아직 없어 api/client.js 의 MOCK_API_GROUPS('main')로 `npm run dev` 에서도 가짜 데이터다.
+ * 서버에 생기면 MOCK_API_GROUPS 에서 'main' 을 지운다. 못 불러오면 그 묶음 자리에 오류 안내가 보인다.
  */
 
 // 메인 화면

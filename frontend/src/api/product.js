@@ -13,7 +13,7 @@ import { api, isMocked, mockResponse, toQueryString } from './client.js'
  * 상품 영역 API (상품·출발일·카테고리). 명세: docs/api/product.md — 칸을 바꾸려면 명세부터 고친다.
  * 서버 코드: backend 의 com.ieumtour.product.controller (ProductController, AdminProductController)
  *
- * 함수마다 "서버가 없으면 가짜 데이터, 있으면 실제 API"를 고른다(client.js 의 isMocked).
+ * 함수마다 "서버가 없으면 가짜 데이터, 있으면 실제 API"를 고른다(client.js 의 isMocked — 주소의 /api/ 다음 마디가 묶음 이름).
  * 화면은 이 함수만 부르므로 서버를 붙여도 화면을 고치지 않는다.
  * 응답 칸 이름은 서버 DTO(com.ieumtour.product.dto)의 이름 그대로다.
  */
@@ -41,7 +41,7 @@ export function getMain() {
  * 응답: [{ id, name, children: [{ id, name, children: [] }] }] (CategoryResponse)
  */
 export function getCategories() {
-  if (isMocked('product')) return mockResponse(() => categoriesMock())
+  if (isMocked('categories')) return mockResponse(() => categoriesMock())
   return api.get('/api/categories')
 }
 
@@ -54,7 +54,7 @@ export function getCategories() {
  *   minPrice(없으면 null), nextDepartureDate(없으면 null), guaranteed
  */
 export function getProducts(params = {}) {
-  if (isMocked('product')) return mockResponse(() => productListMock(params))
+  if (isMocked('products')) return mockResponse(() => productListMock(params))
   return api.get(`/api/products${toQueryString(params)}`)
 }
 
@@ -67,7 +67,7 @@ export function getProducts(params = {}) {
  *   departureMonths: ["2026-12", …] — 예약할 수 있는 출발건이 있는 달
  */
 export function getProduct(id) {
-  if (isMocked('product')) return mockResponse(() => productDetailMock(id))
+  if (isMocked('products')) return mockResponse(() => productDetailMock(id))
   return api.get(`/api/products/${id}`)
 }
 
@@ -78,7 +78,7 @@ export function getProduct(id) {
  *   prices: [{ ageType("ADULT"·"CHILD"·"INFANT"), price, ageRuleText }]
  */
 export function getProductDepartures(id, month) {
-  if (isMocked('product')) return mockResponse(() => departuresMock(id, month))
+  if (isMocked('products')) return mockResponse(() => departuresMock(id, month))
   return api.get(`/api/products/${id}/departures${toQueryString({ month })}`)
 }
 
@@ -92,7 +92,7 @@ export function getProductDepartures(id, month) {
  *   productType, regionType, nights, days, status, visible, displayOrder, minPrice, nextDepartureDate, updatedAt
  */
 export function getAdminProducts(params = {}) {
-  if (isMocked('product')) return mockResponse(() => adminProductListMock(params))
+  if (isMocked('admin/products')) return mockResponse(() => adminProductListMock(params))
   return api.get(`/api/admin/products${toQueryString(params)}`)
 }
 
@@ -101,6 +101,6 @@ export function getAdminProducts(params = {}) {
  * 응답(AdminCategory[]): [{ id, name, visible, displayOrder, children: [...] }]
  */
 export function getAdminCategories() {
-  if (isMocked('product')) return mockResponse(() => adminCategoriesMock())
+  if (isMocked('admin/categories')) return mockResponse(() => adminCategoriesMock())
   return api.get('/api/admin/categories')
 }
