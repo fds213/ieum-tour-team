@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.ResultActions;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
-@Sql(scripts = {"/product/fixtures.sql", "/member/fixtures.sql"}, executionPhase = BEFORE_TEST_CLASS)
+@Sql(scripts = {"/member/fixtures.sql", "/product/fixtures.sql"}, executionPhase = BEFORE_TEST_CLASS)
 @Sql(scripts = {"/product/cleanup.sql", "/member/cleanup.sql"}, executionPhase = AFTER_TEST_CLASS)
 @WithLoginAdmin
 class AdminProductApiTest {

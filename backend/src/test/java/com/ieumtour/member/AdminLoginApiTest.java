@@ -12,6 +12,7 @@ import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TES
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -54,6 +55,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
@@ -154,8 +156,9 @@ class AdminLoginApiTest {
         jdbcTemplate.update("update admin_user set locked_until = ? where id = 9002",
                 OffsetDateTime.ofInstant(FixedClockConfig.NOW.plusSeconds(60), ZoneOffset.UTC));
         String[][] cases = {
-            {"no-such-admin", PASSWORD}, {"test-super", "wrong-password"}, {"test-super2", PASSWORD},
-            {"test-disabled", PASSWORD}, {"test-product", PASSWORD}, {"test-product", "wrong-password"}
+            {"no-such-admin", PASSWORD}, {"ad\u0000min", PASSWORD}, {"test-super", "wrong-password"},
+            {"test-super2", PASSWORD}, {"test-super2", "wrong-password"}, {"test-disabled", PASSWORD},
+            {"test-disabled", "wrong-password"}, {"test-product", PASSWORD}, {"test-product", "wrong-password"}
         };
         for (String[] attempt : cases) {
             int before = passwordEncoder.allMatches.get();
@@ -164,6 +167,7 @@ class AdminLoginApiTest {
         }
         assertThat(failedCount(9005)).as("SUPER가 아닌 역할은 세지 않는다").isZero();
         assertThat(failedCount(9003)).isZero();
+        assertThat(failedCount(9002)).as("잠긴 동안은 세지 않는다").isZero();
     }
 
     @Test
@@ -237,11 +241,17 @@ class AdminLoginApiTest {
     }
 
     @Test
-    @DisplayName("세션을 끝낸 응답은 XSRF-TOKEN 쿠키를 지우지 않아, 그 값으로 바로 다시 로그인할 수 있다")
+    @DisplayName("끝난 세션의 GET이 아닌 요청은 CSRF 값이 맞으면 401, 없으면 403이고, 401 응답은 XSRF-TOKEN 쿠키를 지우지 않아 그 값으로 바로 다시 로그인할 수 있다")
     void endedSessionKeepsCsrfCookie() throws Exception {
-        MockHttpSession session = login(mockMvc, "test-super");
+        MvcResult login = mockMvc.perform(loginRequest(mockMvc, "test-super", PASSWORD))
+                .andExpect(status().isOk())
+                .andReturn();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+        Cookie csrf = AdminLogin.latestCsrfCookie(login.getResponse());
         jdbcTemplate.update("update admin_user set session_version = session_version + 1 where id = 9001");
-        Cookie csrf = csrfCookie(mockMvc);
+        mockMvc.perform(post("/api/admin/products").session(session).cookie(csrf))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
         mockMvc.perform(withCsrf(post("/api/admin/products").session(session), csrf))
                 .andExpect(status().isUnauthorized())
                 .andExpect(cookie().doesNotExist("XSRF-TOKEN"));
@@ -259,13 +269,18 @@ class AdminLoginApiTest {
                 .andExpect(jsonPath("$.data.passwordChangeRequired").value(true));
         expectPasswordChangeRequired(mockMvc.perform(get("/api/admin/categories").session(session)));
         expectPasswordChangeRequired(mockMvc.perform(withCsrf(mockMvc, post("/api/admin/me").session(session))));
+        // 비밀번호 바꾸기 API는 다음 PR이라 아직 없다(404). 이 필터가 막지 않는 것만 본다.
+        mockMvc.perform(withCsrf(mockMvc, put("/api/admin/me/password").session(session)))
+                .andExpect(jsonPath("$.error.code").value(not("ADMIN_PASSWORD_CHANGE_REQUIRED")));
         mockMvc.perform(withCsrf(mockMvc, post("/api/admin/logout").session(session))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/me").session(session)).andExpect(status().isUnauthorized());
     }
 
     @Test
     @DisplayName("다른 트랜잭션이 계정 행을 잡고 있으면 로그인은 3초 뒤 LOGIN_FAILED로 끝나고 틀린 횟수는 그대로다")
     void lockWaitLimit() throws Exception {
-        var request = loginRequest(mockMvc, "test-super", PASSWORD);
+        loginFails("test-super", "wrong-password");
+        var request = loginRequest(mockMvc, "test-super", "wrong-password");
         ExecutorService pool = Executors.newSingleThreadExecutor();
         long elapsed;
         try (Connection other = dataSource.getConnection(); Statement statement = other.createStatement()) {
@@ -288,8 +303,8 @@ class AdminLoginApiTest {
             }
         }
         assertThat(elapsed).isBetween(2_900L, 5_000L);
-        assertThat(passwordEncoder.allMatches.get()).as("비밀번호를 견주지 않는다").isZero();
-        assertThat(failedCount(9001)).isZero();
+        assertThat(passwordEncoder.allMatches.get()).as("앞서 틀린 1번만 견줬다 — 잠금을 못 얻은 요청은 견주지 않는다").isEqualTo(1);
+        assertThat(failedCount(9001)).as("앞서 틀린 1번 그대로").isEqualTo(1);
         assertThat(instant(9001, "last_login_at")).isNull();
     }
 

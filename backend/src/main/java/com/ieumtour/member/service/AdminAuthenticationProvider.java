@@ -54,6 +54,11 @@ public class AdminAuthenticationProvider implements AuthenticationProvider {
             // 계정을 찾지 않고 누구에게나 같은 실패로 끝낸다(틀린 횟수로 세지 않는다). 화면도 빈 칸을 보내기 전에 막는다.
             throw new BadCredentialsException("로그인 실패");
         }
+        if (loginId.indexOf('\0') >= 0) {
+            // PostgreSQL 글에는 NUL 글자가 들어갈 수 없어 그런 아이디의 계정은 없다. DB에 보내면 오류(500)가 나므로 없는 아이디처럼 끝낸다.
+            passwordEncoder.matches(password, dummyHash);
+            throw new BadCredentialsException("로그인 실패");
+        }
         LoginResult result;
         try {
             result = adminAuthService.login(loginId, password);
