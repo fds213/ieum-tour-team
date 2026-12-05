@@ -10,6 +10,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.web.util.WebUtils;
 
 /**
  * 관리자 세션에 담긴 로그인 정보({@link LoginAdmin})를 읽고·바꾸고·끝낸다 — 세션 확인 필터({@link AdminSessionFilter})와 비밀번호
@@ -76,16 +77,25 @@ public final class AdminSessions {
      * 이 세션을 더 찾지 못한다. 로그인할 때 Spring Security가 세션 번호를 바꾸는 것과 같은 서블릿 기능({@code changeSessionId})이다.
      * 같은 세션의 다른 요청이 그 사이 세션을 끝냈으면 저장하지도 번호를 바꾸지도 않는다(새 세션을 만들지 않는다). 그때 화면은 다음
      * 요청의 401로 다시 로그인한다.
+     *
+     * <p>한 세션의 저장·번호 바꾸기는 한 요청씩 한다. 같은 세션에서 비밀번호 바꾸기 둘이 거의 같은 때 성공하면 번호 바꾸기가 겹칠 수
+     * 있는데, 내장 Tomcat은 옛 번호를 지우고 새 번호를 넣는 일을 따로 해서 겹치면 앞서 준 번호도 이 세션을 계속 가리킬 수 있다.
      */
     public static void replace(HttpServletRequest request, HttpServletResponse response, LoginAdmin loginAdmin) {
         SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
         SecurityContext context = newContext(holder, loginAdmin.toAuthentication());
         holder.setContext(context);
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return; // 이미 끝났다. 위와 같이 다시 로그인하는 쪽이다.
+        }
         try {
-            SESSION_REPOSITORY.saveContext(context, request, response);
-            // 끝난 세션이면 저장소가 아무것도 하지 않고 넘어가므로, 바꿀 세션이 남아 있는지 보고 번호를 바꾼다.
-            if (request.getSession(false) != null) {
-                request.changeSessionId();
+            synchronized (WebUtils.getSessionMutex(session)) {
+                SESSION_REPOSITORY.saveContext(context, request, response);
+                // 끝난 세션이면 저장소가 아무것도 하지 않고 넘어가므로, 바꿀 세션이 남아 있는지 보고 번호를 바꾼다.
+                if (request.getSession(false) != null) {
+                    request.changeSessionId();
+                }
             }
         } catch (IllegalStateException alreadyInvalidated) {
             // 저장하거나 번호를 바꾸는 순간 같은 세션의 다른 요청이 세션을 끝냈다. 위와 같이 다시 로그인하는 쪽이다.

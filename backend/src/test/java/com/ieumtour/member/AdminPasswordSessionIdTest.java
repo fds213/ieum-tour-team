@@ -75,34 +75,34 @@ class AdminPasswordSessionIdTest {
     @Autowired
     JsonMapper jsonMapper;
 
+    /** 시험마다 겹친 요청을 보내던 스레드를 멈춘다. */
     @AfterEach
     void stopPool() {
         pool.shutdownNow();
     }
 
     @Test
-    @DisplayName("비밀번호를 바꾸면 응답이 새 JSESSIONID를 주고 XSRF-TOKEN 쿠키는 그대로다. 새 번호로는 GET 없이 바로 보낸 쓰기 요청(또 바꾸기)과 GET이 통과하고, 옛 번호로 새로 보낸 요청은 GET 401·쓰기 401(CSRF 맞음)·403(CSRF 머리글 없음)이며, 같은 관리자의 다른 세션은 401이다")
+    @DisplayName("비밀번호를 바꾸면 응답이 새 JSESSIONID를 주고 XSRF-TOKEN 쿠키는 그대로다. 바꿀 때마다 바로 옛 번호로 새로 보낸 요청은 GET 401·쓰기 401(CSRF 맞음)·403(CSRF 머리글 없음)이고 같은 관리자의 다른 세션은 401이며, 새 번호로는 GET 없이 바로 보낸 쓰기 요청(또 바꾸기)과 GET이 통과한다")
     void changeGivesNewSessionId() throws Exception {
         Cookies changing = login("test-super", PASSWORD);
         Cookies other = login("test-super", PASSWORD);
+        assertThat(get("/api/admin/me", other).status()).isEqualTo(200);
 
         Reply changed = changePassword(changing, PASSWORD, NEW_PASSWORD);
         assertThat(changed.status()).isEqualTo(200);
         String newId = changed.cookies().get(SESSION_COOKIE);
         assertThat(newId).isNotBlank().isNotEqualTo(changing.sessionId());
         assertThat(changed.cookies()).doesNotContainKey(CSRF_COOKIE);
+        expectOldIdRejected(changing);
+        expectError(get("/api/admin/me", other), 401, "UNAUTHORIZED");
 
-        Reply changedAgain = changePassword(changing.withSessionId(newId), NEW_PASSWORD, NEXT_PASSWORD);
+        Cookies renewed = changing.withSessionId(newId);
+        Reply changedAgain = changePassword(renewed, NEW_PASSWORD, NEXT_PASSWORD);
         assertThat(changedAgain.status()).as("GET 없이 새 번호로 바로 보낸 쓰기 요청").isEqualTo(200);
         String nextId = changedAgain.cookies().get(SESSION_COOKIE);
         assertThat(nextId).isNotBlank().isNotEqualTo(newId);
+        expectOldIdRejected(renewed);
         assertThat(get("/api/admin/categories", changing.withSessionId(nextId)).status()).isEqualTo(200);
-
-        expectError(get("/api/admin/me", changing), 401, "UNAUTHORIZED");
-        expectError(changePassword(changing, NEXT_PASSWORD, NEW_PASSWORD), 401, "UNAUTHORIZED");
-        expectError(send("PUT", "/api/admin/me/password", changing, false, passwordBody(NEXT_PASSWORD, NEW_PASSWORD)),
-                403, "FORBIDDEN");
-        expectError(get("/api/admin/me", other), 401, "UNAUTHORIZED");
     }
 
     @Test
@@ -294,6 +294,14 @@ class AdminPasswordSessionIdTest {
             }
         }
         return new Reply(response.statusCode(), response.body(), cookies);
+    }
+
+    /** 바뀌기 전 번호로 새로 보낸 요청이 GET 401·쓰기 401(CSRF 맞음)·403(CSRF 머리글 없음)인지 본다. 비밀번호는 바뀌지 않는다. */
+    void expectOldIdRejected(Cookies old) throws Exception {
+        expectError(get("/api/admin/me", old), 401, "UNAUTHORIZED");
+        expectError(changePassword(old, NEW_PASSWORD, NEXT_PASSWORD), 401, "UNAUTHORIZED");
+        expectError(send("PUT", "/api/admin/me/password", old, false, passwordBody(NEW_PASSWORD, NEXT_PASSWORD)),
+                403, "FORBIDDEN");
     }
 
     /** 이 상태와 오류 코드인지 본다. */
