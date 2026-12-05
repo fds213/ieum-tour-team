@@ -71,8 +71,11 @@ public final class AdminSessions {
     }
 
     /**
-     * 이 요청과 그 세션의 로그인 정보를 바꾼다 — 비밀번호를 바꾼 세션에 새 판 번호를 담는다. 같은 세션의 다른 요청이 그 사이 세션을
-     * 끝냈으면 저장하지 않는다(새 세션을 만들지 않는다). 그때 화면은 다음 요청의 401로 다시 로그인한다.
+     * 이 요청과 그 세션의 로그인 정보를 바꾸고 세션 번호(JSESSIONID)를 새로 바꾼다 — 비밀번호를 바꾼 세션에 새 판 번호를 담는다
+     * (member.md 1.5, 이슈 #82). 번호를 바꾸면 세션에 담긴 값은 그대로이고 응답이 새 번호의 쿠키를 준다. 옛 번호를 훔쳐 쓰던 사람은
+     * 이 세션을 더 찾지 못한다. 로그인할 때 Spring Security가 세션 번호를 바꾸는 것과 같은 서블릿 기능({@code changeSessionId})이다.
+     * 같은 세션의 다른 요청이 그 사이 세션을 끝냈으면 저장하지도 번호를 바꾸지도 않는다(새 세션을 만들지 않는다). 그때 화면은 다음
+     * 요청의 401로 다시 로그인한다.
      */
     public static void replace(HttpServletRequest request, HttpServletResponse response, LoginAdmin loginAdmin) {
         SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
@@ -80,8 +83,12 @@ public final class AdminSessions {
         holder.setContext(context);
         try {
             SESSION_REPOSITORY.saveContext(context, request, response);
+            // 끝난 세션이면 저장소가 아무것도 하지 않고 넘어가므로, 바꿀 세션이 남아 있는지 보고 번호를 바꾼다.
+            if (request.getSession(false) != null) {
+                request.changeSessionId();
+            }
         } catch (IllegalStateException alreadyInvalidated) {
-            // 저장하는 순간 같은 세션의 다른 요청이 세션을 끝냈다. 위와 같이 다시 로그인하는 쪽이다.
+            // 저장하거나 번호를 바꾸는 순간 같은 세션의 다른 요청이 세션을 끝냈다. 위와 같이 다시 로그인하는 쪽이다.
         }
     }
 
