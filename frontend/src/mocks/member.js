@@ -80,7 +80,11 @@ const TEMPORARY_PASSWORD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvw
  * 그 대화상자에서 한 번만 보이고 여기에 다시 나오지 않는다(member.md 1.4)
  */
 export function loginDemoMock() {
-  return ACCOUNTS.filter((account) => account.demo).map(({ loginId, password, passwordChangeRequired }) => ({
+  const now = loadState().accounts
+  // 처음 비밀번호로 아직 로그인되는 계정만(초기화·비밀번호 바꾸기·사용 중지를 하면 빠진다)
+  const usable = (account) =>
+    now.some((item) => item.id === account.id && item.password === account.password && item.status === 'ACTIVE' && !isLocked(item))
+  return ACCOUNTS.filter((account) => account.demo && usable(account)).map(({ loginId, password, passwordChangeRequired }) => ({
       loginId,
       password,
     note: passwordChangeRequired ? '임시 비밀번호 — 로그인하면 비밀번호를 바꾸는 화면으로 갑니다' : '바로 쓸 수 있는 계정',
@@ -253,10 +257,11 @@ export function resetAdminUserPasswordMock(id) {
 
 /** PATCH /api/admin/admin-users/{id}/status (본문 { status }). 이미 그 상태면 그대로 성공 */
 export function changeAdminUserStatusMock(id, status) {
+  const state = loadState()
+  managerAccount(state) // 서버처럼 세션 검사(401·403)가 입력 검사보다 먼저다
   if (status !== 'ACTIVE' && status !== 'DISABLED') {
     throw invalidInput('status', '상태는 ACTIVE·DISABLED 가운데 하나입니다.')
   }
-  const state = loadState()
   const target = otherAccount(state, id)
   saveState({ ...state, accounts: replaceAccount(state, target.id, { status }) })
   return null

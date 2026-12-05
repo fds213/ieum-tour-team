@@ -48,9 +48,12 @@ export function adminPasswordProblem(newPassword, loginId) {
   return null
 }
 
-/** 서버(Java String.strip)가 앞뒤에서 지우는 빈칸: Character.isWhitespace 와 같다 — 줄 바꿈 없는 빈칸(U+00A0·U+2007·U+202F)은 남긴다 */
-const SERVER_SPACE = '[\\t\\n\\u000B\\f\\r\\u001C-\\u001F\\p{Zl}\\p{Zp}[\\p{Zs}--[\\u00A0\\u2007\\u202F]]]'
-const SERVER_STRIP = new RegExp(`^${SERVER_SPACE}+|${SERVER_SPACE}+$`, 'gv')
+/**
+ * 서버(Java String.strip)가 앞뒤에서 지우는 빈칸 25글자: Character.isWhitespace 와 같다 — 줄 바꿈 없는 빈칸(U+00A0·U+2007·U+202F)은 남긴다.
+ * 옛 브라우저에서도 돌게 정규식의 v 플래그(집합 빼기) 없이 글자를 하나씩 적는다
+ */
+const SERVER_SPACE = '[\\t\\n\\u000B\\f\\r\\u001C-\\u001F \\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000]'
+const SERVER_STRIP = new RegExp(`^${SERVER_SPACE}+|${SERVER_SPACE}+$`, 'g')
 
 /** 서버가 받은 글의 앞뒤 빈칸을 지우는 것과 똑같이 지운다(관리자 계정 추가의 아이디·이름) */
 export function stripLikeServer(value) {

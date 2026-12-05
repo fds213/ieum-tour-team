@@ -6,7 +6,8 @@ import styles from './AdminUserList.module.css'
  * 그리면 바로 모달로 열리고, 지우면 닫힌다 — 열지 말지는 부르는 화면이 이 부품을 그릴지로 정한다.
  * 모달이 열린 동안 뒤 화면은 누를 수 없고, 키보드 이동도 대화상자 안에서만 돈다(브라우저가 한다).
  * Esc 를 누르면 onClose 를 부른다. closable 이 거짓이면(보내는 중·임시 비밀번호) Esc 로 닫지 않는다.
- * 다만 브라우저는 Esc 를 거듭 누르면 막아도 닫는다(Chrome) — 그렇게 닫혀도 onClose 를 불러 화면과 어긋나지 않게 한다.
+ * 다만 브라우저는 Esc 를 거듭 누르면 막아도 닫는다(Chrome) — 그렇게 닫히면 closable 일 때는 onClose 를 불러 화면과 맞추고,
+ * 아닐 때는 다시 연다.
  */
 function AdminDialog({ title, onClose, closable = true, children }) {
   const ref = useRef(null)
@@ -31,11 +32,14 @@ function AdminDialog({ title, onClose, closable = true, children }) {
   }
 
   /**
-   * 브라우저가 대화상자를 닫았다(위 Esc 를 거듭 누른 때) — 부르는 화면도 닫힌 것으로 맞춘다.
+   * 브라우저가 대화상자를 닫았다(위 Esc 를 거듭 누른 때) — 부르는 화면도 닫힌 것으로 맞추거나 다시 연다.
    * close 알림은 닫은 뒤 늦게 온다. 그 사이 다시 열렸으면(개발 모드의 StrictMode 는 효과를 지웠다 다시 돌린다) 무시한다
    */
   function onBrowserClose() {
-    if (!removing.current && !ref.current?.open) onClose()
+    const dialog = ref.current
+    if (removing.current || !dialog || dialog.open) return
+    if (closable) onClose()
+    else dialog.showModal() // 닫으면 안 되는 때(보내는 중·임시 비밀번호)는 다시 연다
   }
 
   return (
