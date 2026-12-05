@@ -17,7 +17,7 @@ import { Loading } from '../../../components/Loading.jsx'
 import { formatDateTime } from '../../../utils/format.js'
 import { ADMIN_ROLE_LABEL, ADMIN_STATUS_LABEL } from '../../../utils/labels.js'
 import { usePageTitle } from '../../../utils/pageTitle.js'
-import { adminLoginIdProblem, adminNameProblem } from '../../../utils/validation.js'
+import { adminLoginIdProblem, adminNameProblem, stripLikeServer } from '../../../utils/validation.js'
 import { AdminDialog } from './AdminDialog.jsx'
 import styles from './AdminUserList.module.css'
 
@@ -47,7 +47,9 @@ function AdminUserList() {
   const [error, setError] = useState(null)
   const [reload, setReload] = useState(0)
   const [dialog, setDialog] = useState(null) // 열린 대화상자: { kind: 'add' } · { kind: 'confirm', action, user } · { kind: 'password', … }
-  const [pending, setPending] = useState(false) // 초기화·사용 중지/다시 사용을 보내는 중(한 번에 하나만)
+  // 계정을 바꾸는 요청(추가·초기화·사용 중지/다시 사용)을 보내는 중. 한 번에 하나만 보낸다 — 늦게 온 응답이
+  // 다른 요청이 연 대화상자(임시 비밀번호)를 닫거나 덮지 않게
+  const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState(null) // 표 위 알림 { tone: 'info' | 'error', text }
 
   // 내 정보(자기 줄을 가리려고)와 계정 목록을 함께 부른다
@@ -80,7 +82,7 @@ function AdminUserList() {
         setDialog({ kind: 'password', title: '비밀번호를 초기화했습니다', name: user.name, ...result })
       } else {
         await changeAdminUserStatus(user.id, action === 'disable' ? 'DISABLED' : 'ACTIVE')
-        setDialog(null)
+        closeConfirm()
         setNotice({
           tone: 'info',
           text:
@@ -91,7 +93,7 @@ function AdminUserList() {
       }
       refresh()
     } catch (e) {
-      setDialog(null)
+      closeConfirm()
       setNotice({ tone: 'error', text: failureText(e) })
       // 없는 계정(404)·같은 때에 다른 관리자가 바꿈(409 LAST_ACTIVE)은 목록이 낡았다 — 다시 불러온다
       if (e instanceof ApiError && (e.code === ADMIN_USER_NOT_FOUND || e.code === ADMIN_USER_LAST_ACTIVE)) refresh()
@@ -100,11 +102,25 @@ function AdminUserList() {
     }
   }
 
-  /** 계정 추가가 끝났다 — 임시 비밀번호를 보이고 목록을 다시 불러온다 */
-  function onCreated(result, name) {
+  /** 묻는 대화상자가 열려 있으면 닫는다. 다른 대화상자는 그대로 둔다 */
+  function closeConfirm() {
+    setDialog((current) => (current?.kind === 'confirm' ? null : current))
+  }
+
+  /**
+   * 계정을 추가한다. 성공하면 임시 비밀번호를 보이고 목록을 다시 불러온다 — 추가 대화상자가 그 사이 닫혔어도 보인다
+   * (계정은 만들어졌다). 실패하면 오류를 던진다 — 추가 대화상자가 칸 옆이나 위에 보인다
+   */
+  async function addUser({ loginId, name }) {
+    setPending(true)
     setNotice(null)
-    setDialog({ kind: 'password', title: '계정을 추가했습니다', name, ...result })
-    refresh()
+    try {
+      const result = await createAdminUser({ loginId, name })
+      setDialog({ kind: 'password', title: '계정을 추가했습니다', name, ...result })
+      refresh()
+    } finally {
+      setPending(false)
+    }
   }
 
   /** 표의 단추: 초기화·사용 중지는 먼저 묻고, 다시 사용은 바로 보낸다 */
@@ -125,7 +141,7 @@ function AdminUserList() {
           <h1>관리자 계정</h1>
           <p>사용 중지한 계정도 함께 보입니다. 계정은 지우지 않고, 그만둔 관리자는 사용 중지합니다.</p>
         </div>
-        <button type="button" className={styles.primary} onClick={() => setDialog({ kind: 'add' })}>
+        <button type="button" className={styles.primary} disabled={pending} onClick={() => setDialog({ kind: 'add' })}>
           + 계정 추가
         </button>
       </div>
@@ -149,7 +165,7 @@ function AdminUserList() {
       )}
       {content}
 
-      {dialog?.kind === 'add' && <AddUserDialog onClose={() => setDialog(null)} onCreated={onCreated} />}
+      {dialog?.kind === 'add' && <AddUserDialog pending={pending} onSubmit={addUser} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'confirm' && (
         <ConfirmDialog
           action={dialog.action}
@@ -249,36 +265,32 @@ function UserTable({ me, users, pending, onAction }) {
   )
 }
 
-/** 계정 추가 대화상자: 아이디·이름. 화면에서 볼 수 있는 규칙을 먼저 보고, 맞으면 서버로 보낸다 */
-function AddUserDialog({ onClose, onCreated }) {
+/**
+ * 계정 추가 대화상자: 아이디·이름. 화면에서 볼 수 있는 규칙을 먼저 보고, 맞으면 onSubmit(화면의 addUser)으로 보낸다.
+ * 보내는 동안에는 칸을 고칠 수 없다 — 돌아온 이유가 고친 값 옆에 붙지 않게
+ */
+function AddUserDialog({ pending, onSubmit, onClose }) {
   const [loginId, setLoginId] = useState('')
   const [name, setName] = useState('')
   const [errors, setErrors] = useState({}) // 칸별 이유 { loginId, name }
   const [failure, setFailure] = useState(null) // 칸 옆에 보일 이유가 없는 실패
-  const [pending, setPending] = useState(false)
 
-  /** 앞뒤 빈칸을 지운 값으로 규칙을 보고 보낸다(서버도 지운 값으로 본다) */
-  async function onSubmit(event) {
+  /** 앞뒤 빈칸을 서버와 같게 지운 값으로 규칙을 보고 보낸다 */
+  async function submit(event) {
     event.preventDefault()
     if (pending) return
-    const cleanLoginId = loginId.trim()
-    const cleanName = name.trim()
+    const cleanLoginId = stripLikeServer(loginId)
+    const cleanName = stripLikeServer(name)
     const found = { loginId: adminLoginIdProblem(cleanLoginId), name: adminNameProblem(cleanName) }
     setErrors(found)
     setFailure(null)
     if (found.loginId || found.name) return
 
-    setPending(true)
-    let result
     try {
-      result = await createAdminUser({ loginId: cleanLoginId, name: cleanName })
+      await onSubmit({ loginId: cleanLoginId, name: cleanName })
     } catch (e) {
-      setPending(false)
       showFailure(e)
-      return
     }
-    // 대화상자가 그 사이 닫혔어도 부른다 — 계정은 만들어졌으니 임시 비밀번호를 보여야 한다
-    onCreated(result, cleanName)
   }
 
   // 서버가 거절한 이유를 칸 옆이나 위에 보인다
@@ -301,7 +313,7 @@ function AddUserDialog({ onClose, onCreated }) {
 
   return (
     <AdminDialog title="계정 추가" onClose={onClose} closable={!pending}>
-      <form className={styles.dialogForm} onSubmit={onSubmit} noValidate>
+      <form className={styles.dialogForm} onSubmit={submit} noValidate>
         <div className={styles.fields}>
           <Field
             id="admin-user-login-id"
@@ -315,6 +327,7 @@ function AddUserDialog({ onClose, onCreated }) {
               value={loginId}
               onChange={(e) => setLoginId(e.target.value)}
               error={errors.loginId}
+              readOnly={pending}
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
@@ -327,6 +340,7 @@ function AddUserDialog({ onClose, onCreated }) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               error={errors.name}
+              readOnly={pending}
               autoComplete="off"
             />
           </Field>

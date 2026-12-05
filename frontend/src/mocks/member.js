@@ -1,6 +1,6 @@
 import { ApiError } from '../api/client.js'
 import { koreaIso } from '../utils/dates.js'
-import { adminLoginIdProblem, adminNameProblem, adminPasswordProblem } from '../utils/validation.js'
+import { adminLoginIdProblem, adminNameProblem, adminPasswordProblem, stripLikeServer } from '../utils/validation.js'
 
 /*
  * 관리자 계정 영역(로그인·내 정보·비밀번호 바꾸기·계정 관리)의 가짜 데이터. src/api/member.js 가 서버 없이 돌 때(npm run dev:mock) 돌려준다.
@@ -17,7 +17,7 @@ import { adminLoginIdProblem, adminNameProblem, adminPasswordProblem } from '../
 const LOCK_MS = 10 * 60 * 1000
 
 /**
- * 처음 계정 목록. 비밀번호는 가짜 데이터에만 있는 값이다. demo 가 참인 계정은 로그인 화면 아래에 보인다.
+ * 처음 계정 목록. 비밀번호는 가짜 데이터에만 있는 값이다. demo 가 참인 계정은 로그인 화면 아래에 처음 비밀번호로 보인다.
  * lockedUntil 은 처음 상태를 만들 때 정한다(firstAccounts).
  */
 const ACCOUNTS = [
@@ -75,15 +75,16 @@ const STORAGE_KEY = 'ieum-mock-admin-v2'
 /** 임시 비밀번호에 쓰는 글자: 영문 대소문자·숫자에서 헷갈리는 0·O·1·l·I 를 넣지 않고(member.md 1.4) */
 const TEMPORARY_PASSWORD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
 
-/** 로그인 화면 아래에 보일 시험용 계정(가짜 데이터일 때만). 지금 비밀번호를 보인다 */
+/**
+ * 로그인 화면 아래에 보일 시험용 계정(가짜 데이터일 때만). 처음 비밀번호를 보인다 — 계정 관리로 만든 임시 비밀번호는
+ * 그 대화상자에서 한 번만 보이고 여기에 다시 나오지 않는다(member.md 1.4)
+ */
 export function loginDemoMock() {
-  return loadState()
-    .accounts.filter((account) => account.demo)
-    .map(({ loginId, password, passwordChangeRequired }) => ({
+  return ACCOUNTS.filter((account) => account.demo).map(({ loginId, password, passwordChangeRequired }) => ({
       loginId,
       password,
-      note: passwordChangeRequired ? '임시 비밀번호 — 로그인하면 비밀번호를 바꾸는 화면으로 갑니다' : '바로 쓸 수 있는 계정',
-    }))
+    note: passwordChangeRequired ? '임시 비밀번호 — 로그인하면 비밀번호를 바꾸는 화면으로 갑니다' : '바로 쓸 수 있는 계정',
+  }))
 }
 
 // 처음 계정 목록. 잠긴 예시 계정은 지금부터 10분 동안 잠근다
@@ -118,6 +119,15 @@ function saveState(state) {
 function currentAccount(state) {
   const account = state.accounts.find((item) => item.loginId === state.loginId)
   if (!account) throw new ApiError(401, 'UNAUTHORIZED', '로그인이 필요합니다.')
+  return account
+}
+
+// 계정 관리(A-47)를 쓸 수 있는 지금 계정. 임시 비밀번호를 아직 바꾸지 않았으면 서버처럼 403(member.md 1.4)
+function managerAccount(state) {
+  const account = currentAccount(state)
+  if (account.passwordChangeRequired) {
+    throw new ApiError(403, 'ADMIN_PASSWORD_CHANGE_REQUIRED', '임시 비밀번호를 바꾼 뒤에 쓸 수 있습니다.')
+  }
   return account
 }
 
@@ -176,7 +186,7 @@ export function changePasswordMock({ currentPassword, newPassword }) {
 /** GET /api/admin/admin-users (AdminUserListItem[]) — 처음 만든 순서 */
 export function adminUsersMock() {
   const state = loadState()
-  currentAccount(state)
+  managerAccount(state)
   return [...state.accounts]
     .sort((a, b) => a.id - b.id)
     .map(({ id, loginId, name, role, status, lockedUntil, passwordChangeRequired, lastLoginAt, createdAt }) => ({
@@ -195,9 +205,9 @@ export function adminUsersMock() {
 /** POST /api/admin/admin-users (AdminUserTemporaryPassword). 서버처럼 앞뒤 빈칸을 지운 값으로 규칙을 본다 */
 export function createAdminUserMock({ loginId, name }) {
   const state = loadState()
-  currentAccount(state)
-  const cleanLoginId = (loginId ?? '').trim()
-  const cleanName = (name ?? '').trim()
+  managerAccount(state)
+  const cleanLoginId = stripLikeServer(loginId ?? '')
+  const cleanName = stripLikeServer(name ?? '')
   const fieldErrors = [
     ['loginId', adminLoginIdProblem(cleanLoginId)],
     ['name', adminNameProblem(cleanName)],
@@ -254,7 +264,7 @@ export function changeAdminUserStatusMock(id, status) {
 
 // 계정 관리로 바꿀 계정. 없으면 404, 자기 계정이면 409(서버처럼)
 function otherAccount(state, id) {
-  const me = currentAccount(state)
+  const me = managerAccount(state)
   const target = state.accounts.find((item) => item.id === id)
   if (!target) throw new ApiError(404, 'ADMIN_USER_NOT_FOUND', '관리자 계정을 찾을 수 없습니다. 목록을 다시 불러와 주세요.')
   if (target.id === me.id) {

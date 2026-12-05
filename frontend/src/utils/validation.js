@@ -48,6 +48,15 @@ export function adminPasswordProblem(newPassword, loginId) {
   return null
 }
 
+/** 서버(Java String.strip)가 앞뒤에서 지우는 빈칸: Character.isWhitespace 와 같다 — 줄 바꿈 없는 빈칸(U+00A0·U+2007·U+202F)은 남긴다 */
+const SERVER_SPACE = '[\\t\\n\\u000B\\f\\r\\u001C-\\u001F\\p{Zl}\\p{Zp}[\\p{Zs}--[\\u00A0\\u2007\\u202F]]]'
+const SERVER_STRIP = new RegExp(`^${SERVER_SPACE}+|${SERVER_SPACE}+$`, 'gv')
+
+/** 서버가 받은 글의 앞뒤 빈칸을 지우는 것과 똑같이 지운다(관리자 계정 추가의 아이디·이름) */
+export function stripLikeServer(value) {
+  return value.replace(SERVER_STRIP, '')
+}
+
 /**
  * 관리자 계정 추가의 아이디 규칙(docs/api/member.md A-47 계정 추가 [가정]): 영문 소문자로 시작하고, 영문 소문자·숫자·_·-로 4–30자.
  * 앞뒤 빈칸은 지운 값을 넘긴다. 맞으면 null, 틀리면 칸 아래에 보일 이유(서버 AdminUserCreateRequest 와 같은 문장).
