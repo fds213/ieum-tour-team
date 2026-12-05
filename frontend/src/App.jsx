@@ -6,6 +6,7 @@ import { ADMIN_MENU } from './layouts/adminMenu.js'
 import { CustomerLayout } from './layouts/CustomerLayout.jsx'
 import { AdminLogin } from './pages/admin/member/AdminLogin.jsx'
 import { AdminPasswordChange } from './pages/admin/member/AdminPasswordChange.jsx'
+import { AdminUserList } from './pages/admin/member/AdminUserList.jsx'
 import { AdminProductList } from './pages/admin/product/AdminProductList.jsx'
 import { Company } from './pages/content/Company.jsx'
 import { Faq } from './pages/content/Faq.jsx'
@@ -35,7 +36,7 @@ import { ReservationNew } from './pages/reservation/ReservationNew.jsx'
 const CUSTOMER_TODO = []
 
 /** 만든 관리자 메뉴의 주소. 나머지 메뉴는 "준비 중인 화면"이 보인다 */
-const ADMIN_BUILT = ['/admin/products']
+const ADMIN_BUILT = ['/admin/products', '/admin/admin-users']
 
 // 앱 전체: 주소 → 화면
 function App() {
@@ -78,6 +79,7 @@ function App() {
         <Route path="/admin" element={<AdminLayout />}>
           {/* 만든 화면 */}
           <Route path="/admin/products" element={<AdminProductList />} />
+          <Route path="/admin/admin-users" element={<AdminUserList />} />
           {/* 아직 만들지 않은 메뉴. 대시보드(/admin)는 index 로 둔다 */}
           {adminTodo.map((item) =>
             item.path === '/admin' ? (

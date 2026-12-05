@@ -47,3 +47,24 @@ export function adminPasswordProblem(newPassword, loginId) {
   if (loginId && newPassword === loginId) return '아이디와 다른 비밀번호를 입력해 주세요.'
   return null
 }
+
+/**
+ * 관리자 계정 추가의 아이디 규칙(docs/api/member.md A-47 계정 추가 [가정]): 영문 소문자로 시작하고, 영문 소문자·숫자·_·-로 4–30자.
+ * 앞뒤 빈칸은 지운 값을 넘긴다. 맞으면 null, 틀리면 칸 아래에 보일 이유(서버 AdminUserCreateRequest 와 같은 문장).
+ */
+export function adminLoginIdProblem(loginId) {
+  if (loginId === '') return '아이디를 입력해 주세요.'
+  if (!/^[a-z][a-z0-9_-]{3,29}$/.test(loginId)) return '영문 소문자로 시작하고, 영문 소문자·숫자·_·-로 4–30자를 입력해 주세요.'
+  return null
+}
+
+/**
+ * 관리자 계정 추가의 이름 규칙(docs/api/member.md A-47 계정 추가 [가정]): 1–30자, 줄바꿈 같은 제어 문자는 받지 않는다.
+ * 앞뒤 빈칸은 지운 값을 넘긴다. 글자 수는 서버(Java)와 같게 UTF-16 단위로 센다.
+ */
+export function adminNameProblem(name) {
+  if (name === '') return '이름을 입력해 주세요.'
+  if (name.length > 30) return '이름은 30자 이하로 입력해 주세요.'
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return '이름에 줄바꿈 같은 제어 문자는 쓸 수 없습니다.'
+  return null
+}

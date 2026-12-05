@@ -1,9 +1,21 @@
-import { changePasswordMock, loginDemoMock, loginMock, logoutMock, meMock } from '../mocks/member.js'
+import {
+  adminUsersMock,
+  changeAdminUserStatusMock,
+  changePasswordMock,
+  createAdminUserMock,
+  loginDemoMock,
+  loginMock,
+  logoutMock,
+  meMock,
+  resetAdminUserPasswordMock,
+} from '../mocks/member.js'
 import { api, ApiError, isMocked, mockResponse, startNewAdminSession, UNAUTHORIZED } from './client.js'
 
 /*
- * 관리자 계정 영역 API (로그인·로그아웃·내 정보·비밀번호 바꾸기). 명세: docs/api/member.md A-01 — 칸을 바꾸려면 명세부터 고친다.
- * 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig, 내 정보·비밀번호 바꾸기는 member/controller/AdminMeController.
+ * 관리자 계정 영역 API. 명세: docs/api/member.md — 칸을 바꾸려면 명세부터 고친다.
+ * - A-01 로그인·로그아웃·내 정보·비밀번호 바꾸기. 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig,
+ *   내 정보·비밀번호 바꾸기는 member/controller/AdminMeController.
+ * - A-47 관리자 계정 관리(목록·추가·비밀번호 초기화·사용 중지/다시 사용). 서버 코드: member/controller/AdminUserController.
  *
  * 로그인 확인과 화면 이동(401 → 로그인 화면, 403 ADMIN_PASSWORD_CHANGE_REQUIRED → 비밀번호 바꾸기 화면)은
  * 관리자 틀(src/layouts/)과 client.js 가 한곳에서 한다(member.md 1.6). 영역 화면은 따로 하지 않는다.
@@ -15,6 +27,16 @@ export { ApiError, UNAUTHORIZED }
 export const LOGIN_FAILED = 'LOGIN_FAILED'
 /** 비밀번호 바꾸기에서 지금 비밀번호가 틀렸거나 잠겼다(400) */
 export const ADMIN_CURRENT_PASSWORD_MISMATCH = 'ADMIN_CURRENT_PASSWORD_MISMATCH'
+/** 같은 계정의 다른 요청이 계정 행을 잡고 있어 3초 안에 차례가 오지 않았다(409). 아무것도 바뀌지 않았다 — 다시 누르면 된다 */
+export const ADMIN_USER_BUSY = 'ADMIN_USER_BUSY'
+/** 없는 계정이다(404, A-47) — 목록을 다시 불러온다 */
+export const ADMIN_USER_NOT_FOUND = 'ADMIN_USER_NOT_FOUND'
+/** 계정 관리로 자기 계정을 바꾸려 했다(409, A-47) */
+export const ADMIN_USER_SELF_CHANGE = 'ADMIN_USER_SELF_CHANGE'
+/** 사용 중지하면 사용 중인 SUPER 가 남지 않거나, 요청한 관리자가 그 사이 사용 중지됐다(409, A-47) — 목록을 다시 불러온다 */
+export const ADMIN_USER_LAST_ACTIVE = 'ADMIN_USER_LAST_ACTIVE'
+/** 이미 있는 아이디다. 사용 중지된 계정의 아이디도 다시 쓰지 않는다(409, A-47 계정 추가) */
+export const ADMIN_USER_LOGIN_ID_DUPLICATE = 'ADMIN_USER_LOGIN_ID_DUPLICATE'
 
 /**
  * 로그인(A-01). 폼 값 username·password 로 보낸다(Spring Security 폼 로그인의 모양). 응답 data 는 null.
@@ -58,4 +80,44 @@ export async function changeMyPassword({ currentPassword, newPassword }) {
 /** 로그인 화면에 보일 시험용 계정. 가짜 데이터로 돌 때만 있고, 실제 서버면 null */
 export function getLoginDemo() {
   return isMocked('member') ? loginDemoMock() : null
+}
+
+/**
+ * 관리자 계정 목록(A-47) AdminUserListItem[]: { id, loginId, name, role, status, lockedUntil, passwordChangeRequired,
+ * lastLoginAt, createdAt }. 사용 중지된 계정도 처음 만든 순서로 모두 온다. 쪽을 나누지 않는다.
+ */
+export async function getAdminUsers() {
+  if (isMocked('member')) return mockResponse(() => adminUsersMock())
+  return api.get('/api/admin/admin-users')
+}
+
+/**
+ * 관리자 계정 추가(A-47). 역할·상태·임시 비밀번호는 서버가 정한다.
+ * 성공: AdminUserTemporaryPassword { id, loginId, temporaryPassword } — 임시 비밀번호는 이 응답에만 온다.
+ * 실패: ApiError(400, INVALID_INPUT — fieldErrors 의 loginId·name), ApiError(409, ADMIN_USER_LOGIN_ID_DUPLICATE),
+ * ApiError(409, ADMIN_USER_BUSY)
+ */
+export async function createAdminUser({ loginId, name }) {
+  if (isMocked('member')) return mockResponse(() => createAdminUserMock({ loginId, name }))
+  return api.post('/api/admin/admin-users', { loginId, name })
+}
+
+/**
+ * 관리자 비밀번호 초기화(A-47). 새 임시 비밀번호를 만들고 잠금을 푼다. 그 관리자가 로그인해 있으면 그 세션은 끝난다.
+ * 성공: AdminUserTemporaryPassword(계정 추가와 같다).
+ * 실패: ApiError(404, ADMIN_USER_NOT_FOUND), ApiError(409, ADMIN_USER_SELF_CHANGE), ApiError(409, ADMIN_USER_BUSY)
+ */
+export async function resetAdminUserPassword(id) {
+  if (isMocked('member')) return mockResponse(() => resetAdminUserPasswordMock(id))
+  return api.post(`/api/admin/admin-users/${id}/password-reset`)
+}
+
+/**
+ * 관리자 계정 사용 중지(status 'DISABLED')·다시 사용('ACTIVE')(A-47). 이미 그 상태면 아무것도 바꾸지 않고 성공이다. 응답 data 는 null.
+ * 실패: ApiError(404, ADMIN_USER_NOT_FOUND), ApiError(409, ADMIN_USER_SELF_CHANGE), ApiError(409, ADMIN_USER_LAST_ACTIVE),
+ * ApiError(409, ADMIN_USER_BUSY)
+ */
+export async function changeAdminUserStatus(id, status) {
+  if (isMocked('member')) return mockResponse(() => changeAdminUserStatusMock(id, status))
+  return api.patch(`/api/admin/admin-users/${id}/status`, { status })
 }
