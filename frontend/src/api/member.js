@@ -87,7 +87,7 @@ export function getLoginDemo() {
  * lastLoginAt, createdAt }. 사용 중지된 계정도 처음 만든 순서로 모두 온다. 쪽을 나누지 않는다.
  */
 export async function getAdminUsers() {
-  if (isMocked('member')) return mockResponse(() => adminUsersMock())
+  if (isMocked('admin/admin-users')) return mockResponse(() => adminUsersMock())
   return api.get('/api/admin/admin-users')
 }
 
@@ -98,7 +98,7 @@ export async function getAdminUsers() {
  * ApiError(409, ADMIN_USER_BUSY)
  */
 export async function createAdminUser({ loginId, name }) {
-  if (isMocked('member')) return mockResponse(() => createAdminUserMock({ loginId, name }))
+  if (isMocked('admin/admin-users')) return mockResponse(() => createAdminUserMock({ loginId, name }))
   return api.post('/api/admin/admin-users', { loginId, name })
 }
 
@@ -108,7 +108,7 @@ export async function createAdminUser({ loginId, name }) {
  * 실패: ApiError(404, ADMIN_USER_NOT_FOUND), ApiError(409, ADMIN_USER_SELF_CHANGE), ApiError(409, ADMIN_USER_BUSY)
  */
 export async function resetAdminUserPassword(id) {
-  if (isMocked('member')) return mockResponse(() => resetAdminUserPasswordMock(id))
+  if (isMocked('admin/admin-users')) return mockResponse(() => resetAdminUserPasswordMock(id))
   return api.post(`/api/admin/admin-users/${id}/password-reset`)
 }
 
@@ -118,6 +118,6 @@ export async function resetAdminUserPassword(id) {
  * ApiError(409, ADMIN_USER_BUSY)
  */
 export async function changeAdminUserStatus(id, status) {
-  if (isMocked('member')) return mockResponse(() => changeAdminUserStatusMock(id, status))
+  if (isMocked('admin/admin-users')) return mockResponse(() => changeAdminUserStatusMock(id, status))
   return api.patch(`/api/admin/admin-users/${id}/status`, { status })
 }
