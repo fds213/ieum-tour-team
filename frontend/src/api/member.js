@@ -21,7 +21,7 @@ export const ADMIN_CURRENT_PASSWORD_MISMATCH = 'ADMIN_CURRENT_PASSWORD_MISMATCH'
  * 틀리면 ApiError(401, LOGIN_FAILED).
  */
 export async function login({ username, password }) {
-  if (isMocked('member')) return mockResponse(() => loginMock(username, password))
+  if (isMocked('admin/login')) return mockResponse(() => loginMock(username, password))
   const data = await api.postForm('/api/admin/login', { username, password })
   startNewAdminSession()
   return data
@@ -29,7 +29,7 @@ export async function login({ username, password }) {
 
 /** 로그아웃. 로그인하지 않았어도 성공한다. 응답 data 는 null */
 export function logout() {
-  if (isMocked('member')) return mockResponse(() => logoutMock())
+  if (isMocked('admin/logout')) return mockResponse(() => logoutMock())
   startNewAdminSession() // 로그아웃하는 사이 돌아온 다른 요청의 401 로 화면을 옮기지 않는다
   return api.post('/api/admin/logout')
 }
@@ -39,7 +39,7 @@ export function logout() {
  * 로그인하지 않았거나 세션이 끝났으면 ApiError(401, UNAUTHORIZED).
  */
 export async function getMe() {
-  if (isMocked('member')) return mockResponse(() => meMock())
+  if (isMocked('admin/me')) return mockResponse(() => meMock())
   return api.get('/api/admin/me')
 }
 
@@ -49,7 +49,7 @@ export async function getMe() {
  * ApiError(409, ADMIN_USER_BUSY), ApiError(401, UNAUTHORIZED — 그 사이 다른 관리자가 초기화·사용 중지했다)
  */
 export async function changeMyPassword({ currentPassword, newPassword }) {
-  if (isMocked('member')) return mockResponse(() => changePasswordMock({ currentPassword, newPassword }))
+  if (isMocked('admin/me/password')) return mockResponse(() => changePasswordMock({ currentPassword, newPassword }))
   const data = await api.put('/api/admin/me/password', { currentPassword, newPassword })
   startNewAdminSession() // 바꾸기 전에 보낸 요청의 403(비밀번호를 바꿔야 함)으로 되돌아가지 않게
   return data
@@ -57,5 +57,5 @@ export async function changeMyPassword({ currentPassword, newPassword }) {
 
 /** 로그인 화면에 보일 시험용 계정. 가짜 데이터로 돌 때만 있고, 실제 서버면 null */
 export function getLoginDemo() {
-  return isMocked('member') ? loginDemoMock() : null
+  return isMocked('admin/login') ? loginDemoMock() : null
 }
