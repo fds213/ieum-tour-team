@@ -84,7 +84,11 @@ export function changePasswordMock({ currentPassword, newPassword }) {
   const problem = adminPasswordProblem(newPassword, account.loginId)
   if (problem) throw invalidNewPassword(problem)
   if (account.password !== currentPassword) {
-    throw new ApiError(400, 'ADMIN_CURRENT_PASSWORD_MISMATCH', '지금 비밀번호가 맞지 않습니다.')
+    throw new ApiError(
+      400,
+      'ADMIN_CURRENT_PASSWORD_MISMATCH',
+      '지금 비밀번호가 맞지 않습니다. 로그인과 합쳐 5번 틀리면 10분 동안 로그인과 비밀번호 바꾸기를 할 수 없습니다.',
+    )
   }
   if (newPassword === currentPassword) throw invalidNewPassword('지금 비밀번호와 다른 비밀번호를 입력해 주세요.')
   const accounts = state.accounts.map((item) =>

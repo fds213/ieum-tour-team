@@ -36,12 +36,13 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-    /** 서비스가 던진 업무 예외를 그 오류 코드의 상태와 문장으로 바꾼다. */
+    /** 서비스가 던진 업무 예외를 그 오류 코드의 상태와 문장(칸별 이유가 있으면 그것도)으로 바꾼다. */
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException e) {
         ErrorCode errorCode = e.getErrorCode();
         log.info("업무 예외 {}: {}", errorCode.code(), e.getMessage());
-        return ResponseEntity.status(errorCode.status()).body(ApiResponse.fail(errorCode.code(), e.getMessage()));
+        return ResponseEntity.status(errorCode.status())
+                .body(ApiResponse.fail(errorCode.code(), e.getMessage(), e.getFieldErrors()));
     }
 
     /** 요청 본문(JSON) 검사 실패: {@code @Valid @RequestBody}. */
