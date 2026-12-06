@@ -8,6 +8,6 @@ import { api, isMocked, mockResponse } from './client.js'
 
 /** 서버가 켜져 있는지 확인한다(메인의 개발용 「서버 연결」 줄). 응답: { message: "pong" } */
 export function getPing() {
-  if (isMocked('common')) return mockResponse(() => pingMock())
+  if (isMocked('ping')) return mockResponse(() => pingMock())
   return api.get('/api/ping')
 }
