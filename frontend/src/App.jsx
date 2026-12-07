@@ -8,6 +8,7 @@ import { ADMIN_MENU } from './layouts/adminMenu.js'
 import { CustomerLayout } from './layouts/CustomerLayout.jsx'
 import { AdminLogin } from './pages/admin/member/AdminLogin.jsx'
 import { AdminPasswordChange } from './pages/admin/member/AdminPasswordChange.jsx'
+import { AdminUserList } from './pages/admin/member/AdminUserList.jsx'
 import { AdminProductForm } from './pages/admin/product/AdminProductForm.jsx'
 import { AdminProductList } from './pages/admin/product/AdminProductList.jsx'
 import { Company } from './pages/content/Company.jsx'
@@ -39,7 +40,7 @@ import { idParam } from './utils/query.js'
 const CUSTOMER_TODO = []
 
 /** 만든 관리자 메뉴의 주소. 나머지 메뉴는 "준비 중인 화면"이 보인다 */
-const ADMIN_BUILT = ['/admin/products']
+const ADMIN_BUILT = ['/admin/products', '/admin/admin-users']
 
 /** 관리자 상품 목록(A-10) 주소. 상품 등록·수정 폼의 「목록으로」가 돌아갈 주소를 넘겨받지 못했을 때 간다 */
 const ADMIN_PRODUCTS_PATH = '/admin/products'
@@ -88,6 +89,7 @@ function App() {
           {/* A-11 상품 등록·수정 — 상품 목록 아래 주소라 왼쪽 메뉴의 「상품」이 골라진 채로 남는다(#56) */}
           <Route path="/admin/products/new" element={<AdminProductEditorPage />} />
           <Route path="/admin/products/:id/edit" element={<AdminProductEditorPage />} />
+          <Route path="/admin/admin-users" element={<AdminUserList />} />
           {/* 아직 만들지 않은 메뉴. 대시보드(/admin)는 index 로 둔다 */}
           {adminTodo.map((item) =>
             item.path === '/admin' ? (
