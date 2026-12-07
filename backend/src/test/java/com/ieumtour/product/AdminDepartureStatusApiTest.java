@@ -30,6 +30,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -164,5 +165,14 @@ class AdminDepartureStatusApiTest {
     @DisplayName("로그인하지 않으면 401")
     void anonymous() throws Exception {
         change(1011, "OPEN", "CLOSED").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(roles = "CUSTOMER")
+    @DisplayName("관리자 권한이 없으면 403이고 상태는 그대로")
+    void customer() throws Exception {
+        change(1011, "OPEN", "CLOSED").andExpect(status().isForbidden());
+        assertThat(jdbcTemplate.queryForObject("select status from travel_departure where id = 1011", String.class))
+                .isEqualTo("OPEN");
     }
 }

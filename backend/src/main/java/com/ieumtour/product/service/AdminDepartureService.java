@@ -41,7 +41,7 @@ public class AdminDepartureService {
     private final Clock clock;
 
     /**
-     * 한 상품의 한 달 치 출발건(A-20 목록·달력). statuses가 비면 모두, 있으면 그 상태만(지난 출발건은 DEPARTED로 보고 거른다).
+     * 한 상품의 한 달 치 출발건(A-20 목록·달력). statuses가 비면 모두, 있으면 그 상태만(지난 모객중·출발확정·예약마감은 DEPARTED로 보고 거른다).
      * 쿼리는 상품 확인·출발건·예약 가능 번호·성인 가격 네 번만 나간다.
      */
     public List<AdminDepartureListItem> getDepartures(long productId, YearMonth month, List<DepartureStatus> statuses) {
@@ -64,7 +64,7 @@ public class AdminDepartureService {
         Set<Long> bookableIds = new HashSet<>(departureRepository.findBookableIds(departureIds, today, now));
         Map<Long, Long> adultPrices = findAdultPrices(departureIds);
 
-        // ⑤ 지난 출발건은 DEPARTED로 보고 거르기, ⑥ 한 줄씩 옮기기
+        // ⑤ 화면에 보일 상태(statusOn)로 거르기, ⑥ 한 줄씩 옮기기
         return departures.stream()
                 .filter(departure -> statuses == null || statuses.isEmpty()
                         || statuses.contains(statusOn(departure, today)))
