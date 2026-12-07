@@ -112,7 +112,7 @@
 - 상세 화면(C-04)이 `/reservations/new?departureId=&adult=&child=&infant=`로 넘긴 출발건의 정보를 돌려준다. 상품 `id`를 모르는 신청서가 [`GET /api/products/{id}/departures`](product.md#c-04-출발일--get-apiproductsiddepartures)(상품·달로만 부른다)를 대신할 수 없어 따로 둔다.
 - **보이는 출발건**([product.md](product.md) 1장)만 돌려준다. 그 밖(준비중·행사취소·출발 완료·숨긴 상품)은 `404`다.
 - 예약할 수 없는 출발건(`bookable`이 거짓)도 돌려준다. 화면이 "신청할 수 없는 출발일입니다"를 보이고 신청서를 막는다.
-- `paymentPlans`는 지금 이 출발건에서 고를 수 있는 결제 방식이다. `FULL`은 언제나 있고, `DEPOSIT`은 1.5의 마지막 규칙을 지킬 때만 있다. 국내 상품의 기준 금액 규칙은 인원에 따라 달라지므로 여기서 가르지 않고, `paymentLimit`으로 알려 준다(1.5).
+- `paymentPlans`는 지금 이 출발건에서 고를 수 있는 결제 방식이다. `FULL`은 언제나 있고, `DEPOSIT`은 1.5의 잔금 기한 규칙(잔금 기한이 첫 입금 기한보다 늦을 것)을 지킬 때만 있다. 국내 상품의 기준 금액 규칙은 인원에 따라 달라지므로 여기서 가르지 않고, `paymentLimit`으로 알려 준다(1.5).
 
 **요청**
 
