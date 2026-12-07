@@ -1,16 +1,20 @@
 package com.ieumtour.product.service;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.product.entity.DepartureStatus;
 import com.ieumtour.product.repository.DepartureRepository;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
+
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 출발건 좌석 잡기·풀기 (이슈 #14). 예약 영역이 예약을 바꾸는 트랜잭션 안에서만 부른다.
@@ -23,6 +27,7 @@ public class DepartureSeatService {
 
     private final DepartureRepository departureRepository;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     /** 손님 신청·관리자 대리 등록 때 자리를 잡는다. 예약받는 중이 아니면 DEPARTURE_NOT_BOOKABLE, 자리가 모자라면 DEPARTURE_FULL. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -68,10 +73,13 @@ public class DepartureSeatService {
         return seats == 0;
     }
 
-    /** 출발건을 잠가 읽는다. 없으면 DEPARTURE_NOT_FOUND. */
+    /** 출발건을 잠가 읽고, 잠근 뒤 DB의 최신 값으로 다시 읽는다. 없으면 DEPARTURE_NOT_FOUND. */
     private Departure lock(Long departureId) {
-        return departureRepository.findByIdForUpdate(departureId)
+        Departure departure = departureRepository.findByIdForUpdate(departureId)
                 .orElseThrow(() -> new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND));
+        // 같은 트랜잭션이 미리 읽어 둔 엔티티면 옛 reservedPax가 남아 있다(PR #78 리뷰)
+        entityManager.refresh(departure);
+        return departure;
     }
 
     /**

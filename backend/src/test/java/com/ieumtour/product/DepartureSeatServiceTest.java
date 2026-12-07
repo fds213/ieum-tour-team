@@ -5,17 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
 
-import com.ieumtour.common.exception.BusinessException;
-import com.ieumtour.product.repository.DepartureRepository;
-import com.ieumtour.product.service.DepartureSeatService;
-import com.ieumtour.product.service.ProductErrorCode;
-import com.ieumtour.support.FixedClockConfig;
-import com.ieumtour.support.TestcontainersConfig;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,7 +19,16 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.product.repository.DepartureRepository;
+import com.ieumtour.product.service.DepartureSeatService;
+import com.ieumtour.product.service.ProductErrorCode;
+import com.ieumtour.support.FixedClockConfig;
+import com.ieumtour.support.TestcontainersConfig;
 
 /**
  * 좌석 잡기·풀기(이슈 #14)를 진짜 PostgreSQL로 시험한다. 데이터는 시험마다 {@code product/seat-fixtures.sql}로 넣고 지운다.
@@ -45,6 +49,9 @@ class DepartureSeatServiceTest {
 
     @Autowired
     TransactionTemplate tx;
+    
+    @Autowired
+    PlatformTransactionManager txManager;
 
     /** 예약 쪽이 트랜잭션을 연 것처럼, 트랜잭션 안에서 부른다. */
     void inTx(Runnable work) {
@@ -94,6 +101,20 @@ class DepartureSeatServiceTest {
 
         assertThat(success.get()).isEqualTo(1);
         assertThat(full.get()).isEqualTo(1);
+        assertThat(reservedPax(3001L)).isEqualTo(1);
+    }
+    
+    @Test
+    @DisplayName("예약 쪽이 출발건을 미리 읽은 뒤 다른 신청이 마지막 자리를 잡으면, 잠근 뒤 최신 값으로 보고 DEPARTURE_FULL")
+    void readBeforeLock() {
+        TransactionTemplate other = new TransactionTemplate(txManager);
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        assertError(() -> inTx(() -> {
+            departureRepository.findById(3001L);                                  // ① A가 미리 읽음(예약 인원 0)
+            other.executeWithoutResult(s -> seatService.occupySeats(3001L, 1));   // ② B가 마지막 자리를 잡고 커밋
+            seatService.occupySeats(3001L, 1);                                    // ③ A가 잡으려 함
+        }), ProductErrorCode.DEPARTURE_FULL);
         assertThat(reservedPax(3001L)).isEqualTo(1);
     }
 
