@@ -10,6 +10,7 @@ import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.entity.DepositType;
 import com.ieumtour.reservation.dto.ReservationPriceResult;
 import java.util.Map;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -81,6 +82,49 @@ class ReservationPriceCalculatorTest {
     }
 
     @Test
+    @DisplayName("연령별 단가와 인원의 곱이 long 범위를 넘으면 400 INVALID_INPUT 예외가 난다")
+    void calculateUnitPriceOverflowThrows400() {
+        assertInvalidTravelers(() -> calculator.calculate(
+                Map.of(AgeType.ADULT, Long.MAX_VALUE),
+                Map.of(AgeType.ADULT, 2), DepositType.FIXED, 0L, null
+        ));
+    }
+
+    @Test
+    @DisplayName("연령별 금액의 합이 long 범위를 넘으면 400 INVALID_INPUT 예외가 난다")
+    void calculateTotalAmountOverflowThrows400() {
+        assertInvalidTravelers(() -> calculator.calculate(
+                Map.of(AgeType.ADULT, Long.MAX_VALUE, AgeType.CHILD, 1L),
+                Map.of(AgeType.ADULT, 1, AgeType.CHILD, 1), DepositType.FIXED, 0L, null
+        ));
+    }
+
+    @Test
+    @DisplayName("총액이 10의 17제곱 원이고 비율이 100%이면 총액이 예약금이다")
+    void calculateRateDepositWithinRangeDespiteLargeProduct() {
+        long price = 100_000_000_000_000_000L;
+
+        ReservationPriceResult result = calculator.calculate(
+                Map.of(AgeType.ADULT, price),
+                Map.of(AgeType.ADULT, 1), DepositType.RATE, null, 100
+        );
+
+        assertThat(result.totalAmount()).isEqualTo(price);
+        assertThat(result.depositAmount()).isEqualTo(price);
+    }
+
+    @Test
+    @DisplayName("큰 금액의 99% 예약금도 원 미만을 정확히 버린다")
+    void calculateLargeRateDepositTruncatesBelowWon() {
+        ReservationPriceResult result = calculator.calculate(
+                Map.of(AgeType.ADULT, 9_007_199_254_740_989L),
+                Map.of(AgeType.ADULT, 1), DepositType.RATE, null, 99
+        );
+
+        assertThat(result.depositAmount()).isEqualTo(8_917_127_262_193_579L);
+    }
+
+    @Test
     @DisplayName("화면 예상 총액과 서버 계산 총액이 같으면 통과한다")
     void verifyExpectedTotalMatches() {
         assertThatCode(() -> calculator.verifyExpectedTotal(1_028_000L, 1_028_000L))
@@ -108,16 +152,18 @@ class ReservationPriceCalculatorTest {
                 AgeType.CHILD, 1
         );
 
-        assertThatThrownBy(() -> calculator.calculate(
+        assertInvalidTravelers(() -> calculator.calculate(
                 unitPrices, paxCounts, DepositType.FIXED, 100_000L, null
-        ))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(ex -> {
-                    BusinessException be = (BusinessException) ex;
-                    assertThat(be.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT);
-                    assertThat(be.getErrorCode().status()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(be.getFieldErrors()).hasSize(1);
-                    assertThat(be.getFieldErrors().get(0).field()).isEqualTo("travelers");
-                });
+        ));
+    }
+
+    // 여행자 입력 오류의 코드와 필드 이름을 확인한다.
+    private void assertInvalidTravelers(ThrowingCallable calculate) {
+        assertThatThrownBy(calculate).isInstanceOfSatisfying(BusinessException.class, ex -> {
+            assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT);
+            assertThat(ex.getErrorCode().status()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(ex.getFieldErrors()).hasSize(1);
+            assertThat(ex.getFieldErrors().get(0).field()).isEqualTo("travelers");
+        });
     }
 }

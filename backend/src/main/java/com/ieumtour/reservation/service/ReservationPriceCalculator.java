@@ -23,13 +23,28 @@ public class ReservationPriceCalculator {
         }
     }
 
+    // 예약 금액을 계산하고 long 범위 초과는 여행자 입력 오류로 처리한다.
     public ReservationPriceResult calculate(
+            Map<AgeType, Long> unitPrices,
+            Map<AgeType, Integer> paxCounts,
+            DepositType depositType,
+            Long depositAmount,
+            Integer depositRate) {
+        try {
+            return calculateExact(unitPrices, paxCounts, depositType, depositAmount, depositRate);
+        } catch (ArithmeticException e) {
+            throw BusinessException.invalidField("travelers", "예약 금액이 계산 가능한 범위를 넘었습니다.");
+        }
+    }
+
+    // 연령별 총액과 상품의 예약금 규칙을 원 단위 정수로 계산한다.
+    private ReservationPriceResult calculateExact(
             Map<AgeType, Long> unitPrices,      // 연령별 가격표(성인 2만, 유아 1만)
             Map<AgeType, Integer> paxCounts,    // 연령별 인원수
             DepositType depositType,            // FIXED or RATE
             Long depositAmount,                 // FIXED일때 1인 예약금
             Integer depositRate                 // RATE일때 %
-    ){
+    ) {
         long totalAmount = 0;
         Map<AgeType, Long> appliedPrices = new EnumMap<>(AgeType.class);
 
@@ -42,13 +57,13 @@ public class ReservationPriceCalculator {
                 continue;
             }
 
-            if(price == null) {
+            if (price == null) {
                 throw BusinessException.invalidField("travelers", "가격 정보가 없는 연령 구분입니다.");
-            } else {
-               totalAmount += price * count;
-               appliedPrices.put(ageType, price);
             }
 
+            long amount = Math.multiplyExact(price, count);
+            totalAmount = Math.addExact(totalAmount, amount);
+            appliedPrices.put(ageType, price);
         }
 
         long calculateDeposit = 0;
@@ -56,7 +71,10 @@ public class ReservationPriceCalculator {
         if(depositType == DepositType.RATE) {
 
             int rate = (depositRate != null) ? depositRate : 0;
-            calculateDeposit = totalAmount * rate / 100;
+            // 총액을 100원 단위와 나머지로 나눠 중간 곱셈 범위 초과를 피한다.
+            long hundredsDeposit = Math.multiplyExact(totalAmount / 100, rate);
+            long remainderDeposit = (totalAmount % 100) * rate / 100;
+            calculateDeposit = Math.addExact(hundredsDeposit, remainderDeposit);
 
         } else if (depositType == DepositType.FIXED){
 
@@ -66,12 +84,14 @@ public class ReservationPriceCalculator {
                 int count = paxCounts.get(entry.getKey());
                 long price = entry.getValue();
 
-                calculateDeposit += Math.min(perPerson, price) * count;
+                long amount = Math.multiplyExact(Math.min(perPerson, price), count);
+                calculateDeposit = Math.addExact(calculateDeposit, amount);
             }
         }
         return new ReservationPriceResult(totalAmount, calculateDeposit, appliedPrices);
     }
 
+    // 상품과 출발건 가격을 계산 메서드에 넘긴다.
     public ReservationPriceResult calculate(
             Product product,
             List<DeparturePrice> departurePrices,
