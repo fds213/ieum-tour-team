@@ -1,8 +1,11 @@
 package com.ieumtour.member.repository;
 
+import com.ieumtour.member.entity.AdminStatus;
 import com.ieumtour.member.entity.AdminUser;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -34,4 +37,30 @@ public interface AdminUserRepository extends JpaRepository<AdminUser, Long> {
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
     @Query("select a from AdminUser a where a.id = :id")
     Optional<AdminUser> findByIdForUpdate(@Param("id") Long id);
+
+    /** 모든 계정(사용 중지 포함)을 처음 만든 순서로 읽는다 — 계정 목록(A-47). 잠그지 않는다. */
+    List<AdminUser> findAllByOrderByIdAsc();
+
+    /** 이 아이디의 계정이 있는가. 사용 중지된 계정의 아이디도 다시 쓰지 않으므로 상태를 가리지 않는다(A-47 계정 추가). */
+    boolean existsByLoginId(String loginId);
+
+    /**
+     * 계정 관리(A-47)의 쓰기가 처음 읽는 조회 — 이 번호들의 행을 번호 순으로 한 번에 잠가 읽는다(이슈 #47 3). 없는 번호는 빠진다.
+     * 여러 행을 늘 번호 순으로 잠그므로, 같은 행을 잠그려는 두 요청이 서로를 기다리며 멈추지 않는다. 기다림 상한은 행 하나마다
+     * 3초다({@link #findByLoginIdForUpdate}와 같은 힌트) — 넘으면 {@code PessimisticLockingFailureException}.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+    @Query("select a from AdminUser a where a.id in :ids order by a.id")
+    List<AdminUser> findAllByIdForUpdate(@Param("ids") Collection<Long> ids);
+
+    /**
+     * {@link #findAllByIdForUpdate}에 이 상태의 계정 전체를 더해 번호 순으로 잠가 읽는다 — 사용 중지(A-47)가 바꾸기 직전에 사용 중인
+     * 계정 전체를 보려고 쓴다. 기다리던 행이 그 사이 바뀌었으면 PostgreSQL이 바뀐 행으로 조건을 다시 보므로, 방금 사용 중지된 계정은 빠진다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+    @Query("select a from AdminUser a where a.id in :ids or a.status = :status order by a.id")
+    List<AdminUser> findAllByIdOrStatusForUpdate(
+            @Param("ids") Collection<Long> ids, @Param("status") AdminStatus status);
 }

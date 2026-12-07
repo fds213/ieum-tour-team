@@ -10,7 +10,8 @@ import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
 /*
  * 콘텐츠 영역 API (사이트 설정·약관·공지·FAQ·회사 연혁). 명세: docs/api/content.md — 칸을 바꾸려면 명세부터 고친다.
- * 서버 API가 아직 없어 client.js 의 MOCK_DOMAINS 에 'content' 가 있다 — 서버를 만들면 거기서 지운다.
+ * 서버 API가 아직 없어 client.js 의 MOCK_API_GROUPS 에 묶음(site-settings·terms·notices·faqs·company-histories)이 있다 —
+ * 서버에 묶음이 생기면 화면 공통에 요청해 거기서 지운다.
  * 응답 칸 이름은 명세의 이름 그대로다.
  */
 
@@ -25,7 +26,7 @@ export const NOTICE_NOT_FOUND = 'NOTICE_NOT_FOUND'
  *   — 비어 있는 설정은 null, 링크 목록이 비면 []. 화면은 null 인 줄을 그리지 않는다.
  */
 export function getSiteSettings() {
-  if (isMocked('content')) return mockResponse(() => siteSettingsMock())
+  if (isMocked('site-settings')) return mockResponse(() => siteSettingsMock())
   return api.get('/api/site-settings')
 }
 
@@ -35,7 +36,7 @@ export function getSiteSettings() {
  *   required, agreeAtBooking, appliesTo("ALL"·"DOMESTIC"·"OVERSEAS"), listed(C-41 에 싣는지)
  */
 export function getTerms() {
-  if (isMocked('content')) return mockResponse(() => termsMock())
+  if (isMocked('terms')) return mockResponse(() => termsMock())
   return api.get('/api/terms')
 }
 
@@ -45,7 +46,7 @@ export function getTerms() {
  * 응답: { content: [{ id, title, pinned, createdAt }], page: { size, number, totalElements, totalPages } }
  */
 export function getNotices(params = {}) {
-  if (isMocked('content')) return mockResponse(() => noticeListMock(params))
+  if (isMocked('notices')) return mockResponse(() => noticeListMock(params))
   return api.get(`/api/notices${toQueryString(params)}`)
 }
 
@@ -54,7 +55,7 @@ export function getNotices(params = {}) {
  * 응답(NoticeDetail): id, title, pinned, createdAt, contentHtml
  */
 export function getNotice(id) {
-  if (isMocked('content')) return mockResponse(() => noticeDetailMock(id))
+  if (isMocked('notices')) return mockResponse(() => noticeDetailMock(id))
   return api.get(`/api/notices/${id}`)
 }
 
@@ -63,7 +64,7 @@ export function getNotice(id) {
  * 응답(Faq[]): id, category, question, answerHtml
  */
 export function getFaqs() {
-  if (isMocked('content')) return mockResponse(() => faqsMock())
+  if (isMocked('faqs')) return mockResponse(() => faqsMock())
   return api.get('/api/faqs')
 }
 
@@ -72,6 +73,6 @@ export function getFaqs() {
  * 응답(CompanyHistory[]): id, year, month(1–12, 월을 특정하지 않으면 null), content(글만)
  */
 export function getCompanyHistories() {
-  if (isMocked('content')) return mockResponse(() => companyHistoriesMock())
+  if (isMocked('company-histories')) return mockResponse(() => companyHistoriesMock())
   return api.get('/api/company-histories')
 }
