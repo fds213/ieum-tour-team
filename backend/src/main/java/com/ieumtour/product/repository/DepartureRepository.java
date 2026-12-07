@@ -106,6 +106,18 @@ public interface DepartureRepository extends JpaRepository<Departure, Long> {
             @Param("to") LocalDate to,
             @Param("today") LocalDate today);
 
+    /** 한 상품의 출발일 범위 안 출발건을 상태와 상관없이 모두(A-20). 출발일 → 시작 시각(없는 것 먼저) → 번호 순. */
+    @Query("""
+            select d from Departure d
+            where d.product.id = :productId
+              and d.departureDate between :from and :to
+            order by d.departureDate, d.startTime nulls first, d.id
+            """)
+    List<Departure> findAllInRange(
+            @Param("productId") long productId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
     /** 주어진 출발건 중 예약할 수 있는 것의 번호. */
     @Query("select d.id from Departure d where d.id in :ids and" + BOOKABLE)
     List<Long> findBookableIds(
