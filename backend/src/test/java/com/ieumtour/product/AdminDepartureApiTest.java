@@ -135,4 +135,43 @@ class AdminDepartureApiTest {
         mockMvc.perform(get("/api/admin/departures?productId=101&month=2026-12"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    @DisplayName("출발건 하나: 상품 코드·이름, 인원, 가격은 성인·아동·유아 순")
+    void one() throws Exception {
+        getOk("/api/admin/departures/1011")
+                .andExpect(jsonPath("$.data.id").value(1011))
+                .andExpect(jsonPath("$.data.productId").value(101))
+                .andExpect(jsonPath("$.data.productCode").value("JJ-101"))
+                .andExpect(jsonPath("$.data.productName").value("제주 오름 3일"))
+                .andExpect(jsonPath("$.data.departurePlace").value("김포"))
+                .andExpect(jsonPath("$.data.reservedPax").value(5))
+                .andExpect(jsonPath("$.data.remainingPax").value(15))
+                .andExpect(jsonPath("$.data.bookable").value(true))
+                .andExpect(jsonPath("$.data.status").value("OPEN"))
+                .andExpect(jsonPath("$.data.prices[*].ageType", contains("ADULT", "CHILD", "INFANT")))
+                .andExpect(jsonPath("$.data.prices[*].price", contains(500000, 450000, 50000)))
+                .andExpect(jsonPath("$.data.createdAt").exists());
+    }
+
+    @Test
+    @DisplayName("출발건 하나의 마감일시는 한국 시간(+09:00)으로 내보낸다")
+    void oneDeadline() throws Exception {
+        getOk("/api/admin/departures/1015")
+                .andExpect(jsonPath("$.data.bookingDeadline").value("2026-12-01T09:00:00+09:00"))
+                .andExpect(jsonPath("$.data.bookable").value(false));
+    }
+
+    @Test
+    @DisplayName("없는 출발건은 404 DEPARTURE_NOT_FOUND, 번호가 0이거나 글자면 400 INVALID_INPUT")
+    void oneNotFoundOrBad() throws Exception {
+        mockMvc.perform(get("/api/admin/departures/9999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_FOUND"));
+        for (String url : new String[] {"/api/admin/departures/0", "/api/admin/departures/abc"}) {
+            mockMvc.perform(get(url))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        }
+    }
 }

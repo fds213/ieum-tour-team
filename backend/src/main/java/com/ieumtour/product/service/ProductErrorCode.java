@@ -18,7 +18,10 @@ public enum ProductErrorCode implements ErrorCode {
     DEPARTURE_FULL(HttpStatus.CONFLICT, "남은 자리보다 많은 인원입니다. 인원을 줄이거나 다른 출발일을 골라 주세요."),
 
     /** 예약받는 상태가 아니거나, 마감일시가 지났거나, 남은 자리가 0이다 */
-    DEPARTURE_NOT_BOOKABLE(HttpStatus.CONFLICT, "마감되었거나 신청할 수 없는 출발일입니다. 다른 출발일을 골라 주세요.");
+    DEPARTURE_NOT_BOOKABLE(HttpStatus.CONFLICT, "마감되었거나 신청할 수 없는 출발일입니다. 다른 출발일을 골라 주세요."),
+
+    /** 지금 상태가 fromStatus와 다르거나(다른 관리자가 먼저 바꿈), 그 방향으로 갈 수 없거나, 출발일이 지났다 */
+    DEPARTURE_INVALID_STATUS(HttpStatus.CONFLICT, "상태를 바꿀 수 없습니다. 목록을 다시 불러와 지금 상태를 확인해 주세요.");
 
     private final HttpStatus status;
     private final String message;
