@@ -15,9 +15,9 @@
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 가짜 데이터 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 명세 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
-| [`GET /api/admin/departures`](#a-20-출발일-목록--get-apiadmindepartures) | A-20 | 명세 |
-| [`PATCH /api/admin/departures/{id}/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus) | A-20 | 명세 |
-| [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 명세 |
+| [`GET /api/admin/departures`](#a-20-출발일-목록--get-apiadmindepartures) | A-20 | 서버 |
+| [`PATCH /api/admin/departures/{id}/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus) | A-20 | 서버 |
+| [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 서버 |
 | [`POST /api/admin/departures`](#a-21-출발일-등록--post-apiadmindepartures) | A-21 | 명세 |
 | [`PUT /api/admin/departures/{id}`](#a-21-출발일-수정--put-apiadmindeparturesid) | A-21 | 명세 |
 
@@ -788,14 +788,14 @@
 | 화면 | A-20 (출발일관리 — 목록·달력 보기) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 한 상품의 한 달 치 출발건을 **상태와 상관없이 모두**(준비중·행사취소·출발일이 지난 것 포함) 출발일 → 시작 시각(없는 것 먼저) → `id` 순으로 돌려준다.
 - 목록 보기와 달력 보기가 같은 응답을 쓴다. 달력은 날짜 칸마다 출발건의 상태와 `reservedPax`/`maxPax`를 보인다.
 - `remainingPax`·`bookable`은 서버가 1장의 규칙으로 계산해 보낸다. 이때 상품의 판매상태·노출은 따지지 않는다(A-10과 같다).
 - **자동 마감 표시**: 상태가 `OPEN`·`GUARANTEED`인데 `bookable`이 거짓이면 화면은 "예약마감"과 그 이유를 보인다. 이유는 `remainingPax`가 0이면 "정원 참 — 자동", 아니면 "마감일시 지남 — 자동"이다. 상태 칸은 바꾸지 않는다([user-flow.md](../user-flow.md) 4.3).
-- **출발완료**: 출발일이 오늘(한국 날짜)보다 앞인 출발건은 칸 값과 상관없이 `status`를 `DEPARTED`로 보고 거르고 돌려준다([erd.md](../erd.md) 3.5). 출발완료는 자동 마감보다 먼저 보인다.
+- **출발완료**: 출발일이 오늘(한국 날짜)보다 앞이고 칸 값이 `OPEN`·`GUARANTEED`·`CLOSED`인 출발건은 `status`를 `DEPARTED`로 보고 거르고 돌려준다([erd.md](../erd.md) 3.5). `READY`·`CANCELLED`는 떠난 적이 없으므로 출발일이 지나도 칸 값 그대로다. 출발완료는 자동 마감보다 먼저 보인다.
 - 정원이 차서 자동 마감된 줄(`remainingPax` 0)에는 「정원 늘리기」 단추도 보인다. 누르면 수정 양식(A-21)으로 간다.
 - 「상태 바꾸기」 단추는 [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)를 부른다. 단추는 그 상태에서 갈 수 있는 상태만 보인다.
 
@@ -805,7 +805,7 @@
 |---|---|---|---|
 | `productId` | 정수 | ✓ | 상품 `id`. 판매상태·노출과 상관없이 모든 상품 |
 | `month` | 달 | ✓ | 출발일이 이 달인 출발건 |
-| `status` | 코드(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`·`CANCELLED`·`DEPARTED`) | | 여럿이면 같은 이름을 여러 번. 그중 하나인 출발건. 출발일이 지난 출발건은 `DEPARTED`로 보고 거른다 |
+| `status` | 코드(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`·`CANCELLED`·`DEPARTED`) | | 여럿이면 같은 이름을 여러 번. 그중 하나인 출발건. 출발일이 지난 `OPEN`·`GUARANTEED`·`CLOSED`는 `DEPARTED`로 보고 거른다 |
 
 **응답 `data`**: `AdminDepartureListItem[]` (한 상품의 한 달 치 → 배열, [README.md](README.md) 3.5)
 
@@ -817,7 +817,7 @@
 | `returnDate` | 날짜 | |
 | `startTime` | 시각? | 체험 상품의 회차 시작 시각 [가정] |
 | `flightInfo` | 문자열? | 항공편(자유 글). 표의 「가는 편」 칸에 보인다 |
-| `status` | 코드(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`·`CANCELLED`·`DEPARTED`) | 출발건상태. 출발일이 지났으면 `DEPARTED` |
+| `status` | 코드(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`·`CANCELLED`·`DEPARTED`) | 출발건상태. 출발일이 지난 `OPEN`·`GUARANTEED`·`CLOSED`는 `DEPARTED` |
 | `reservedPax` | 정수 | 예약 인원 |
 | `minPax` | 정수 | 최소 출발 인원 |
 | `maxPax` | 정수 | 정원 |
@@ -874,7 +874,7 @@
 | 화면 | A-20 (상태 바꾸기 단추), A-23 (출발확정·마감 단추) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 출발건상태를 [user-flow.md](../user-flow.md) 4.3이 허용한 방향으로만 바꾼다. 상태를 바꾸는 곳은 이 API 하나다.
@@ -888,7 +888,7 @@
 | `CLOSED` | `OPEN`, `GUARANTEED` | 다시 열기(관리자가 고른다 — 닫기 전 상태는 저장하지 않는다) |
 
 - `CANCELLED`(행사취소)로는 이 API로 바꾸지 않는다. 소속 예약을 함께 취소해야 하므로 A-24(`POST /api/admin/departures/{id}/cancel`)로만 간다. `DEPARTED`는 출발일이 지나면 저절로 그렇게 본다(칸에 저장할지 [미확정: erd.md 3.5]).
-- 출발일이 지난 출발건은 `DEPARTED`로 보므로 바꿀 수 없다(`409 DEPARTURE_INVALID_STATUS`).
+- 출발일이 지난 출발건은 바꿀 수 없다(`409 DEPARTURE_INVALID_STATUS`). 화면에 `READY`·`CANCELLED`로 보이는 지난 출발건도 같다.
 - 출발건을 잠금 조회(`@Lock(PESSIMISTIC_WRITE)`, 좌석 잡기와 같은 조회)로 읽은 뒤, 지금 상태가 `fromStatus`와 같은지와 그 방향으로 갈 수 있는지 확인하고 바꾼다. 다른 관리자가 먼저 바꿨으면 `409`다.
 - 출발확정은 최소인원에 닿아도 자동으로 하지 않고 관리자가 누른다([user-flow.md](../user-flow.md) 3장 [가정]). 최소인원에 못 미쳐도 누를 수 있다 [가정: 제안 — 발권 판단은 사람이 한다].
 - 같은 상태로 바꾸면(`OPEN` → `OPEN`) 허용하지 않는다.
@@ -920,7 +920,7 @@
 | 화면 | A-21 (수정 양식 채우기). A-23 상세·명단을 만들 때 예약 쪽 칸을 더한다 |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 출발건 하나의 모든 칸과 연령별 가격을 돌려준다. 수정 양식(A-21)이 이 값으로 칸을 채운다.
