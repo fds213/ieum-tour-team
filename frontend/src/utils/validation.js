@@ -47,3 +47,36 @@ export function adminPasswordProblem(newPassword, loginId) {
   if (loginId && newPassword === loginId) return '아이디와 다른 비밀번호를 입력해 주세요.'
   return null
 }
+
+/**
+ * 서버(Java String.strip)가 앞뒤에서 지우는 빈칸 25글자: Character.isWhitespace 와 같다 — 줄 바꿈 없는 빈칸(U+00A0·U+2007·U+202F)은 남긴다.
+ * 옛 브라우저에서도 돌게 정규식의 v 플래그(집합 빼기) 없이 글자를 하나씩 적는다
+ */
+const SERVER_SPACE = '[\\t\\n\\u000B\\f\\r\\u001C-\\u001F \\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000]'
+const SERVER_STRIP = new RegExp(`^${SERVER_SPACE}+|${SERVER_SPACE}+$`, 'g')
+
+/** 서버가 받은 글의 앞뒤 빈칸을 지우는 것과 똑같이 지운다(관리자 계정 추가의 아이디·이름) */
+export function stripLikeServer(value) {
+  return value.replace(SERVER_STRIP, '')
+}
+
+/**
+ * 관리자 계정 추가의 아이디 규칙(docs/api/member.md A-47 계정 추가 [가정]): 영문 소문자로 시작하고, 영문 소문자·숫자·_·-로 4–30자.
+ * 앞뒤 빈칸은 지운 값을 넘긴다. 맞으면 null, 틀리면 칸 아래에 보일 이유(서버 AdminUserCreateRequest 와 같은 문장).
+ */
+export function adminLoginIdProblem(loginId) {
+  if (loginId === '') return '아이디를 입력해 주세요.'
+  if (!/^[a-z][a-z0-9_-]{3,29}$/.test(loginId)) return '영문 소문자로 시작하고, 영문 소문자·숫자·_·-로 4–30자를 입력해 주세요.'
+  return null
+}
+
+/**
+ * 관리자 계정 추가의 이름 규칙(docs/api/member.md A-47 계정 추가 [가정]): 1–30자, 줄바꿈 같은 제어 문자는 받지 않는다.
+ * 앞뒤 빈칸은 지운 값을 넘긴다. 글자 수는 서버(Java)와 같게 UTF-16 단위로 센다.
+ */
+export function adminNameProblem(name) {
+  if (name === '') return '이름을 입력해 주세요.'
+  if (name.length > 30) return '이름은 30자 이하로 입력해 주세요.'
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return '이름에 줄바꿈 같은 제어 문자는 쓸 수 없습니다.'
+  return null
+}
