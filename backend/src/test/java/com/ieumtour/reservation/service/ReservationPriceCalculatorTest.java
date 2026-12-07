@@ -3,12 +3,17 @@ package com.ieumtour.reservation.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.product.entity.AgeType;
+import com.ieumtour.product.entity.DeparturePrice;
 import com.ieumtour.product.entity.DepositType;
+import com.ieumtour.product.entity.Product;
 import com.ieumtour.reservation.dto.ReservationPriceResult;
+import java.util.List;
 import java.util.Map;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
@@ -155,6 +160,24 @@ class ReservationPriceCalculatorTest {
         assertInvalidTravelers(() -> calculator.calculate(
                 unitPrices, paxCounts, DepositType.FIXED, 100_000L, null
         ));
+    }
+
+    @Test
+    @DisplayName("판매가가 정액 예약금보다 싸면 총액과 예약금 모두 판매가로 계산한다")
+    void calculateFromProductUsesSalePriceAsDepositCap() {
+        Product product = mock(Product.class);
+        when(product.getDepositType()).thenReturn(DepositType.FIXED);
+        when(product.getDepositAmount()).thenReturn(90_000L);
+        DeparturePrice adultPrice = mock(DeparturePrice.class);
+        when(adultPrice.getAgeType()).thenReturn(AgeType.ADULT);
+        when(adultPrice.getPrice()).thenReturn(80_000L);
+
+        ReservationPriceResult result = calculator.calculate(
+                product, List.of(adultPrice), Map.of(AgeType.ADULT, 1));
+
+        assertThat(result.totalAmount()).isEqualTo(80_000L);
+        assertThat(result.depositAmount()).isEqualTo(80_000L);
+        assertThat(result.unitPrices()).containsExactly(Map.entry(AgeType.ADULT, 80_000L));
     }
 
     // 여행자 입력 오류의 코드와 필드 이름을 확인한다.

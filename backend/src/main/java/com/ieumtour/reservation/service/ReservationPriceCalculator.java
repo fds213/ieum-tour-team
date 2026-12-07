@@ -14,7 +14,7 @@ import java.util.Map;
 
 @Component
 public class ReservationPriceCalculator {
-    // 정가·할인가 중 청구 가격 미확정. 현재는 DeparturePrice.price를 청구 가격으로 사용한다.
+    // 청구 금액은 DeparturePrice.price(1인 판매가)로 계산한다(erd.md 3.6). DB list_price(정가)는 청구에 쓰지 않는다.
 
     // 화면의 총액과 서버의 계산 총액이 같은지 확인
     public void verifyExpectedTotal(long calculatedTotalAmount, long expectedTotalAmount) {
