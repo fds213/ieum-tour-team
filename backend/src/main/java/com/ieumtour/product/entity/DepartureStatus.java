@@ -13,5 +13,16 @@ public enum DepartureStatus {
     /** 행사취소 */
     CANCELLED,
     /** 출발완료 */
-    DEPARTED
+    DEPARTED;
+
+    /** 관리자가 이 상태에서 next로 바꿀 수 있는가 (product.md A-20 표, user-flow.md 4.3). */
+    public boolean canChangeTo(DepartureStatus next) {
+        return switch (this) {
+            case READY -> next == OPEN;
+            case OPEN -> next == GUARANTEED || next == CLOSED;
+            case GUARANTEED -> next == CLOSED;
+            case CLOSED -> next == OPEN || next == GUARANTEED;
+            case CANCELLED, DEPARTED -> false;
+        };
+    }
 }

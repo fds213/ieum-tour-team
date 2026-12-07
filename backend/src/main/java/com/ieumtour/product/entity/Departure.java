@@ -97,4 +97,9 @@ public class Departure extends BaseTimeEntity {
         }
         this.reservedPax -= seats;
     }
+
+    /** 상태를 바꾼다. 갈 수 있는지는 {@code AdminDepartureService}가 먼저 확인한다. */
+    public void changeStatus(DepartureStatus next) {
+        this.status = next;
+    }
 }
