@@ -8,7 +8,7 @@
 | [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 명세 |
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 명세 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 명세 |
-| [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 |
+| [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
 | [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 명세 |
 
 약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API는 3장에 적는다.
@@ -80,7 +80,7 @@
 - **국내 상품 기준 금액**: `regionType`이 `DOMESTIC`이면 예약 총액이 기준 금액 이하일 때(같을 때도 포함) `FULL`만 받고, 넘으면 `FULL`·`DEPOSIT` 중에서 고른다. 해외 상품(`OVERSEAS`)에는 쓰지 않는다. 위의 잔금 기한·예약금 규칙은 그대로 함께 지킨다.
   - 기준 금액은 관리자가 정하는 값이다. 어디에 둘지는 사이트 설정 설계에서 정한다 [미확정: #94]. 정해지면 그곳의 칸 이름으로 맞춘다.
   - 총액이 인원에 따라 달라지므로 서버는 신청할 때 총액을 계산해 검사한다. 총액이 기준 금액 이하인데 `paymentPlan`이 `DEPOSIT`이면 `400 INVALID_INPUT`이고 `fieldErrors`에 `paymentPlan`을 담는다.
-  - 화면은 예상 총액이 기준 금액 이하면 `FULL`만 보인다. 기준 금액은 신청서용 출발건의 `paymentLimit`으로 받는다.
+  - 화면은 예상 총액이 기준 금액 이하면 `FULL`만 보인다. 기준 금액은 신청서용 출발건 응답의 `paymentLimitAmount` 값을 쓴다.
 
 ### 1.5.1 다음 입금 `nextPayment`
 
@@ -112,7 +112,7 @@
 - 상세 화면(C-04)이 `/reservations/new?departureId=&adult=&child=&infant=`로 넘긴 출발건의 정보를 돌려준다. 상품 `id`를 모르는 신청서가 [`GET /api/products/{id}/departures`](product.md#c-04-출발일--get-apiproductsiddepartures)(상품·달로만 부른다)를 대신할 수 없어 따로 둔다.
 - **보이는 출발건**([product.md](product.md) 1장)만 돌려준다. 그 밖(준비중·행사취소·출발 완료·숨긴 상품)은 `404`다.
 - 예약할 수 없는 출발건(`bookable`이 거짓)도 돌려준다. 화면이 "신청할 수 없는 출발일입니다"를 보이고 신청서를 막는다.
-- `paymentPlans`는 지금 이 출발건에서 고를 수 있는 결제 방식이다. `FULL`은 언제나 있고, `DEPOSIT`은 1.5의 잔금 기한 규칙(잔금 기한이 첫 입금 기한보다 늦을 것)을 지킬 때만 있다. 국내 상품의 기준 금액 규칙은 인원에 따라 달라지므로 여기서 가르지 않고, `paymentLimit`으로 알려 준다(1.5).
+- `paymentPlans`는 지금 이 출발건에서 고를 수 있는 결제 방식이다. `FULL`은 언제나 있고, `DEPOSIT`은 1.5의 잔금 기한 규칙(잔금 기한이 첫 입금 기한보다 늦을 것)을 지킬 때만 있다. 국내 상품의 기준 금액 규칙은 인원에 따라 달라지므로 여기서 가르지 않고, 응답의 `paymentLimitAmount` 값으로 알려 준다(1.5).
 
 **요청**
 
@@ -135,7 +135,7 @@
 | `depositRate` | 정수? | |
 | `balanceDueDays` | 정수 | 잔금은 출발 며칠 전까지 |
 | `paymentPlans` | 목록(코드 `FULL`·`DEPOSIT`) | 고를 수 있는 결제 방식. `FULL` 먼저 |
-| `paymentLimit` | 금액? | 국내 상품의 전액 결제 기준 금액. 예약 총액이 이 값 이하면 `FULL`만 된다. 해외 상품이면 `null` [가정: 칸 이름·출처는 #94 결정 뒤 확정] |
+| `paymentLimitAmount` | 금액? | 국내 상품의 전액 결제 기준 금액. 예약 총액이 이 값 이하면 `FULL`만 된다. 해외 상품이면 `null` [가정: 칸 이름·출처는 #94 결정 뒤 확정] |
 
 ```json
 {
@@ -165,7 +165,7 @@
   "depositRate": null,
   "balanceDueDays": 14,
   "paymentPlans": ["FULL", "DEPOSIT"],
-  "paymentLimit": 500000
+  "paymentLimitAmount": 500000
 }
 ```
 
@@ -323,7 +323,7 @@
 **하는 일·업무 규칙**
 - 예약 하나의 상태·출발건·금액·입금내역·여행자·취소규정을 돌려준다. 신청한 직후(C-11)와 조회한 뒤(C-13)가 같은 응답을 쓴다.
 - 요청 머리글 `X-Reservation-Token`이 이 예약번호의 `accessToken`이어야 한다(1.2).
-- `cancelable`은 취소 요청 단추를 보여도 되는지다. `status`가 `REQUESTED`·`CONFIRMED`일 때만 참이다([user-flow.md](../user-flow.md) 2.2). 화면은 다시 계산하지 않는다.
+- `cancelable`은 예약 상태가 취소 요청을 허용하는지 나타낸다. `status`가 `REQUESTED`·`CONFIRMED`일 때만 참이다([user-flow.md](../user-flow.md) 2.2). 화면은 다시 계산하지 않는다. C-14 보류 중 화면 표시는 [screens.md](../screens.md)의 C-13을 따른다.
 - `nextPayment`는 1.5.1, 입금 내역 `payments`는 입금 확인된 것만(정정으로 지운 입금은 넣지 않는다).
 - 취소 요청을 했으면 `cancelRequestedAt`(접수 시각)과 `cancelReason`이 있다. 접수 시각이 취소 수수료를 가르는 기준이다([user-flow.md](../user-flow.md) 3.2).
 - `cancelPolicyHtml`은 상품의 취소·환불 규정이다([상품 상세](product.md#c-04-상품-상세--get-apiproductsid)와 같은 값). 수수료를 자동으로 계산하지 않는다 — 규정은 참고용이고 담당자가 금액을 정한다 [가정].
