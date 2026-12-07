@@ -18,7 +18,7 @@
 | [`GET /api/admin/departures`](#a-20-출발일-목록--get-apiadmindepartures) | A-20 | 서버 |
 | [`PATCH /api/admin/departures/{id}/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus) | A-20 | 서버 |
 | [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 서버 |
-| [`POST /api/admin/departures`](#a-21-출발일-등록--post-apiadmindepartures) | A-21 | 명세 |
+| [`POST /api/admin/departures`](#a-21-출발일-등록--post-apiadmindepartures) | A-21 | 서버 |
 | [`PUT /api/admin/departures/{id}`](#a-21-출발일-수정--put-apiadmindeparturesid) | A-21 | 명세 |
 
 관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
@@ -948,13 +948,14 @@
 | `flightInfo` | 문자열? | |
 | `minPax` | 정수 | |
 | `maxPax` | 정수 | |
-| `reservedPax` | 정수 | 바꿀 수 없다. 정원을 이보다 작게 고칠 수 없음을 화면이 미리 알린다 |
+| `naverQuota` | 정수 | 네이버에 따로 파는 몫([erd.md](../erd.md) 3.5) |
+| `reservedPax` | 정수 | 바꿀 수 없다. 정원을 줄일 때 이보다 작게 고칠 수 없음을 화면이 미리 알린다 |
 | `remainingPax` | 정수 | |
 | `bookable` | 참/거짓 | |
 | `bookingDeadline` | 날짜+시각? | |
 | `status` | 코드 | 수정 양식에서는 보이기만 한다. 바꾸는 것은 [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus) |
 | `adminNote` | 문자열? | 내부 메모. 고객 API에는 보내지 않는다 |
-| `prices` | 목록 | `DeparturePriceResponse`(C-04와 같은 모양). `ADULT`·`CHILD`·`INFANT` 순 |
+| `prices` | 목록 | 연령별 가격. `ADULT`·`CHILD`·`INFANT` 순. C-04 가격 모양(`ageType`·`price`·`ageRuleText`)에 `listPrice`(정가, 없으면 `null`)를 더한다 |
 | `createdAt` | 날짜+시각 | |
 | `updatedAt` | 날짜+시각 | |
 
@@ -972,6 +973,7 @@
   "flightInfo": "김포 07:30 → 제주 08:40 (OZ8901) · 제주 19:40 → 김포 20:50",
   "minPax": 8,
   "maxPax": 20,
+  "naverQuota": 4,
   "reservedPax": 6,
   "remainingPax": 14,
   "bookable": true,
@@ -979,9 +981,9 @@
   "status": "OPEN",
   "adminNote": null,
   "prices": [
-    { "ageType": "ADULT", "price": 489000, "ageRuleText": "만 12세 이상" },
-    { "ageType": "CHILD", "price": 459000, "ageRuleText": "만 2-11세" },
-    { "ageType": "INFANT", "price": 50000, "ageRuleText": "만 2세 미만" }
+    { "ageType": "ADULT", "price": 489000, "listPrice": 529000, "ageRuleText": "만 12세 이상" },
+    { "ageType": "CHILD", "price": 459000, "listPrice": null, "ageRuleText": "만 2-11세" },
+    { "ageType": "INFANT", "price": 50000, "listPrice": null, "ageRuleText": "만 2세 미만" }
   ],
   "createdAt": "2026-11-20T10:00:00+09:00",
   "updatedAt": "2026-11-24T15:30:00+09:00"
@@ -999,20 +1001,23 @@
 | 화면 | A-21 (출발일 등록) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 상품 하나에 출발건 하나와 그 연령별 가격을 함께 만든다. 출발건과 가격은 한 트랜잭션에 저장한다. 하나라도 실패하면 아무것도 저장하지 않는다.
 - 상품의 판매상태·노출과 상관없이 등록할 수 있다. 판매중으로 바꾸기 전에 출발건을 미리 준비할 수 있게 한다.
 - 첫 상태는 언제나 `READY`(준비중)다([user-flow.md](../user-flow.md) 4.3 「등록」). 모객은 [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)로 연다.
 - `reservedPax`는 0으로 시작한다. 관리자가 정하지 않는다([erd.md](../erd.md) 3.5).
+- `bookingDeadline`을 비우면 서버가 **출발일 3일 전 23:59:59(한국 시간)**로 채워 저장한다(#91·#101). 출발일이 가까워 이 값이 이미 지났어도 그대로 저장한다 — 모객을 열면 「마감일시 지남 — 자동」으로 보인다. 화면이 저장 전에 경고를 보일지 [미확정].
 - 양식을 처음 열면 화면이 상품의 기본 인원(`defaultMinPax`·`defaultMaxPax`)을 최소·최대 인원 칸에 미리 넣는다. 관리자는 고칠 수 있다([erd.md](../erd.md) 3.5). 기본 인원은 [상품 편집 조회](#a-11-상품-편집-조회--get-apiadminproductsid)로 읽는다.
 - **입력 검사** (어기면 `400 INVALID_INPUT`, 칸별 이유는 `fieldErrors`)
   - `returnDate`는 `departureDate`와 같거나 뒤다.
   - `departureDate`는 오늘(한국 날짜)이거나 뒤다. [가정]
   - `minPax` ≥ 1, `maxPax` ≥ `minPax`.
+  - `naverQuota`는 0 이상이고 `maxPax` 이하다(칸 이름 `naverQuota`).
   - `bookingDeadline`은 출발일 0시(한국 시간)보다 앞이다. [가정]
   - `prices`에 `ADULT`가 꼭 하나 있다. 같은 `ageType`이 두 번 나오지 않는다. `price`는 0 이상의 정수.
+  - `listPrice`를 넣었으면 `price`보다 크다(칸 이름 `prices[0].listPrice` 모양). 같으면 할인이 아니므로 비운다.
   - 비운 연령(아동·유아)은 `prices`에 넣지 않는다. 그 연령은 고객이 고를 수 없다(C-04).
 
 **요청** (본문): `AdminDepartureSaveRequest`
@@ -1028,11 +1033,13 @@
 | `flightInfo` | 문자열? | | 항공편 자유 글. 300자까지 |
 | `minPax` | 정수 | ✓ | |
 | `maxPax` | 정수 | ✓ | |
-| `bookingDeadline` | 날짜+시각? | | 비우면 출발일 전날까지 받는다 [가정] |
+| `naverQuota` | 정수? | | 네이버에 따로 파는 몫. 비우면 0. 0 이상, `maxPax` 이하 |
+| `bookingDeadline` | 날짜+시각? | | 비우면 서버가 출발일 3일 전 23:59:59(한국 시간)로 채운다 |
 | `adminNote` | 문자열? | | 내부 메모 |
 | `prices` | 목록 | ✓ | 연령별 1인 가격 |
 | `prices[].ageType` | 코드(`ADULT`·`CHILD`·`INFANT`) | ✓ | |
-| `prices[].price` | 금액 | ✓ | 0 이상 |
+| `prices[].price` | 금액 | ✓ | 판매가(할인했으면 할인가) — 예약 총액에 쓰는 값. 0 이상 |
+| `prices[].listPrice` | 금액? | | 정가. 비우면 할인 없음. 있으면 `price`보다 크다. 금액 계산에는 쓰지 않는다 |
 | `prices[].ageRuleText` | 문자열? | | "만 12세 이상" 같은 기준 글. 100자까지 |
 
 ```json
@@ -1046,11 +1053,12 @@
   "flightInfo": "김포 07:30 → 제주 08:40 (OZ8901) · 제주 19:40 → 김포 20:50",
   "minPax": 8,
   "maxPax": 20,
-  "bookingDeadline": "2026-12-02T23:59:00+09:00",
+  "naverQuota": 4,
+  "bookingDeadline": null,
   "adminNote": null,
   "prices": [
-    { "ageType": "ADULT", "price": 489000, "ageRuleText": "만 12세 이상" },
-    { "ageType": "CHILD", "price": 459000, "ageRuleText": "만 2-11세" }
+    { "ageType": "ADULT", "price": 489000, "listPrice": 529000, "ageRuleText": "만 12세 이상" },
+    { "ageType": "CHILD", "price": 459000, "listPrice": null, "ageRuleText": "만 2-11세" }
   ]
 }
 ```
@@ -1079,7 +1087,8 @@
 - 등록 양식 전체를 통째로 고친다. 연령별 가격도 보낸 목록으로 통째로 바꾼다(빠진 연령의 가격은 지운다).
 - 본문은 등록과 같은 `AdminDepartureSaveRequest`이되, **`productId`는 받지 않는다**(보내면 무시한다). 출발건을 다른 상품으로 옮기지 않는다 [가정]. 상태는 수정 양식에서 보이기만 하고, [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)로만 바꾼다.
 - 입력 검사는 등록과 같다.
-- `maxPax`는 지금 `reservedPax`보다 작게 고칠 수 없다. 정원이 찬 출발건을 다시 열려면 정원을 늘린다([user-flow.md](../user-flow.md) 4.3).
+- 정원은 **줄일 때만** 예약 인원과 견준다: 새 `maxPax`가 지금 `maxPax`보다 작고 `reservedPax`보다도 작으면 `409 DEPARTURE_MAX_PAX_TOO_SMALL`. 관리자가 정원을 넘겨 받은 출발건(#91)도 정원을 그대로 두거나 늘리는 수정은 된다. 정원이 찬 출발건을 다시 열려면 정원을 늘린다([user-flow.md](../user-flow.md) 4.3).
+- 마감일시를 비워 보내면 등록과 같은 기본값(출발일 3일 전 23:59:59)으로 채운다 [가정].
 - 출발건을 잠금 조회(`@Lock(PESSIMISTIC_WRITE)`, 좌석 잡기와 같은 조회)로 읽은 뒤 검사하고 저장한다. 정원을 줄이는 수정과 고객 신청이 겹쳐도 늦게 온 쪽이 앞의 결과를 보고 판단한다([AGENTS.md](../../AGENTS.md) 「핵심 로직」).
 - 행사취소(`CANCELLED`)했거나 출발일이 지난 출발건은 고치지 않는다 [가정].
 - 이미 예약이 있는 출발건의 가격을 고쳐도 이미 신청한 예약의 금액은 바뀌지 않는다(예약은 신청한 순간의 가격을 복사해 둔다 — [erd.md](../erd.md) 5.1).
@@ -1094,7 +1103,7 @@
 |---|---|---|
 | 400 | `INVALID_INPUT` | 등록과 같다 |
 | 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없다. 목록(A-20)으로 돌아간다 |
-| 409 | `DEPARTURE_MAX_PAX_TOO_SMALL` | 정원이 예약 인원보다 작다. `error.message`를 보이고 정원 칸을 다시 입력받는다 |
+| 409 | `DEPARTURE_MAX_PAX_TOO_SMALL` | 정원을 줄였는데 예약 인원보다 작다. `error.message`를 보이고 정원 칸을 다시 입력받는다 |
 | 409 | `DEPARTURE_NOT_EDITABLE` | 행사취소했거나 출발일이 지난 출발건이다 |
 
 ### A-20, A-21 아직 정하지 않은 것
