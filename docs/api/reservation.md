@@ -9,8 +9,9 @@
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 명세 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 명세 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 |
+| [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 명세 |
 
-약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API(A-30–A-35)는 관리자 예약 목록(A-30)을 만들 때 이 파일에 더한다.
+약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API는 3장에 적는다.
 
 ## 1. 이 영역의 공통 규칙
 
@@ -37,7 +38,8 @@
 ### 1.3 연락처·개인정보
 
 - 휴대폰번호는 `01`로 시작하는 숫자 10–11자리(휴대폰만 받는다 — 지역번호는 안 된다). 하이픈·빈칸은 있어도 서버가 지우고 숫자만 비교·저장한다.
-- 응답에서 예약자 휴대폰·이메일은 **서버가 가려서** 보낸다(README 3.4). 휴대폰은 가운데를 가린다 `"010-****-5678"`, 이메일은 아이디의 앞 2글자만 남긴다 `"he***@example.com"`(아이디가 2글자 이하면 1글자). 여행자의 휴대폰·이메일은 응답에 넣지 않는다.
+- 고객 API와 관리자 목록(A-30)에서 예약자 휴대폰·이메일을 응답에 포함할 때는 **서버가 가려서** 보낸다([README.md](README.md) 3.4). 휴대폰은 가운데를 가린다 `"010-****-5678"`, 이메일은 아이디의 앞 2글자만 남긴다 `"he***@example.com"`(아이디가 2글자 이하면 1글자). 이 응답에는 여행자의 휴대폰·이메일을 넣지 않는다.
+- 관리자 상세(A-31)는 업무에 필요한 예약자·여행자 연락처를 전체 값으로 보낸다([erd.md](../erd.md) 5.4).
 - 여행자의 이름·생년월일·성별은 고객이 입력한 철자를 확인하도록 그대로 돌려준다.
 - 여권 정보는 사이트에서 받지 않는다. 예약 확정 뒤 담당자가 따로 받는다([screens.md](../screens.md) C-10).
 
@@ -481,3 +483,94 @@
 | 400 | `INVALID_INPUT` | 사유가 비었거나 500자를 넘었다 · 칸 옆에 이유를 보인다 |
 | 403 | `RESERVATION_ACCESS_DENIED` | 조회 확인이 없거나 만료됐다 · 예약 조회(C-12)로 보낸다 |
 | 409 | `RESERVATION_INVALID_STATUS` | 취소 요청을 할 수 없는 상태다 · 메시지를 보이고 예약 상세로 보낸다 |
+
+## 3. 관리자 화면 명세
+
+### A-30 예약 목록 — `GET /api/admin/reservations`
+
+| 화면 | [A-30 예약 목록](../ui/admin.md#a-30-예약-목록) |
+|---|---|
+| 권한 | 관리자(`ADMIN`, A-01 로그인 세션) |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 고객 신청(C-10)을 저장하면 A-30 기본 목록에 같은 예약번호가 `REQUESTED`(예약접수), `UNPAID`(입금대기), `WEB`(고객 신청)으로 표시된다. 목록은 예약 한 건을 한 행으로 돌려준다.
+- 관리자 목록은 상품 노출 여부·판매 상태와 관계없이 저장된 예약을 조회한다. 서로 다른 필터와 검색어 조건을 모두 만족해야 한다. 같은 이름으로 여러 값을 받은 필터는 그중 하나에 맞으면 된다. 페이지의 전체 건수와 쪽 수는 이 조건을 적용한 결과로 센다.
+- 신청 시각은 서버가 기록한 `requestedAt`을 쓰고 화면에서 경과 시간을 표시한다. 표의 인원은 성인·아동·유아 인원 합계이며, 총액은 저장된 `totalAmount`를 쓴다.
+- 예약자 휴대폰은 서버에서 가려서 돌려준다(1.3). 응답은 목록에 필요한 값으로 한정한다. 관리자 상세(A-31)에서 예약을 식별할 때는 행의 `id`를 쓴다.
+- 결제상태 표시와 필터에는 예약 표의 `payment_status`를 쓴다. 입금 기록이 없는 새 예약도 `UNPAID`로 조회된다. 입금자명 검색은 입금 기록 표(`PAYMENT`)가 만들어진 뒤 추가한다.
+- [미확정] 대시보드(A-02)의 입금 기한 경과·잔금 기한 임박에서 A-30을 여는 경우의 필터는 A-02 명세를 정할 때 함께 맞춘다. 이 명세에는 입금·잔금 기한 필터가 없다.
+
+**요청** (주소 뒤 값, 본문 없음)
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `q` | 문자열 | | 예약번호·예약자명·휴대폰 중 검색어가 들어 있는 칸이 하나라도 있으면 찾는다. 휴대폰의 검색어 조건은 아래 규칙을 따른다 |
+| `status` | 코드 | | 예약상태(1.4). 여러 값은 같은 이름을 반복해서 보낸다 |
+| `paymentStatus` | 코드 | | 결제상태(1.4). 여러 값은 같은 이름을 반복해서 보낸다 |
+| `productId` | 정수 | | 상품 `id` |
+| `departureDateFrom`, `departureDateTo` | 날짜 | | 출발일 범위 |
+| `requestedAtFrom`, `requestedAtTo` | 날짜 | | 신청일 범위. 한국 날짜 기준으로 조회한다 |
+| `channel` | 코드(`WEB`·`PHONE`·`EMAIL`·`KAKAO`·`NAVER`·`VISIT`) | | 예약 경로([erd.md](../erd.md) 3.7). 여러 값은 같은 이름을 반복해서 보낸다. 고객 신청은 `WEB`이다 |
+| `page`, `size` | 정수 | | `page`는 0부터, 기본 `0`. `size`는 1–100, 기본 `20` ([README.md](README.md) 3.5). 범위를 벗어난 값의 처리는 아래 규칙을 따른다 |
+
+- 검색어는 앞뒤 빈칸을 지우고, 빈 값은 조건을 생략한 것으로 본다. [가정] 예약번호·이름은 대소문자를 가리지 않고 포함 검색한다. 휴대폰은 검색어가 숫자·공백·하이픈으로만 이루어진 경우 공백과 하이픈을 뺀 숫자로 저장된 번호를 포함 검색한다. 입금자명 검색을 추가할 때는 정정되지 않은 입금 기록에서 찾는다. 여러 입금 기록이 일치해도 예약은 한 행으로 표시한다.
+- 날짜 범위는 `YYYY-MM-DD`로 받고 한쪽만 보낼 수 있다.
+  출발일 범위는 시작일과 종료일을 모두 포함한다.
+  신청일은 한국 시간 기준으로 `requestedAtFrom` 당일 00:00부터 포함하고,
+  `requestedAtTo` 다음 날 00:00부터는 제외한다.
+- 여러 예약상태를 함께 찾으려면 `status=REQUESTED&status=CANCEL_REQUESTED`처럼 보낸다. `paymentStatus`, `channel`에도 같은 방식을 쓴다.
+- 쪽 값은 관리자 상품 목록(A-10)과 같은 `Pageable` 방식으로 읽는다. 예를 들어 `page=-1`은 `0`, `size=500`은 `100`으로 읽는다.
+- [가정] 목록은 `requestedAt` 내림차순, 같은 시각이면 `id` 내림차순으로 고정한다. 요청에 `sort`가 있으면 `400 INVALID_INPUT`을 돌려준다.
+
+**응답 `data`**: `PagedModel<AdminReservationListItem>`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 관리자 상세(A-31)에 쓰는 예약 `id` |
+| `reservationNo` | 문자열 | 고객에게 발급한 예약번호 |
+| `requestedAt` | 날짜+시각 | 신청 시각(`+09:00`) |
+| `productName` | 문자열 | 상품명 |
+| `departureDate` | 날짜 | 출발일 |
+| `bookerName` | 문자열 | 예약자 이름 |
+| `bookerPhone` | 문자열 | 서버에서 가린 휴대폰 번호 |
+| `paxAdult`, `paxChild`, `paxInfant` | 정수 | 신청 인원. 각각 성인·아동·유아 |
+| `totalAmount` | 금액 | 예약 총액(원 단위 정수) |
+| `status` | 코드 | 예약상태(1.4) |
+| `paymentStatus` | 코드 | 예약 표에 저장된 결제상태(1.4) |
+| `channel` | 코드 | 예약 경로 |
+
+응답의 `data` 예시다. 결과가 없으면 `200`으로 응답하고 `content`는 `[]`이다.
+
+```json
+{
+  "content": [
+    {
+      "id": 7,
+      "reservationNo": "IE-261124-K7M3Q9",
+      "requestedAt": "2026-11-24T10:00:12+09:00",
+      "productName": "제주 동쪽 오름과 우도 3일",
+      "departureDate": "2026-12-24",
+      "bookerName": "김이음",
+      "bookerPhone": "010-****-5678",
+      "paxAdult": 2,
+      "paxChild": 0,
+      "paxInfant": 1,
+      "totalAmount": 1028000,
+      "status": "REQUESTED",
+      "paymentStatus": "UNPAID",
+      "channel": "WEB"
+    }
+  ],
+  "page": { "size": 20, "number": 0, "totalElements": 1, "totalPages": 1 }
+}
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 필터 형식이나 값이 틀리거나, 날짜 시작값이 종료값보다 늦거나, `sort`를 보냈다. `fieldErrors`에 있는 이유를 해당 입력에 표시한다 |
+
+로그인·권한 오류는 [공통 규칙 3.3](README.md#33-응답)을 따른다.

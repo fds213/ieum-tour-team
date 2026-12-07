@@ -79,7 +79,7 @@ class DepartureSeatServiceTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
         AtomicInteger success = new AtomicInteger();
-        AtomicInteger full = new AtomicInteger();
+        AtomicInteger notBookable = new AtomicInteger();
 
         for (int i = 0; i < 2; i++) {
             pool.submit(() -> {
@@ -88,8 +88,8 @@ class DepartureSeatServiceTest {
                     inTx(() -> seatService.occupySeats(3001L, 1));
                     success.incrementAndGet();
                 } catch (BusinessException e) {
-                    if (e.getErrorCode() == ProductErrorCode.DEPARTURE_FULL) {
-                        full.incrementAndGet();
+                    if (e.getErrorCode() == ProductErrorCode.DEPARTURE_NOT_BOOKABLE) {
+                        notBookable.incrementAndGet();
                     }
                 }
                 return null;
@@ -100,12 +100,12 @@ class DepartureSeatServiceTest {
         assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
 
         assertThat(success.get()).isEqualTo(1);
-        assertThat(full.get()).isEqualTo(1);
+        assertThat(notBookable.get()).isEqualTo(1);
         assertThat(reservedPax(3001L)).isEqualTo(1);
     }
     
     @Test
-    @DisplayName("예약 쪽이 출발건을 미리 읽은 뒤 다른 신청이 마지막 자리를 잡으면, 잠근 뒤 최신 값으로 보고 DEPARTURE_FULL")
+    @DisplayName("예약 쪽이 출발건을 미리 읽은 뒤 다른 신청이 마지막 자리를 잡으면, 잠근 뒤 최신 값으로 보고 DEPARTURE_NOT_BOOKABLE")
     void readBeforeLock() {
         TransactionTemplate other = new TransactionTemplate(txManager);
         other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -114,7 +114,7 @@ class DepartureSeatServiceTest {
             departureRepository.findById(3001L);                                  // ① A가 미리 읽음(예약 인원 0)
             other.executeWithoutResult(s -> seatService.occupySeats(3001L, 1));   // ② B가 마지막 자리를 잡고 커밋
             seatService.occupySeats(3001L, 1);                                    // ③ A가 잡으려 함
-        }), ProductErrorCode.DEPARTURE_FULL);
+        }), ProductErrorCode.DEPARTURE_NOT_BOOKABLE);
         assertThat(reservedPax(3001L)).isEqualTo(1);
     }
 
@@ -133,9 +133,9 @@ class DepartureSeatServiceTest {
     }
 
     @Test
-    @DisplayName("남은 자리가 0이면 DEPARTURE_FULL이고 예약 인원은 그대로다")
+    @DisplayName("남은 자리가 0이면 DEPARTURE_NOT_BOOKABLE이고 예약 인원은 그대로다")
     void noSeat() {
-        assertError(() -> inTx(() -> seatService.occupySeats(3003L, 1)), ProductErrorCode.DEPARTURE_FULL);
+        assertError(() -> inTx(() -> seatService.occupySeats(3003L, 1)), ProductErrorCode.DEPARTURE_NOT_BOOKABLE);
         assertThat(reservedPax(3003L)).isEqualTo(20);
     }
 

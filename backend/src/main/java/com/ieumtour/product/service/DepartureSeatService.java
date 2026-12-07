@@ -83,8 +83,9 @@ public class DepartureSeatService {
     }
 
     /**
-     * 손님이 예약할 수 있는 출발건인가: 모객중·출발확정이고, 출발일이 오늘 이후이고, 마감 전.
-     * {@code DepartureRepository.BOOKABLE}과 같은 규칙이다(남은 자리는 {@link #addSeats}가 본다).
+     * 손님이 예약할 수 있는 출발건인가: 모객중·출발확정이고, 출발일이 오늘 이후이고, 마감 전이고, 남은 자리가 1 이상.
+     * {@code DepartureRepository.BOOKABLE}의 출발건 조건과 같다. 상품이 보이는지는 보지 않는다 — 예약 쪽이 상품을 먼저 확인한다.
+     * 신청 인원만큼 자리가 있는지는 {@link #addSeats}가 본다(DEPARTURE_FULL).
      */
     private boolean isBookable(Departure departure) {
         Instant now = Instant.now(clock);
@@ -95,7 +96,8 @@ public class DepartureSeatService {
         boolean beforeDeadline = departure.getBookingDeadline() != null
                 ? now.isBefore(departure.getBookingDeadline())
                 : today.isBefore(departure.getDepartureDate());
-        return openStatus && notDeparted && beforeDeadline;
+        boolean hasSeat = departure.remainingPax() >= 1;
+        return openStatus && notDeparted && beforeDeadline && hasSeat;
     }
 
     /** 정원을 검사하고 자리를 더한다. 남은 자리가 모자라면 DEPARTURE_FULL. */

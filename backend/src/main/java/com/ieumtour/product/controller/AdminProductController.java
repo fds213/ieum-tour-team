@@ -1,15 +1,22 @@
 package com.ieumtour.product.controller;
 
 import com.ieumtour.common.response.ApiResponse;
+import com.ieumtour.common.security.LoginAdmin;
 import com.ieumtour.product.dto.AdminCategory;
 import com.ieumtour.product.dto.AdminProductListItem;
 import com.ieumtour.product.dto.AdminProductSearchCondition;
+import com.ieumtour.product.dto.AdminProductSaveResponse;
+import com.ieumtour.product.dto.ProductBasicInfoRequest;
 import com.ieumtour.product.service.AdminProductService;
+import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -27,6 +34,13 @@ public class AdminProductController {
     public ApiResponse<PagedModel<AdminProductListItem>> list(
             AdminProductSearchCondition condition, Pageable pageable) {
         return ApiResponse.ok(new PagedModel<>(adminProductService.getProducts(condition, pageable)));
+    }
+
+    /** 상품 등록(A-11). 로그인한 관리자의 번호를 작성자·수정자 기록에 쓴다. */
+    @PostMapping("/api/admin/products")
+    public ApiResponse<AdminProductSaveResponse> create(
+            @AuthenticationPrincipal LoginAdmin admin, @Valid @RequestBody ProductBasicInfoRequest request) {
+        return ApiResponse.ok(adminProductService.create(request, admin.getId()));
     }
 
     /** 카테고리 나무(A-10 카테고리로 찾기, A-16). 개수가 정해진 목록이라 쪽을 나누지 않는다. */
