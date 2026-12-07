@@ -31,7 +31,7 @@ public record AdminDepartureSaveRequest(
         @PositiveOrZero Integer naverQuota,
         OffsetDateTime bookingDeadline,
         String adminNote,
-        @NotEmpty List<@Valid Price> prices) {
+        @NotEmpty List<@NotNull @Valid Price> prices) {
 
     /** 연령별 1인 가격 한 줄. */
     public record Price(

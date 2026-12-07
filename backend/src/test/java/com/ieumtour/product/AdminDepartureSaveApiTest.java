@@ -13,6 +13,7 @@ import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
 import com.jayway.jsonpath.JsonPath;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -147,11 +148,14 @@ class AdminDepartureSaveApiTest {
     }
 
     @Test
-    @DisplayName("한 칸만 보고 알 수 있는 잘못(필수 칸 빠짐·음수 가격·빈 가격 목록)도 400")
+    @DisplayName("한 칸만 보고 알 수 있는 잘못(필수 칸 빠짐·음수 가격·빈 가격 목록·가격 목록의 빈 칸)도 400")
     void invalidField() throws Exception {
         create(JsonPath.parse(VALID).delete("$.minPax").jsonString()).andExpect(status().isBadRequest());
         create(with("$.prices[0].price", -1)).andExpect(status().isBadRequest());
         create(with("$.prices", List.of())).andExpect(status().isBadRequest());
+        create(with("$.prices", Arrays.asList((Object) null)))   // [null] — @Valid만으로는 건너뛰어 500이 났다(PR #109 리뷰)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
     }
 
     @Test
