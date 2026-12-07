@@ -1,8 +1,11 @@
 package com.ieumtour.product.controller;
 
 import com.ieumtour.common.response.ApiResponse;
+import com.ieumtour.common.security.LoginAdmin;
 import com.ieumtour.product.dto.AdminDeparture;
 import com.ieumtour.product.dto.AdminDepartureListItem;
+import com.ieumtour.product.dto.AdminDepartureSaveRequest;
+import com.ieumtour.product.dto.AdminDepartureSaveResponse;
 import com.ieumtour.product.dto.AdminDepartureStatusRequest;
 import com.ieumtour.product.entity.DepartureStatus;
 import com.ieumtour.product.service.AdminDepartureService;
@@ -11,9 +14,11 @@ import jakarta.validation.constraints.Positive;
 import java.time.YearMonth;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -49,5 +54,12 @@ public class AdminDepartureController {
             @PathVariable @Positive long id, @Valid @RequestBody AdminDepartureStatusRequest request) {
         adminDepartureService.changeStatus(id, request);
         return ApiResponse.ok();
+    }
+
+    /** 출발일 등록(A-21). 첫 상태는 준비중. 등록한 관리자는 로그인 정보에서 꺼낸다. */
+    @PostMapping("/api/admin/departures")
+    public ApiResponse<AdminDepartureSaveResponse> create(
+            @AuthenticationPrincipal LoginAdmin admin, @Valid @RequestBody AdminDepartureSaveRequest request) {
+        return ApiResponse.ok(adminDepartureService.create(request, admin.getId()));
     }
 }

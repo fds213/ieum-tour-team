@@ -4,8 +4,10 @@ import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.product.dto.AdminDeparture;
 import com.ieumtour.product.dto.AdminDepartureListItem;
+import com.ieumtour.product.dto.AdminDeparturePrice;
+import com.ieumtour.product.dto.AdminDepartureSaveRequest;
+import com.ieumtour.product.dto.AdminDepartureSaveResponse;
 import com.ieumtour.product.dto.AdminDepartureStatusRequest;
-import com.ieumtour.product.dto.DeparturePriceResponse;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.product.entity.DeparturePrice;
@@ -17,6 +19,7 @@ import com.ieumtour.product.repository.ProductRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -94,9 +97,10 @@ public class AdminDepartureService {
         boolean bookable = !departureRepository.findBookableIds(List.of(id), today, Instant.now(clock)).isEmpty();
         Product product = departure.getProduct();   // 지연 로딩 — 트랜잭션 안이라 여기서 한 번 읽는다
 
-        List<DeparturePriceResponse> prices = departurePriceRepository.findByDepartureIdIn(List.of(id)).stream()
+        List<AdminDeparturePrice> prices = departurePriceRepository.findByDepartureIdIn(List.of(id)).stream()
                 .sorted(Comparator.comparing(DeparturePrice::getAgeType))
-                .map(price -> new DeparturePriceResponse(price.getAgeType(), price.getPrice(), price.getAgeRuleText()))
+                .map(price -> new AdminDeparturePrice(
+                        price.getAgeType(), price.getPrice(), price.getListPrice(), price.getAgeRuleText()))
                 .toList();
 
         return new AdminDeparture(
@@ -112,6 +116,7 @@ public class AdminDepartureService {
                 departure.getFlightInfo(),
                 departure.getMinPax(),
                 departure.getMaxPax(),
+                departure.getNaverQuota(),
                 departure.getReservedPax(),
                 departure.remainingPax(),
                 bookable,
@@ -143,6 +148,88 @@ public class AdminDepartureService {
 
         // ③ 바꾸기 — save 없이 트랜잭션이 끝날 때 UPDATE가 나간다(변경 감지)
         departure.changeStatus(request.status());
+    }
+
+    /**
+     * 출발일 등록(A-21). 출발건과 가격을 한 트랜잭션에 저장한다 — 하나라도 실패하면 아무것도 남지 않는다.
+     * 마감일시를 비우면 출발 3일 전 23:59:59(한국 시간), 네이버 몫을 비우면 0.
+     */
+    @Transactional
+    public AdminDepartureSaveResponse create(AdminDepartureSaveRequest request, long adminId) {
+        // ① 상품 — 등록에서는 꼭 있어야 한다(수정은 받지 않으므로 DTO에 @NotNull을 두지 않았다)
+        if (request.productId() == null) {
+            throw BusinessException.invalidField("productId", "상품을 골라 주세요.");
+        }
+        Product product = productRepository.findById(request.productId())
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND));
+
+        // ② 칸끼리 견주는 검사
+        validate(request);
+
+        // ③ 출발건 저장 → ④ 가격 줄을 한 번에 저장
+        Departure departure = departureRepository.save(Departure.register(product, toInfo(request), adminId));
+        departurePriceRepository.saveAll(request.prices().stream()
+                .map(price -> DeparturePrice.of(
+                        departure, price.ageType(), price.price(), price.listPrice(), price.ageRuleText()))
+                .toList());
+        return new AdminDepartureSaveResponse(departure.getId());
+    }
+
+    /** 칸 하나로는 알 수 없는 입력 검사(product.md A-21 「입력 검사」). 어기면 400과 그 칸 이름. */
+    private void validate(AdminDepartureSaveRequest request) {
+        if (request.returnDate().isBefore(request.departureDate())) {
+            throw BusinessException.invalidField("returnDate", "귀국일은 출발일과 같거나 뒤여야 합니다.");
+        }
+        if (request.departureDate().isBefore(LocalDate.now(clock))) {
+            throw BusinessException.invalidField("departureDate", "지난 날짜에는 출발건을 만들 수 없습니다.");
+        }
+        if (request.maxPax() < request.minPax()) {
+            throw BusinessException.invalidField("maxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
+        }
+        if (request.naverQuota() != null && request.naverQuota() > request.maxPax()) {
+            throw BusinessException.invalidField("naverQuota", "네이버 몫은 최대 인원보다 클 수 없습니다.");
+        }
+        Instant departureStart = request.departureDate().atStartOfDay(KoreaTime.ZONE).toInstant();
+        if (request.bookingDeadline() != null && !request.bookingDeadline().toInstant().isBefore(departureStart)) {
+            throw BusinessException.invalidField("bookingDeadline", "예약 마감은 출발일 0시보다 앞이어야 합니다.");
+        }
+
+        // 가격: 성인 하나, 같은 연령 두 번 없음, 정가 > 판매가
+        List<AdminDepartureSaveRequest.Price> prices = request.prices();
+        long adults = prices.stream().filter(price -> price.ageType() == AgeType.ADULT).count();
+        if (adults != 1) {
+            throw BusinessException.invalidField("prices", "성인 가격을 꼭 하나 넣어 주세요.");
+        }
+        if (prices.stream().map(AdminDepartureSaveRequest.Price::ageType).distinct().count() != prices.size()) {
+            throw BusinessException.invalidField("prices", "같은 연령의 가격이 두 번 있습니다.");
+        }
+        for (int i = 0; i < prices.size(); i++) {
+            AdminDepartureSaveRequest.Price price = prices.get(i);
+            if (price.listPrice() != null && price.listPrice() <= price.price()) {
+                throw BusinessException.invalidField(
+                        "prices[" + i + "].listPrice", "정가는 판매가보다 커야 합니다. 할인이 없으면 비워 주세요.");
+            }
+        }
+    }
+
+    /** 요청을 엔티티 칸 묶음으로 바꾸며 기본값을 채운다. */
+    private static Departure.Info toInfo(AdminDepartureSaveRequest request) {
+        Instant deadline = request.bookingDeadline() != null
+                ? request.bookingDeadline().toInstant()
+                : request.departureDate().minusDays(3).atTime(LocalTime.of(23, 59, 59)).atZone(KoreaTime.ZONE).toInstant();
+        int naverQuota = request.naverQuota() != null ? request.naverQuota() : 0;
+        return new Departure.Info(
+                request.departureCode(),
+                request.departureDate(),
+                request.returnDate(),
+                request.startTime(),
+                request.departurePlace(),
+                request.flightInfo(),
+                request.minPax(),
+                request.maxPax(),
+                naverQuota,
+                deadline,
+                request.adminNote());
     }
 
     /**
