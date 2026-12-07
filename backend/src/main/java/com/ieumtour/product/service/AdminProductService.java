@@ -4,6 +4,7 @@ import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.product.dto.AdminCategory;
+import com.ieumtour.product.dto.AdminProductEditResponse;
 import com.ieumtour.product.dto.AdminProductListItem;
 import com.ieumtour.product.dto.AdminProductSearchCondition;
 import com.ieumtour.product.dto.AdminProductSaveResponse;
@@ -69,6 +70,38 @@ public class AdminProductService {
         Map<Long, BookableSummary> summaries = departureRepository.findBookableSummaryMap(
                 page.getContent().stream().map(Product::getId).toList(), LocalDate.now(clock), Instant.now(clock));
         return page.map(product -> toListItem(product, summaries.get(product.getId())));
+    }
+
+    /** 판매상태·노출에 관계없이 상품을 찾아 A-11·A-12의 기존 입력값을 돌려준다. */
+    public AdminProductEditResponse getProductForEdit(long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND, "상품이 없습니다."));
+        return new AdminProductEditResponse(
+                product.getId(),
+                product.getProductCode(),
+                product.getName(),
+                product.getSummary(),
+                product.getCategory().getId(),
+                product.getProductType(),
+                product.getRegionType(),
+                product.getCountryRegion(),
+                product.getNights(),
+                product.getDays(),
+                product.getDefaultMinPax(),
+                product.getDefaultMaxPax(),
+                product.getDepositType(),
+                product.getDepositAmount(),
+                product.getDepositRate(),
+                product.getBalanceDueDays(),
+                product.getStatus(),
+                product.isVisible(),
+                product.getDisplayOrder(),
+                product.getHighlightsHtml(),
+                product.getDetailHtml(),
+                product.getIncludedHtml(),
+                product.getExcludedHtml(),
+                product.getNoticeHtml(),
+                product.getCancelPolicyHtml());
     }
 
     /** 카테고리 나무 (A-10, A-16). 숨긴 카테고리도 담는다. 같은 단계는 노출순서 → 번호 순. */

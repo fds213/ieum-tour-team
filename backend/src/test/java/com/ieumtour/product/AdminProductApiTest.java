@@ -1,5 +1,6 @@
 package com.ieumtour.product;
 
+import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_CLASS;
@@ -17,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -104,6 +107,80 @@ class AdminProductApiTest {
         mockMvc.perform(get("/api/admin/products?status=SOLD"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    @DisplayName("편집 조회는 상품 번호와 기본정보 18칸·상세내용 6칸을 돌려준다")
+    void productForEdit() throws Exception {
+        getOk("/api/admin/products/101")
+                .andExpect(jsonPath("$.data", aMapWithSize(25)))
+                .andExpect(jsonPath("$.data.id").value(101))
+                .andExpect(jsonPath("$.data.productCode").value("JJ-101"))
+                .andExpect(jsonPath("$.data.name").value("제주 오름 3일"))
+                .andExpect(jsonPath("$.data.summary").value("오름과 바다"))
+                .andExpect(jsonPath("$.data.categoryId").value(11))
+                .andExpect(jsonPath("$.data.productType").value("PACKAGE"))
+                .andExpect(jsonPath("$.data.regionType").value("DOMESTIC"))
+                .andExpect(jsonPath("$.data.countryRegion").value("제주 동부"))
+                .andExpect(jsonPath("$.data.nights").value(2))
+                .andExpect(jsonPath("$.data.days").value(3))
+                .andExpect(jsonPath("$.data.defaultMinPax").value(6))
+                .andExpect(jsonPath("$.data.defaultMaxPax").value(20))
+                .andExpect(jsonPath("$.data.depositType").value("FIXED"))
+                .andExpect(jsonPath("$.data.depositAmount").value(100000))
+                .andExpect(jsonPath("$.data.depositRate").value(nullValue()))
+                .andExpect(jsonPath("$.data.balanceDueDays").value(14))
+                .andExpect(jsonPath("$.data.status").value("ON_SALE"))
+                .andExpect(jsonPath("$.data.visible").value(true))
+                .andExpect(jsonPath("$.data.displayOrder").value(2))
+                .andExpect(jsonPath("$.data.highlightsHtml").value("<ul><li>오름</li></ul>"))
+                .andExpect(jsonPath("$.data.detailHtml").value(nullValue()))
+                .andExpect(jsonPath("$.data.includedHtml").value(nullValue()))
+                .andExpect(jsonPath("$.data.excludedHtml").value(nullValue()))
+                .andExpect(jsonPath("$.data.noticeHtml").value(nullValue()))
+                .andExpect(jsonPath("$.data.cancelPolicyHtml").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("관리자는 숨긴 상품과 준비중 상품도 편집 조회할 수 있다")
+    void editIgnoresVisibilityAndStatus() throws Exception {
+        getOk("/api/admin/products/104").andExpect(jsonPath("$.data.visible").value(false));
+        getOk("/api/admin/products/105").andExpect(jsonPath("$.data.status").value("DRAFT"));
+    }
+
+    @Test
+    @DisplayName("없는 상품을 편집 조회하면 404를 돌려준다")
+    void missingProductForEdit() throws Exception {
+        mockMvc.perform(get("/api/admin/products/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("PRODUCT_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("상품 번호가 양의 정수가 아니면 400을 돌려준다")
+    void invalidProductIdForEdit() throws Exception {
+        mockMvc.perform(get("/api/admin/products/0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        mockMvc.perform(get("/api/admin/products/abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    @WithAnonymousUser
+    @DisplayName("로그인하지 않으면 관리자 상품 편집을 조회할 수 없다")
+    void anonymousCannotReadProductForEdit() throws Exception {
+        mockMvc.perform(get("/api/admin/products/101"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(roles = "CUSTOMER")
+    @DisplayName("관리자 권한이 없으면 상품 편집을 조회할 수 없다")
+    void customerCannotReadProductForEdit() throws Exception {
+        mockMvc.perform(get("/api/admin/products/101"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
