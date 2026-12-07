@@ -187,13 +187,14 @@
 - 서버가 하는 일(한 트랜잭션): 예약할 수 있는지 확인한다 → 남은 자리 확인과 좌석 점유를 한 번에 한다(방식은 1.6) → 금액을 계산한다(1.5) → 예약과 여행자별 가격을 저장한다 → 약관 동의를 기록한다(`TERMS_AGREEMENT`) → 상태 이력을 남긴다. 예약은 `REQUESTED` + `UNPAID`, 예약 경로 `channel`은 `WEB`이다.
 - **인원은 `travelers`로 정한다.** 연령 구분별 인원은 `travelers[].ageType`의 개수다. 따로 보내지 않는다.
 - **금액은 서버가 계산한다.** 화면이 보여 준 총액(`expectedTotalAmount`)이 서버 계산과 다르면 만들지 않는다(→ `409 RESERVATION_PRICE_CHANGED`). 신청서를 연 뒤에 관리자가 가격을 바꿔도 모르는 금액으로 신청되지 않게 한다.
+  - `paymentPlan`이 `DEPOSIT`이면 화면이 보여 준 예약금(`expectedDepositAmount`)도 서버 계산과 비교해 다르면 같은 `409`다. 정액 예약금은 1인 예약금이 그 사람의 가격을 넘지 않게 깎이므로(1.5), 총액이 같아도 연령별 가격이 바뀌면 예약금이 달라질 수 있다. 관리자가 상품의 예약금 규칙(정액·비율)을 바꿔도 총액은 그대로이고 예약금만 달라질 수 있다. `FULL`은 예약금을 비교하지 않는다.
 - 입력값이 틀리면 `400 INVALID_INPUT`이고, 칸별 이유를 `fieldErrors`에 담는다. 칸 이름은 요청의 칸 이름이고, 목록 안의 칸은 `travelers[0].birthDate`처럼 쓴다.
 - 서버가 검사하는 것
   - 예약자: 이름 1–50자, 휴대폰(1.3), 이메일 형식.
   - 여행자: 1명 이상, 성인 1명 이상 [가정], 연령 구분은 그 출발건의 `prices`에 있는 것만. 이름 1–50자, 생년월일은 오늘 이전의 있는 날짜, 성별, 휴대폰, 이메일은 모두 필수 [가정: screens.md C-10].
   - `paymentPlan`은 그 출발건의 `paymentPlans`에 있는 것이고, `DEPOSIT`이면 예약금이 총액보다 작아야 한다. 국내 상품이고 총액이 기준 금액 이하면 `DEPOSIT`은 받지 않는다(1.5).
   - 예약자 휴대폰 본인인증: 인증 업체가 정해질 때까지 인증 자리와 가짜 구현만 둔다. 가짜 구현은 항상 통과시키고 실제 인증은 하지 않는다. 요청에 넣을 인증 결과 칸, 인증을 부르는 API, 아이핀, 예약 조회 때의 인증은 업체가 정해진 뒤 명세한다 [미확정].
-  - `expectedTotalAmount`는 0 이상의 정수.
+  - `expectedTotalAmount`는 0 이상의 정수. `expectedDepositAmount`는 `DEPOSIT`이면 필수이고 0 이상의 정수.
   - `agreedTermIds`에는 그 상품에 적용되는(`appliesTo`) **필수 약관이 모두** 들어 있어야 한다. 없으면 `agreedTermIds`에 `fieldErrors`. 지금 시행 중인 약관의 번호만 받는다.
   - `customerRequest`는 500자 이하.
 - 생년월일과 연령 구분이 어긋나도(예: 아동으로 넣었는데 성인 나이) 서버는 막지 않는다. 연령 기준은 상품마다 다르므로 담당자가 확인한다 [가정].
@@ -206,6 +207,7 @@
 | `departureId` | 정수 | ✓ | 출발건 `id` |
 | `paymentPlan` | 코드(`FULL`·`DEPOSIT`) | ✓ | 결제 방식 |
 | `expectedTotalAmount` | 금액 | ✓ | 화면이 보여 준 예상 총액 |
+| `expectedDepositAmount` | 금액? | `DEPOSIT`이면 ✓ | 화면이 보여 준 예상 예약금. `FULL`이면 보내지 않는다 |
 | `bookerName` | 문자열 | ✓ | 예약자 이름 |
 | `bookerPhone` | 문자열 | ✓ | 예약자 휴대폰. 조회 확인(C-12)에 쓴다 |
 | `bookerEmail` | 문자열 | ✓ | 예약자 이메일 |
@@ -224,6 +226,7 @@
   "departureId": 302,
   "paymentPlan": "DEPOSIT",
   "expectedTotalAmount": 1028000,
+  "expectedDepositAmount": 250000,
   "bookerName": "김이음",
   "bookerPhone": "010-1234-5678",
   "bookerEmail": "ieum@example.com",
@@ -263,7 +266,7 @@
 | 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없거나 보이지 않는다 · 메시지와 상품 목록으로 가는 링크를 보인다 |
 | 409 | `DEPARTURE_FULL` | 남은 자리가 신청 인원보다 적다 · 메시지를 보이고 출발일·인원을 다시 고르게 상세로 보낸다 |
 | 409 | `DEPARTURE_NOT_BOOKABLE` | 그 사이 마감됐거나 마감일시가 지났거나 남은 자리가 0이 됐다(`bookable`이 거짓) · 메시지를 보이고 상세로 보낸다 |
-| 409 | `RESERVATION_PRICE_CHANGED` | 화면이 본 총액과 서버 계산이 다르다 · 메시지를 보이고 신청서의 출발건을 자동으로 다시 불러 새 금액을 보이고, 메시지로 알린다 |
+| 409 | `RESERVATION_PRICE_CHANGED` | 화면이 본 총액이나 예약금(`DEPOSIT`일 때)이 서버 계산과 다르다 · 메시지를 보이고 신청서의 출발건을 자동으로 다시 불러 새 금액을 보이고, 메시지로 알린다 |
 
 ### C-12 비회원 예약 조회 확인 — `POST /api/reservations/lookup`
 
