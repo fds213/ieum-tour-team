@@ -50,7 +50,7 @@
 
 저장소 맨 위에서 스크립트로 DB·서버·화면을 한 번에 올리고 내릴 수 있다. 프로필 없이 `docker compose up -d`를 실행하면 기존처럼 DB만 켜진다.
 
-- **처음 준비**: 위 「처음 한 번」 3번대로 `.env.example`을 `.env`로 복사해 값을 채운다. 이미 만들어 둔 로컬 DB 볼륨(`ieum-team_db-data`)이 있으면 `DB_USERNAME`·`DB_PASSWORD`를 볼륨을 처음 만든 값과 같게 맞춘다. `prod`는 `PROD_DB_PASSWORD`도 채운다.
+- **처음 준비**: 위 「처음 한 번」 3번대로 `.env.example`을 `.env`로 복사해 값을 채운다. 이미 `.env`가 있으면 `.env.example`에 새로 생긴 줄을 옮겨 적는다. 이미 만들어 둔 로컬 DB 볼륨(`ieum-team_db-data`)이 있으면 `DB_USERNAME`·`DB_PASSWORD`를 볼륨을 처음 만든 값과 같게 맞춘다. `prod`는 `PROD_DB_PASSWORD`도 채운다.
 - **올리기**:
   - 맥·Linux·Windows Git Bash: `./docker-up.sh dev` 또는 `./docker-up.sh prod`
   - Windows(Git Bash 없이): `docker-up.bat`을 두 번 눌러 `dev`·`prod`를 선택하거나 `docker-up.bat dev` / `docker-up.bat prod` 실행
@@ -59,7 +59,8 @@
   - Windows(Git Bash 없이): `docker-down.bat`을 두 번 누르면 `all`, 또는 `docker-down.bat dev|prod|all` 실행
 - **dev와 prod 차이**:
   - `dev`: 기존 DB(`db-data`, 예시 데이터 포함) + 서버(소스 마운트 자동 반영, `localhost:8080`) + 화면(Vite 개발 서버, `localhost:5173`).
-  - `prod`: dev와 분리된 DB(`db-prod-data`, `db/*_sample.sql` 제외) + `bootJar` 서버 + Nginx 화면·`/api` 프록시(`localhost:8081`).
+  - Windows에서 `dev`의 소스 변경 자동 반영은 미확인.
+  - `prod`는 내 컴퓨터에서 예시 데이터 없이 서버(jar)와 화면(Nginx)을 돌려 보는 확인용이다. DB는 `dev`와 분리되고(`db-prod-data`), Nginx가 화면과 `/api`를 `localhost:8081`로 제공한다. 배포 방식은 [아키텍처 6장](docs/architecture.md#6-배포-미확정)에서 정한다.
   - `prod`는 예시 데이터를 넣지 않아 **관리자 계정이 없다**(첫 관리자 생성 방식은 이슈 #47에서 정할 예정).
 - **로그 보기**: `docker compose --profile dev logs -f backend-dev` (`db`·`frontend-dev`, `prod`는 `--profile prod logs -f backend-prod`).
 
