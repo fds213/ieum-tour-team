@@ -17,6 +17,7 @@ import com.ieumtour.support.MovableClockConfig.MovableClock;
 import com.ieumtour.support.TestcontainersConfig;
 import java.time.Duration;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,9 @@ class AdminSessionLifetimeTest {
     @Autowired
     JsonMapper jsonMapper;
 
+    /** 같은 시험 문맥을 쓰는 다른 시험이 옮겨 둔 시계에서 시작하지 않게, 앞뒤로 되돌린다. */
     @BeforeEach
+    @AfterEach
     void reset() {
         clock.reset();
     }

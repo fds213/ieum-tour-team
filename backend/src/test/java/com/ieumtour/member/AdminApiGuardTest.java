@@ -7,15 +7,14 @@ import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ieumtour.common.config.SecurityConfig;
 import com.ieumtour.support.MovableClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import jakarta.servlet.http.Cookie;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +38,9 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 /**
  * 관리자 API 막기와 CSRF가 빠짐없이 걸리는지(docs/api/member.md 1.1, AGENTS.md 「로그인·보안」). 주소를 손으로 적지 않고 컨트롤러에
  * 매핑된 주소 목록을 읽어 모두 부른다 — 새 컨트롤러를 더하면 저절로 시험에 들어간다. 보안 설정은 적어 둔 주소 밖을 누구나 부를 수
- * 있게 두므로({@code anyRequest().permitAll()}), 관리자 주소를 {@code /api/admin/} 밖에 잘못 만들면 이 시험이 알린다.
+ * 있게 두므로({@code anyRequest().permitAll()}), 관리자 컨트롤러(이름이 {@code Admin}으로 시작 — AGENTS.md 「폴더·이름」)의 주소나
+ * 쓰기 주소를 {@code /api/admin} 밖에 잘못 만들면 이 시험이 알린다. 주소를 비틀어 부르는 시험은 실제 Tomcat이 주소를 고치는 것까지
+ * 봐야 해서 내장 서버 HTTP 시험({@code AdminAuthHttpTest})에 있다.
  *
  * <p>{@code @Import}는 시계를 쓰지 않아도 다른 관리자 로그인 시험과 같게 둔다 — 같은 시험 문맥을 다시 써서 서버를 한 번 더 띄우지 않는다.
  */
@@ -63,7 +64,7 @@ class AdminApiGuardTest {
     @Test
     @DisplayName("컨트롤러의 모든 /api/admin/** 주소는 로그인 없이 GET이면 401, 쓰기는 CSRF 값이 맞으면 401·머리글이 없으면 403이다")
     void everyAdminEndpointNeedsLogin() throws Exception {
-        List<Endpoint> admin = endpoints().stream().filter(e -> e.path().startsWith("/api/admin/")).toList();
+        List<Endpoint> admin = endpoints().stream().filter(Endpoint::isAdminPath).toList();
         assertThat(admin).as("관리자 주소를 하나도 못 찾으면 시험이 잘못됐다").isNotEmpty();
         Cookie csrf = csrfCookie(mockMvc);
         for (Endpoint e : admin) {
@@ -77,13 +78,14 @@ class AdminApiGuardTest {
     }
 
     @Test
-    @DisplayName("로그인한 관리자라도 CSRF 머리글 없는 쓰기 요청은 모든 컨트롤러 주소와 로그인·로그아웃에서 403 FORBIDDEN이다")
+    @DisplayName("로그인한 관리자가 CSRF 쿠키만 싣고 머리글 없이 보낸 쓰기 요청은 모든 컨트롤러 주소와 로그인·로그아웃에서 403 FORBIDDEN이다")
     void everyWriteNeedsCsrf() throws Exception {
         MockHttpSession session = login(mockMvc, "test-super");
+        Cookie csrf = csrfCookie(mockMvc);
         List<Endpoint> writes = new ArrayList<>(endpoints().stream().filter(Endpoint::isWrite).toList());
-        SECURITY_ENDPOINTS.forEach(path -> writes.add(new Endpoint(HttpMethod.POST, path)));
+        SECURITY_ENDPOINTS.forEach(path -> writes.add(new Endpoint(HttpMethod.POST, path, SecurityConfig.class)));
         for (Endpoint e : writes) {
-            mockMvc.perform(request(e.method(), e.path()).session(session))
+            mockMvc.perform(request(e.method(), e.path()).session(session).cookie(csrf))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
         }
@@ -93,20 +95,20 @@ class AdminApiGuardTest {
     @DisplayName("컨트롤러의 쓰기 주소(GET·HEAD·OPTIONS가 아닌 것)는 모두 /api/admin/** 아래다 — 고객 쓰기 API를 더하면 이 시험을 고쳐 그 주소의 권한을 따로 본다")
     void writeEndpointsAreUnderAdmin() {
         List<Endpoint> customerWrites = endpoints().stream()
-                .filter(e -> e.isWrite() && !e.path().startsWith("/api/admin/"))
+                .filter(e -> e.isWrite() && !e.isAdminPath())
                 .toList();
         assertThat(customerWrites).isEmpty();
     }
 
     @Test
-    @DisplayName("주소를 비틀어(끝의 /·대문자·//·..·;·%2e·%2F) 관리자 API를 로그인 없이 불러도 200이 아니다")
-    void pathTricksDoNotBypass() throws Exception {
-        for (String path : List.of("/api/admin/products/", "/API/ADMIN/products", "/api/Admin/products",
-                "/api//admin/products", "/api/x/../admin/products", "/api/admin;x=1/products",
-                "/api/admin/%2e%2e/admin/products", "/api%2Fadmin/products")) {
-            int code = mockMvc.perform(get(URI.create(path))).andReturn().getResponse().getStatus();
-            assertThat(code).as(path).isNotEqualTo(200);
-        }
+    @DisplayName("관리자 컨트롤러(이름이 Admin으로 시작)의 주소는 GET까지 모두 /api/admin 아래다 — 밖에 두면 로그인 없이 공개된다")
+    void adminControllersUseAdminPath() {
+        List<Endpoint> outside = endpoints().stream()
+                .filter(e -> e.controller().getSimpleName().startsWith("Admin") && !e.isAdminPath())
+                .toList();
+        assertThat(endpoints()).as("관리자 컨트롤러를 하나도 못 찾으면 시험이 잘못됐다")
+                .anyMatch(e -> e.controller().getSimpleName().startsWith("Admin"));
+        assertThat(outside).isEmpty();
     }
 
     @Test
@@ -120,8 +122,13 @@ class AdminApiGuardTest {
         }
     }
 
-    /** 컨트롤러 주소 하나와 그 방식. */
-    record Endpoint(HttpMethod method, String path) {
+    /** 컨트롤러 주소 하나와 그 방식, 그 주소를 가진 컨트롤러. */
+    record Endpoint(HttpMethod method, String path, Class<?> controller) {
+
+        /** 보안 설정이 관리자만 통과시키는 주소인가({@code /api/admin/**} — {@code /api/admin} 자체도 든다). */
+        boolean isAdminPath() {
+            return path.equals("/api/admin") || path.startsWith("/api/admin/");
+        }
 
         /** 상태를 바꿀 수 있는 방식인가 — CSRF가 걸리는 방식(GET·HEAD·OPTIONS·TRACE 밖). */
         boolean isWrite() {
@@ -142,7 +149,7 @@ class AdminApiGuardTest {
             for (String pattern : info.getPatternValues()) {
                 String path = pattern.replaceAll("\\{[^}]+}", "1");
                 for (RequestMethod method : methods) {
-                    result.add(new Endpoint(method.asHttpMethod(), path));
+                    result.add(new Endpoint(method.asHttpMethod(), path, entry.getValue().getBeanType()));
                 }
             }
         }

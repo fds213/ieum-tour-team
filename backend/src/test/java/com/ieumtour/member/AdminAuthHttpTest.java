@@ -31,15 +31,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.jdbc.Sql;
 
 /**
- * 세션 쿠키(JSESSIONID)·CSRF 쿠키(XSRF-TOKEN)의 속성과 로그인·로그아웃 때 쿠키가 어떻게 바뀌는지(docs/api/member.md 1.1, 이슈 #169).
- * 내장 서버를 띄워 실제 HTTP로 부른다 — MockMvc는 서블릿 컨테이너가 붙이는 쿠키 속성(Secure·SameSite·HttpOnly)을 보지 못한다.
- * 쿠키는 브라우저처럼 저절로 주고받지 않고 직접 들고 다닌다.
+ * 관리자 로그인을 내장 서버에 실제 HTTP로 보내 보는 시험(docs/api/member.md 1.1, 이슈 #169). MockMvc는 서블릿 컨테이너(Tomcat)를
+ * 거치지 않아 보지 못하는 둘을 본다: 세션 쿠키(JSESSIONID)·CSRF 쿠키(XSRF-TOKEN)의 속성(Secure·SameSite·HttpOnly)과 로그인·로그아웃
+ * 때 쿠키가 바뀌는 것, 그리고 Tomcat이 주소를 고친 뒤에도 관리자 주소가 막히는 것. 쿠키는 브라우저처럼 저절로 주고받지 않고 직접
+ * 들고 다닌다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfig.class)
 @Sql(scripts = "/member/fixtures.sql", executionPhase = BEFORE_TEST_METHOD)
 @Sql(scripts = "/member/cleanup.sql", executionPhase = AFTER_TEST_METHOD)
-class AdminSessionCookieTest {
+class AdminAuthHttpTest {
 
     static final String SESSION_COOKIE = "JSESSIONID";
 
@@ -62,7 +63,7 @@ class AdminSessionCookieTest {
 
         HttpResponse<String> login = login(value(csrfBefore), false);
         assertThat(login.statusCode()).isEqualTo(200);
-        String session = setCookie(login, SESSION_COOKIE).orElseThrow();
+        String session = lastSetCookie(login, SESSION_COOKIE).orElseThrow();
         assertThat(attribute(session, "HttpOnly")).as(session).isPresent();
         assertThat(attribute(session, "SameSite")).as(session).contains("Lax");
         String csrfAfter = lastSetCookie(login, CSRF_COOKIE).orElseThrow();
@@ -73,13 +74,23 @@ class AdminSessionCookieTest {
     @Test
     @DisplayName("HTTPS를 받는 앞단이 X-Forwarded-Proto: https로 넘긴 로그인이면 세션 쿠키와 CSRF 쿠키에 Secure가 붙는다")
     void cookiesAreSecureBehindHttpsProxy() throws Exception {
-        String csrf = cookieValue(get("/api/ping", null, null, true), CSRF_COOKIE).orElseThrow();
-        HttpResponse<String> login = login(csrf, true);
+        String firstCsrf = lastSetCookie(get("/api/ping", null, null, true), CSRF_COOKIE).orElseThrow();
+        assertThat(attribute(firstCsrf, "Secure")).as(firstCsrf).isPresent();
+        HttpResponse<String> login = login(value(firstCsrf), true);
         assertThat(login.statusCode()).isEqualTo(200);
-        String session = setCookie(login, SESSION_COOKIE).orElseThrow();
+        String session = lastSetCookie(login, SESSION_COOKIE).orElseThrow();
         String csrfCookie = lastSetCookie(login, CSRF_COOKIE).orElseThrow();
         assertThat(attribute(session, "Secure")).as(session).isPresent();
         assertThat(attribute(csrfCookie, "Secure")).as(csrfCookie).isPresent();
+        assertThat(get("/api/admin/me", value(session), null, true).statusCode())
+                .as("브라우저에 남는 세션 쿠키로 로그인이 이어진다").isEqualTo(200);
+
+        HttpResponse<String> logout = post("/api/admin/logout", value(session), value(csrfCookie), null, true);
+        assertThat(logout.statusCode()).isEqualTo(200);
+        assertThat(allSetCookies(logout, SESSION_COOKIE)).isNotEmpty().allMatch(AdminAuthHttpTest::isDeletion);
+        String csrfAfterLogout = lastSetCookie(logout, CSRF_COOKIE).orElseThrow();
+        assertThat(attribute(csrfAfterLogout, "Secure")).as(csrfAfterLogout).isPresent();
+        assertThat(attribute(csrfAfterLogout, "SameSite")).as(csrfAfterLogout).contains("Lax");
     }
 
     @Test
@@ -88,7 +99,7 @@ class AdminSessionCookieTest {
         String csrf = cookieValue(get("/api/ping", null, null, false), CSRF_COOKIE).orElseThrow();
         HttpResponse<String> login = login(csrf, false);
         assertThat(login.statusCode()).isEqualTo(200);
-        String session = setCookie(login, SESSION_COOKIE).orElseThrow();
+        String session = lastSetCookie(login, SESSION_COOKIE).orElseThrow();
         String csrfCookie = lastSetCookie(login, CSRF_COOKIE).orElseThrow();
         assertThat(attribute(session, "Secure")).as(session).isEmpty();
         assertThat(attribute(csrfCookie, "Secure")).as(csrfCookie).isEmpty();
@@ -105,11 +116,36 @@ class AdminSessionCookieTest {
 
         HttpResponse<String> logout = post("/api/admin/logout", session, csrfAfterLogin, null, false);
         assertThat(logout.statusCode()).isEqualTo(200);
-        String deleted = setCookie(logout, SESSION_COOKIE).orElse("(JSESSIONID Set-Cookie 없음)");
-        assertThat(isDeletion(deleted)).as(deleted).isTrue();
-        assertThat(attribute(deleted, "Path")).as(deleted).contains("/");
+        List<String> sessionCookies = allSetCookies(logout, SESSION_COOKIE);
+        assertThat(sessionCookies).as("세션 쿠키를 지우기만 하고 새로 주지 않는다").isNotEmpty().allMatch(AdminAuthHttpTest::isDeletion);
+        assertThat(attribute(sessionCookies.getLast(), "Path")).contains("/");
         assertThat(cookieValue(logout, CSRF_COOKIE)).isPresent().get().isNotEqualTo(csrfAfterLogin);
         assertThat(get("/api/admin/me", session, csrfAfterLogin, false).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("세션이 없는 로그아웃도 성공으로 답하고 세션 쿠키를 지운다")
+    void logoutWithoutSessionDeletesCookie() throws Exception {
+        String csrf = cookieValue(get("/api/ping", null, null, false), CSRF_COOKIE).orElseThrow();
+        HttpResponse<String> logout = post("/api/admin/logout", "no-such-session", csrf, null, false);
+        assertThat(logout.statusCode()).isEqualTo(200);
+        assertThat(allSetCookies(logout, SESSION_COOKIE)).isNotEmpty().allMatch(AdminAuthHttpTest::isDeletion);
+    }
+
+    @Test
+    @DisplayName("주소를 비틀어(끝의 /·대문자·//·..·;·%2e·%2F) 관리자 API를 로그인 없이 불러도 Tomcat이 고친 주소까지 막혀 400·401·403·404 가운데 하나다")
+    void pathTricksDoNotBypass() throws Exception {
+        String csrf = cookieValue(get("/api/ping", null, null, false), CSRF_COOKIE).orElseThrow();
+        HttpResponse<String> login = login(csrf, false);
+        String session = cookieValue(login, SESSION_COOKIE).orElseThrow();
+        assertThat(get("/api/admin/products", session, null, false).statusCode())
+                .as("기준 주소는 로그인하면 열린다 — 아니면 아래 결과가 아무것도 말하지 않는다").isEqualTo(200);
+        assertThat(get("/api/admin/products", null, null, false).statusCode()).isEqualTo(401);
+        for (String path : List.of("/api/admin/products/", "/API/ADMIN/products", "/api/Admin/products",
+                "/api//admin/products", "/api/x/../admin/products", "/api/admin;x=1/products",
+                "/api/admin/%2e%2e/admin/products", "/api%2Fadmin/products")) {
+            assertThat(get(path, null, null, false).statusCode()).as(path).isIn(400, 401, 403, 404);
+        }
     }
 
     // ── 도구 ──────────────────────────────────────────────────────
@@ -160,17 +196,18 @@ class AdminSessionCookieTest {
         return request;
     }
 
-    /** 이 이름의 첫 Set-Cookie 머리글 전체. */
-    static Optional<String> setCookie(HttpResponse<String> response, String name) {
-        return response.headers().allValues("Set-Cookie").stream().filter(h -> h.startsWith(name + "=")).findFirst();
+    /** 이 이름의 Set-Cookie 머리글 전체를 온 차례대로. */
+    static List<String> allSetCookies(HttpResponse<String> response, String name) {
+        return response.headers().allValues("Set-Cookie").stream().filter(h -> h.startsWith(name + "=")).toList();
     }
 
-    /** 이 이름의 마지막 Set-Cookie 머리글 전체 가운데 지우는 쿠키가 아닌 것(지우는 쿠키 뒤에 새 쿠키가 오면 새 것). */
+    /**
+     * 이 이름의 마지막 Set-Cookie 머리글 — 브라우저에 남는 것. 마지막이 지우는 쿠키면 빈 값이다(앞서 준 새 값도 브라우저에서 지워진다).
+     * 지우는 쿠키 뒤에 새 쿠키가 오면 새 것이다(로그인·로그아웃의 CSRF 쿠키).
+     */
     static Optional<String> lastSetCookie(HttpResponse<String> response, String name) {
-        List<String> all = response.headers().allValues("Set-Cookie").stream()
-                .filter(h -> h.startsWith(name + "=") && !isDeletion(h))
-                .toList();
-        return all.isEmpty() ? Optional.empty() : Optional.of(all.getLast());
+        List<String> all = allSetCookies(response, name);
+        return all.isEmpty() || isDeletion(all.getLast()) ? Optional.empty() : Optional.of(all.getLast());
     }
 
     /**
@@ -192,7 +229,7 @@ class AdminSessionCookieTest {
 
     /** 이 이름의 마지막(지우지 않은) 쿠키 값. */
     static Optional<String> cookieValue(HttpResponse<String> response, String name) {
-        return lastSetCookie(response, name).map(AdminSessionCookieTest::value);
+        return lastSetCookie(response, name).map(AdminAuthHttpTest::value);
     }
 
     /** Set-Cookie 머리글의 쿠키 값(첫 칸의 = 뒤). */
