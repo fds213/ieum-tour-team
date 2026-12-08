@@ -139,3 +139,4 @@ create table departure_price (
     updated_by    bigint,
     constraint departure_price_age unique (departure_id, age_type)
 );
+-- 시험: CI 검사가 실패하는지 보려고 일부러 더한 줄(다음 커밋에서 되돌림)
