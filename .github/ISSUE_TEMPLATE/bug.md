@@ -1,5 +1,5 @@
 ---
-name: 버그
+name: 버그 제보
 about: 오류나 예상과 다른 동작을 제보합니다.
 title: "[영역] "
 labels: 버그
