@@ -550,10 +550,11 @@ class AdminUserApiTest {
         throw new AssertionError("요청 " + count + "개가 잠금을 기다리지 않았다");
     }
 
-    /** 세션에 저장할 시험용 관리자 9001의 로그인 정보 — 이 판 번호로. */
+    /** 세션에 저장할 시험용 관리자 9001의 로그인 정보 — 이 판 번호로, 시험 시계의 처음 시각에 로그인한 것으로. */
     static SecurityContext storedLogin(int sessionVersion) {
         SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(new LoginAdmin(9001L, "test-super", "시험 관리자", sessionVersion).toAuthentication());
+        context.setAuthentication(new LoginAdmin(9001L, "test-super", "시험 관리자", sessionVersion, FixedClockConfig.NOW)
+                .toAuthentication());
         return context;
     }
 

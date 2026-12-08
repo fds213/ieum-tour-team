@@ -313,7 +313,8 @@ class AdminPasswordChangeApiTest {
             other.executeUpdate("update admin_user set password_hash = '" + changedHash + "',"
                     + " session_version = session_version + 1 where id = 9001");
             SecurityContext changed = SecurityContextHolder.createEmptyContext();
-            changed.setAuthentication(new LoginAdmin(9001L, "test-super", "시험 관리자", 1).toAuthentication());
+            changed.setAuthentication(
+                    new LoginAdmin(9001L, "test-super", "시험 관리자", 1, FixedClockConfig.NOW).toAuthentication());
             session.setAttribute(SESSION_CONTEXT, changed);
         });
         assertThat(response).startsWith("400 ").contains("ADMIN_CURRENT_PASSWORD_MISMATCH");
