@@ -1,0 +1,16 @@
+.gradle/
+build/
+bin/
+out/
+src/test/
+.idea/
+.settings/
+.classpath
+.project
+.factorypath
+*.iml
+.env
+.env.*
+.DS_Store
+Thumbs.db
+*.log
