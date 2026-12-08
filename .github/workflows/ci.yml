@@ -31,18 +31,30 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # main에 병합된 db/ 스크립트는 고치지 않는다(AGENTS.md 「DB」). 이미 그 스크립트를 돌린 PC의 DB와 어긋나기 때문이다.
-      # main이 대상인 PR에서 main에 있던 db/ 파일을 고치거나 지우면 실패한다. 새 파일을 더하는 것은 통과한다.
-      # 다른 PR의 브랜치가 대상인 PR은 보지 않는다. 대상이 main으로 바뀐 뒤 새로 push하면 그때 본다.
+      # PR이 main에 있는 db/ 파일을 고치거나 지우면 실패한다. 새 파일을 더하는 것은 통과한다.
+      # 빌드·시험처럼 이 검사도 CI가 돈 그때의 main을 기준으로 본다. 그 뒤 다른 PR이 병합되거나 PR의 대상을 main으로 바꾸면
+      # 새로 push해야 다시 본다(대상 바꾸기만으로는 CI가 다시 돌지 않는다).
       - name: 병합된 db/ 스크립트를 고치지 않았는지 보기
-        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        if: github.event_name == 'pull_request'
         run: |
-          # HEAD^1이 main이다(아래 「서버를 빌드할지 정하기」와 같다). 이름 바꾸기는 옛 이름을 지운 것(D)으로 잡힌다.
-          changed=$(git -c core.quotepath=off diff --name-only --diff-filter=MDT --no-renames HEAD^1 HEAD -- db)
+          # HEAD^1이 대상 브랜치다(아래 「서버를 빌드할지 정하기」와 같다). 대상이 main이 아니면(다른 PR의 브랜치) main을 따로 받는다.
+          if [ "$GITHUB_BASE_REF" = main ]; then
+            main_ref=HEAD^1
+          else
+            git fetch --no-tags --depth=1 origin main
+            main_ref=FETCH_HEAD
+          fi
+          # 대상 브랜치에 견줘 고치거나 지운 db/ 파일 가운데 main에 있는 것을 모은다. 이름 바꾸기는 옛 이름을 지운 것(D)으로 잡힌다.
+          changed=$(git -c core.quotepath=off diff --name-only --diff-filter=MDT --no-renames HEAD^1 HEAD -- db |
+            while IFS= read -r f; do
+              if git cat-file -e "$main_ref:$f" 2>/dev/null; then echo "$f"; fi
+            done)
           if [ -z "$changed" ]; then
             echo "main에 병합된 db/ 스크립트를 고치지 않았습니다."
             exit 0
           fi
-          last=$(git ls-tree --name-only HEAD db/ | sed -n 's|^db/\([0-9][0-9]*\)_.*|\1|p' | sort -n | tail -n 1)
+          last=$(for ref in "$main_ref" HEAD; do git -c core.quotepath=off ls-tree --name-only "$ref" db/; done |
+            sed -n 's|^db/\([0-9][0-9]*\)_.*|\1|p' | sort -n | tail -n 1)
           next=$(printf '%02d' $((10#${last:-0} + 1)))
           echo "main에 병합된 db/ 스크립트를 고치거나 지웠습니다(이름을 바꾼 것도 지운 것으로 봅니다)."
           while IFS= read -r f; do
@@ -50,11 +62,14 @@ jobs:
           done <<< "$changed"
           echo
           echo "이미 이 스크립트를 돌린 PC의 DB와 새로 만든 DB가 어긋나므로, 병합된 스크립트는 고치지 않습니다(AGENTS.md 「DB」)."
-          echo "고치는 법:"
-          echo "  1. 위 파일을 main 상태로 되돌려 커밋하고 push합니다(이름을 바꿨다면 새 이름의 파일은 지웁니다)."
+          echo "고치는 법(명령은 저장소 맨 위 폴더에서 칩니다):"
+          echo "  1. 바꾸려던 내용을 새 번호 파일(예: db/${next}_<내용>.sql)에 먼저 옮겨 적습니다. 열린 PR이 같은 번호를 쓰는지도 확인해 주세요."
+          echo "  2. 위 파일을 main 상태로 되돌립니다. 이름을 바꿨다면 새 이름의 파일은 git rm으로 지웁니다."
           echo "       git fetch origin"
-          echo "       git restore --source origin/main --staged --worktree -- $(echo $changed)"
-          echo "  2. 바꾸려던 내용은 새 번호 파일로 더합니다(예: db/${next}_<내용>.sql — 열린 PR이 같은 번호를 쓰는지도 확인해 주세요)."
+          while IFS= read -r f; do
+            echo "       git restore --source origin/main --staged --worktree -- \"$f\""
+          done <<< "$changed"
+          echo "  3. 새 파일을 git add로 올리고, git status로 둘 다 들어갔는지 본 뒤 커밋해 push합니다."
           exit 1
       - name: 서버를 빌드할지 정하기
         id: changed
