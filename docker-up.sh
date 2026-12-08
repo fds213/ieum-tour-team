@@ -119,6 +119,7 @@ if [[ "$PROFILE" == "dev" ]]; then
     echo "" >&2
     echo "로그 확인: docker compose --profile dev logs backend-dev" >&2
     echo "          docker compose --profile dev logs db" >&2
+    echo "          docker compose --profile dev logs frontend-dev" >&2
     echo "참고: DB 인증 오류가 나면 기존 DB 볼륨을 만든 계정과 .env 의 DB_USERNAME·DB_PASSWORD 가 다른지 확인하세요." >&2
     exit 1
   fi
