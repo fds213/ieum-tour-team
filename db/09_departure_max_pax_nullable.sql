@@ -7,4 +7,10 @@ begin;
 alter table travel_departure
     alter column max_pax drop not null;
 
+-- 네이버 몫은 표에 두되 코드·API에서 쓰지 않는다 [가정](#110). 0보다 큰 값이 남아 있으면 naver_quota <= max_pax 제약 때문에
+-- 관리자가 최대 인원을 그 몫보다 작게 줄일 수 없는데, 그 값을 고칠 화면·API가 없어진다. 그래서 기존 값을 0으로 돌린다.
+update travel_departure
+    set naver_quota = 0
+    where naver_quota > 0;
+
 commit;

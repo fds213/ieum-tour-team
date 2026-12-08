@@ -129,7 +129,7 @@ erDiagram
         string departure_place
         string flight_info
         int min_pax
-        int max_pax
+        int max_pax "nullable"
         int reserved_pax "cache"
         datetime booking_deadline "nullable"
         string status
@@ -324,7 +324,7 @@ erDiagram
 | flight_info | 문자열 | | 항공편 자유 글. 항공 API는 쓰지 않는다 |
 | min_pax | 정수 | ✓ | 상품 기본값을 복사해 넣고 고칠 수 있다 |
 | max_pax | 정수 | | 상품 기본값을 복사해 넣고 고칠 수 있다. 비우면 인원 제한 없이 예약 마감일시까지 받는다(남은 자리 값도 빈 값). 있으면 `max_pax ≥ min_pax` |
-| naver_quota | 정수 | ✓ | 네이버 예약에 떼어 둔 자리(기본 0, `db/06`). 표에는 두되 코드·API에서는 쓰지 않는다 — 네이버 등 다른 경로의 몫 칸을 따로 두지 않기로 한 [가정]이 바뀌면 되살린다(#110, requirements.md 4.3) |
+| naver_quota | 정수 | ✓ | 네이버 예약에 떼어 둔 자리(기본 0, `db/06`). 표에는 두되 코드·API에서는 쓰지 않고, 기존 값은 `db/09`에서 0으로 돌렸다 — 네이버 등 다른 경로의 몫 칸을 따로 두지 않기로 한 [가정]이 바뀌면 되살린다(#110, requirements.md 4.3) |
 | reserved_pax | 정수 | ✓ | **시스템만 고치는 캐시**(기본 0). 관리자가 손으로 고치지 않는다(5.2) |
 | booking_deadline | 일시 | | 예약 마감 일시. 등록할 때 보내지 않으면 서버가 출발 3일 전 23:59:59(한국 시간)로 채운다. 비어 있는 옛 출발건은 출발일 전날까지(한국 날짜) |
 | status | 코드 | ✓ | `READY` / `OPEN` / `GUARANTEED` / `CLOSED` / `CANCELLED` / `DEPARTED`(user-flow.md 4.3) |
