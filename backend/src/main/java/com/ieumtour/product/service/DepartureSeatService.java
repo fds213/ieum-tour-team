@@ -3,7 +3,13 @@ package com.ieumtour.product.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
 
+import com.ieumtour.product.entity.AgeType;
+import com.ieumtour.product.entity.DeparturePrice;
+import com.ieumtour.product.repository.DeparturePriceRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,8 +32,18 @@ import lombok.RequiredArgsConstructor;
 public class DepartureSeatService {
 
     private final DepartureRepository departureRepository;
+    private final DeparturePriceRepository departurePriceRepository;
     private final Clock clock;
     private final EntityManager entityManager;
+
+    /** 예약 금액 계산용으로 출발건의 연령별 1인 판매가를 돌려준다. 할인 이벤트가 정해지면 여기서 할인가를 돌려준다 */
+    public Map<AgeType, Long> getUnitPrices(long departureId) {
+        Map<AgeType, Long> prices = new EnumMap<>(AgeType.class);
+        for (DeparturePrice price : departurePriceRepository.findByDepartureIdIn(List.of(departureId))) {
+            prices.put(price.getAgeType(), price.getPrice());
+        }
+        return prices;
+    }
 
     /** 손님 신청·관리자 대리 등록 때 자리를 잡는다. 예약받는 중이 아니면 DEPARTURE_NOT_BOOKABLE, 자리가 모자라면 DEPARTURE_FULL. */
     @Transactional(propagation = Propagation.MANDATORY)

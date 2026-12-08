@@ -63,8 +63,10 @@ export function getBookingDeparture(id) {
 /**
  * 예약 신청(C-10). 성공하면 C-11 로 간다.
  * request(ReservationCreateRequest): departureId, paymentPlan("FULL"·"DEPOSIT"), expectedTotalAmount(화면이 보여 준 총액),
+ *   expectedDepositAmount(DEPOSIT일 때 화면이 보여 준 예약금, FULL이면 null),
  *   bookerName, bookerPhone, bookerEmail, travelers: [{ ageType, name, birthDate, gender("MALE"·"FEMALE"), phone, email }],
- *   customerRequest(없으면 null), agreedTermIds([약관 id])
+ *   customerRequest(없으면 null), agreedTermIds([약관 id]),
+ *   cashReceiptRequested(현금영수증 신청 여부, 참/거짓)
  * 응답(ReservationCreated): reservationNo, accessToken, accessExpiresAt
  * 오류: 400 INVALID_INPUT(fieldErrors — 칸 이름은 travelers[0].birthDate 모양), 404 DEPARTURE_NOT_FOUND,
  *   409 DEPARTURE_FULL · DEPARTURE_NOT_BOOKABLE · RESERVATION_PRICE_CHANGED

@@ -1,0 +1,184 @@
+package com.ieumtour.reservation.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
+import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
+
+import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.product.entity.AgeType;
+import com.ieumtour.product.service.ProductErrorCode;
+import com.ieumtour.reservation.dto.ReservationCreateRequest;
+import com.ieumtour.reservation.dto.ReservationCreateRequest.TravelerInput;
+import com.ieumtour.reservation.entity.PaymentPlan;
+import com.ieumtour.reservation.entity.ReservationTraveler.Gender;
+import com.ieumtour.reservation.service.ReservationApplyService.Applied;
+import com.ieumtour.support.FixedClockConfig;
+import com.ieumtour.support.TestcontainersConfig;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.jdbc.Sql;
+
+@SpringBootTest
+@Import({TestcontainersConfig.class, FixedClockConfig.class})
+@Sql(scripts = "/reservation/apply-fixtures.sql", executionPhase = BEFORE_TEST_METHOD)
+@Sql(scripts = "/product/cleanup.sql", executionPhase = AFTER_TEST_METHOD)
+class ReservationApplyServiceTest {
+
+    // 성인 2 × 50만 + 아동 1 × 45만, 예약금은 1인 10만 × 3
+    private static final long TOTAL = 1_450_000L;
+    private static final long DEPOSIT = 300_000L;
+
+    @Autowired
+    ReservationApplyService service;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Test
+    @DisplayName("예약금 방식으로 신청하면 좌석을 잡고 서버가 계산한 금액·기한과 첫 상태 이력을 저장한다")
+    void appliesWithDeposit() {
+        Applied applied = service.apply(request(4001L, PaymentPlan.DEPOSIT, TOTAL, DEPOSIT, adultsAndChild()));
+
+        assertThat(applied.reservationNo()).matches("IE-261201-[2-9A-HJ-NP-Z]{6}");
+        Map<String, Object> row = jdbc.queryForMap("""
+                select reservation_no, total_amount, deposit_amount, deposit_due_at, balance_due_at, status, payment_status
+                from reservation where id = ?
+                """, applied.reservationId());
+        assertThat(row).containsEntry("reservation_no", applied.reservationNo())
+                .containsEntry("total_amount", TOTAL)
+                .containsEntry("deposit_amount", DEPOSIT)
+                .containsEntry("status", "REQUESTED")
+                .containsEntry("payment_status", "UNPAID");
+        assertThat(toKorea(row.get("deposit_due_at"))).isEqualTo("2026-12-03T23:59:59+09:00");
+        assertThat(toKorea(row.get("balance_due_at"))).isEqualTo("2026-12-06T23:59:59+09:00");
+        assertThat(reservedPax(4001L)).isEqualTo(5 + 3);
+        assertThat(jdbc.queryForObject("select count(*) from reservation_status_history where reservation_id = ?",
+                Integer.class, applied.reservationId())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("전액 방식은 잔금 기한 없이 저장하고 예약금은 계산해 둔다")
+    void appliesWithFull() {
+        Applied applied = service.apply(request(4001L, PaymentPlan.FULL, TOTAL, null, adultsAndChild()));
+
+        Map<String, Object> row = jdbc.queryForMap(
+                "select deposit_amount, balance_due_at from reservation where id = ?", applied.reservationId());
+        assertThat(row).containsEntry("deposit_amount", DEPOSIT).containsEntry("balance_due_at", null);
+    }
+
+    @Test
+    @DisplayName("화면이 본 총액이 서버 계산과 다르면 409이고 잡은 좌석도 되돌린다")
+    void rejectsChangedTotal() {
+        assertError(() -> service.apply(request(4001L, PaymentPlan.FULL, TOTAL - 1, null, adultsAndChild())),
+                ReservationErrorCode.RESERVATION_PRICE_CHANGED, null);
+        assertNothingSaved(4001L);
+    }
+
+    @Test
+    @DisplayName("예약금 방식에서 화면이 본 예약금이 서버 계산과 다르면 409다")
+    void rejectsChangedDeposit() {
+        assertError(() -> service.apply(request(4001L, PaymentPlan.DEPOSIT, TOTAL, DEPOSIT + 1, adultsAndChild())),
+                ReservationErrorCode.RESERVATION_PRICE_CHANGED, null);
+        assertNothingSaved(4001L);
+    }
+
+    @Test
+    @DisplayName("예약금 방식인데 예상 예약금이 없으면 expectedDepositAmount 칸 오류다")
+    void rejectsMissingDeposit() {
+        assertError(() -> service.apply(request(4001L, PaymentPlan.DEPOSIT, TOTAL, null, adultsAndChild())),
+                null, "expectedDepositAmount");
+        assertNothingSaved(4001L);
+    }
+
+    @Test
+    @DisplayName("가격표에 없는 연령이 섞이면 그 여행자 순서의 ageType 칸 오류이고 좌석을 되돌린다")
+    void rejectsAgeTypeWithoutPrice() {
+        List<TravelerInput> travelers = List.of(traveler(AgeType.ADULT), traveler(AgeType.INFANT));
+
+        assertError(() -> service.apply(request(4001L, PaymentPlan.FULL, 500_000L, null, travelers)),
+                null, "travelers[1].ageType");
+        assertNothingSaved(4001L);
+    }
+
+    @Test
+    @DisplayName("잔금 기한이 첫 입금 기한보다 늦지 않은 출발건에 예약금 방식으로 신청하면 paymentPlan 칸 오류다")
+    void rejectsDepositWhenBalanceDueTooEarly() {
+        assertError(() -> service.apply(request(4002L, PaymentPlan.DEPOSIT, TOTAL, DEPOSIT, adultsAndChild())),
+                null, "paymentPlan");
+        assertNothingSaved(4002L);
+    }
+
+    @Test
+    @DisplayName("예약금이 총액 이상이면 예약금 방식으로 신청할 수 없다")
+    void rejectsDepositNotLessThanTotal() {
+        jdbc.update("update travel_product set deposit_amount = 500000 where id = 401");
+
+        assertError(() -> service.apply(request(4001L, PaymentPlan.DEPOSIT, 500_000L, 500_000L,
+                List.of(traveler(AgeType.ADULT)))), null, "paymentPlan");
+        assertNothingSaved(4001L);
+    }
+
+    @Test
+    @DisplayName("숨긴 상품의 출발건이면 DEPARTURE_NOT_FOUND이고 좌석을 되돌린다")
+    void rejectsHiddenProduct() {
+        assertError(() -> service.apply(request(4003L, PaymentPlan.FULL, TOTAL, null, adultsAndChild())),
+                ProductErrorCode.DEPARTURE_NOT_FOUND, null);
+        assertNothingSaved(4003L);
+    }
+
+    // 오류 코드(없으면 INVALID_INPUT 칸 오류로 보고 칸 이름)를 확인한다.
+    private static void assertError(ThrowingCallable call, Object errorCode, String field) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class, e -> {
+            if (errorCode != null) {
+                assertThat(e.getErrorCode()).isEqualTo(errorCode);
+            } else {
+                assertThat(e.getFieldErrors()).extracting(f -> f.field()).containsExactly(field);
+            }
+        });
+    }
+
+    // 예약이 남지 않았고 좌석 수가 처음(5) 그대로인지 확인한다.
+    private void assertNothingSaved(long departureId) {
+        assertThat(jdbc.queryForObject("select count(*) from reservation", Integer.class)).isZero();
+        assertThat(reservedPax(departureId)).isEqualTo(5);
+    }
+
+    // 출발건의 잡힌 좌석 수.
+    private int reservedPax(long departureId) {
+        return jdbc.queryForObject("select reserved_pax from travel_departure where id = ?", Integer.class, departureId);
+    }
+
+    // DB의 timestamptz를 한국 시각 문자열로 바꾼다.
+    private static String toKorea(Object value) {
+        OffsetDateTime time = ((java.sql.Timestamp) value).toInstant().atOffset(ZoneOffset.ofHours(9));
+        return time.toString();
+    }
+
+    // 성인 2명과 아동 1명.
+    private static List<TravelerInput> adultsAndChild() {
+        return List.of(traveler(AgeType.ADULT), traveler(AgeType.ADULT), traveler(AgeType.CHILD));
+    }
+
+    // 연령 말고는 올바른 여행자.
+    private static TravelerInput traveler(AgeType ageType) {
+        return new TravelerInput(ageType, "김이음", LocalDate.of(1985, 3, 2), Gender.FEMALE, "01012345678", "ieum@example.com");
+    }
+
+    // 출발건·결제 방식·예상 금액·여행자 말고는 올바른 신청.
+    private static ReservationCreateRequest request(long departureId, PaymentPlan plan, long expectedTotal,
+                                                    Long expectedDeposit, List<TravelerInput> travelers) {
+        return new ReservationCreateRequest(departureId, plan, expectedTotal, expectedDeposit, "김이음", "01012345678",
+                "ieum@example.com", travelers, null, List.of(1L), false);
+    }
+}

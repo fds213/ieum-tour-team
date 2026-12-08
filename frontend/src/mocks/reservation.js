@@ -249,6 +249,15 @@ function validateCreate(input, departure, today) {
   if (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 0) {
     add('expectedTotalAmount', '화면이 본 총액이 올바르지 않습니다.')
   }
+  const expectedDeposit = input.expectedDepositAmount
+  if (input.paymentPlan === 'DEPOSIT'
+    && (typeof expectedDeposit !== 'number' || !Number.isInteger(expectedDeposit) || expectedDeposit < 0)) {
+    add('expectedDepositAmount', '화면이 본 예약금이 올바르지 않습니다.')
+  }
+
+  if (typeof input.cashReceiptRequested !== 'boolean') {
+    add('cashReceiptRequested', '현금영수증 신청 여부를 골라 주세요.')
+  }
 
   const request = input.customerRequest
   if (request != null && (typeof request !== 'string' || request.length > 500)) {
@@ -371,11 +380,12 @@ export function createReservationMock(body, now = new Date()) {
     // 예약금이 총액 이상이면 나눠 낼 잔금이 없다 (명세 1.5)
     throw invalidInput([{ field: 'paymentPlan', reason: '예약금이 총액과 같아 전액 결제만 선택할 수 있습니다.' }])
   }
-  if (input.expectedTotalAmount !== totalAmount) {
+  if (input.expectedTotalAmount !== totalAmount
+    || (input.paymentPlan === 'DEPOSIT' && input.expectedDepositAmount !== depositAmount)) {
     throw new ApiError(
       409,
       'RESERVATION_PRICE_CHANGED',
-      '출발일 가격이 바뀌었습니다. 새 금액을 확인하고 다시 신청해 주세요.',
+      '총액이나 예약금이 바뀌었습니다. 새 금액을 확인하고 다시 신청해 주세요.',
     )
   }
 

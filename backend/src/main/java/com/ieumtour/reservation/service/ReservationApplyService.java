@@ -1,0 +1,145 @@
+package com.ieumtour.reservation.service;
+
+import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.common.util.KoreaTime;
+import com.ieumtour.product.entity.*;
+import com.ieumtour.product.service.DepartureSeatService;
+import com.ieumtour.product.service.ProductErrorCode;
+import com.ieumtour.reservation.dto.ReservationCreateRequest;
+import com.ieumtour.reservation.dto.ReservationPriceResult;
+import com.ieumtour.reservation.dto.ReservationSaveCommand;
+import com.ieumtour.reservation.entity.PaymentPlan;
+import com.ieumtour.reservation.repository.ReservationRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+@RequiredArgsConstructor
+public class ReservationApplyService {
+
+    // 예약번호 뒤 6자리에 쓰는 글자. 헷갈리는 0·O·1·I를 뺐다(reservation.md 1.1)
+    private static final String NO_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    private static final DateTimeFormatter NO_DATE = DateTimeFormatter.ofPattern("yyMMdd");
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    // shortcut: 사이트 설정(A-49)의 미입금 자리 해제 기간이 아직 없어 기본값 2일(erd.md 5.7)로 둔다. 설정 Service가 생기면 그 값을 읽는다
+    private static final int UNPAID_RELEASE_DAYS = 2;
+
+    private final DepartureSeatService departureSeatService;
+    private final ReservationPriceCalculator priceCalculator;
+    private final ReservationService reservationService;
+    private final Clock clock;
+
+    private final ReservationRepository reservationRepository;
+
+    /** 신청 결과. Controller가 커밋 뒤 이 id로 조회 토큰을 발급하고, 예약번호를 응답에 담는다 */
+    public record Applied(long reservationId, String reservationNo) { }
+
+    /** 고객 예약 신청(C-10): 좌석 확보부터 첫 상태 이력까지 한 트랜잭션으로 처리한다 */
+    @Transactional
+    public Applied apply(ReservationCreateRequest request) {
+        //좌석 확보 — 실패하면 409
+        departureSeatService.occupySeats(request.departureId(), request.travelers().size());
+
+        //상품이 판매 중이고 보이는지 확인
+        Departure departure = reservationRepository.findDeparture(request.departureId());
+        Product product = departure.getProduct();
+        if (product.getStatus() != ProductStatus.ON_SALE || !product.isVisible()) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
+        }
+
+        //출발건 가격표를 읽고, 여행자 연령이 모두 가격표에 있는지 여행자 순서대로 확인
+        Map<AgeType, Long> unitPrices = departureSeatService.getUnitPrices(departure.getId());
+        List<AgeType> ageTypes = request.travelers().stream()
+                .map(ReservationCreateRequest.TravelerInput::ageType)
+                .toList();
+        ReservationApplyRule.checkAgeTypes(ageTypes, unitPrices.keySet());
+
+        // 3. 연령별 인원을 세고 서버가 금액을 계산한다
+        Map<AgeType, Integer> paxCounts = new EnumMap<>(AgeType.class);
+        for (AgeType ageType : ageTypes) {
+            paxCounts.merge(ageType, 1, Integer::sum);
+        }
+        ReservationPriceResult price = priceCalculator.calculate(
+                unitPrices, paxCounts, product.getDepositType(), product.getDepositAmount(), product.getDepositRate());
+
+        // 화면이 본 총액과 다르면 409 RESERVATION_PRICE_CHANGED
+        priceCalculator.verifyExpectedTotal(price.totalAmount(), request.expectedTotalAmount());
+
+        if (request.paymentPlan() == PaymentPlan.DEPOSIT) {
+            // 예약금이 총액 이상이면 나눠 낼 잔금이 없다
+            if (price.depositAmount() >= price.totalAmount()) {
+                throw BusinessException.invalidField("paymentPlan", "이 인원은 전액 결제만 할 수 있습니다.");
+            }
+
+            if (request.expectedDepositAmount() == null) {
+                throw BusinessException.invalidField("expectedDepositAmount", "예약금을 확인해 주세요.");
+            }
+            // 잔금 기한이 첫 입금 기한보다 늦지 않으면 예약금 방식을 고를 수 없다
+            if (!ReservationPaymentRule.canPayByDeposit(LocalDate.now(clock), departure.getDepartureDate(),
+                    product.getBalanceDueDays(), UNPAID_RELEASE_DAYS)) {
+                throw BusinessException.invalidField("paymentPlan", "이 출발일은 전액 결제만 할 수 있습니다.");
+            }
+            // 화면이 본 예약금과 다르면 409
+            if (request.expectedDepositAmount() != price.depositAmount()) {
+                throw new BusinessException(ReservationErrorCode.RESERVATION_PRICE_CHANGED);
+            }
+        }
+        // TODO 국내 상품 기준 금액 이하인데 DEPOSIT이면 400(paymentPlan) — #94 결정 뒤
+
+
+        // 4. 입금 기한을 정하고 예약·여행자를 저장한다
+        LocalDate today = LocalDate.now(clock);
+        LocalDate departureDate = departure.getDepartureDate();
+        Instant depositDueAt = endOfDay(ReservationPaymentRule.depositDueDate(today, departureDate, UNPAID_RELEASE_DAYS));
+        Instant balanceDueAt = request.paymentPlan() == PaymentPlan.DEPOSIT
+                ? endOfDay(ReservationPaymentRule.balanceDueDate(departureDate, product.getBalanceDueDays()))
+                : null;
+
+        // 여행자마다 계산에 쓴 1인 가격을 붙인다(가격 스냅샷)
+        List<ReservationSaveCommand.Traveler> travelers = request.travelers().stream()
+                .map(t -> new ReservationSaveCommand.Traveler(
+                        t.ageType(), t.name(), t.birthDate(), t.gender(), t.phone(), t.email(),
+                        price.unitPrices().get(t.ageType())))
+                .toList();
+
+        // shortcut: 예약번호가 겹치면(하루 32^6가지 중) UK 제약으로 커밋이 실패한다. 신청이 많아지면 다시 만들어 저장하게 바꾼다
+        // TODO 현금영수증 신청 여부(cashReceiptRequested) 저장 — 저장 칸은 #97(jbjsw0716)과 맞춘 뒤
+        String reservationNo = newReservationNo(today);
+        long reservationId = reservationService.saveReservation(new ReservationSaveCommand(
+                reservationNo, departure.getId(), request.paymentPlan(),
+                request.bookerName(), request.bookerPhone(), request.bookerEmail(),
+                price.totalAmount(), price.depositAmount(), depositDueAt, balanceDueAt,
+                request.customerRequest(), travelers));
+
+        // 5. TODO 약관 동의 확인·기록 — 약관 표·Service가 아직 없다(ksw1748 님에게 요청)
+        //    termsService.recordAgreements(reservationId, product.getRegionType(), request.agreedTermIds());
+
+        // 6. 첫 상태 이력
+        reservationService.saveInitialStatusHistory(reservationId);
+        return new Applied(reservationId, reservationNo);
+    }
+    /** 예약번호 IE-YYMMDD-XXXXXX를 만든다(reservation.md 1.1) */
+    private String newReservationNo(LocalDate today) {
+        StringBuilder no = new StringBuilder("IE-").append(today.format(NO_DATE)).append('-');
+        for (int i = 0; i < 6; i++) {
+            no.append(NO_CHARS.charAt(RANDOM.nextInt(NO_CHARS.length())));
+        }
+        return no.toString();
+    }
+
+    /** 그 날짜의 23:59:59(한국 시각)를 돌려준다 — 입금 기한(reservation.md 1.5) */
+    private static Instant endOfDay(LocalDate date) {
+        return date.atTime(23, 59, 59).atZone(KoreaTime.ZONE).toInstant();
+    }
+}
