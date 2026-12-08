@@ -121,9 +121,9 @@ public class AdminUser extends BaseTimeEntity {
         return canLogin() && this.sessionVersion == sessionVersion;
     }
 
-    /** 세션에 담을 로그인 정보 — 지금의 판 번호를 담는다. */
-    public LoginAdmin toLoginAdmin() {
-        return new LoginAdmin(id, loginId, name, sessionVersion);
+    /** 세션에 담을 로그인 정보 — 지금의 판 번호와 이 로그인 시각을 담는다(member.md 1.1 절대 수명은 이 시각부터 센다). */
+    public LoginAdmin toLoginAdmin(Instant loggedInAt) {
+        return new LoginAdmin(id, loginId, name, sessionVersion, loggedInAt);
     }
 
     /** 로그인 성공을 적는다: 틀린 횟수 0, 잠금 풀기, 마지막 로그인 시각. */

@@ -96,7 +96,7 @@ public class AdminAuthService {
             return new LoginResult(LoginOutcome.WRONG_PASSWORD, null);
         }
         admin.recordLoginSuccess(now);
-        return new LoginResult(LoginOutcome.SUCCESS, admin.toLoginAdmin());
+        return new LoginResult(LoginOutcome.SUCCESS, admin.toLoginAdmin(now));
     }
 
     /**
@@ -135,7 +135,9 @@ public class AdminAuthService {
             return PasswordChangeResult.invalid(AdminPasswordRule.SAME_AS_CURRENT);
         }
         admin.changePassword(passwordEncoder.encode(newPassword));
-        return new PasswordChangeResult(PasswordChangeOutcome.CHANGED, admin.toLoginAdmin(), null);
+        // 로그인 시각은 이어받는다 — 비밀번호 바꾸기는 다시 로그인하는 것이 아니라서 세션의 절대 수명을 늘리지 않는다(member.md 1.1).
+        return new PasswordChangeResult(
+                PasswordChangeOutcome.CHANGED, admin.toLoginAdmin(loginAdmin.getLoggedInAt()), null);
     }
 
     /** 이 관리자의 이 판 번호 세션을 아직 쓸 수 있는지 본다(member.md 1.4·1.5). 행을 잠그지 않고 번호로 다시 읽는다. */

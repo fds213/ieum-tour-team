@@ -8,6 +8,7 @@ import com.ieumtour.member.service.AdminSessionFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,12 +35,14 @@ import tools.jackson.databind.json.JsonMapper;
  *       {@code member/service/AdminAuthenticationProvider}가 한다(빈으로 두면 Spring Security가 저절로 쓴다 — 여기서 또 넣지
  *       않는다). 맞으면 서버 세션에 로그인 정보({@code LoginAdmin})를 담고 브라우저는 세션 쿠키(JSESSIONID)를 받는다.
  *       로그아웃: {@code POST /api/admin/logout}.
- *   <li>관리자 API 요청마다 {@code AdminSessionFilter}가 계정을 다시 읽어, 사용 중지·판 번호가 바뀐 세션은 끝내고(401) 임시 비밀번호를
- *       바꾸기 전이면 막는다(403 ADMIN_PASSWORD_CHANGE_REQUIRED).
+ *   <li>관리자 API 요청마다 {@code AdminSessionFilter}가 로그인한 지 12시간이 지난 세션을 끝내고(401), 계정을 다시 읽어 사용 중지·판
+ *       번호가 바뀐 세션도 끝내며(401), 임시 비밀번호를 바꾸기 전이면 막는다(403 ADMIN_PASSWORD_CHANGE_REQUIRED).
  *   <li>로그인이 필요하면 401, 권한이 없으면 403을 공통 응답 형식으로 보낸다. 로그인 화면으로 넘기지(redirect) 않는다 —
  *       화면은 React가 그린다.
  *   <li>CSRF: 세션 쿠키로 로그인하므로 막는다. 서버가 {@code XSRF-TOKEN} 쿠키를 주고, 화면은 GET이 아닌 요청에 그 값을
  *       {@code X-XSRF-TOKEN} 머리글로 함께 보낸다.
+ *   <li>쿠키: 세션 쿠키와 {@code XSRF-TOKEN} 쿠키 모두 {@code SameSite=Lax}이고, https로 받은 요청이면 {@code Secure}다. 세션 쿠키의
+ *       값과 https 판단(앞단 뒤에서 {@code X-Forwarded-Proto})은 application.yml 의 {@code server.…} 설정이 정한다(member.md 1.1).
  * </ul>
  *
  * <p>Legacy와 다른 점: security-context.xml 의 {@code <security:http>}를 Java 메서드로 쓴다. 로그인 성공·실패 때 JSP 화면으로
@@ -51,6 +54,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class SecurityConfig {
 
     private final JsonMapper jsonMapper;
+    private final Clock clock;
 
     /**
      * 주소별 권한, 로그인·로그아웃, 세션 확인 필터, 401·403 응답, CSRF를 정한다. {@code AdminAuthService}는 생성자가 아니라 여기서
@@ -71,11 +75,16 @@ public class SecurityConfig {
                 .permitAll());
 
         // CSRF 토큰을 담는 쿠키(XSRF-TOKEN) 저장소. csrf.spa()가 쓰는 것과 같은 설정이고, 로그아웃 때 새 토큰을 주려고 직접 만든다.
+        // 화면 스크립트가 값을 읽어 머리글에 넣으므로 HttpOnly가 아니다. SameSite는 세션 쿠키(application.yml)와 같게 Lax로 둔다.
+        // Secure는 따로 정하지 않는다 — 저장소가 요청이 https일 때만 붙인다.
         CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfTokenRepository.setCookieCustomizer(cookie -> cookie.sameSite("Lax"));
 
-        // 로그아웃은 XSRF-TOKEN 쿠키를 지운다. 화면이 GET 없이 바로 다시 로그인해도 403이 나지 않게 새 토큰을 같이 준다.
+        // 로그아웃은 서버 세션을 끝내고 XSRF-TOKEN 쿠키를 지운다. 화면이 GET 없이 바로 다시 로그인해도 403이 나지 않게 새 토큰을 같이
+        // 준다. 브라우저의 세션 쿠키(JSESSIONID — 이름을 바꾸는 설정은 없다)도 지운다. 세션을 찾지 못한 로그아웃에서도 지운다.
         http.logout(logout -> logout
                 .logoutUrl("/api/admin/logout")
+                .deleteCookies("JSESSIONID")
                 .logoutSuccessHandler((request, response, authentication) -> {
                     csrfTokenRepository.saveToken(csrfTokenRepository.generateToken(request), request, response);
                     write(response, HttpStatus.OK, ApiResponse.ok());
@@ -86,7 +95,7 @@ public class SecurityConfig {
                 .accessDeniedHandler((request, response, e) -> writeError(response, CommonErrorCode.FORBIDDEN)));
 
         // 관리자 권한으로 통과한 요청만 보도록 주소별 권한 확인 뒤에 둔다. 빈이 아니라 여기서 만든다(AdminSessionFilter 주석).
-        http.addFilterAfter(new AdminSessionFilter(adminAuthService, this::writeError), AuthorizationFilter.class);
+        http.addFilterAfter(new AdminSessionFilter(adminAuthService, clock, this::writeError), AuthorizationFilter.class);
 
         // 로그인 뒤 원래 화면 주소로 돌려보내는 기능(서버가 화면을 그릴 때 쓰던 것)은 쓰지 않는다.
         http.requestCache(cache -> cache.disable());

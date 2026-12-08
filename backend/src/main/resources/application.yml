@@ -30,12 +30,21 @@ server:
   # 못하게 한다. 다른 기기에서 받아야 하는 서버(시연·운영)는 예시 데이터(db/*_sample.sql) 없이 만든 DB로 열고 .env 에
   # SERVER_ADDRESS=0.0.0.0 을 적는다. 그 서버의 첫 관리자를 만드는 법은 아직 정하지 않았다(이슈 #47).
   address: ${SERVER_ADDRESS:127.0.0.1}
+  # HTTPS를 받는 앞단(nginx 등) 뒤에서 돌 때, 앞단이 보낸 X-Forwarded-Proto·X-Forwarded-For 머리글로 요청이 https로 왔는지와
+  # 접속한 곳을 본다. 그래야 https로 받은 요청의 세션 쿠키·CSRF 쿠키에 Secure가 붙는다(docs/api/member.md 1.1).
+  # native는 서버(Tomcat)가 사설망 주소(127.x·10.x·172.16–31.x·192.168.x 등 — 도커 안쪽)에서 온 머리글만 믿는다.
+  # 앞단 없이 http로 여는 로컬 개발(Vite 프록시)은 이 머리글을 보내지 않아 Secure가 붙지 않는다.
+  forward-headers-strategy: native
   servlet:
     session:
       # 개발 도구(devtools)가 켜는 「서버를 다시 켜도 로그인 세션 유지」를 끈다. 이 기능은 임시 폴더(Windows는 %TEMP% 아래)를 쓰는데,
       # 그 폴더를 관리자 권한으로 한 번 만든 PC에서는 보통 권한으로 켤 때 서버가 「is not owned by」로 멈춘다.
       # 대신 서버가 다시 켜지면 관리자 화면에 다시 로그인한다.
       persistent: false
+      cookie:
+        # 다른 사이트가 보낸 요청(숨긴 폼 제출 등)에는 세션 쿠키를 싣지 않는다 — CSRF 토큰 다음의 두 번째 방어선이다.
+        # 다른 사이트의 링크를 눌러 들어오는 GET에는 실린다(Lax). XSRF-TOKEN 쿠키도 같게 한다(SecurityConfig).
+        same-site: lax
 
 # 실행되는 SQL을 보고 싶으면 아래 두 줄의 주석을 푼다(커밋하지 않는다). 둘째 줄은 SQL에 넣는 값까지 찍어 비밀번호 해시 같은 값도
 # 로그에 남으니, 그 로그를 남에게 보내지 않는다.
