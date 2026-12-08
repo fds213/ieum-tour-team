@@ -178,6 +178,8 @@ class AdminReservationApiTest {
 
         assertThat(jdbc.queryForList("select price from reservation_traveler where reservation_id = ? order by price",
                 Long.class, id)).containsExactly(50000L, 500000L);
+        assertThat(jdbc.queryForList("select email from reservation_traveler where reservation_id = ? order by price",
+                String.class, id)).containsExactly(null, "adult@example.test");
         var history = jdbc.queryForMap("""
                 select field, from_value, to_value, changed_by_type, changed_by_id
                 from reservation_status_history where reservation_id = ?
@@ -228,6 +230,6 @@ class AdminReservationApiTest {
                 List.of(new Traveler(AgeType.ADULT, "가짜 여행자", LocalDate.of(1985, 3, 2), Gender.FEMALE,
                                 "01099991234", "adult@example.test", 500000),
                         new Traveler(AgeType.INFANT, "가짜 유아", LocalDate.of(2025, 5, 1), Gender.MALE,
-                                "01099991234", "infant@example.test", 50000)));
+                                "01099991234", null, 50000)));
     }
 }
