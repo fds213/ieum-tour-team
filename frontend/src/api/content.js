@@ -32,7 +32,7 @@ export function getSiteSettings() {
 
 /**
  * 지금 시행 중인 약관. 종류마다 한 판씩, 서버가 정한 순서로(약관·방침 C-41, 예약 신청서 C-10).
- * 응답(Term[]): id, termsType("SERVICE" 등), title, version("2026-11-01 판"), effectiveAt, contentHtml,
+ * 응답(TermResponse[]): id, termsType("SERVICE" 등), title, version("2026-11-01 판"), effectiveAt, contentHtml,
  *   required, agreeAtBooking, appliesTo("ALL"·"DOMESTIC"·"OVERSEAS"), listed(C-41 에 싣는지)
  */
 export function getTerms() {
