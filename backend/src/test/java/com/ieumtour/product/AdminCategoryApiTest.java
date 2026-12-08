@@ -168,6 +168,22 @@ class AdminCategoryApiTest {
     }
 
     @Test
+    @DisplayName("parentId 칸을 빼고 보내면 최상위로 옮기지 않고 400이다(만들기·고치기 모두)")
+    void missingParentIdKey() throws Exception {
+        send(put("/api/admin/categories/12"), "{\"name\": \"제주도\", \"visible\": true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        send(post("/api/admin/categories"), "{\"name\": \"남부\", \"visible\": true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+
+        assertThat(jdbc.queryForMap("select name, parent_id from category where id = 12"))
+                .containsEntry("name", "제주")
+                .containsEntry("parent_id", 1L);
+        assertThat(jdbc.queryForObject("select count(*) from category", Long.class)).isEqualTo(7L);
+    }
+
+    @Test
     @DisplayName("없는 카테고리를 고치면 404")
     void updateNotFound() throws Exception {
         send(put("/api/admin/categories/999"), "{\"name\": \"없음\", \"parentId\": 1, \"visible\": true}")
