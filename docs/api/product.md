@@ -17,10 +17,10 @@
 | [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 명세 |
 | [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 명세 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
-| [`POST /api/admin/categories`](#a-16-카테고리-등록--post-apiadmincategories) | A-16 | 명세 |
-| [`PUT /api/admin/categories/{id}`](#a-16-카테고리-수정--put-apiadmincategoriesid) | A-16 | 명세 |
-| [`PATCH /api/admin/categories/order`](#a-16-카테고리-순서-바꾸기--patch-apiadmincategoriesorder) | A-16 | 명세 |
-| [`DELETE /api/admin/categories/{id}`](#a-16-카테고리-삭제--delete-apiadmincategoriesid) | A-16 | 명세 |
+| [`POST /api/admin/categories`](#a-16-카테고리-등록--post-apiadmincategories) | A-16 | 서버 |
+| [`PUT /api/admin/categories/{id}`](#a-16-카테고리-수정--put-apiadmincategoriesid) | A-16 | 서버 |
+| [`PATCH /api/admin/categories/order`](#a-16-카테고리-순서-바꾸기--patch-apiadmincategoriesorder) | A-16 | 서버 |
+| [`DELETE /api/admin/categories/{id}`](#a-16-카테고리-삭제--delete-apiadmincategoriesid) | A-16 | 서버 |
 | [`GET /api/admin/departures`](#a-20-출발일-목록--get-apiadmindepartures) | A-20 | 서버 |
 | [`PATCH /api/admin/departures/{id}/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus) | A-20 | 서버 |
 | [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 서버 |
@@ -921,7 +921,7 @@
 |---|---|
 | 화면 | A-16 카테고리 관리 (「+ 최상위 추가」·「+ 하위 추가」) |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -964,7 +964,7 @@
 |---|---|
 | 화면 | A-16 카테고리 관리 (수정 칸의 「저장」) |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -994,7 +994,7 @@
 |---|---|
 | 화면 | A-16 카테고리 관리 (나무에서 끌어 놓기) |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -1029,7 +1029,7 @@
 |---|---|
 | 화면 | A-16 카테고리 관리 (수정 칸의 「삭제」) |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
