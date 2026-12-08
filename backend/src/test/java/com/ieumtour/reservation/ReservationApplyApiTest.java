@@ -13,6 +13,7 @@ import com.ieumtour.support.TestcontainersConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -75,6 +76,29 @@ class ReservationApplyApiTest {
                         .contentType(MediaType.APPLICATION_JSON).content(VALID.replace("500000", "499999"))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("RESERVATION_PRICE_CHANGED"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"20, OPEN", "5, CLOSED"})
+    @DisplayName("숨긴 상품의 출발건은 만석이거나 마감이어도 404 DEPARTURE_NOT_FOUND다")
+    void rejectsHiddenProductBeforeSeatCheck(int reservedPax, String departureStatus) throws Exception {
+        jdbc.update("update travel_departure set reserved_pax = ?, status = ? where id = 4003",
+                reservedPax, departureStatus);
+        String request = VALID.replace("\"departureId\": 4001", "\"departureId\": 4003");
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(request)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 출발건은 404 DEPARTURE_NOT_FOUND다")
+    void rejectsUnknownDeparture() throws Exception {
+        String request = VALID.replace("\"departureId\": 4001", "\"departureId\": 9999");
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(request)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_FOUND"));
     }
 
     @ParameterizedTest

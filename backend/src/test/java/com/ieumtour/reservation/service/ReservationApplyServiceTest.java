@@ -134,7 +134,7 @@ class ReservationApplyServiceTest {
     }
 
     @Test
-    @DisplayName("숨긴 상품의 출발건이면 DEPARTURE_NOT_FOUND이고 좌석을 되돌린다")
+    @DisplayName("숨긴 상품의 출발건이면 좌석을 확보하기 전에 DEPARTURE_NOT_FOUND로 거절한다")
     void rejectsHiddenProduct() {
         assertError(() -> service.apply(request(4003L, PaymentPlan.FULL, TOTAL, null, adultsAndChild())),
                 ProductErrorCode.DEPARTURE_NOT_FOUND, null);

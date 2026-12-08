@@ -3,7 +3,10 @@ package com.ieumtour.reservation.service;
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.content.service.TermService;
-import com.ieumtour.product.entity.*;
+import com.ieumtour.product.entity.AgeType;
+import com.ieumtour.product.entity.Departure;
+import com.ieumtour.product.entity.Product;
+import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.service.DepartureSeatService;
 import com.ieumtour.product.service.ProductErrorCode;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
@@ -47,18 +50,20 @@ public class ReservationApplyService {
     /** 신청 결과. Controller가 커밋 뒤 이 id로 조회 토큰을 발급하고, 예약번호를 응답에 담는다 */
     public record Applied(long reservationId, String reservationNo) { }
 
-    /** 고객 예약 신청(C-10): 좌석 확보부터 첫 상태 이력까지 한 트랜잭션으로 처리한다 */
+    /** 고객 예약 신청(C-10): 상품 공개 확인부터 첫 상태 이력까지 한 트랜잭션으로 처리한다 */
     @Transactional
     public Applied apply(ReservationCreateRequest request) {
-        //좌석 확보 — 실패하면 409
-        departureSeatService.occupySeats(request.departureId(), request.travelers().size());
-
-        //상품이 판매 중이고 보이는지 확인
+        // 비공개 상품의 좌석 상태를 알리지 않도록 상품 공개 여부부터 확인한다.
         Departure departure = reservationRepository.findDeparture(request.departureId());
+        if (departure == null) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
+        }
         Product product = departure.getProduct();
         if (product.getStatus() != ProductStatus.ON_SALE || !product.isVisible()) {
             throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
         }
+
+        departureSeatService.occupySeats(departure.getId(), request.travelers().size());
 
         //출발건 가격표를 읽고, 여행자 연령이 모두 가격표에 있는지 여행자 순서대로 확인
         Map<AgeType, Long> unitPrices = departureSeatService.getUnitPrices(departure.getId());
