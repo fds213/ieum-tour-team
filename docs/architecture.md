@@ -132,10 +132,10 @@ flowchart LR
 
 - 오류 응답의 모양은 하나다. 컨트롤러·서비스에서 난 오류는 `GlobalExceptionHandler`가, 로그인·권한 오류(401·403)는 보안 필터(`SecurityConfig`)가 같은 모양으로 쓴다. 영역마다 `ErrorCode`를 구현한 enum(`ProductErrorCode`)을 두고, 서비스는 `BusinessException`을 던지기만 한다. 여러 영역이 같이 쓰는 코드는 `CommonErrorCode`(`INVALID_INPUT`·`UNAUTHORIZED`·`FORBIDDEN` 등)다.
 - 날짜·시각: DB `timestamptz` → 엔티티 `Instant` → 응답 `OffsetDateTime`(`+09:00`, `KoreaTime.toApi`). "오늘·지금"은 주입한 `Clock`(한국 시간, `ClockConfig`)으로 정해 시험에서 시계를 고정한다.
-- 로그인: Spring Security 세션 방식이다. `POST /api/admin/login`(JSON이 아니라 폼 값 `username`·`password`, CSRF 머리글 필요)이 맞으면 서버 세션에 로그인 정보를 담고 브라우저는 세션 쿠키를 받는다. 로그아웃은 `POST /api/admin/logout`. 오류 코드·실패 잠금·첫 로그인 비밀번호 바꾸기는 [api/member.md](api/member.md) 1장.
+- 로그인: Spring Security 세션 방식이다. `POST /api/admin/login`(JSON이 아니라 폼 값 `username`·`password`, CSRF 머리글 필요)이 맞으면 서버 세션에 로그인 정보를 담고 브라우저는 세션 쿠키를 받는다. 로그아웃은 `POST /api/admin/logout`(세션을 끝내고 세션 쿠키를 지운다). 오류 코드·실패 잠금·첫 로그인 비밀번호 바꾸기는 [api/member.md](api/member.md) 1장.
 - 권한: `/api/admin/**`는 관리자 역할만 통과한다. 로그인하지 않았으면 `401`, 권한이 없으면 `403`을 공통 응답 JSON으로 돌려준다. 데이터마다 다른 권한(내 예약 등)은 Service에서 확인한다.
-- CSRF: 서버가 `XSRF-TOKEN` 쿠키를 주고, 화면은 GET이 아닌 요청에 그 값을 `X-XSRF-TOKEN` 머리글로 보낸다. 세션 쿠키로 로그인하므로 CSRF 보호를 끄지 않는다. 다만 올린 그림 읽기(`GET`·`HEAD /files/**`)는 누구나 같이 담아 두는 응답이라 이 쿠키를 붙이지 않는다(`SecurityConfig`의 `fileFilterChain`).
-- 로그인 확인은 관리자 계정 표(ADMIN_USER)를 읽는다(`member/service/AdminAuthenticationProvider`). 관리자 API 요청마다 계정을 다시 읽어 사용 중지·비밀번호 초기화·역할이 바뀐 세션을 끝내고(`401`), 임시 비밀번호를 바꾸기 전에는 비밀번호 바꾸기·내 정보·로그아웃 밖을 막는다(`403 ADMIN_PASSWORD_CHANGE_REQUIRED`) — `AdminSessionFilter`, 이슈 #47.
+- CSRF: 서버가 `XSRF-TOKEN` 쿠키를 주고, 화면은 GET이 아닌 요청에 그 값을 `X-XSRF-TOKEN` 머리글로 보낸다. 세션 쿠키로 로그인하므로 CSRF 보호를 끄지 않는다. 세션 쿠키와 이 쿠키는 `SameSite=Lax`이고, https로 받은 요청이면 `Secure`다 — HTTPS를 받는 앞단 뒤에서는 앞단이 덮어써 넘긴 `X-Forwarded-Proto`로 본다(`server.forward-headers-strategy: native`, [api/member.md](api/member.md) 1.1). 다만 올린 그림 읽기(`GET`·`HEAD /files/**`)는 누구나 같이 담아 두는 응답이라 이 쿠키를 붙이지 않는다(`SecurityConfig`의 `fileFilterChain`).
+- 로그인 확인은 관리자 계정 표(ADMIN_USER)를 읽는다(`member/service/AdminAuthenticationProvider`). 관리자 API 요청마다 로그인한 지 12시간이 지난 세션을 끝내고(`401`, 절대 수명), 계정을 다시 읽어 사용 중지·비밀번호 초기화·역할이 바뀐 세션도 끝내고(`401`), 임시 비밀번호를 바꾸기 전에는 비밀번호 바꾸기·내 정보·로그아웃 밖을 막는다(`403 ADMIN_PASSWORD_CHANGE_REQUIRED`) — `AdminSessionFilter`, 이슈 #47.
 
 ## 4. 데이터
 
@@ -201,6 +201,8 @@ flowchart LR
 - 화면은 빌드하면 정적 파일(HTML·JS)만 남는다. 어디서 내줄지, 화면과 API를 한 도메인에 묶을지는 배포를 정할 때 정한다.
 - 서버는 국내 지역 [가정: 개인정보 국외 이전 고지를 피한다], DB는 매일 자동 백업([requirements.md](requirements.md) 6장).
 - 올린 그림은 서버 디스크의 폴더(`FILE_STORAGE_DIR`)에 있다. 서버를 새로 만들거나 여러 대로 늘릴 때는 그 폴더를 옮기거나 오브젝트 스토리지로 바꾸고, DB와 함께 백업한다(7장).
+- HTTPS를 어디서 받을지 정하면, 그 주소로 관리자 로그인을 해 보고 응답의 세션 쿠키(`JSESSIONID`)와 CSRF 쿠키(`XSRF-TOKEN`)에 `Secure`가 붙는지 브라우저 개발자 도구에서 확인한다. 서버는 사설망 주소(도커 안쪽 등)에서 온 앞단의 `X-Forwarded-Proto`로 https인지 보므로([api/member.md](api/member.md) 1.1) 앞단을 어떻게 두느냐에 따라 달라진다. 지금 `frontend/nginx.conf`는 80번(http)만 받고 이 머리글을 자기가 받은 방식(`$scheme`)으로 덮어써 넘긴다. 그래서 nginx 설정을 고쳐 HTTPS를 직접 받게 하면 붙고, nginx 앞에 HTTPS를 받는 곳을 하나 더 두면 nginx가 `http`로 넘겨 붙지 않는다.
+- 앞에 하나 더 두는 구성을 고르면, [api/member.md](api/member.md) 1.1이 앞단에 맡긴 일(브라우저가 보낸 `X-Forwarded-Proto`를 덮어써 넘기기)은 가장 바깥 HTTPS 앞단이 하고, nginx는 그 값을 이어 넘기되 그 앞단에서만 닿게 막는다. 밖에서 nginx에 바로 닿으면 이 머리글을 꾸며 보낼 수 있다.
 
 ## 7. 아직 정하지 않은 것
 
