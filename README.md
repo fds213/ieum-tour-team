@@ -44,6 +44,7 @@
 
 - 개발(`dev`, DB + 서버 + 화면 소스 마운트): `./docker-up.sh dev`
 - 운영(`prod`, 예시 데이터 제외 DB + jar 서버 + Nginx 화면): `./docker-up.sh prod` (`.env`에 `PROD_DB_PASSWORD` 필요)
+- Windows(Git Bash 없이): `docker-up.bat`을 두 번 눌러 `dev`·`prod`를 선택하거나 `docker-up.bat dev` / `docker-up.bat prod` 실행
 - 내리기: `docker compose --profile dev down` 또는 `docker compose --profile prod down` (볼륨까지 지우려면 뒤에 `-v` 추가)
 
 ## 협업 흐름
