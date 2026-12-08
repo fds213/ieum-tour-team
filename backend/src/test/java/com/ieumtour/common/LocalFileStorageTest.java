@@ -80,7 +80,7 @@ class LocalFileStorageTest {
             "html, 그림.png",
             "short, 그림.jpg"
     })
-    @DisplayName("확장자와 내용이 다르거나 받지 않는 형식이면 400 INVALID_IMAGE이고 아무것도 쓰지 않는다")
+    @DisplayName("확장자와 내용이 다르거나 받지 않는 형식이면 400 INVALID_IMAGE이고, 아무것도 쓰지 않고 스트림은 닫는다")
     void rejectsMismatchedImage(String content, String filename) throws IOException {
         LocalFileStorage storage = new LocalFileStorage(dir.toString());
         byte[] bytes = switch (content) {
@@ -90,9 +90,18 @@ class LocalFileStorageTest {
             default -> new byte[] {(byte) 0xFF, (byte) 0xD8};
         };
 
-        assertThatThrownBy(() -> storage.save(new ByteArrayInputStream(bytes), filename))
+        boolean[] closed = {false};
+        InputStream in = new ByteArrayInputStream(bytes) {
+            @Override
+            public void close() {
+                closed[0] = true;
+            }
+        };
+
+        assertThatThrownBy(() -> storage.save(in, filename))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(CommonErrorCode.INVALID_IMAGE);
+        assertThat(closed[0]).as("거절해도 받은 스트림을 닫는다").isTrue();
         try (var files = Files.list(dir)) {
             assertThat(files).isEmpty();
         }

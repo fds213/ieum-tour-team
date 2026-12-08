@@ -181,7 +181,7 @@ function notifyAdminAuthError(error) {
 
 /**
  * CSRF 토큰. 서버가 준 XSRF-TOKEN 쿠키 값을 GET 이 아닌 요청의 X-XSRF-TOKEN 머리글로 보낸다(서버 SecurityConfig).
- * 쿠키는 서버가 아무 요청에나 붙여 준다. 아직 받은 적이 없으면 GET /api/ping 을 한 번 불러 받는다.
+ * 쿠키는 서버가 API 요청마다 붙여 준다(올린 그림 /files/… 에는 붙이지 않는다). 아직 받은 적이 없으면 GET /api/ping 을 한 번 불러 받는다.
  */
 async function csrfToken() {
   let token = readCookie('XSRF-TOKEN')

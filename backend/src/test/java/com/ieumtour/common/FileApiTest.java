@@ -82,6 +82,20 @@ class FileApiTest {
     }
 
     @Test
+    @DisplayName("HEAD 로 물어도 쿠키를 붙이지 않는다")
+    void headWithoutCookie() throws Exception {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 1, 2, 3};
+        String name = fileStorage.save(new ByteArrayInputStream(png), "바다.png");
+
+        HttpResponse<Void> response = http.send(
+                HttpRequest.newBuilder(uri(fileStorage.url(name))).method("HEAD", HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.discarding());
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+    }
+
+    @Test
     @DisplayName("없는 그림·저장 이름이 아닌 주소·허용하지 않은 형식은 404 NOT_FOUND")
     void notFound() throws Exception {
         Files.writeString(dir.resolve("0b9f1c2e-0000-4000-8000-000000000000.svg"), "<svg/>");

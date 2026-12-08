@@ -25,6 +25,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -56,14 +57,17 @@ public class SecurityConfig {
     private final JsonMapper jsonMapper;
 
     /**
-     * 올린 그림 읽기({@code GET /files/**}, common/controller/FileController)는 아래 설정보다 먼저 따로 본다. 로그인 없이
+     * 올린 그림 읽기({@code GET·HEAD /files/**}, common/controller/FileController)는 아래 설정보다 먼저 따로 본다. 로그인 없이
      * 누구나 읽고, CSRF 쿠키를 붙이지 않는다 — 누구나 같이 담아 두는(public) 응답이라 사람마다 다른 쿠키(XSRF-TOKEN)를 붙이면
      * 중간 저장소(CDN 등)를 거쳐 남에게 그대로 간다. 아래 설정의 {@code csrf.spa()}는 요청마다 토큰을 꺼내 쿠키를 쓰므로 따로 둔다.
      */
     @Bean
     @Order(1)
     SecurityFilterChain fileFilterChain(HttpSecurity http) throws Exception {
-        http.securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/files/**"))
+        // HEAD 도 같은 응답 머리글로 답하므로 같이 본다
+        http.securityMatcher(new OrRequestMatcher(
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/files/**"),
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.HEAD, "/files/**")))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .csrf(csrf -> csrf.disable())
                 .requestCache(cache -> cache.disable());

@@ -44,22 +44,29 @@ public class LocalFileStorage implements FileStorage {
         this.root = path.toAbsolutePath().normalize();
     }
 
-    /** 확장자와 앞 바이트로 형식을 확인하고 새 UUID 이름으로 저장한다. 쓰다 실패하면 반쯤 쓴 파일을 지운다. */
+    /**
+     * 확장자와 앞 바이트로 형식을 확인하고 새 UUID 이름으로 저장한다. 쓰다 실패하면 반쯤 쓴 파일을 지운다. 받은 스트림은
+     * 거절할 때도 닫는다(Windows는 열린 임시 파일을 지우지 못한다).
+     */
     @Override
     public String save(InputStream content, String originalFilename) {
-        byte[] head = readHead(content);
-        ImageType type = ImageType.detect(head)
-                .filter(detected -> ImageType.fromFilename(originalFilename).filter(detected::equals).isPresent())
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_IMAGE));
-        String name = UUID.randomUUID() + "." + type.extension();
-        Path target = root.resolve(name);
-        try (InputStream whole = new SequenceInputStream(new ByteArrayInputStream(head), content)) {
-            Files.createDirectories(root);
-            // 같은 이름이 있으면 덮지 않고 실패한다(UUID라 겹칠 일은 없다).
-            Files.copy(whole, target);
-            return name;
+        try (content) {
+            byte[] head = content.readNBytes(HEAD);
+            ImageType type = ImageType.detect(head)
+                    .filter(detected -> ImageType.fromFilename(originalFilename).filter(detected::equals).isPresent())
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_IMAGE));
+            String name = UUID.randomUUID() + "." + type.extension();
+            Path target = root.resolve(name);
+            try {
+                Files.createDirectories(root);
+                // 같은 이름이 있으면 덮지 않고 실패한다(UUID라 겹칠 일은 없다).
+                Files.copy(new SequenceInputStream(new ByteArrayInputStream(head), content), target);
+                return name;
+            } catch (IOException e) {
+                deleteQuietly(target);
+                throw e;
+            }
         } catch (IOException e) {
-            deleteQuietly(target);
             throw new UncheckedIOException("그림을 저장하지 못했습니다.", e);
         }
     }
@@ -94,15 +101,6 @@ public class LocalFileStorage implements FileStorage {
             return Optional.empty();
         }
         return Optional.of(root.resolve(name));
-    }
-
-    /** 형식을 가리려고 앞 바이트를 읽는다. 읽은 만큼은 저장할 때 앞에 다시 붙인다. */
-    private static byte[] readHead(InputStream content) {
-        try {
-            return content.readNBytes(HEAD);
-        } catch (IOException e) {
-            throw new UncheckedIOException("그림을 읽지 못했습니다.", e);
-        }
     }
 
     /** 실패 뒤 정리 — 지우다 또 실패해도 원래 오류를 덮지 않는다. */
