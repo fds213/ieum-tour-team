@@ -145,9 +145,9 @@ table {
  * 상품 상세(C-04)의 휴대폰 아래 띠(pages/product/ProductDetail.jsx 의 #mobile-booking-bar)는 화면 아래에 붙어 떠 있다.
  * 키보드로 띠 뒤의 단추·링크에 초점이 가면 브라우저가 그만큼 더 올려 보이게 한다 — 초점이 띠에 가려지지 않게.
  * 띠 한 줄은 약 4.3rem, 글자를 키워 두 줄이 되면 약 7rem 이라 넉넉히 잡는다(더 올라가는 것은 해가 없다).
- * 띠는 넓은 화면(64rem)부터 숨으므로 그 아래에서만 둔다.
+ * 띠는 넓은 화면(64rem)부터 숨고, 화면 높이가 32rem 아래면 붙지 않으므로(ProductDetail.module.css) 그때만 둔다.
  */
-@media (max-width: 63.99rem) {
+@media (max-width: 63.99rem) and (min-height: 32rem) {
   html:has(#mobile-booking-bar) {
     scroll-padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
   }

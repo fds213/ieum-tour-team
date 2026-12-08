@@ -33,6 +33,24 @@ export function selectedDeparture(departures, departureId, date) {
 }
 
 /**
+ * 일정에 날짜를 붙일 첫날과 끝날({ startDate, endDate }). 고르지 않았으면 undefined.
+ * 첫날: 고른 날짜(그날 출발편이 있을 때만 고른 것으로 본다), 날짜 없이 출발편만 골랐으면 그 출발일.
+ * 끝날: 귀국일 — 일정의 일차 수는 상품의 박·일과 달라도 저장되므로(docs/api/product.md A-14) 귀국일 뒤 일차에는 날짜를 붙이지 않는다.
+ * 출발편을 고르지 않았으면 그날 출발편 가운데 가장 이른 귀국일까지만 붙인다(어느 편이든 틀리지 않게).
+ */
+export function itineraryRange(departures, date, selected) {
+  const startDate = date ?? selected?.departureDate
+  if (!startDate) return undefined
+  const endDate =
+    selected?.returnDate ??
+    departures
+      .filter((d) => d.departureDate === startDate)
+      .map((d) => d.returnDate)
+      .sort()[0]
+  return { startDate, endDate }
+}
+
+/**
  * 상품의 고른 달·날짜·출발편과 그 달의 출발건을 돌려준다. 달이 바뀔 때마다 그 달의 출발건을 부른다.
  * searchParams 는 react-router 의 useSearchParams() 값.
  * 돌려주는 값: month · departures(불러오는 중이면 []) · loading · error · retry()(다시 부르기) · date · selected

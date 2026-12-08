@@ -14,7 +14,7 @@ import { REGION_TYPE_LABEL } from '../../utils/labels.js'
 import { idParam } from '../../utils/query.js'
 import { DepartureCalendar } from './DepartureCalendar.jsx'
 import styles from './ProductDetail.module.css'
-import { useBookingSelection } from './useBookingSelection.js'
+import { itineraryRange, useBookingSelection } from './useBookingSelection.js'
 
 // 상품 상세 화면. 주소의 상품 번호가 바뀌면(다른 상품으로 가면) key 로 화면을 새로 그려 이전 상품이 남지 않게 한다.
 function ProductDetail() {
@@ -89,8 +89,8 @@ function ProductView({ id }) {
 function ProductBody({ product, categories }) {
   const [searchParams] = useSearchParams()
   const booking = useBookingSelection(product, searchParams)
-  // 일정에 날짜를 붙일 첫날: 고른 날짜(그날 출발편이 있을 때만 고른 것으로 본다), 날짜 없이 출발편만 골랐으면 그 출발일
-  const startDate = booking.date ?? booking.selected?.departureDate
+  // 일정에 날짜를 붙일 첫날·끝날(귀국일)
+  const dateRange = itineraryRange(booking.departures, booking.date, booking.selected)
 
   return (
     <div className={styles.container}>
@@ -118,7 +118,7 @@ function ProductBody({ product, categories }) {
           <DepartureCalendar product={product} booking={booking} />
         </aside>
         <div className={styles.content}>
-          <Sections product={product} startDate={startDate} />
+          <Sections product={product} dateRange={dateRange} />
         </div>
       </div>
       <MobileBookingBar minPrice={product.minPrice} selected={booking.selected} />
@@ -255,8 +255,8 @@ function Summary({ product }) {
 }
 
 // 내용 탭: 상품정보 / 일정 / 포함·불포함 / 유의사항 / 취소규정. 내용이 없는 탭은 넣지 않는다. (후기는 P2)
-// startDate: 고른 출발일 — 있으면 일정의 일차마다 날짜를 붙인다
-function Sections({ product, startDate }) {
+// dateRange: 고른 출발일부터 귀국일까지 — 있으면 일정의 일차마다 날짜를 붙인다
+function Sections({ product, dateRange }) {
   const sections = [
     {
       id: 'info',
@@ -278,7 +278,7 @@ function Sections({ product, startDate }) {
       id: 'itinerary',
       title: '일정',
       show: product.itineraries.length > 0,
-      body: <Itinerary days={product.itineraries} startDate={startDate} />,
+      body: <Itinerary days={product.itineraries} dateRange={dateRange} />,
     },
     {
       id: 'included',
@@ -339,8 +339,8 @@ function Sections({ product, startDate }) {
   )
 }
 
-// 일차별 일정. startDate(고른 출발일)가 있으면 「N일차」 옆에 그날 날짜를 붙인다
-function Itinerary({ days, startDate }) {
+// 일차별 일정. dateRange(고른 출발일·귀국일)가 있으면 「N일차」 옆에 그날 날짜를 붙인다 — 귀국일 뒤 일차에는 붙이지 않는다
+function Itinerary({ days, dateRange }) {
   return (
     <ol className={styles.itinerary}>
       {days.map((day) => {
@@ -349,6 +349,7 @@ function Itinerary({ days, startDate }) {
           ['점심', day.mealLunch],
           ['저녁', day.mealDinner],
         ].filter(([, value]) => value)
+        const date = dateRange && addDays(dateRange.startDate, day.dayNo - 1)
         return (
           <li key={day.dayNo}>
             <span className={styles.dayNo} aria-hidden="true">
@@ -356,8 +357,8 @@ function Itinerary({ days, startDate }) {
             </span>
             <p className={styles.dayLabel}>
               {day.dayNo}일차
-              {startDate && (
-                <span className={`${styles.dayDate} num`}> · {formatShortDate(addDays(startDate, day.dayNo - 1))}</span>
+              {date && date <= dateRange.endDate && (
+                <span className={`${styles.dayDate} num`}> · {formatShortDate(date)}</span>
               )}
             </p>
             <h3>{day.title}</h3>

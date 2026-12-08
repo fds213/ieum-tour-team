@@ -314,6 +314,12 @@
     display: none;
   }
 }
+/* 화면 높이가 낮으면(가로로 눕히거나 크게 확대했을 때) 띠를 붙이지 않고 내용 끝에 둔다 — 위에 붙은 머리글·내용 바로가기와 함께 본문을 덮지 않게 */
+@media (max-height: 31.99rem) {
+  .bookingBar {
+    position: static;
+  }
+}
 .bookingBarPrice {
   line-height: 1.3;
 }
