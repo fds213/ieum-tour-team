@@ -19,7 +19,7 @@ public final class ReservationStatusPolicy {
     /** 취소요청 철회 시에는 이력에서 조회한 요청 직전 상태도 함께 받는다. */
     public static void requireAllowed(
             ReservationStatus current, ReservationStatus target, Actor actor, ReservationStatus beforeCancelRequest) {
-        boolean allowed = switch (actor) {
+        boolean allowed = current != null && target != null && actor != null && switch (actor) {
             case CUSTOMER -> (current == REQUESTED || current == CONFIRMED) && target == CANCEL_REQUESTED;
             case ADMIN -> switch (current) {
                 case REQUESTED -> target == CONFIRMED || target == REJECTED || target == CANCELLED;
