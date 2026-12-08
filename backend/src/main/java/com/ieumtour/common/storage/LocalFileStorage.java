@@ -95,12 +95,16 @@ public class LocalFileStorage implements FileStorage {
         return "/files/" + name;
     }
 
-    /** 저장 이름의 꼴이면 폴더 안의 경로, 아니면 빈 값. */
+    /** 저장 이름의 꼴이고 정리한 경로가 폴더 바로 안이면 그 경로, 아니면 빈 값(이름 검사에 더해 한 번 더 막는다). */
     private Optional<Path> pathOf(String name) {
         if (name == null || !NAME.matcher(name).matches()) {
             return Optional.empty();
         }
-        return Optional.of(root.resolve(name));
+        Path path = root.resolve(name).normalize();
+        if (!path.startsWith(root) || !root.equals(path.getParent())) {
+            return Optional.empty();
+        }
+        return Optional.of(path);
     }
 
     /** 실패 뒤 정리 — 지우다 또 실패해도 원래 오류를 덮지 않는다. */

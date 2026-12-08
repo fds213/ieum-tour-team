@@ -60,6 +60,7 @@ public class SecurityConfig {
      * 올린 그림 읽기({@code GET·HEAD /files/**}, common/controller/FileController)는 아래 설정보다 먼저 따로 본다. 로그인 없이
      * 누구나 읽고, CSRF 쿠키를 붙이지 않는다 — 누구나 같이 담아 두는(public) 응답이라 사람마다 다른 쿠키(XSRF-TOKEN)를 붙이면
      * 중간 저장소(CDN 등)를 거쳐 남에게 그대로 간다. 아래 설정의 {@code csrf.spa()}는 요청마다 토큰을 꺼내 쿠키를 쓰므로 따로 둔다.
+     * CSRF 보호는 끄지 않고 기본값(토큰을 쓸 때만 꺼냄)으로 둔다 — GET·HEAD 라 토큰을 쓰지 않으니 쿠키가 생기지 않는다.
      */
     @Bean
     @Order(1)
@@ -69,7 +70,6 @@ public class SecurityConfig {
                         PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/files/**"),
                         PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.HEAD, "/files/**")))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
-                .csrf(csrf -> csrf.disable())
                 .requestCache(cache -> cache.disable());
         return http.build();
     }
