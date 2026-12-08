@@ -100,10 +100,19 @@ public class AdminCategoryService {
         return toAdminCategory(category, children.stream().map(child -> toAdminCategory(child, List.of())).toList());
     }
 
-    /** 한 단계 안의 노출순서를 보낸 순서대로 1부터 다시 매기고, 바뀐 뒤의 전체 나무를 돌려준다. */
+    /**
+     * 한 단계 안의 노출순서를 보낸 순서대로 1부터 다시 매기고, 바뀐 뒤의 전체 나무를 돌려준다. 그 단계의 카테고리(상위가 있으면
+     * 상위까지)를 먼저 잠그고 읽는다 — 그사이 다른 관리자가 옮긴 카테고리를 옛 상위로 되돌리지 않고, 옮긴 결과를 보고 400을 낸다.
+     * 잠그기 전에 이 카테고리들을 읽지 않는다(먼저 읽으면 잠근 뒤에도 영속성 컨텍스트의 옛 값을 본다).
+     */
     @Transactional
     public List<AdminCategory> reorder(@Valid @NotNull AdminCategoryOrderRequest request, @NotNull @Positive Long adminId) {
-        Map<Long, Category> level = siblings(request.parentId()).stream()
+        Long parentId = request.parentId();
+        List<Category> locked = parentId == null
+                ? categoryRepository.findTopLevelForUpdate()
+                : categoryRepository.findWithChildrenForUpdate(parentId);
+        Map<Long, Category> level = locked.stream()
+                .filter(category -> !category.getId().equals(parentId))
                 .collect(Collectors.toMap(Category::getId, Function.identity()));
         List<Long> ids = request.categoryIds();
         if (ids.size() != level.size() || !level.keySet().equals(new HashSet<>(ids))) {

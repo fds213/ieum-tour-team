@@ -43,4 +43,17 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Category c where c.id in :ids order by c.id")
     List<Category> findAllByIdForUpdate(@Param("ids") Collection<Long> ids);
+
+    /**
+     * 한 상위 카테고리와 그 하위들을 번호 순으로 잠그고 읽는다(A-16 순서 바꾸기). 엔티티는 고친 칸만이 아니라 행 전체를 다시 쓰므로,
+     * 잠그지 않고 읽으면 그사이 다른 관리자가 옮긴 하위의 상위를 옛 값으로 되돌린다. 잠그면 그 수정이 끝난 뒤의 값을 읽는다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Category c where c.id = :parentId or c.parent.id = :parentId order by c.id")
+    List<Category> findWithChildrenForUpdate(@Param("parentId") long parentId);
+
+    /** 최상위 카테고리들을 번호 순으로 잠그고 읽는다(A-16 최상위끼리 순서 바꾸기). 잠그는 이유는 위와 같다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Category c where c.parent is null order by c.id")
+    List<Category> findTopLevelForUpdate();
 }

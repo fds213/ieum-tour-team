@@ -2,6 +2,7 @@ package com.ieumtour.product;
 
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
@@ -14,9 +15,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.common.exception.CommonErrorCode;
+import com.ieumtour.product.dto.AdminCategoryOrderRequest;
+import com.ieumtour.product.dto.AdminCategorySaveRequest;
+import com.ieumtour.product.service.AdminCategoryService;
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,6 +47,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A-16 카테고리 등록·수정·순서 바꾸기·삭제 (docs/api/product.md 「A-16 카테고리」). 시험마다 카테고리를 새로 넣고 지운다 — 시험이
@@ -59,6 +72,12 @@ class AdminCategoryApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    AdminCategoryService adminCategoryService;
+
+    @Autowired
+    TransactionTemplate tx;
 
     @Test
     @DisplayName("하위 카테고리를 만들면 이름 앞뒤 빈칸을 지우고 그 단계 맨 뒤에 붙이며 작성자를 기록한다")
@@ -214,6 +233,37 @@ class AdminCategoryApiTest {
                 .andExpect(jsonPath("$.data[*].displayOrder", contains(1, 2, 3)));
     }
 
+    @Test
+    @DisplayName("순서를 바꾸는 사이 다른 관리자가 그 단계의 카테고리를 옮기면, 기다렸다가 바뀐 단계를 보고 400 — 옛 상위로 되돌리지 않는다")
+    void reorderWaitsForConcurrentMove() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch moved = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+
+        // 관리자 B: 「제주」를 최상위로 올리고, 커밋하기 전에 멈춘다.
+        Future<?> b = pool.submit(() -> tx.executeWithoutResult(status -> {
+            adminCategoryService.update(12, new AdminCategorySaveRequest("제주", null, true), 9002L);
+            moved.countDown();
+            awaitQuietly(commit);
+        }));
+        assertThat(moved.await(10, TimeUnit.SECONDS)).isTrue();
+
+        // 관리자 A: 그사이 국내여행 아래 순서를 바꾼다. B가 잡은 「제주」 행을 기다린다.
+        Future<?> a = pool.submit(() -> adminCategoryService.reorder(
+                new AdminCategoryOrderRequest(1L, List.of(13L, 11L, 12L)), 9001L));
+        waitUntilSomeoneWaitsForLock();
+        commit.countDown();
+
+        b.get(10, TimeUnit.SECONDS);
+        Throwable thrown = catchThrowable(() -> a.get(10, TimeUnit.SECONDS));
+        pool.shutdown();
+
+        assertThat(jdbc.queryForObject("select parent_id from category where id = 12", Long.class))
+                .as("「제주」는 B가 올린 최상위 그대로").isNull();
+        assertThat(thrown).hasCauseInstanceOf(BusinessException.class);
+        assertThat(((BusinessException) thrown.getCause()).getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT);
+    }
+
     @ParameterizedTest(name = "[{index}] {0}")
     @CsvSource(delimiter = '|', value = {
         "{\"parentId\": 1, \"categoryIds\": [11, 12]}",          // 빠진 번호
@@ -283,6 +333,33 @@ class AdminCategoryApiTest {
             request.contentType(MediaType.APPLICATION_JSON).content(body);
         }
         return mockMvc.perform(withCsrf(mockMvc, request));
+    }
+
+    /** 다른 연결이 행 잠금을 기다리기 시작할 때까지(최대 10초) 본다. */
+    private void waitUntilSomeoneWaitsForLock() throws InterruptedException {
+        for (int i = 0; i < 200; i++) {
+            Long waiting = jdbc.queryForObject("""
+                    select count(*) from pg_stat_activity
+                    where datname = current_database() and wait_event_type = 'Lock'
+                    """, Long.class);
+            if (waiting != null && waiting > 0) {
+                return;
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("잠금을 기다리는 연결이 없습니다");
+    }
+
+    /** 시험 스레드에서 신호를 기다린다. */
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new AssertionError("신호가 오지 않았습니다");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
     }
 
     /** 관리자 카테고리 나무를 다시 읽는다. */
