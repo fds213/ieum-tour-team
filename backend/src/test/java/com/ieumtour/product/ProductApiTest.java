@@ -92,6 +92,17 @@ class ProductApiTest {
     }
 
     @Test
+    @DisplayName("상품 목록의 달이 네 자리 연도와 두 자리 월 형식이 아니면 입력 오류를 돌려준다")
+    void rejectsInvalidListMonth() throws Exception {
+        for (String month : new String[] {"+10000-01", "-4713-01", "2026-1", "2026-13"}) {
+            mockMvc.perform(get("/api/products").param("month", month))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("month")));
+        }
+    }
+
+    @Test
     @DisplayName("departureStatus=GUARANTEED 는 출발확정이면서 예약할 수 있는 출발건이 있는 상품만, 그 출발건으로 계산")
     void guaranteedOnly() throws Exception {
         getOk("/api/products?departureStatus=GUARANTEED")

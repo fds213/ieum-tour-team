@@ -66,15 +66,15 @@ function ProductFields({ product, categories, onBack, onSaved }) {
 
   const productId = saved?.id ?? product.id
   const visibleProduct = saved ?? product
-  const statuses = productId == null ? INITIAL_STATUSES : Object.keys(PRODUCT_STATUS_LABEL)
-  const heading = productId == null ? '상품 등록' : '상품 수정'
+  const isEditing = productId != null
+  const heading = isEditing ? '상품 수정' : '상품 등록'
   const fixed = depositType === 'FIXED'
 
   /** 값을 명세에 맞는 형식으로 바꾼 뒤 저장한다. */
   async function handleSave(event) {
     event.preventDefault()
     if (saving) return
-    const request = toRequest(new FormData(event.currentTarget))
+    const request = toRequest(new FormData(event.currentTarget), isEditing ? visibleProduct.status : null)
     const errors = checkForm(request)
     setFieldErrors(errors)
     setMessage('')
@@ -202,7 +202,16 @@ function ProductFields({ product, categories, onBack, onSaved }) {
             </section>
             <section className={styles.card} aria-labelledby="product-sale">
               <h2 id="product-sale">판매·노출</h2>
-              {selectField('status', '판매상태', options(PRODUCT_STATUS_LABEL, statuses))}
+              {isEditing ? (
+                <Field id="product-status" label="판매상태" error={fieldErrors.status}>
+                  <TextInput
+                    id="product-status"
+                    value={PRODUCT_STATUS_LABEL[visibleProduct.status]}
+                    error={fieldErrors.status}
+                    readOnly
+                  />
+                </Field>
+              ) : selectField('status', '판매상태', options(PRODUCT_STATUS_LABEL, INITIAL_STATUSES))}
               <label className={styles.checkbox}>
                 <input type="checkbox" name="visible" defaultChecked={product.visible} /> 고객 화면에 노출
               </label>
@@ -247,7 +256,7 @@ function categoryOptions(categories) {
 }
 
 /** 빈 선택 값은 명세에 따른 null 또는 생략으로 바꾼다. */
-function toRequest(form) {
+function toRequest(form, currentStatus) {
   const text = (name) => form.get(name)?.trim() || null
   const number = (name) => text(name) == null ? null : Number(text(name))
   const depositType = form.get('depositType')
@@ -268,7 +277,7 @@ function toRequest(form) {
     depositAmount: depositType === 'FIXED' ? number('depositAmount') : null,
     depositRate: depositType === 'RATE' ? number('depositRate') : null,
     balanceDueDays: number('balanceDueDays'),
-    status: form.get('status'),
+    status: currentStatus ?? form.get('status'),
     visible: form.has('visible'),
     ...(displayOrder == null ? {} : { displayOrder }),
   }
