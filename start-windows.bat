@@ -77,7 +77,8 @@ call :probe "%FRONT_URL%" "%FRONT_MARK%"
 if not "%PROBE%"=="0" goto :not_yet
 start "" "%FRONT_URL%"
 echo 다 켰습니다: %FRONT_URL% — 이 창은 닫아도 됩니다.
-timeout /t 5 >nul
+rem 쉴 때 timeout 대신 ping 을 쓴다. timeout 은 입력이 콘솔이 아니면(IDE·Git Bash에서 실행) 기다리지 않고 바로 끝난다.
+ping -n 6 127.0.0.1 >nul
 exit /b 0
 
 :not_yet
@@ -86,7 +87,7 @@ if %TRIES% geq 300 (
   set "MSG=10분이 지나도 서버나 화면이 응답하지 않습니다. 서버 창과 화면 창의 오류를 보세요."
   goto :fail
 )
-timeout /t 2 /nobreak >nul
+ping -n 3 127.0.0.1 >nul
 goto :wait
 
 :fail
