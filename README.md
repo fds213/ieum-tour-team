@@ -33,6 +33,12 @@
 | 서버 | `./gradlew bootRun` (Windows `gradlew.bat bootRun`) | `backend/` | `http://localhost:8080` |
 | 화면 | `npm run dev` | `frontend/` | `http://localhost:5173` |
 
+한 번에 띄우기: 저장소 맨 위의 `start-mac.command`(맥) 또는 `start-windows.bat`(Windows)을 두 번 누른다. 위 세 명령을 차례로 대신 해 준다.
+
+- DB를 켜고 `healthy`가 될 때까지 기다린 뒤, 서버 창과 화면 창을 하나씩 새로 열어 띄운다. 둘 다 응답하면 브라우저로 화면 주소를 연다. 처음에는 서버가 준비되는 데 몇 분 걸릴 수 있다.
+- 이미 켜져 있는 서버·화면은 다시 띄우지 않는다. `frontend/node_modules`가 없으면 `npm install`을 먼저 한다. `.env`는 「처음 한 번」 3번대로 먼저 만들어 둔다.
+- 끄려면 서버 창·화면 창에서 Ctrl+C를 누르거나 창을 닫는다. DB는 켜 둔 채로 남는다(끄기 `docker compose down`).
+
 - DB를 처음 띄우면 `db/`의 스크립트가 차례로 돌아 표와 예시 데이터가 들어간다. `docker compose ps`에서 `healthy`가 된 뒤 서버를 켠다.
 - DB 주소가 5432가 아니라 5433인 것은 PC에 따로 설치한 PostgreSQL과 겹치지 않게 하려는 것이다.
 - 서버 시험(`./gradlew build`)은 도커로 시험용 DB를 잠깐 띄운다. 도커가 켜져 있어야 한다.
