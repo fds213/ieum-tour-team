@@ -71,6 +71,7 @@
 | 403 | 권한이 없다(관리자 API를 관리자가 아닌 사람이 불렀다, CSRF 값이 없거나 맞지 않다) | `FORBIDDEN` |
 | 404 | 대상이 없다 | `PRODUCT_NOT_FOUND` |
 | 409 | 업무 규칙에 막혔다 (남은 자리가 없다, 이미 취소된 예약을 확정하려 한다) | `DEPARTURE_FULL`, `RESERVATION_INVALID_STATUS` |
+| 413 | 올린 파일이 크기 상한을 넘었다(3.7) | `FILE_TOO_LARGE` |
 | 429 | 시도 횟수를 넘었다 (비회원 예약 조회, C-12) | `RESERVATION_LOOKUP_LIMITED` |
 | 500 | 서버 오류 | `INTERNAL_ERROR` |
 
@@ -151,7 +152,15 @@
 |---|---|
 | 고객 로그인(회원·소셜 로그인)의 주소와 쿠키 | 회원 명세(C-20–C-25)를 쓸 때 |
 | 다국어: 번역 표의 값을 언제 어떻게 담는지 | 다국어를 시작할 때(P2). 언어는 주소 뒤 값 `lang`으로 넘기고 없으면 한국어다 [가정] |
-| 파일 올리기 (이미지 크기·종류 제한, 저장 주소) | 파일 저장 방식([mvp-scope.md](../mvp-scope.md) T4)을 정할 때 |
+
+### 3.7 파일 올리기와 그림 주소
+
+그림을 올리는 API(상품 이미지 A-13 등)는 영역이 만든다. 저장과 내려 주기는 서버 공통이 한다([mvp-scope.md](../mvp-scope.md) T4).
+
+- 올리기: `multipart/form-data`. 그림 한 장은 10MB, 요청 하나는 50MB까지다 [가정]. 넘으면 `413 FILE_TOO_LARGE`(공통 — 영역 명세에 적지 않아도 된다).
+- 형식: JPEG·PNG·WebP만 받는다. 올린 사람이 붙인 확장자·`Content-Type`은 믿지 않고, 영역 Service가 파일 앞 바이트로 확인한다(`common/storage/ImageType.detect`). 아니면 영역 오류(예: `400 INVALID_INPUT`)로 거절한다. SVG는 안에 스크립트를 담을 수 있어 받지 않는다.
+- 저장: `common/storage/FileStorage`의 `save`가 새 이름(`UUID.확장자`)을 만들어 저장하고 그 이름을 돌려준다. 올린 사람이 붙인 파일 이름은 쓰지 않는다. 지울 때는 `delete`.
+- 그림 주소: `GET /files/{저장 이름}` — 로그인 없이 누구나 읽는다. `/api` 밖이라 성공하면 공통 응답 형식이 아니라 그림 바이트이고, 없으면 `404 NOT_FOUND`다. DB와 API 응답에는 `FileStorage.url(이름)`이 주는 주소(`/files/…`)를 그대로 둔다. 개발 중에는 Vite 프록시가 `/files`도 서버로 넘긴다.
 
 ## 4. 명세 쓰는 틀
 

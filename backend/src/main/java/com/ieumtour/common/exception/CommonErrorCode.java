@@ -18,6 +18,7 @@ public enum CommonErrorCode implements ErrorCode {
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
     UNSUPPORTED_REQUEST(HttpStatus.BAD_REQUEST, "처리할 수 없는 요청입니다."),
+    FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "파일이 너무 큽니다. 그림은 한 장에 10MB까지 올릴 수 있습니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
 
     private final HttpStatus status;
@@ -52,6 +53,8 @@ public enum CommonErrorCode implements ErrorCode {
             case 400 -> INVALID_INPUT;
             case 404 -> NOT_FOUND;
             case 405 -> METHOD_NOT_ALLOWED;
+            // 올린 파일이 application.yml 의 spring.servlet.multipart 크기를 넘었다
+            case 413 -> FILE_TOO_LARGE;
             default -> statusCode.is5xxServerError() ? INTERNAL_ERROR : UNSUPPORTED_REQUEST;
         };
     }

@@ -28,9 +28,9 @@ flowchart LR
   app -- "API 호출 (JSON)" --> boot
   boot -- "JPA" --> db
 
-  files[("파일 저장소<br/>[미확정] T4")]
+  files[("올린 그림<br/>서버 디스크 폴더 (T4)")]
   ext["소셜 로그인 · 카드결제 테스트 · 알림톡<br/>(P2)"]
-  boot -.-> files
+  boot --> files
   boot -.-> ext
 ```
 
@@ -199,12 +199,13 @@ flowchart LR
 
 - 화면은 빌드하면 정적 파일(HTML·JS)만 남는다. 어디서 내줄지, 화면과 API를 한 도메인에 묶을지는 배포를 정할 때 정한다.
 - 서버는 국내 지역 [가정: 개인정보 국외 이전 고지를 피한다], DB는 매일 자동 백업([requirements.md](requirements.md) 6장).
+- 올린 그림은 서버 디스크의 폴더(`FILE_STORAGE_DIR`)에 있다. 서버를 새로 만들거나 여러 대로 늘릴 때는 그 폴더를 옮기거나 오브젝트 스토리지로 바꾸고, DB와 함께 백업한다(7장).
 
 ## 7. 아직 정하지 않은 것
 
 | 항목 | 지금 | 근거 |
 |---|---|---|
-| 파일 저장(그림 업로드) | [미확정] 오브젝트 스토리지 + CDN 후보. 지금 그림은 예시 데이터의 주소뿐 | [mvp-scope.md](mvp-scope.md) T4 |
+| 파일 저장(그림 업로드) | 지금은 서버 디스크의 폴더 하나에 두고 `common/storage/FileStorage` 인터페이스 뒤에 숨긴다. 배포 때 오브젝트 스토리지 + CDN으로 바꿀지 [미확정] | [mvp-scope.md](mvp-scope.md) T4, [api/README.md](api/README.md) 3.7 |
 | 호스팅·배포 | [미확정] 6장 | mvp-scope T5 |
 | 리치텍스트 편집기 | [미확정] 저장 때 허용 태그만 남긴다 | mvp-scope T7 |
 | 좌석 동시성 제어 | 조건부 UPDATE / 비관적 잠금 중 예약 담당이 골라 PR에 쓴다 | mvp-scope T9, [erd.md](erd.md) 5.2 |

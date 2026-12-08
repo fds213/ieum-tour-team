@@ -18,6 +18,9 @@ backend/.gradle/
 backend/bin/
 backend/out/
 
+# 올린 그림(서버 디스크 저장 — .env 의 FILE_STORAGE_DIR, 기본 uploads)
+uploads/
+
 # 화면 (Node)
 node_modules/
 frontend/dist/

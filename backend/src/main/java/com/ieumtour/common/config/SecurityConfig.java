@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -60,6 +61,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, AdminAuthService adminAuthService) throws Exception {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                // 올린 그림(common/controller/FileController)은 고객 화면이 로그인 없이 읽는다
+                .requestMatchers(HttpMethod.GET, "/files/**").permitAll()
                 .anyRequest().permitAll());
 
         // loginPage 를 정하면 Spring Security가 만드는 기본 로그인 화면(/login)이 생기지 않는다.
