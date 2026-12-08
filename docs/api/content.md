@@ -7,7 +7,7 @@
 | [`GET /api/site-settings`](#c-50-c-51-사이트-설정--get-apisite-settings) | C-50, C-51, C-01 | 명세 |
 | [`GET /api/admin/site-settings`](#a-49-관리자-사이트-설정--get-apiadminsite-settings) | A-49 | 명세 [미확정] |
 | [`PUT /api/admin/site-settings`](#a-49-관리자-사이트-설정-저장--put-apiadminsite-settings) | A-49 | 명세 [미확정] |
-| [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 명세 |
+| [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 서버 |
 | [`GET /api/notices`](#c-30-공지-목록--get-apinotices) | C-30 | 명세 |
 | [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 명세 |
 | [`GET /api/faqs`](#c-31-faq--get-apifaqs) | C-31 | 명세 |
@@ -173,10 +173,10 @@
 | 화면 | C-10 (예약 신청서의 약관 동의), C-41 (약관·방침 화면) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
-- 약관 종류마다 **지금 시행 중인 판 하나씩**을 돌려준다. 시행일(`effectiveAt`)이 아직 오지 않은 판과 옛 판은 보내지 않는다. 약관은 관리자가 판(`version`)을 새로 등록하며(A-42), 옛 판은 지우지 않는다 — 예약마다 동의한 판의 `id`가 남는다(`TERMS_AGREEMENT`).
+- 약관 종류마다 **지금 시행 중인 최신 판 하나씩**을 돌려준다. 시행 시각(`effectiveAt`)이 요청 시각 이하인 판을 고르며, 같은 종류에서 시행 시각이 같으면 `id`가 큰 판을 고른다([erd.md](../erd.md) 3.15 [가정]). 시행 중인 판이 없으면 빈 배열을 돌려준다. 약관은 관리자가 판(`version`)을 새로 등록하며(A-42), 옛 판은 지우지 않는다 — 예약마다 동의한 판의 `id`가 남는다(`TERMS_AGREEMENT`).
 - 순서는 아래 표의 순서다.
 - 표준약관(국내·국외여행, 소비자분쟁해결기준)은 공정거래위원회 고시 문구를 그대로 싣고 판을 표시한다 [가정]. 이용약관·개인정보 문구는 운영할 때 관리자 화면(A-42)에서 넣는다 [미확정]. 가짜 데이터에는 "(예시 글)"로 시작하는 자리 채움 글을 쓴다.
 - `contentHtml`은 [상품 API](product.md)의 `…Html`과 같은 규칙이다.
