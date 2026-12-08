@@ -69,6 +69,14 @@
 
 이슈 만들기 → `main`에서 브랜치 만들기 → 작업·커밋 → push → PR(양식 채우기) → 짝 승인 → 작성자가 merge commit으로 병합 → 모두 `git pull`. 자세한 규칙은 [AGENTS.md](AGENTS.md) 「Git」에 있다.
 
+### 점검 태그
+
+점검 시점(세로 한 줄 완성, 기능 마감, 제출 전)에 팀장이 `main` 커밋에 태그(`v0.1`, `v0.2` …)를 붙인다. 확인할 커밋을 먼저 정하고, 아래를 모두 확인한 뒤 그 커밋에 붙여 올린다(`git tag v0.1 <커밋>` → `git push origin v0.1`).
+
+1. 새 폴더에 저장소를 받아 그 커밋으로 옮긴 뒤(`git clone …` → `git switch --detach <커밋>`, 위 「처음 한 번」대로 준비) 서버 `./gradlew build`, 화면 `npm ci` → `npm run lint` → `npm run build`가 통과한다. 서버 시험이 빈 DB에 `db/` 스크립트를 모두 돌려 본다.
+2. 서버와 화면을 띄워 그때까지 만든 흐름을 처음부터 끝까지 직접 해 본다(세로 한 줄 완성 때는 상품 등록 → 목록·상세 → 예약 신청 → 관리자 확인). 로컬 DB에 새 `db/` 스크립트가 빠져 있으면 [AGENTS.md](AGENTS.md) 「DB」대로 맞춘다.
+3. 막고 있는 버그 이슈가 없다.
+
 ## AI 도구
 
 - Claude Code·Codex는 저장소의 `AGENTS.md`를 저절로 읽는다(Claude Code는 `CLAUDE.md`를 거쳐서).
