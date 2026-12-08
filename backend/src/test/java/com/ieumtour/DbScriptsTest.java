@@ -1,15 +1,23 @@
 package com.ieumtour;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.EncodedResource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -19,8 +27,14 @@ import org.testcontainers.utility.DockerImageName;
  */
 class DbScriptsTest {
 
+    private static final String CONFIGURED_BANK_FIELDS = """
+            select count(*) from site_setting
+            where setting_key in ('bank_name', 'bank_account_no', 'bank_account_holder')
+              and setting_value is not null
+            """;
+
     @Test
-    @DisplayName("db/ 의 스크립트가 예시 데이터까지 차례로 돌고, 예시 출발건마다 성인 가격이 있고, 상품 표 작성자 칸이 관리자 계정을 가리킨다")
+    @DisplayName("db/ 스크립트가 예시까지 차례로 돌고 상품·관리자·약관·사이트 설정 데이터가 준비된다")
     void allScriptsRun() throws SQLException {
         try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
                 new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
@@ -55,8 +69,72 @@ class DbScriptsTest {
                                                      'travel_departure'::regclass, 'departure_price'::regclass)
                                 """))
                         .isEqualTo(12);
+                assertThat(count(statement, "select count(distinct terms_type) from terms")).isEqualTo(7);
+                assertThat(count(statement, CONFIGURED_BANK_FIELDS)).isEqualTo(3);
+                assertThat(count(
+                                statement,
+                                """
+                                insert into terms (terms_type, title, version, content_html, effective_at)
+                                values ('SERVICE', '이용약관', '새 시험 판', '<p>시험용</p>', now())
+                                returning id
+                                """))
+                        .isGreaterThan(7);
             }
         }
+    }
+
+    @Test
+    @DisplayName("개발용 예시 없이 약관·설정 시험 데이터를 넣고 중복·잘못된 종류·관리자 참조를 검사한다")
+    void contentFixturesAndConstraints() throws SQLException {
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), false)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                assertThat(count(statement, "select count(*) from terms")).isZero();
+                assertThat(count(statement, "select count(*) from site_setting")).isZero();
+                ScriptUtils.executeSqlScript(connection,
+                        new EncodedResource(new ClassPathResource("content/fixtures.sql"), StandardCharsets.UTF_8));
+
+                try (PreparedStatement currentTerms = connection.prepareStatement("""
+                        select distinct on (terms_type) terms_type, version from terms
+                        where effective_at <= ?
+                        order by terms_type, effective_at desc, id desc
+                        """)) {
+                    currentTerms.setObject(1, FixedClockConfig.NOW.atOffset(ZoneOffset.UTC));
+                    try (ResultSet resultSet = currentTerms.executeQuery()) {
+                        int kinds = 0;
+                        while (resultSet.next()) {
+                            assertThat(resultSet.getString("version")).isEqualTo("시험 현재 판");
+                            kinds++;
+                        }
+                        assertThat(kinds).isEqualTo(7);
+                    }
+                }
+                assertThat(count(statement, """
+                        select count(*) from site_setting
+                        where setting_key = 'mail_order_business_no' and setting_value is null
+                        """)).isEqualTo(1);
+                assertThat(count(statement, CONFIGURED_BANK_FIELDS)).isEqualTo(3);
+                assertThat(statement.executeUpdate("""
+                        update site_setting set setting_value = null where setting_key = 'bank_account_no'
+                        """)).isEqualTo(1);
+                assertThat(count(statement, CONFIGURED_BANK_FIELDS)).isEqualTo(2);
+                assertRejected(statement, "update terms set terms_type = 'UNKNOWN' where terms_type = 'MARKETING'", "23514");
+                assertRejected(statement, """
+                        insert into terms (terms_type, title, version, content_html, effective_at)
+                        select terms_type, title, version, content_html, effective_at from terms
+                        where terms_type = 'SERVICE' and version = '시험 현재 판'
+                        """, "23505");
+                assertRejected(statement, "insert into site_setting (setting_key) values ('company_name')", "23505");
+                assertRejected(statement, "update site_setting set updated_by = -1", "23503");
+            }
+        }
+    }
+
+    private static void assertRejected(Statement statement, String sql, String sqlState) {
+        assertThatThrownBy(() -> statement.executeUpdate(sql))
+                .isInstanceOfSatisfying(SQLException.class, ex -> assertThat(ex.getSQLState()).isEqualTo(sqlState));
     }
 
     /** 숫자 하나를 돌려주는 SQL을 실행한다. */
