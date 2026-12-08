@@ -8,13 +8,15 @@ import styles from './RichTextEditor.module.css'
  * 그리는 쪽은 RichText.jsx 다. 편집기는 TipTap(@tiptap/react + starter-kit)이다.
  *
  * 내보내는 태그는 서버가 저장할 때 남기는 허용 목록(서버 common/util/HtmlSanitizer)과 같게 맞췄다:
- * p·br·strong·em·u·s·h3·h4·ul·ol·li·blockquote·hr·a(href — http·https·mailto 만). 코드·코드 묶음은 끄고, 제목은 h3·h4 만 쓴다.
+ * p·br·strong·em·u·s·h3·h4·ul·ol(start)·li·blockquote·hr·a(href — http·https·mailto 만). 코드·코드 묶음은 끄고, 제목은 h3·h4 만 쓴다.
+ * 붙여넣은 링크의 다른 속성(target·class 등)은 서버가 저장할 때 지운다.
  * 그림·표는 넣지 않았다(docs/mvp-scope.md T7 [미확정]) — 정하면 서버 허용 목록과 같이 더한다.
  *
  * 사용:
  *   <RichTextEditor id="detailHtml" value={html} onChange={setHtml} />   // 값을 상태로 들고 있을 때
  *   <RichTextEditor id="detailHtml" name="detailHtml" defaultValue={html} />  // FormData 로 보낼 때 — 숨은 입력칸에 값을 넣는다
- * 빈 편집기는 '' 를 준다. FormField 의 Field 와 같이 쓰면 id 로 이름표가 이어지고, error 를 주면 붉은 테두리가 된다.
+ * 빈 편집기는 '' 를 준다. onChange 는 사람이 본문을 바꿨을 때만 부른다(처음 열 때·밖에서 value 를 바꿀 때는 부르지 않는다).
+ * FormField 의 Field 와 같이 쓰면 id 로 이름표(`${id}-label`)가 이어지고, error 를 주면 붉은 테두리가 된다.
  */
 
 // 링크 주소로 받는 것 — 서버 허용 목록과 같게 http·https·mailto 만
@@ -36,7 +38,7 @@ const extensions = [
   }),
 ]
 
-// 도구 모음의 단추 — 이름, 지금 켜져 있는지 고르는 것, 누르면 할 일
+// 서식 단추 — 이름, 지금 켜져 있는지 고르는 것, 누르면 할 일
 const BUTTONS = [
   { label: '굵게', text: 'B', active: (e) => e.isActive('bold'), run: (c) => c.toggleBold() },
   { label: '기울임', text: 'I', active: (e) => e.isActive('italic'), run: (c) => c.toggleItalic() },
@@ -68,32 +70,37 @@ function RichTextEditor({ id, name, value, defaultValue = '', onChange, error, d
         id,
         role: 'textbox',
         'aria-multiline': 'true',
+        'aria-labelledby': `${id}-label`,
         'aria-invalid': error ? 'true' : 'false',
         ...(error ? { 'aria-describedby': `${id}-error` } : {}),
         class: `rich-text ${styles.content}`,
       },
     },
-    onUpdate: ({ editor: current }) => {
+    onUpdate: ({ editor: current, transaction }) => {
+      // 편집 가능 여부만 바뀐 것처럼 본문이 그대로인 갱신은 알리지 않는다
+      if (!transaction.docChanged) return
       const next = htmlOf(current)
       setHtml(next)
       onChange?.(next)
     },
   })
 
-  // 지금 켜진 서식 — 단추를 눌린 모양으로 그린다
+  // 지금 켜진 서식(마지막은 링크) — 단추를 눌린 모양으로 그린다
   const active = useEditorState({
     editor,
-    selector: ({ editor: current }) => (current ? BUTTONS.map((button) => button.active(current)) : []),
+    selector: ({ editor: current }) =>
+      current ? [...BUTTONS.map((button) => button.active(current)), current.isActive('link')] : [],
   })
 
-  // 밖에서 value 를 바꾸면(서버에서 다시 읽음 등) 편집기 내용을 바꾼다. 같은 값이면 그대로 둔다(커서가 튀지 않게)
+  // 밖에서 value 를 바꾸면(서버에서 다시 읽음 등) 편집기 내용을 바꾼다. 같은 값이면 그대로 둔다(커서가 튀지 않게).
+  // 실행 취소 기록에는 넣지 않는다 — 다른 상품을 불러온 뒤 되돌리기로 앞 상품의 본문이 돌아오지 않게
   useEffect(() => {
     if (!editor || value === undefined || value === htmlOf(editor)) return
-    editor.commands.setContent(value, { emitUpdate: false })
+    editor.chain().setMeta('addToHistory', false).setContent(value, { emitUpdate: false }).run()
   }, [editor, value])
 
   useEffect(() => {
-    editor?.setEditable(!disabled)
+    if (editor && editor.isEditable === disabled) editor.setEditable(!disabled)
   }, [editor, disabled])
 
   // 링크 넣기·바꾸기·지우기 — 주소를 비우면 링크를 지운다
@@ -115,7 +122,7 @@ function RichTextEditor({ id, name, value, defaultValue = '', onChange, error, d
 
   return (
     <div className={`${styles.editor} ${error ? styles.editorError : ''} ${disabled ? styles.disabled : ''} ${className}`}>
-      <div className={styles.toolbar} role="toolbar" aria-label="서식">
+      <div className={styles.toolbar} role="group" aria-label="서식">
         {BUTTONS.map((button, index) => (
           <button
             key={button.label}
@@ -135,7 +142,7 @@ function RichTextEditor({ id, name, value, defaultValue = '', onChange, error, d
           className={styles.button}
           aria-label="링크"
           title="링크"
-          aria-pressed={editor?.isActive('link') ?? false}
+          aria-pressed={active?.[BUTTONS.length] ?? false}
           disabled={!editor || disabled}
           onClick={editLink}
         >
@@ -143,7 +150,8 @@ function RichTextEditor({ id, name, value, defaultValue = '', onChange, error, d
         </button>
       </div>
       <EditorContent editor={editor} />
-      {name && <input type="hidden" name={name} value={html} />}
+      {/* 값을 밖에서 들고 있으면(value) 그 값을, 아니면 편집한 값을 보낸다 */}
+      {name && <input type="hidden" name={name} value={value ?? html} />}
     </div>
   )
 }
