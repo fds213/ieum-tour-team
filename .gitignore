@@ -18,6 +18,9 @@ backend/.gradle/
 backend/bin/
 backend/out/
 
+# 올린 그림(.env 의 FILE_STORAGE_DIR 을 저장소 안 uploads 로 잡았을 때)
+uploads/
+
 # 화면 (Node)
 node_modules/
 frontend/dist/

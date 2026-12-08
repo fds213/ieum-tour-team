@@ -18,7 +18,7 @@ flowchart LR
   end
 
   subgraph api["서버 — backend/"]
-    boot["Spring Boot<br/>/api/** · /api/admin/**"]
+    boot["Spring Boot<br/>/api/** · /api/admin/** · /files/**"]
   end
 
   db[("PostgreSQL<br/>표: db/ 스크립트")]
@@ -28,9 +28,9 @@ flowchart LR
   app -- "API 호출 (JSON)" --> boot
   boot -- "JPA" --> db
 
-  files[("파일 저장소<br/>[미확정] T4")]
+  files[("올린 그림<br/>서버 디스크 폴더 (T4)")]
   ext["소셜 로그인 · 카드결제 테스트 · 알림톡<br/>(P2)"]
-  boot -.-> files
+  boot --> files
   boot -.-> ext
 ```
 
@@ -66,7 +66,7 @@ flowchart LR
 | 가짜 데이터 | `src/mocks/<영역>.js` |
 
 - 화면은 `src/api/<영역>.js`의 함수만 부른다. 서버가 아직 없으면 같은 함수가 가짜 데이터를 돌려준다. 그래서 서버가 붙어도 화면 코드는 고치지 않는다([api/README.md](api/README.md) 2장).
-- 개발 중에는 Vite 개발 서버(`npm run dev`, 5173)가 `/api` 요청을 서버(8080)로 넘긴다(Vite 프록시). 브라우저는 화면과 API를 같은 주소로 보므로 세션 쿠키가 그대로 오가고 CORS 설정이 필요 없다.
+- 개발 중에는 Vite 개발 서버(`npm run dev`, 5173)가 `/api` 요청과 올린 그림(`/files`)을 서버(8080)로 넘긴다(Vite 프록시). 브라우저는 화면과 API를 같은 주소로 보므로 세션 쿠키가 그대로 오가고 CORS 설정이 필요 없다.
 - GET이 아닌 요청은 **로그인 요청부터** `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 머리글로 보낸다(CSRF 막기, 3.3). 쿠키가 아직 없으면 먼저 GET 하나(예: `GET /api/ping`)를 불러 받는다. 로그인·로그아웃 응답이 새 토큰을 주므로 늘 가장 최근 쿠키 값을 쓴다. 이 처리는 `src/api/client.js`가 한 곳에서 한다.
 - 브라우저에서 그리는 앱이라 서버가 상품 화면의 HTML을 그려 보내지 않는다. 검색 노출을 어떻게 할지는 [미확정]이다([requirements.md](requirements.md) 6장).
 - 비회원 예약 조회 확인 토큰(`X-Reservation-Token`, [api/reservation.md](api/reservation.md) 1.2)을 화면이 어디에 둘지는 [미확정].
@@ -84,7 +84,8 @@ flowchart TB
     ccfg["config<br/>보안 · 시계 · JSON"]
     cexc["exception<br/>ErrorCode · BusinessException · GlobalExceptionHandler"]
     cres["response<br/>ApiResponse"]
-    cetc["entity · util · controller(ping)"]
+    cstore["storage<br/>FileStorage(올린 그림)"]
+    cetc["entity · util · controller(ping · files)"]
   end
 
   subgraph p["product — 상품 영역 (본보기)"]
@@ -133,7 +134,7 @@ flowchart LR
 - 날짜·시각: DB `timestamptz` → 엔티티 `Instant` → 응답 `OffsetDateTime`(`+09:00`, `KoreaTime.toApi`). "오늘·지금"은 주입한 `Clock`(한국 시간, `ClockConfig`)으로 정해 시험에서 시계를 고정한다.
 - 로그인: Spring Security 세션 방식이다. `POST /api/admin/login`(JSON이 아니라 폼 값 `username`·`password`, CSRF 머리글 필요)이 맞으면 서버 세션에 로그인 정보를 담고 브라우저는 세션 쿠키를 받는다. 로그아웃은 `POST /api/admin/logout`. 오류 코드·실패 잠금·첫 로그인 비밀번호 바꾸기는 [api/member.md](api/member.md) 1장.
 - 권한: `/api/admin/**`는 관리자 역할만 통과한다. 로그인하지 않았으면 `401`, 권한이 없으면 `403`을 공통 응답 JSON으로 돌려준다. 데이터마다 다른 권한(내 예약 등)은 Service에서 확인한다.
-- CSRF: 서버가 `XSRF-TOKEN` 쿠키를 주고, 화면은 GET이 아닌 요청에 그 값을 `X-XSRF-TOKEN` 머리글로 보낸다. 세션 쿠키로 로그인하므로 CSRF 보호를 끄지 않는다.
+- CSRF: 서버가 `XSRF-TOKEN` 쿠키를 주고, 화면은 GET이 아닌 요청에 그 값을 `X-XSRF-TOKEN` 머리글로 보낸다. 세션 쿠키로 로그인하므로 CSRF 보호를 끄지 않는다. 다만 올린 그림 읽기(`GET`·`HEAD /files/**`)는 누구나 같이 담아 두는 응답이라 이 쿠키를 붙이지 않는다(`SecurityConfig`의 `fileFilterChain`).
 - 로그인 확인은 관리자 계정 표(ADMIN_USER)를 읽는다(`member/service/AdminAuthenticationProvider`). 관리자 API 요청마다 로그인한 지 12시간이 지난 세션을 끝내고(`401`, 절대 수명), 계정을 다시 읽어 사용 중지·비밀번호 초기화·역할이 바뀐 세션도 끝내고(`401`), 임시 비밀번호를 바꾸기 전에는 비밀번호 바꾸기·내 정보·로그아웃 밖을 막는다(`403 ADMIN_PASSWORD_CHANGE_REQUIRED`) — `AdminSessionFilter`, 이슈 #47.
 
 ## 4. 데이터
@@ -181,7 +182,7 @@ flowchart LR
     f["화면<br/>npm run dev :5173"]
     s["서버<br/>./gradlew bootRun :8080"]
     d[("PostgreSQL :5433<br/>docker compose")]
-    f -- "/api (Vite 프록시)" --> s
+    f -- "/api · /files (Vite 프록시)" --> s
     s --> d
   end
   env[".env<br/>(저장소 맨 위)"] -.-> s
@@ -199,12 +200,13 @@ flowchart LR
 
 - 화면은 빌드하면 정적 파일(HTML·JS)만 남는다. 어디서 내줄지, 화면과 API를 한 도메인에 묶을지는 배포를 정할 때 정한다.
 - 서버는 국내 지역 [가정: 개인정보 국외 이전 고지를 피한다], DB는 매일 자동 백업([requirements.md](requirements.md) 6장).
+- 올린 그림은 서버 디스크의 폴더(`FILE_STORAGE_DIR`)에 있다. 서버를 새로 만들거나 여러 대로 늘릴 때는 그 폴더를 옮기거나 오브젝트 스토리지로 바꾸고, DB와 함께 백업한다(7장).
 
 ## 7. 아직 정하지 않은 것
 
 | 항목 | 지금 | 근거 |
 |---|---|---|
-| 파일 저장(그림 업로드) | [미확정] 오브젝트 스토리지 + CDN 후보. 지금 그림은 예시 데이터의 주소뿐 | [mvp-scope.md](mvp-scope.md) T4 |
+| 파일 저장(그림 업로드) | 지금은 서버 디스크의 폴더 하나에 두고 `common/storage/FileStorage` 인터페이스 뒤에 숨긴다. 배포 때 오브젝트 스토리지 + CDN으로 바꿀지 [미확정] | [mvp-scope.md](mvp-scope.md) T4, [api/README.md](api/README.md) 3.7 |
 | 호스팅·배포 | [미확정] 6장 | mvp-scope T5 |
 | 리치텍스트 편집기 | [미확정] 저장 때 허용 태그만 남긴다 | mvp-scope T7 |
 | 좌석 동시성 제어 | 조건부 UPDATE / 비관적 잠금 중 예약 담당이 골라 PR에 쓴다 | mvp-scope T9, [erd.md](erd.md) 5.2 |
