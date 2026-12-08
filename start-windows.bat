@@ -15,12 +15,12 @@ set "SERVER_MARK=success"
 set "FRONT_URL=http://localhost:5173/"
 set "FRONT_MARK=src/main.jsx"
 
-rem 관리자 권한으로 켜면 서버의 임시 폴더(%TEMP% 아래) 주인이 관리자 그룹이 되어, 다음에 보통 권한으로 켤 때 서버가 멈춘다.
+rem 관리자 권한으로 켜면 그때 생긴 파일·폴더의 주인이 관리자 그룹이 되어, 다음에 보통 권한으로 켤 때 그것 때문에 멈출 수 있다.
 rem net session 은 관리자 권한일 때만 성공한다. 늘 관리자로 도는 시험 서버(CI 값이 있는 곳)에서는 건너뛴다.
 if not defined CI (
   net session >nul 2>&1
   if not errorlevel 1 (
-    set "MSG=관리자 권한으로 실행했습니다. 이 창을 닫고 파일을 그냥 두 번 눌러 다시 실행하세요. 관리자 권한으로 켠 서버가 있으면 다음에 보통 권한으로 켤 때 서버가 멈춥니다."
+    set "MSG=관리자 권한으로 실행했습니다. 이 창을 닫고 파일을 그냥 두 번 눌러 다시 실행하세요. 관리자 권한으로 켜면 그때 생긴 파일의 주인이 관리자가 되어, 다음에 보통 권한으로 켤 때 멈출 수 있습니다."
     goto :fail
   )
 )
