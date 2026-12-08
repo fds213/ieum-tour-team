@@ -40,7 +40,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
-/** 관리자 화면의 상품 등록과 상품·카테고리 조회 (docs/api/product.md 3장). */
+/** 관리자 화면의 상품 기본정보 저장과 상품·카테고리 조회 (docs/api/product.md 3장). */
 @Service
 @RequiredArgsConstructor
 @Validated
@@ -123,10 +123,39 @@ public class AdminProductService {
     /** 관리자가 입력한 기본정보를 저장하고 새 상품 번호를 돌려준다. */
     @Transactional
     public AdminProductSaveResponse create(@Valid @NotNull ProductBasicInfoRequest request, @NotNull @Positive Long adminId) {
-        validateRegistration(request);
+        validateBasicInfo(request);
+        if (request.status() != ProductStatus.DRAFT && request.status() != ProductStatus.ON_SALE) {
+            throw BusinessException.invalidField("status", "등록 시 준비중 또는 판매중을 선택해 주세요.");
+        }
+
+        int displayOrder = request.displayOrder() == null ? 0 : request.displayOrder();
+        return saveBasicInfo(Product.register(toBasicInfo(request, displayOrder), request.status(), adminId));
+    }
+
+    /** 기존 상품 번호를 보존한 채 현재 판매상태에서 기본정보를 저장한다. */
+    @Transactional
+    public AdminProductSaveResponse update(
+            @Positive long id, @Valid @NotNull ProductBasicInfoRequest request, @NotNull @Positive Long adminId) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND, "상품이 없습니다."));
+        validateBasicInfo(request);
+        if (request.displayOrder() == null) {
+            throw BusinessException.invalidField("displayOrder", "노출순서를 입력해 주세요.");
+        }
+        // 명세의 판매상태 전이·보관 상품 수정 범위가 정해지면 이 검사를 맞춘다.
+        if (product.getStatus() == ProductStatus.ARCHIVED || product.getStatus() != request.status()) {
+            throw new BusinessException(ProductErrorCode.PRODUCT_INVALID_STATUS);
+        }
+
+        product.updateBasicInfo(toBasicInfo(request, request.displayOrder()), adminId);
+        return saveBasicInfo(product);
+    }
+
+    /** 카테고리를 확인한 뒤 등록과 수정에서 함께 쓰는 기본정보로 바꾼다. */
+    private Product.BasicInfo toBasicInfo(ProductBasicInfoRequest request, int displayOrder) {
         Category category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> BusinessException.invalidField("categoryId", "존재하지 않는 카테고리입니다."));
-        Product product = Product.registration()
+        return Product.BasicInfo.builder()
                 .productCode(request.productCode())
                 .category(category)
                 .name(request.name())
@@ -142,11 +171,13 @@ public class AdminProductService {
                 .depositAmount(request.depositAmount())
                 .depositRate(request.depositRate())
                 .balanceDueDays(request.balanceDueDays())
-                .status(request.status())
                 .visible(request.visible())
-                .displayOrder(request.displayOrder() == null ? 0 : request.displayOrder())
-                .adminId(adminId)
+                .displayOrder(displayOrder)
                 .build();
+    }
+
+    /** 기본정보를 저장하고 상품코드 유일성 제약에 걸리면 중복 오류로 돌려준다. */
+    private AdminProductSaveResponse saveBasicInfo(Product product) {
         try {
             productRepository.saveAndFlush(product);
         } catch (DataIntegrityViolationException e) {
@@ -160,8 +191,8 @@ public class AdminProductService {
                 product.getId(), product.getProductCode(), product.getName(), product.getStatus(), product.isVisible());
     }
 
-    /** 필드 하나씩 검사해서는 알 수 없는 등록값 조합을 확인한다. */
-    private static void validateRegistration(ProductBasicInfoRequest request) {
+    /** 등록과 수정의 인원·예약금 조합을 확인한다. */
+    private static void validateBasicInfo(ProductBasicInfoRequest request) {
         if (request.defaultMinPax() > request.defaultMaxPax()) {
             throw BusinessException.invalidField("defaultMaxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
         }
@@ -170,9 +201,6 @@ public class AdminProductService {
                 || !fixed && (request.depositAmount() != null || request.depositRate() == null)) {
             String field = fixed ? "depositAmount" : "depositRate";
             throw BusinessException.invalidField(field, "예약금 방식에 맞는 금액 또는 비율을 입력해 주세요.");
-        }
-        if (request.status() != ProductStatus.DRAFT && request.status() != ProductStatus.ON_SALE) {
-            throw BusinessException.invalidField("status", "등록 시 준비중 또는 판매중을 선택해 주세요.");
         }
     }
 

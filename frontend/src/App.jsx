@@ -11,6 +11,7 @@ import { AdminPasswordChange } from './pages/admin/member/AdminPasswordChange.js
 import { AdminUserList } from './pages/admin/member/AdminUserList.jsx'
 import { AdminProductForm } from './pages/admin/product/AdminProductForm.jsx'
 import { AdminProductList } from './pages/admin/product/AdminProductList.jsx'
+import { AdminReservationList } from './pages/admin/reservation/AdminReservationList.jsx'
 import { Company } from './pages/content/Company.jsx'
 import { Faq } from './pages/content/Faq.jsx'
 import { NoticeDetail } from './pages/content/NoticeDetail.jsx'
@@ -40,7 +41,7 @@ import { idParam } from './utils/query.js'
 const CUSTOMER_TODO = []
 
 /** 만든 관리자 메뉴의 주소. 나머지 메뉴는 "준비 중인 화면"이 보인다 */
-const ADMIN_BUILT = ['/admin/products', '/admin/admin-users']
+const ADMIN_BUILT = ['/admin/products', '/admin/admin-users', '/admin/reservations']
 
 /** 관리자 상품 목록(A-10) 주소. 상품 등록·수정 폼의 「목록으로」가 돌아갈 주소를 넘겨받지 못했을 때 간다 */
 const ADMIN_PRODUCTS_PATH = '/admin/products'
@@ -86,6 +87,7 @@ function App() {
         <Route path="/admin" element={<AdminLayout />}>
           {/* 만든 화면 */}
           <Route path="/admin/products" element={<AdminProductList />} />
+          <Route path="/admin/reservations" element={<AdminReservationList />} />
           {/* A-11 상품 등록·수정 — 상품 목록 아래 주소라 왼쪽 메뉴의 「상품」이 골라진 채로 남는다(#56) */}
           <Route path="/admin/products/new" element={<AdminProductEditorPage />} />
           <Route path="/admin/products/:id/edit" element={<AdminProductEditorPage />} />
