@@ -44,8 +44,17 @@ set "PROFILE=prod"
 goto :check_env
 
 :check_env
-if not exist ".env" (
-  echo [오류] .env 파일이 없습니다. 먼저 .env.example 을 복사해 값을 채워 주세요.
+set "ENV_FILE=.env"
+set "COMPOSE_ENV="
+if defined COMPOSE_ENV_FILE (
+  set "ENV_FILE=%COMPOSE_ENV_FILE%"
+  set "COMPOSE_ENV=--env-file "%COMPOSE_ENV_FILE%""
+)
+set "WAIT_TIMEOUT=300"
+if defined DOCKER_WAIT_TIMEOUT set "WAIT_TIMEOUT=%DOCKER_WAIT_TIMEOUT%"
+
+if not exist "%ENV_FILE%" (
+  echo [오류] %ENV_FILE% 파일이 없습니다. 먼저 .env.example 을 복사해 값을 채워 주세요.
   echo   Copy-Item .env.example .env
   goto :fail_silent
 )
@@ -88,21 +97,18 @@ goto :run_prod
 
 :run_dev
 echo [1/3] dev 이미지 빌드 중...
-call docker compose %COMPOSE_P% --profile dev build
+call docker compose %COMPOSE_P% %COMPOSE_ENV% --profile dev build
 if errorlevel 1 (
   set "MSG=dev 이미지 빌드가 실패했습니다. 위의 오류를 확인해 주세요."
   goto :fail
 )
 
-echo [2/3] dev 컨테이너 시작 중...
-call docker compose %COMPOSE_P% --profile dev up -d
-if errorlevel 1 (
-  set "MSG=dev 컨테이너 시작이 실패했습니다. 위의 오류를 확인해 주세요."
-  goto :fail
-)
+echo [2/3] dev 컨테이너 시작 및 준비 대기 중(최대 %WAIT_TIMEOUT%초)...
+call docker compose %COMPOSE_P% %COMPOSE_ENV% --profile dev up -d --wait --wait-timeout %WAIT_TIMEOUT%
+if errorlevel 1 goto :fail_dev_up
 
 echo [3/3] 컨테이너 상태
-call docker compose %COMPOSE_P% --profile dev ps
+call docker compose %COMPOSE_P% %COMPOSE_ENV% --profile dev ps
 
 call :read_port DB_PORT 5433 DB_PORT_VAL
 call :read_port BACKEND_PORT 8080 BACKEND_PORT_VAL
@@ -113,26 +119,33 @@ echo 접속 주소 (dev)
 echo   화면    : http://localhost:%FRONTEND_PORT_VAL%
 echo   서버 API: http://localhost:%BACKEND_PORT_VAL%
 echo   DB      : localhost:%DB_PORT_VAL%
-echo 내리기: docker compose --profile dev down
+echo 내리기: docker-down.bat dev
 goto :done
+
+:fail_dev_up
+echo.
+echo [오류] dev 컨테이너가 정상 기동하지 못했습니다.
+call docker compose %COMPOSE_P% %COMPOSE_ENV% --profile dev ps -a
+echo.
+echo 로그 확인: docker compose --profile dev logs backend-dev
+echo           docker compose --profile dev logs db
+echo 참고: DB 인증 오류가 나면 기존 DB 볼륨을 만든 계정과 .env 의 DB_USERNAME·DB_PASSWORD 가 다른지 확인하세요.
+goto :fail_silent
 
 :run_prod
 echo [1/3] prod 이미지 빌드 중...
-call docker compose %COMPOSE_P% --profile prod build db-prod backend-prod frontend-prod
+call docker compose %COMPOSE_P% %COMPOSE_ENV% --profile prod build db-prod backend-prod frontend-prod
 if errorlevel 1 (
   set "MSG=prod 이미지 빌드가 실패했습니다. 위의 오류를 확인해 주세요."
   goto :fail
 )
 
-echo [2/3] prod 컨테이너 시작 중...
-call docker compose %COMPOSE_P% --profile prod up -d db-prod backend-prod frontend-prod
-if errorlevel 1 (
-  set "MSG=prod 컨테이너 시작이 실패했습니다. 위의 오류를 확인해 주세요."
-  goto :fail
-)
+echo [2/3] prod 컨테이너 시작 및 준비 대기 중(최대 %WAIT_TIMEOUT%초)...
+call docker compose %COMPOSE_P% %COMPOSE_ENV% --profile prod up -d --wait --wait-timeout %WAIT_TIMEOUT% db-prod backend-prod frontend-prod
+if errorlevel 1 goto :fail_prod_up
 
 echo [3/3] 컨테이너 상태
-call docker compose %COMPOSE_P% --profile prod ps db-prod backend-prod frontend-prod
+call docker compose %COMPOSE_P% %COMPOSE_ENV% --profile prod ps db-prod backend-prod frontend-prod
 
 call :read_port PROD_FRONTEND_PORT 8081 PROD_PORT_VAL
 if "%PROD_PORT_VAL%"=="80" (
@@ -145,8 +158,18 @@ echo.
 echo 접속 주소 (prod)
 echo   화면·API: %PROD_URL%
 echo 참고: prod DB 는 예시 데이터(db/*_sample.sql)를 넣지 않습니다.
-echo 내리기: docker compose --profile prod down
+echo 내리기: docker-down.bat prod
 goto :done
+
+:fail_prod_up
+echo.
+echo [오류] prod 컨테이너가 정상 기동하지 못했습니다.
+call docker compose %COMPOSE_P% %COMPOSE_ENV% --profile prod ps -a db-prod backend-prod frontend-prod
+echo.
+echo 로그 확인: docker compose --profile prod logs backend-prod
+echo           docker compose --profile prod logs db-prod
+echo 참고: DB 인증 오류가 나면 기존 DB 볼륨을 만든 계정과 .env 의 PROD_DB_USERNAME·PROD_DB_PASSWORD 가 다른지 확인하세요.
+goto :fail_silent
 
 :show_help
 call :usage
@@ -182,7 +205,7 @@ exit /b 0
 rem .env 에서 키 값을 읽는다(주석 # 제외, 값 안의 = 유지).
 :read_env
 set "%~2="
-for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
+for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%ENV_FILE%") do (
   for /f "tokens=1" %%K in ("%%A") do (
     if "%%K"=="%~1" set "%~2=%%B"
   )
