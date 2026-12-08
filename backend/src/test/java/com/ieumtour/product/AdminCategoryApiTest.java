@@ -1,0 +1,198 @@
+package com.ieumtour.product;
+
+import static com.ieumtour.support.AdminLogin.withCsrf;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
+import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
+import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.ieumtour.support.FixedClockConfig;
+import com.ieumtour.support.TestcontainersConfig;
+import com.ieumtour.support.WithLoginAdmin;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+/**
+ * A-16 카테고리 등록·수정 (docs/api/product.md 「A-16 카테고리」). 시험마다 카테고리를 새로 넣고 지운다 — 시험이
+ * 나무를 고치므로 서로 영향을 주지 않게 한다. 시험 데이터: product/category-fixtures.sql.
+ *
+ * <pre>
+ * 1 국내여행 ─ 11 화성 · 12 제주 · 13 빈 지역(숨김)
+ * 2 해외여행 ─ 21 일본
+ * 3 빈 최상위
+ * </pre>
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({TestcontainersConfig.class, FixedClockConfig.class})
+@Sql(scripts = {"/member/fixtures.sql", "/product/category-fixtures.sql"}, executionPhase = BEFORE_TEST_METHOD)
+@Sql(scripts = {"/product/cleanup.sql", "/member/cleanup.sql"}, executionPhase = AFTER_TEST_METHOD)
+@WithLoginAdmin
+class AdminCategoryApiTest {
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Test
+    @DisplayName("하위 카테고리를 만들면 이름 앞뒤 빈칸을 지우고 그 단계 맨 뒤에 붙이며 작성자를 기록한다")
+    void createChild() throws Exception {
+        send(post("/api/admin/categories"), "{\"name\": \" 남부 \", \"parentId\": 1, \"visible\": true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("남부"))
+                .andExpect(jsonPath("$.data.visible").value(true))
+                .andExpect(jsonPath("$.data.displayOrder").value(4))
+                .andExpect(jsonPath("$.data.children", empty()));
+
+        assertThat(jdbc.queryForMap("select parent_id, created_by, updated_by from category where name = '남부'"))
+                .containsEntry("parent_id", 1L)
+                .containsEntry("created_by", 9001L)
+                .containsEntry("updated_by", 9001L);
+        tree().andExpect(jsonPath("$.data[0].children[*].name", contains("화성", "제주", "빈 지역", "남부")));
+    }
+
+    @Test
+    @DisplayName("상위를 비우면 최상위 맨 뒤에 만든다")
+    void createTopLevel() throws Exception {
+        send(post("/api/admin/categories"), "{\"name\": \"체험\", \"parentId\": null, \"visible\": false}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayOrder").value(4))
+                .andExpect(jsonPath("$.data.visible").value(false));
+
+        tree().andExpect(jsonPath("$.data[*].name", contains("국내여행", "해외여행", "빈 최상위", "체험")));
+    }
+
+    /** 등록 요청의 입력 오류와 오류가 붙을 칸. */
+    static Stream<Arguments> invalidCreateRequests() {
+        return Stream.of(
+                Arguments.of("{\"name\": \"　\", \"parentId\": 1, \"visible\": true}", "name"),
+                Arguments.of("{\"name\": \"" + "가".repeat(51) + "\", \"parentId\": 1, \"visible\": true}", "name"),
+                Arguments.of("{\"name\": \"남부\", \"parentId\": 1}", "visible"),
+                Arguments.of("{\"name\": \"남부\", \"parentId\": 999, \"visible\": true}", "parentId"),
+                Arguments.of("{\"name\": \"남부\", \"parentId\": 11, \"visible\": true}", "parentId"),
+                Arguments.of("{\"name\": \"남부\", \"parentId\": 0, \"visible\": true}", "parentId"));
+    }
+
+    @ParameterizedTest(name = "[{index}] {1} 칸 오류")
+    @MethodSource("invalidCreateRequests")
+    @DisplayName("빈 이름·긴 이름·빠진 노출, 없거나 하위인 상위로는 만들지 않는다(2단계까지)")
+    void createInvalid(String body, String field) throws Exception {
+        send(post("/api/admin/categories"), body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains(field)));
+
+        assertThat(jdbc.queryForObject("select count(*) from category", Long.class)).isEqualTo(7L);
+    }
+
+    @Test
+    @DisplayName("상위가 그대로면 이름·노출만 고치고 노출순서는 그대로 두며 하위를 함께 돌려준다")
+    void updateNameAndVisible() throws Exception {
+        send(put("/api/admin/categories/1"), "{\"name\": \"국내\", \"parentId\": null, \"visible\": false}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("국내"))
+                .andExpect(jsonPath("$.data.visible").value(false))
+                .andExpect(jsonPath("$.data.displayOrder").value(1))
+                .andExpect(jsonPath("$.data.children[*].id", contains(11, 12, 13)));
+
+        assertThat(jdbc.queryForMap("select created_by, updated_by from category where id = 1"))
+                .containsEntry("created_by", null)
+                .containsEntry("updated_by", 9001L);
+    }
+
+    @Test
+    @DisplayName("상위를 바꾸면 새 단계의 맨 뒤로 간다")
+    void moveToAnotherParent() throws Exception {
+        send(put("/api/admin/categories/21"), "{\"name\": \"일본\", \"parentId\": 1, \"visible\": true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayOrder").value(4));
+
+        tree().andExpect(jsonPath("$.data[0].children[*].id", contains(11, 12, 13, 21)))
+                .andExpect(jsonPath("$.data[1].children", empty()));
+    }
+
+    @Test
+    @DisplayName("하위의 상위를 비우면 최상위 맨 뒤로 올라간다")
+    void moveToTopLevel() throws Exception {
+        send(put("/api/admin/categories/13"), "{\"name\": \"빈 지역\", \"parentId\": null, \"visible\": false}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayOrder").value(4));
+
+        tree().andExpect(jsonPath("$.data[*].id", contains(1, 2, 3, 13)))
+                .andExpect(jsonPath("$.data[0].children[*].id", contains(11, 12)));
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}번을 {1}번 아래로")
+    @CsvSource({
+        "1, 1",   // 자기 자신
+        "1, 2",   // 하위가 있는 카테고리를 옮기면 3단계
+        "3, 11",  // 하위 카테고리 아래
+        "3, 999", // 없는 상위
+    })
+    @DisplayName("자기 자신, 3단계가 되는 상위, 없는 상위로는 옮기지 않는다")
+    void updateInvalidParent(long id, long parentId) throws Exception {
+        send(put("/api/admin/categories/" + id),
+                        "{\"name\": \"이름\", \"parentId\": " + parentId + ", \"visible\": true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("parentId")));
+
+        assertThat(jdbc.queryForObject("select name from category where id = ?", String.class, id))
+                .isNotEqualTo("이름");
+    }
+
+    @Test
+    @DisplayName("없는 카테고리를 고치면 404")
+    void updateNotFound() throws Exception {
+        send(put("/api/admin/categories/999"), "{\"name\": \"없음\", \"parentId\": 1, \"visible\": true}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("CATEGORY_NOT_FOUND"));
+    }
+
+    @Test
+    @WithAnonymousUser
+    @DisplayName("로그인하지 않으면 만들 수 없다(401)")
+    void anonymous() throws Exception {
+        send(post("/api/admin/categories"), "{\"name\": \"남부\", \"parentId\": 1, \"visible\": true}")
+                .andExpect(status().isUnauthorized());
+
+        assertThat(jdbc.queryForObject("select count(*) from category", Long.class)).isEqualTo(7L);
+    }
+
+    /** CSRF 값을 붙여 보낸다. 본문이 있으면 JSON으로. */
+    private ResultActions send(MockHttpServletRequestBuilder request, String body) throws Exception {
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(body);
+        }
+        return mockMvc.perform(withCsrf(mockMvc, request));
+    }
+
+    /** 관리자 카테고리 나무를 다시 읽는다. */
+    private ResultActions tree() throws Exception {
+        return mockMvc.perform(get("/api/admin/categories")).andExpect(status().isOk());
+    }
+}

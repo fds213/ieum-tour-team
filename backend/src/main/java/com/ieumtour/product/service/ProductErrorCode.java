@@ -14,6 +14,9 @@ public enum ProductErrorCode implements ErrorCode {
     /** 현재 판매상태에서 요청한 기본정보 수정을 저장할 수 없다. */
     PRODUCT_INVALID_STATUS(HttpStatus.CONFLICT, "현재 판매상태에서 요청한 수정을 저장할 수 없습니다."),
 
+    /** 고치거나 지울 카테고리가 없다(다른 관리자가 먼저 지웠을 수 있다) */
+    CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "카테고리가 없습니다. 나무를 다시 불러와 주세요."),
+
     /** 선택한 번호의 출발건이 없다 */
     DEPARTURE_NOT_FOUND(HttpStatus.NOT_FOUND, "신청할 수 없는 출발일입니다."),
 

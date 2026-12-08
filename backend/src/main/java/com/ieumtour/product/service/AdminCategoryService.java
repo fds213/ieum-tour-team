@@ -1,0 +1,126 @@
+package com.ieumtour.product.service;
+
+import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.product.dto.AdminCategory;
+import com.ieumtour.product.dto.AdminCategorySaveRequest;
+import com.ieumtour.product.entity.Category;
+import com.ieumtour.product.repository.CategoryRepository;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
+
+/**
+ * 관리자 화면의 카테고리 등록·수정(A-16). 명세: docs/api/product.md 「A-16 카테고리」.
+ * 카테고리는 2단계(최상위 › 하위)까지다.
+ */
+@Service
+@RequiredArgsConstructor
+@Validated
+@Transactional(readOnly = true)
+public class AdminCategoryService {
+
+    private final CategoryRepository categoryRepository;
+
+    /** 카테고리를 만들어 같은 단계의 맨 뒤에 붙인다. 상위는 최상위 카테고리만 된다. */
+    @Transactional
+    public AdminCategory create(@Valid @NotNull AdminCategorySaveRequest request, @NotNull @Positive Long adminId) {
+        String name = nameOf(request);
+        Category parent = null;
+        if (request.parentId() != null) {
+            parent = lockAll(List.of(request.parentId())).get(request.parentId());
+            checkParent(parent);
+        }
+        Category category = Category.create(name, parent, request.visible(), nextDisplayOrder(parent), adminId);
+        categoryRepository.save(category);
+        return toAdminCategory(category, List.of());
+    }
+
+    /** 이름·상위·노출을 통째로 고친다. 상위가 바뀌면 새 단계의 맨 뒤로 가고, 그대로면 노출순서도 그대로다. */
+    @Transactional
+    public AdminCategory update(
+            @Positive long id, @Valid @NotNull AdminCategorySaveRequest request, @NotNull @Positive Long adminId) {
+        String name = nameOf(request);
+        Long parentId = request.parentId();
+        if (parentId != null && parentId == id) {
+            throw BusinessException.invalidField("parentId", "자기 자신을 상위 카테고리로 둘 수 없습니다.");
+        }
+
+        Map<Long, Category> locked = lockAll(parentId == null ? List.of(id) : List.of(id, parentId));
+        Category category = locked.get(id);
+        if (category == null) {
+            throw new BusinessException(ProductErrorCode.CATEGORY_NOT_FOUND);
+        }
+        Category parent = parentId == null ? null : locked.get(parentId);
+        if (parentId != null) {
+            checkParent(parent);
+        }
+
+        List<Category> children = categoryRepository.findByParentIdOrderByDisplayOrderAscIdAsc(id);
+        if (parent != null && !children.isEmpty()) {
+            throw BusinessException.invalidField(
+                    "parentId", "하위 카테고리가 있는 카테고리는 다른 카테고리 아래로 옮길 수 없습니다(3단계가 됩니다).");
+        }
+        if (!Objects.equals(idOf(category.getParent()), parentId)) {
+            category.moveTo(parent, nextDisplayOrder(parent), adminId);
+        }
+        category.update(name, request.visible(), adminId);
+        return toAdminCategory(category, children.stream().map(child -> toAdminCategory(child, List.of())).toList());
+    }
+
+    /** 앞뒤 빈칸(전각 빈칸 포함)을 지운 이름. 지운 뒤 비면 400. */
+    private static String nameOf(AdminCategorySaveRequest request) {
+        String name = request.name().strip();
+        if (name.isEmpty()) {
+            throw BusinessException.invalidField("name", "이름을 입력해 주세요.");
+        }
+        return name;
+    }
+
+    /** 상위로 고른 카테고리가 있고 최상위인지 본다(2단계까지). */
+    private static void checkParent(Category parent) {
+        if (parent == null) {
+            throw BusinessException.invalidField("parentId", "존재하지 않는 카테고리입니다.");
+        }
+        if (!parent.isTopLevel()) {
+            throw BusinessException.invalidField("parentId", "하위 카테고리 아래에는 둘 수 없습니다(2단계까지).");
+        }
+    }
+
+    /** 번호로 잠가 읽은 카테고리들. 없는 번호는 빠진다. */
+    private Map<Long, Category> lockAll(List<Long> ids) {
+        return categoryRepository.findAllByIdForUpdate(ids).stream()
+                .collect(Collectors.toMap(Category::getId, Function.identity()));
+    }
+
+    /** 한 단계(같은 상위 아래, 또는 최상위끼리)의 카테고리들. */
+    private List<Category> siblings(Long parentId) {
+        return parentId == null
+                ? categoryRepository.findByParentIsNullOrderByDisplayOrderAscIdAsc()
+                : categoryRepository.findByParentIdOrderByDisplayOrderAscIdAsc(parentId);
+    }
+
+    /** 그 단계의 맨 뒤 노출순서 = 가장 큰 값 + 1. 빈 단계면 1. */
+    private int nextDisplayOrder(Category parent) {
+        return siblings(idOf(parent)).stream().mapToInt(Category::getDisplayOrder).max().orElse(0) + 1;
+    }
+
+    /** 카테고리 번호. 최상위의 상위처럼 비면 null. */
+    private static Long idOf(Category category) {
+        return category == null ? null : category.getId();
+    }
+
+    /** 카테고리 하나를 응답 모양으로. */
+    private static AdminCategory toAdminCategory(Category category, List<AdminCategory> children) {
+        return new AdminCategory(
+                category.getId(), category.getName(), category.isVisible(), category.getDisplayOrder(), children);
+    }
+}
