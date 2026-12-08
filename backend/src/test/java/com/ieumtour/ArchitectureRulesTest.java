@@ -22,7 +22,7 @@ import org.springframework.stereotype.Controller;
 /**
  * AGENTS.md 「수정 범위」·「핵심 로직」의 의존 규칙을 서버 코드(시험 코드는 넣지 않음)에서 확인한다.
  * 실패하면 메시지의 because 뒤에 무엇을 어겼고 어떻게 고치는지 적혀 있고, 그 아래 줄마다 어긴 곳이 나온다
- * (메서드는 파일:줄, 필드·클래스는 줄이 0으로 나오니 클래스·필드 이름으로 찾는다).
+ * (부른 곳은 파일:줄이 나온다. 줄이 0이면 필드·매개변수·선언이라 메시지에 나온 클래스·메서드·필드 이름으로 찾는다).
  */
 class ArchitectureRulesTest {
 
@@ -66,12 +66,13 @@ class ArchitectureRulesTest {
                 .should().dependOnClassesThat().resideInAnyPackage(otherAreasRepositoryAndController)
                 .as("com.ieumtour." + area + " 패키지는 다른 영역(common 포함)의 repository·controller를 쓰지 않는다")
                 .because("다른 영역의 repository·controller를 직접 쓰지 않습니다. 다른 영역의 기능이 필요하면 그 영역 Service의 "
-                        + "public 메서드를 불러 주세요. 메서드가 없으면 그 영역 담당에게 이름·입력·반환값을 정리해 요청합니다. "
-                        + "Service가 영역 밖에 돌려주는 값은 그 영역의 dto 타입으로 바꿔 돌려줍니다. "
+                        + "public 메서드를 불러 주세요. 메서드가 없거나, 그 Service가 돌려주는 값의 타입이 그 영역의 "
+                        + "repository·controller 패키지에 있으면 그 영역 담당에게 요청합니다(이름·입력·반환값을 정리하고, 반환 타입은 dto 패키지로). "
                         + "다른 영역의 표를 조회에서 읽는 것(엔티티 연관·JOIN)은 됩니다(AGENTS.md 「수정 범위」)")
                 .check(classes);
     }
 
+    // @Transactional은 붙인 클래스·메서드(인터페이스 포함)가 선언된 패키지로 본다. service 패키지 안의 다른 역할 클래스는 가리지 않는다.
     @Test
     @DisplayName("@Transactional을 붙인 클래스는 Service 패키지에만 있다")
     void transactionalClassesAreInService() {
