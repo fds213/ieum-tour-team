@@ -99,7 +99,7 @@
 | A-13 | 상품 등록/수정 — 이미지 | 대표/상세 업로드, 순서 변경. 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products/{id}/images` · PRODUCT_IMAGE | MVP |
 | A-14 | 상품 등록/수정 — 일정 | 일차 추가/삭제/순서, 숙소·식사. 「사이트에서 보기」(C-04) | ADMIN | PRODUCT_ITINERARY | MVP |
 | A-15 | 상품 옵션 | 1인실 추가 등 | ADMIN | PRODUCT_OPTION | [조건부] |
-| A-16 | 카테고리 관리 | 2단계, 순서·노출. 국내 지역(화성·제주·서울·강원 등 [미확정]) | ADMIN | `/api/admin/categories` · CATEGORY | MVP |
+| A-16 | 카테고리 관리 | 2단계, 순서·노출. 국내 지역(화성·제주·서울·강원·남부 — requirements.md 4.3) | ADMIN | `/api/admin/categories` · CATEGORY | MVP |
 
 - A-11~A-15는 한 화면의 탭으로 구성.
 - 상품 복사: 시즌마다 비슷한 상품을 다시 등록하는 일을 줄인다.
