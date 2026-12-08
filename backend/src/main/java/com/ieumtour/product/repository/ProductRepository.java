@@ -22,6 +22,9 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     /** 상태·노출이 맞는 상품이 있는지. */
     boolean existsByIdAndStatusAndVisibleTrue(Long id, ProductStatus status);
 
+    /** 이 카테고리에 달린 상품이 판매상태·노출과 상관없이 하나라도 있는지(A-16 삭제). */
+    boolean existsByCategoryId(Long categoryId);
+
     /**
      * 검색 조건에 맞는 상품 한 쪽. 관리자 목록은 카테고리 경로(상위 › 하위)를 보여 주므로 카테고리와 그 상위를 같은 쿼리로
      * 함께 읽는다 — 따로 읽으면 상품 수만큼 쿼리가 더 나간다(N+1).

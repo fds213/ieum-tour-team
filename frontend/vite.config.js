@@ -1,5 +1,10 @@
+import process from 'node:process'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+
+// Docker Compose(frontend-dev)에서는 서비스 주소(http://backend-dev:8080)를 환경변수로 넘긴다.
+// 환경변수가 없으면 기존 로컬 실행 값(http://localhost:8080)을 그대로 쓴다.
+const apiProxyTarget = process.env.VITE_API_PROXY_TARGET || 'http://localhost:8080'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -8,10 +13,11 @@ export default defineConfig({
     // 화면 주소는 http://localhost:5173 으로 고정한다. 다른 프로그램이 5173을 쓰고 있으면 다른 번호로 바꾸지 않고 멈춘다.
     port: 5173,
     strictPort: true,
-    // 화면이 부르는 /api/… 를 서버(Spring Boot, 8080)로 넘긴다. 브라우저가 보기에는 화면과 서버가 같은 주소라서
+    // 화면이 부르는 /api/…(과 올린 그림 /files/…)를 서버(Spring Boot, 8080)로 넘긴다. 브라우저가 보기에는 화면과 서버가 같은 주소라서
     // 세션 쿠키·CSRF 쿠키가 그대로 오가고, 서버에 CORS 설정을 두지 않아도 된다(SecurityConfig 주석).
     proxy: {
-      '/api': 'http://localhost:8080',
+      '/api': apiProxyTarget,
+      '/files': apiProxyTarget,
     },
   },
 })

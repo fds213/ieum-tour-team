@@ -2,7 +2,6 @@ package com.ieumtour.product.controller;
 
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.common.security.LoginAdmin;
-import com.ieumtour.product.dto.AdminCategory;
 import com.ieumtour.product.dto.AdminProductEditResponse;
 import com.ieumtour.product.dto.AdminProductListItem;
 import com.ieumtour.product.dto.AdminProductSearchCondition;
@@ -11,7 +10,6 @@ import com.ieumtour.product.dto.ProductBasicInfoRequest;
 import com.ieumtour.product.service.AdminProductService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
@@ -60,11 +58,5 @@ public class AdminProductController {
             @AuthenticationPrincipal LoginAdmin admin,
             @Valid @RequestBody ProductBasicInfoRequest request) {
         return ApiResponse.ok(adminProductService.update(id, request, admin.getId()));
-    }
-
-    /** 카테고리 나무(A-10 카테고리로 찾기, A-16). 개수가 정해진 목록이라 쪽을 나누지 않는다. */
-    @GetMapping("/api/admin/categories")
-    public ApiResponse<List<AdminCategory>> categories() {
-        return ApiResponse.ok(adminProductService.getCategories());
     }
 }

@@ -33,7 +33,7 @@ public class AdminAuthService {
         WRONG_PASSWORD,
         /** 없는 아이디 — 비밀번호를 견주지 않았다. */
         NOT_FOUND,
-        /** 잠김·사용 중지·SUPER가 아닌 역할 — 비밀번호를 견주지 않았고 아무것도 바꾸지 않았다. */
+        /** 잠김·사용 중지·SUPER가 아닌 역할·기간이 지난 임시 비밀번호 — 비밀번호를 견주지 않았고 아무것도 바꾸지 않았다. */
         NOT_ALLOWED
     }
 
@@ -76,9 +76,9 @@ public class AdminAuthService {
     }
 
     /**
-     * 아이디·비밀번호를 확인하고 결과를 적는다(member.md 1.3). 계정 행을 잠근 채 잠금·상태 확인 → 비밀번호 확인 → 횟수 기록을
-     * 한 트랜잭션에서 차례로 한다. 실패해도 예외를 던지지 않고 결과로 돌려준다 — 던지면 트랜잭션이 되돌려져 더한 횟수까지 사라진다.
-     * 행 잠금을 3초 안에 얻지 못하면 {@code PessimisticLockingFailureException}이 나고 아무것도 바뀌지 않는다.
+     * 아이디·비밀번호를 확인하고 결과를 적는다(member.md 1.3). 계정 행을 잠근 채 잠금·상태·임시 비밀번호 기간 확인 → 비밀번호 확인 →
+     * 횟수 기록을 한 트랜잭션에서 차례로 한다. 실패해도 예외를 던지지 않고 결과로 돌려준다 — 던지면 트랜잭션이 되돌려져 더한 횟수까지
+     * 사라진다. 행 잠금을 3초 안에 얻지 못하면 {@code PessimisticLockingFailureException}이 나고 아무것도 바뀌지 않는다.
      */
     @Transactional
     public LoginResult login(String loginId, String rawPassword) {
@@ -88,7 +88,9 @@ public class AdminAuthService {
         }
         AdminUser admin = found.get();
         Instant now = clock.instant();
-        if (admin.isLocked(now) || !admin.canLogin()) {
+        // 기간이 지난 임시 비밀번호도 잠김·사용 중지처럼 비밀번호를 견주기 전에 거절하고 틀린 횟수를 세지 않는다 — 견준 뒤에 거절하면
+        // 맞은 비밀번호(횟수 그대로)와 틀린 비밀번호(횟수 +1)의 처리가 갈려, 지난 임시 비밀번호가 맞았는지 알아낼 길이 생긴다.
+        if (admin.isLocked(now) || !admin.canLogin() || admin.isTemporaryPasswordExpired(now)) {
             return new LoginResult(LoginOutcome.NOT_ALLOWED, null);
         }
         if (!passwordEncoder.matches(rawPassword, admin.getPasswordHash())) {
