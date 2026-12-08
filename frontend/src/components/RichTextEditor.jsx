@@ -16,6 +16,10 @@ import styles from './RichTextEditor.module.css'
  *   <RichTextEditor id="detailHtml" value={html} onChange={setHtml} />   // 값을 상태로 들고 있을 때
  *   <RichTextEditor id="detailHtml" name="detailHtml" defaultValue={html} />  // FormData 로 보낼 때 — 숨은 입력칸에 값을 넣는다
  * 빈 편집기는 '' 를 준다. onChange 는 사람이 본문을 바꿨을 때만 부른다(처음 열 때·밖에서 value 를 바꿀 때는 부르지 않는다).
+ * value 를 주지 않으면(undefined) 편집기가 값을 들고 있고, null 을 주면 내용을 지운다(보내는 값은 '' 와 같다). defaultValue 의 null 도 '' 로 본다.
+ * 한 편집기에서 value 를 주다가 주지 않게(undefined) 바꾸지 않는다 — 숨은 입력칸이 편집기에 보이는 것과 다른 값을 보낼 수 있다.
+ * 다른 글(다른 상품 등)을 불러올 때는 key 에 그 번호를 준다(<RichTextEditor key={productId} … />) — 편집기를 새로 만들어,
+ * 앞 글에서 쌓인 되돌리기 기록으로 앞 글이 돌아오지 않게 한다.
  * FormField 의 Field 와 같이 쓰면 id 로 이름표(`${id}-label`)가 이어지고, error 를 주면 붉은 테두리가 된다.
  */
 
@@ -59,11 +63,14 @@ function htmlOf(editor) {
 
 // 리치텍스트 편집기. value(제어) 또는 defaultValue(처음 값)를 받고, 바뀔 때마다 onChange(html)를 부른다
 function RichTextEditor({ id, name, value, defaultValue = '', onChange, error, disabled = false, className = '' }) {
-  const [html, setHtml] = useState(value ?? defaultValue)
+  // value 가 undefined 가 아니면 밖에서 값을 들고 있다. null 은 「내용을 지움」이라 '' 로 바꿔 쓴다
+  const controlled = value !== undefined
+  const controlledHtml = value ?? ''
+  const [html, setHtml] = useState(controlled ? controlledHtml : (defaultValue ?? ''))
 
   const editor = useEditor({
     extensions,
-    content: value ?? defaultValue,
+    content: controlled ? controlledHtml : (defaultValue ?? ''),
     editable: !disabled,
     editorProps: {
       attributes: {
@@ -93,10 +100,13 @@ function RichTextEditor({ id, name, value, defaultValue = '', onChange, error, d
   })
 
   // 밖에서 value 를 바꾸면(서버에서 다시 읽음 등) 편집기 내용을 바꾼다. 같은 값이면 그대로 둔다(커서가 튀지 않게).
-  // 실행 취소 기록에는 넣지 않는다 — 다른 상품을 불러온 뒤 되돌리기로 앞 상품의 본문이 돌아오지 않게
+  // null 로 바뀌면 지금 내용과 견주지 않고 비운다 — value 가 '' 에 머물러 있었거나 빈 제목만 남은 편집기도 비워지게.
+  // 바꿈 자체는 실행 취소 기록에 넣지 않는다. 다만 그 앞에 쌓인 기록은 남아, 바꾸기 전에 지운 글이 되돌리기로 돌아올 수 있다
+  // (지운 직후 바꾸면 한 번에) — 다른 글을 불러올 때는 위 사용법대로 key 를 준다
   useEffect(() => {
-    if (!editor || value === undefined || value === htmlOf(editor)) return
-    editor.chain().setMeta('addToHistory', false).setContent(value, { emitUpdate: false }).run()
+    if (!editor || value === undefined) return
+    if (value !== null && value === htmlOf(editor)) return
+    editor.chain().setMeta('addToHistory', false).setContent(value ?? '', { emitUpdate: false }).run()
   }, [editor, value])
 
   useEffect(() => {
@@ -150,8 +160,8 @@ function RichTextEditor({ id, name, value, defaultValue = '', onChange, error, d
         </button>
       </div>
       <EditorContent editor={editor} />
-      {/* 값을 밖에서 들고 있으면(value) 그 값을, 아니면 편집한 값을 보낸다 */}
-      {name && <input type="hidden" name={name} value={value ?? html} />}
+      {/* 값을 밖에서 들고 있으면(value — null 은 '') 그 값을, 아니면 편집한 값을 보낸다 */}
+      {name && <input type="hidden" name={name} value={controlled ? controlledHtml : html} />}
     </div>
   )
 }
