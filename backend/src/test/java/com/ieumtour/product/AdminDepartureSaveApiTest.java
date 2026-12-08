@@ -10,12 +10,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ieumtour.product.dto.AdminDepartureSaveRequest;
+import com.ieumtour.product.service.AdminDepartureService;
+import com.ieumtour.product.service.DepartureSeatService;
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
 import com.jayway.jsonpath.JsonPath;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +35,9 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 출발일 등록(A-21, POST /api/admin/departures). 출발건을 만들므로 시험마다 데이터를 새로 넣고 지운다. 시계 2026-12-01 12:00. */
 @SpringBootTest
@@ -44,6 +53,18 @@ class AdminDepartureSaveApiTest {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    AdminDepartureService adminDepartureService;
+
+    @Autowired
+    DepartureSeatService departureSeatService;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
+
+    @Autowired
+    JsonMapper jsonMapper;
 
     /** 올바른 등록 요청: 상품 101, 12-20 출발, 네이버 몫 4, 성인은 정가 있음(할인), 아동은 정가 없음. */
     static final String VALID = """
@@ -216,6 +237,61 @@ class AdminDepartureSaveApiTest {
         update(1010, same).andExpect(status().isOk());
         String more = JsonPath.parse(same).set("$.maxPax", 11).jsonString();
         update(1010, more).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("수정이 커밋되기 전에 같은 출발건에 좌석을 잡으면 기다렸다가 잡는다 — 수정이 예약 인원을 옛 값으로 덮지 않는다")
+    void updateWhileOccupying() throws Exception {
+        AdminDepartureSaveRequest request =
+                jsonMapper.readValue(edit("$.maxPax", 18), AdminDepartureSaveRequest.class);
+        CountDownLatch updated = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+
+        // A: 1011을 수정하고(예약 5를 읽음) 커밋하기 전에 멈춘다
+        CompletableFuture<Void> a = CompletableFuture.runAsync(() ->
+                new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                    adminDepartureService.update(1011, request, 9001);
+                    updated.countDown();
+                    try {
+                        commit.await();
+                    } catch (InterruptedException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }));
+        assertThat(updated.await(10, TimeUnit.SECONDS)).isTrue();
+
+        // B: 그사이 같은 출발건에 2석을 잡는다(좌석 메서드는 예약 트랜잭션 안에서만 부른다 — MANDATORY)
+        CompletableFuture<Void> b = CompletableFuture.runAsync(() ->
+                new TransactionTemplate(transactionManager).executeWithoutResult(
+                        tx -> departureSeatService.occupySeats(1011L, 2)));
+        boolean bWaited = waitsForLock(b);
+        commit.countDown();
+        a.get(10, TimeUnit.SECONDS);
+        b.get(10, TimeUnit.SECONDS);
+
+        assertThat(bWaited).as("B는 A의 잠금을 기다린다").isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                "select reserved_pax from travel_departure where id = 1011", Integer.class))
+                .as("A의 수정 뒤 B의 2석이 더해진다").isEqualTo(7);
+        assertThat(jdbcTemplate.queryForObject(
+                "select max_pax from travel_departure where id = 1011", Integer.class)).isEqualTo(18);
+    }
+
+    /** task가 DB 잠금을 기다리는 상태가 되면 true, 기다리지 않고 끝나면 false(5초 넘게 둘 다 아니면 false). */
+    boolean waitsForLock(CompletableFuture<Void> task) throws InterruptedException {
+        for (int i = 0; i < 100; i++) {
+            if (task.isDone()) {
+                return false;
+            }
+            Integer waiting = jdbcTemplate.queryForObject(
+                    "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+                    Integer.class);
+            if (waiting > 0) {
+                return true;
+            }
+            Thread.sleep(50);
+        }
+        return false;
     }
 
     @Test
