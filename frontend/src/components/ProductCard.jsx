@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { formatPriceOrFree, formatShortDate, formatTripLength } from '../utils/format.js'
-import { REGION_TYPE_LABEL } from '../utils/labels.js'
+import { DEPARTURE_STATUS_LABEL, REGION_TYPE_LABEL } from '../utils/labels.js'
 import { ProductImage } from './ProductImage.jsx'
 import styles from './ProductCard.module.css'
 
@@ -14,7 +14,7 @@ function ProductCard({ product, variant = 'standard' }) {
     <Link to={`/products/${product.id}`} className={`${styles.card} ${featured ? styles.featured : ''}`}>
       <div className={styles.imageBox}>
         <ProductImage src={product.thumbnailUrl} alt={product.name} className={styles.image} />
-        {product.guaranteed && <span className={styles.guaranteed}>출발확정</span>}
+        {product.guaranteed && <span className={styles.guaranteed}>{DEPARTURE_STATUS_LABEL.GUARANTEED}</span>}
       </div>
       <div className={styles.body}>
         <p className={styles.meta}>

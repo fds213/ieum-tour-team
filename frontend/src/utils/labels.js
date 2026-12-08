@@ -66,6 +66,16 @@ export const SNS_LABEL = {
   BLOG: '블로그',
 }
 
+/**
+ * 약관 종류 → 바닥글(C-51) 링크 이름 (docs/api/content.md 「약관」 termsType).
+ * 약관 화면의 제목(명세의 정식 이름, 예: DOMESTIC_TRAVEL 은 「국내여행 표준약관」)과 달리 바닥글에 맞춰 줄인 이름이다.
+ */
+export const TERMS_TYPE_FOOTER_LABEL = {
+  SERVICE: '이용약관',
+  PRIVACY_POLICY: '개인정보처리방침',
+  DOMESTIC_TRAVEL: '여행약관',
+}
+
 // ── 예약 (docs/user-flow.md 4.1·4.2, docs/api/reservation.md 1.4·1.5) ──
 
 /** 예약상태 (user-flow.md 4.1) */
