@@ -99,9 +99,9 @@ export function getAdminProducts(params = {}) {
   return api.get(`/api/admin/products${toQueryString(params)}`)
 }
 
-/** 관리자 로그인과 A-11 서버가 연결되기 전에는 가짜 데이터 모드에서 편집을 연다. */
+/** A-11 등록·수정 화면은 실제 서버와 가짜 데이터 모드에서 모두 열린다. */
 export function canPreviewAdminProductForm() {
-  return isMocked('admin/products')
+  return true
 }
 
 /** A-11 수정 폼을 채울 상품 기본정보와 상세내용을 읽는다. */
