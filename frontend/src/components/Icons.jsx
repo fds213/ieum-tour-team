@@ -52,6 +52,24 @@ function PhoneIcon({ size = 16, className }) {
   )
 }
 
+// 체크(포함 — 상품 상세 포함·불포함)
+function CheckIcon({ size = 20, className }) {
+  return (
+    <svg {...BASE} width={size} height={size} className={className}>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  )
+}
+
+// 가위표(불포함 — 상품 상세 포함·불포함)
+function CrossIcon({ size = 20, className }) {
+  return (
+    <svg {...BASE} width={size} height={size} className={className}>
+      <path d="M7 7l10 10M17 7 7 17" />
+    </svg>
+  )
+}
+
 /** 꺾쇠 방향별 선 */
 const CHEVRON_PATH = { left: 'm15 6-6 6 6 6', right: 'm9 6 6 6-6 6', down: 'm6 9 6 6 6-6', up: 'm6 15 6-6 6 6' }
 
@@ -64,4 +82,4 @@ function ChevronIcon({ size = 16, direction = 'right', className }) {
   )
 }
 
-export { ChevronIcon, ExternalIcon, MenuIcon, PhoneIcon, SearchIcon }
+export { CheckIcon, ChevronIcon, CrossIcon, ExternalIcon, MenuIcon, PhoneIcon, SearchIcon }

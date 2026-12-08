@@ -1,64 +1,39 @@
 // C-04 출발일 — 상품 상세의 출발일 달력·출발건 목록. 명세: docs/api/product.md 「C-04 출발일」
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { getProductDepartures } from '../../api/product.js'
+import { Link } from 'react-router-dom'
 import { DepartureBadge } from '../../components/DepartureBadge.jsx'
-import { addMonths, dayOfWeek, daysInMonth, isDate, isMonth, koreaThisMonth, koreaToday } from '../../utils/dates.js'
+import { addMonths, dayOfWeek, daysInMonth, koreaThisMonth, koreaToday } from '../../utils/dates.js'
 import { formatDateTime, formatMonth, formatPrice, formatPriceShort, formatShortDate } from '../../utils/format.js'
-import { idParam, linkWith } from '../../utils/query.js'
+import { DEPARTURE_STATUS_LABEL } from '../../utils/labels.js'
+import { linkWith } from '../../utils/query.js'
 import styles from './DepartureCalendar.module.css'
 import { PaxEstimate } from './PaxEstimate.jsx'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
 /**
+ * 배지의 뜻(출발건 목록 아래). 출발확정은 최소 인원에 닿아도 담당자가 정한다(docs/user-flow.md 3장 [가정]) — 그래서 모객중을
+ * 「인원을 모으는 중」이라 하지 않고(이미 찼어도 모객중일 수 있다) 확정 전이라고만 쓴다.
+ * 같은 날이라도 출발편마다 상태가 다를 수 있어 「날」이 아니라 「출발편」이다.
+ */
+const BADGE_MEANINGS = [
+  [DEPARTURE_STATUS_LABEL.GUARANTEED, '출발이 정해진 출발편'],
+  [DEPARTURE_STATUS_LABEL.OPEN, '예약을 받고 있고, 출발은 아직 정해지지 않은 출발편'],
+  [DEPARTURE_STATUS_LABEL.CLOSED, '지금은 예약을 받지 않는 출발편'],
+]
+
+/**
  * 달력에서 날짜를 누르고 출발편을 고른다. 고른 달·날짜·출발건은 화면 주소 뒤 값에 둔다(?month=2026-12&date=2026-12-24&departureId=…).
- * product 는 상품 상세 API 의 응답(ProductDetail).
+ * product 는 상품 상세 API 의 응답(ProductDetail). booking 은 상세 화면이 useBookingSelection.js 로 만든
+ * 고른 달·날짜·출발편과 그 달의 출발건이다 — 일정의 날짜·휴대폰 아래 띠와 같은 값을 나눠 쓴다.
  * 출발편을 고르면 맨 아래에 인원 선택·예상 금액(총액·예약금)과 「예약 신청하기」(→ C-10)가 보인다(PaxEstimate.jsx).
  * 금액 계산 규칙은 예약 신청서·예약 가짜 데이터와 같이 쓰는 src/utils/estimate.js 에 있다.
  */
-function DepartureCalendar({ product }) {
-  const [searchParams] = useSearchParams()
-  // 출발건 응답 또는 오류를, 그것을 부른 달(key)과 함께 둔다
-  const [loaded, setLoaded] = useState({ key: null, departures: [], error: null })
-  const [retry, setRetry] = useState(0) // 「다시 시도」를 누를 때마다 1씩 늘려 다시 부른다
+function DepartureCalendar({ product, booking }) {
+  const { month, departures, loading, error, retry, date, selected } = booking
 
   const today = koreaToday()
   const thisMonth = koreaThisMonth()
   const lastMonth = product.departureMonths.at(-1) ?? thisMonth
-  // 주소의 달이 이번 달 ~ 마지막 출발 달 밖이면 예약할 수 있는 첫 달을 보인다
-  const requested = searchParams.get('month')
-  const month =
-    isMonth(requested) && requested >= thisMonth && requested <= lastMonth
-      ? requested
-      : (product.departureMonths[0] ?? thisMonth)
-
-  // 달이 바뀔 때마다 그 달의 출발건을 부른다
-  const requestKey = `${month}|${retry}`
-  useEffect(() => {
-    let ignore = false
-    getProductDepartures(product.id, month)
-      .then((departures) => {
-        if (!ignore) setLoaded({ key: requestKey, departures, error: null })
-      })
-      .catch((error) => {
-        if (!ignore) setLoaded({ key: requestKey, departures: [], error })
-      })
-    return () => {
-      ignore = true
-    }
-  }, [requestKey, product.id, month])
-
-  const loading = loaded.key !== requestKey
-  const departures = loading ? [] : loaded.departures
-
-  // 주소의 날짜는 그 달에 출발편이 있는 날일 때만 쓴다(없는 날이면 그 달 전체를 보인다)
-  const requestedDate = searchParams.get('date')
-  const date =
-    isDate(requestedDate) && departures.some((d) => d.departureDate === requestedDate) ? requestedDate : undefined
-  const selectedId = idParam(searchParams.get('departureId'))
-  // 날짜를 골랐으면 그날의 예약할 수 있는 출발건만 고를 수 있다
-  const selected = departures.find((d) => d.id === selectedId && d.bookable && (!date || d.departureDate === date))
   const listed = date ? departures.filter((d) => d.departureDate === date) : departures
 
   const base = `/products/${product.id}`
@@ -143,15 +118,15 @@ function DepartureCalendar({ product }) {
       </table>
 
       {loading && <p className={styles.notice}>출발일을 불러오는 중입니다…</p>}
-      {!loading && loaded.error && (
+      {!loading && error && (
         <p className={styles.notice}>
-          {loaded.error.message}{' '}
-          <button type="button" className={styles.retry} onClick={() => setRetry((n) => n + 1)}>
+          {error.message}{' '}
+          <button type="button" className={styles.retry} onClick={retry}>
             다시 시도
           </button>
         </p>
       )}
-      {!loading && !loaded.error && (noDepartures || departures.length === 0) && (
+      {!loading && !error && (noDepartures || departures.length === 0) && (
         <p className={styles.notice}>
           {noDepartures ? (
             <>
@@ -186,11 +161,20 @@ function DepartureCalendar({ product }) {
               </li>
             ))}
           </ul>
+          <dl className={styles.badgeMeanings}>
+            {BADGE_MEANINGS.map(([label, meaning]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{meaning}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       )}
 
+      {/* 인원·예상 금액. id: 출발편을 고른 뒤 휴대폰 아래 띠의 「예약 계속하기」가 여기로 옮겨 온다(ProductDetail.jsx) */}
       {!noDepartures && (
-        <div className={styles.selectedBox}>
+        <div id="booking-pax" className={styles.selectedBox}>
           {selected ? (
             <>
               <h3 className={styles.selectedTitle}>
