@@ -2,6 +2,7 @@ package com.ieumtour.reservation.service;
 
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.util.KoreaTime;
+import com.ieumtour.content.service.TermService;
 import com.ieumtour.product.entity.*;
 import com.ieumtour.product.service.DepartureSeatService;
 import com.ieumtour.product.service.ProductErrorCode;
@@ -38,6 +39,7 @@ public class ReservationApplyService {
     private final DepartureSeatService departureSeatService;
     private final ReservationPriceCalculator priceCalculator;
     private final ReservationService reservationService;
+    private final TermService termService;
     private final Clock clock;
 
     private final ReservationRepository reservationRepository;
@@ -122,8 +124,8 @@ public class ReservationApplyService {
                 price.totalAmount(), price.depositAmount(), depositDueAt, balanceDueAt,
                 request.customerRequest(), travelers));
 
-        // 5. TODO 약관 동의 확인·기록 — 약관 표·Service가 아직 없다(ksw1748 님에게 요청)
-        //    termsService.recordAgreements(reservationId, product.getRegionType(), request.agreedTermIds());
+        // 5. 예약 ID가 필요하므로 저장 직후 같은 트랜잭션에서 약관 동의를 확인하고 기록한다.
+        termService.recordAgreements(reservationId, product.getRegionType(), request.agreedTermIds());
 
         // 6. 첫 상태 이력
         reservationService.saveInitialStatusHistory(reservationId);

@@ -1,6 +1,7 @@
 package com.ieumtour.reservation;
 
 import static com.ieumtour.support.AdminLogin.withCsrf;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -11,24 +12,30 @@ import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** 예약 신청 API(C-10, POST /api/reservations). 서비스 규칙은 ReservationApplyServiceTest가 보고, 여기서는 응답 모양만 본다. 시계 2026-12-01 12:00. */
+/** 예약 신청 API(C-10, POST /api/reservations)의 응답과 필수 약관 누락 시 롤백을 확인한다. 시계 2026-12-01 12:00. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
 @Sql(scripts = "/reservation/apply-fixtures.sql", executionPhase = BEFORE_TEST_METHOD)
-@Sql(scripts = "/product/cleanup.sql", executionPhase = AFTER_TEST_METHOD)
+@Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql"}, executionPhase = AFTER_TEST_METHOD)
 class ReservationApplyApiTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     /** 출발건 4001에 성인 1명, 전액 방식. */
     static final String VALID = """
@@ -43,7 +50,7 @@ class ReservationApplyApiTest {
                 { "ageType": "ADULT", "name": "김이음", "birthDate": "1985-03-02", "gender": "FEMALE",
                   "phone": "01012345678", "email": "ieum@example.com" }
               ],
-              "agreedTermIds": [1],
+              "agreedTermIds": [4101, 4102, 4103],
               "cashReceiptRequested": false
             }
             """;
@@ -68,5 +75,22 @@ class ReservationApplyApiTest {
                         .contentType(MediaType.APPLICATION_JSON).content(VALID.replace("500000", "499999"))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("RESERVATION_PRICE_CHANGED"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[]", "[4101, 4102]"})
+    @DisplayName("필수 약관 동의가 빠지면 agreedTermIds 칸 오류를 반환하고 예약과 좌석을 되돌린다")
+    void rejectsMissingRequiredTerms(String agreedTermIds) throws Exception {
+        String request = VALID.replace("[4101, 4102, 4103]", agreedTermIds);
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("agreedTermIds"));
+
+        assertThat(jdbc.queryForObject("select count(*) from reservation where departure_id = 4001", Integer.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class))
+                .isEqualTo(5);
     }
 }

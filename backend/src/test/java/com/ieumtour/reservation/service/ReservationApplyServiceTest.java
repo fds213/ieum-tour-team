@@ -32,7 +32,7 @@ import org.springframework.test.context.jdbc.Sql;
 @SpringBootTest
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
 @Sql(scripts = "/reservation/apply-fixtures.sql", executionPhase = BEFORE_TEST_METHOD)
-@Sql(scripts = "/product/cleanup.sql", executionPhase = AFTER_TEST_METHOD)
+@Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql"}, executionPhase = AFTER_TEST_METHOD)
 class ReservationApplyServiceTest {
 
     // 성인 2 × 50만 + 아동 1 × 45만, 예약금은 1인 10만 × 3
@@ -46,23 +46,27 @@ class ReservationApplyServiceTest {
     JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("예약금 방식으로 신청하면 좌석을 잡고 서버가 계산한 금액·기한과 첫 상태 이력을 저장한다")
+    @DisplayName("예약금 방식으로 신청하면 좌석을 잡고 금액·기한·약관 동의·첫 상태 이력을 저장한다")
     void appliesWithDeposit() {
         Applied applied = service.apply(request(4001L, PaymentPlan.DEPOSIT, TOTAL, DEPOSIT, adultsAndChild()));
 
         assertThat(applied.reservationNo()).matches("IE-261201-[2-9A-HJ-NP-Z]{6}");
         Map<String, Object> row = jdbc.queryForMap("""
-                select reservation_no, total_amount, deposit_amount, deposit_due_at, balance_due_at, status, payment_status
+                select reservation_no, total_amount, deposit_amount, deposit_due_at, balance_due_at,
+                       status, payment_status, channel
                 from reservation where id = ?
                 """, applied.reservationId());
         assertThat(row).containsEntry("reservation_no", applied.reservationNo())
                 .containsEntry("total_amount", TOTAL)
                 .containsEntry("deposit_amount", DEPOSIT)
                 .containsEntry("status", "REQUESTED")
-                .containsEntry("payment_status", "UNPAID");
+                .containsEntry("payment_status", "UNPAID")
+                .containsEntry("channel", "WEB");
         assertThat(toKorea(row.get("deposit_due_at"))).isEqualTo("2026-12-03T23:59:59+09:00");
         assertThat(toKorea(row.get("balance_due_at"))).isEqualTo("2026-12-06T23:59:59+09:00");
         assertThat(reservedPax(4001L)).isEqualTo(5 + 3);
+        assertThat(jdbc.queryForList("select terms_id from terms_agreement where reservation_id = ?",
+                Long.class, applied.reservationId())).containsExactlyInAnyOrder(4101L, 4102L, 4103L);
         assertThat(jdbc.queryForObject("select count(*) from reservation_status_history where reservation_id = ?",
                 Integer.class, applied.reservationId())).isEqualTo(1);
     }
@@ -179,6 +183,6 @@ class ReservationApplyServiceTest {
     private static ReservationCreateRequest request(long departureId, PaymentPlan plan, long expectedTotal,
                                                     Long expectedDeposit, List<TravelerInput> travelers) {
         return new ReservationCreateRequest(departureId, plan, expectedTotal, expectedDeposit, "김이음", "01012345678",
-                "ieum@example.com", travelers, null, List.of(1L), false);
+                "ieum@example.com", travelers, null, List.of(4101L, 4102L, 4103L), false);
     }
 }

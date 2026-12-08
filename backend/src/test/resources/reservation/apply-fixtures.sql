@@ -1,4 +1,4 @@
--- 예약 신청 시험 데이터(ReservationApplyServiceTest). 시험의 시계는 2026-12-01 12:00 한국 시간(FixedClockConfig).
+-- 예약 신청 시험 데이터. 시험의 시계는 2026-12-01 12:00 한국 시간(FixedClockConfig).
 -- 시험마다 넣고 지운다 — 신청은 좌석 수를 바꾼다.
 
 insert into category (id, parent_id, name, display_order, visible) values
@@ -22,3 +22,9 @@ insert into departure_price (departure_id, age_type, price) values
     (4001, 'ADULT', 500000), (4001, 'CHILD', 450000),
     (4002, 'ADULT', 500000), (4002, 'CHILD', 450000),
     (4003, 'ADULT', 500000), (4003, 'CHILD', 450000);
+
+-- 국내 상품 예약에 필요한 시행 중 약관 세 가지.
+insert into terms (id, terms_type, title, version, content_html, effective_at) values
+    (4101, 'SERVICE', '이용약관', '신청 시험 판', '<p>시험 약관</p>', '2026-11-01 00:00:00+09'),
+    (4102, 'PRIVACY_CONSENT', '개인정보 수집·이용 동의', '신청 시험 판', '<p>시험 약관</p>', '2026-11-01 00:00:00+09'),
+    (4103, 'DOMESTIC_TRAVEL', '국내여행 표준약관', '신청 시험 판', '<p>시험 약관</p>', '2026-11-01 00:00:00+09');
