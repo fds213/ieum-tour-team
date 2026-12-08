@@ -23,6 +23,7 @@ WORKDIR /app
 
 RUN addgroup -S app && adduser -S app -G app
 COPY --from=build /app/app.jar ./app.jar
+RUN mkdir -p /data/uploads && chown app:app /data/uploads
 USER app
 
 EXPOSE 8080

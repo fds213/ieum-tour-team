@@ -62,6 +62,7 @@
   - Windows에서 `dev`의 소스 변경 자동 반영은 미확인.
   - `prod`는 내 컴퓨터에서 예시 데이터 없이 서버(jar)와 화면(Nginx)을 돌려 보는 확인용이다. DB는 `dev`와 분리되고(`db-prod-data`), Nginx가 화면과 `/api`를 `localhost:8081`로 제공한다. 배포 방식은 [아키텍처 6장](docs/architecture.md#6-배포-미확정)에서 정한다.
   - `prod`는 예시 데이터를 넣지 않아 **관리자 계정이 없다**(첫 관리자 생성 방식은 이슈 #47에서 정할 예정).
+- Compose에서 올린 그림은 `dev`와 `prod`의 별도 볼륨에 저장되며, 내리기 스크립트로 내렸다가 켜도 유지된다.
 - **로그 보기**: `docker compose --profile dev logs -f backend-dev` (`db`·`frontend-dev`, `prod`는 `--profile prod logs -f backend-prod`).
 
 ## 협업 흐름

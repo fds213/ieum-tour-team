@@ -47,6 +47,7 @@ services:
       DB_NAME: ${DB_NAME:-ieumtour}
       DB_USERNAME: ${DB_USERNAME:?.env 파일에 DB_USERNAME 을 적어 주세요}
       DB_PASSWORD: ${DB_PASSWORD:?.env 파일에 DB_PASSWORD 를 적어 주세요}
+      FILE_STORAGE_DIR: /data/uploads
       # 컨테이너 안에서 프록시·포트 연결을 받으려고 0.0.0.0 으로 열고, 호스트 포트는 127.0.0.1 로만 묶는다.
       SERVER_ADDRESS: 0.0.0.0
       TZ: Asia/Seoul
@@ -57,6 +58,7 @@ services:
       - backend-gradle-home:/root/.gradle
       - backend-gradle-project:/app/.gradle
       - backend-build:/app/build
+      - backend-dev-uploads:/data/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -124,8 +126,11 @@ services:
       DB_NAME: ${PROD_DB_NAME:-ieumtour}
       DB_USERNAME: ${PROD_DB_USERNAME:-ieumtour}
       DB_PASSWORD: ${PROD_DB_PASSWORD:-}
+      FILE_STORAGE_DIR: /data/uploads
       SERVER_ADDRESS: 0.0.0.0
       TZ: Asia/Seoul
+    volumes:
+      - backend-prod-uploads:/data/uploads
     depends_on:
       db-prod:
         condition: service_healthy
@@ -156,3 +161,5 @@ volumes:
   backend-gradle-project:
   backend-build:
   frontend-node-modules:
+  backend-dev-uploads:
+  backend-prod-uploads:
