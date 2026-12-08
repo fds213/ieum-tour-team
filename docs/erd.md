@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -94,7 +94,7 @@ erDiagram
     RESERVATION ||--o{ REFUND : "refunded by"
     RESERVATION ||--o{ RESERVATION_STATUS_HISTORY : logs
     RESERVATION ||--o{ RESERVATION_MEMO : notes
-    RESERVATION |o--|{ TERMS_AGREEMENT : agrees
+    RESERVATION ||--o{ TERMS_AGREEMENT : agrees
     TERMS ||--o{ TERMS_AGREEMENT : "version agreed"
     ADMIN_USER |o--o{ RESERVATION_STATUS_HISTORY : "changed by"
     ADMIN_USER |o--o{ PAYMENT : "recorded by"
@@ -485,12 +485,16 @@ erDiagram
 
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| reservation_id | FK | | 예약 신청에서 동의 |
+| reservation_id | FK → RESERVATION | ✓ | 예약 신청에서 동의 |
 | member_id | FK → MEMBER | | 회원가입에서 동의(P2) |
 | terms_id | FK → TERMS | ✓ | 동의한 **판** |
-| agreed_at | 일시 | ✓ | |
+| agreed_at | 일시 | ✓ | 서버가 정한 동의 시각 |
 
-- `reservation_id`·`member_id` 중 하나는 꼭 있다. 동의한 약관만 행을 만든다(선택 약관에 동의하지 않으면 행이 없다).
+- [08_terms_agreement.sql](../db/08_terms_agreement.sql)에서 만든다. 기록 표라 `created_at`(`NOT NULL DEFAULT now()`)만 있고 수정 시각·작성자 칸은 없다.
+- MVP는 예약 동의만 있어 `reservation_id`가 필수다. `member_id`와 "`reservation_id`·`member_id` 중 하나는 꼭 있다" 제약은 P2에서 회원 표와 함께 더한다.
+- `(reservation_id, terms_id)`는 중복할 수 없다(같은 예약이 같은 판에 한 줄). 예약으로 찾는 조회도 이 색인을 쓴다.
+- FK는 기본 삭제 규칙(`NO ACTION`)이다. 동의 기록이 남은 예약·약관 판은 지울 수 없다.
+- 동의한 약관만 행을 만든다(선택 약관에 동의하지 않으면 행이 없다). 시행 판과 필수 동의 확인은 서버가 한다(#163).
 
 ### 3.17 NOTICE (MVP)
 
