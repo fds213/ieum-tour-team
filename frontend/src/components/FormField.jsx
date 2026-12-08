@@ -8,11 +8,12 @@ import styles from './FormField.module.css'
  * 입력 칸은 aria-describedby 로 그 이유(id = `${id}-error`)를 가리킨다 — 화면 낭독기가 함께 읽는다.
  */
 
-// 입력 칸 한 줄: 이름표 + 입력(children) + 도움말 + 틀린 이유. id 는 안의 입력 칸 id 와 같게 준다
+// 입력 칸 한 줄: 이름표 + 입력(children) + 도움말 + 틀린 이유. id 는 안의 입력 칸 id 와 같게 준다.
+// 이름표에도 id(`${id}-label`)를 붙인다 — label 로 이어지지 않는 입력(리치텍스트 편집기)이 aria-labelledby 로 가리킨다
 function Field({ id, label, required = false, hint, error, className = '', children }) {
   return (
     <div className={className}>
-      <label htmlFor={id} className={styles.label}>
+      <label id={`${id}-label`} htmlFor={id} className={styles.label}>
         {label}
         {required && (
           <span className={styles.required} aria-hidden="true">

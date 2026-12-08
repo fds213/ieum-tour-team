@@ -1,0 +1,59 @@
+/* 리치텍스트 편집기(RichTextEditor.jsx). 본문 글자 모양은 RichText 와 같은 .rich-text(index.css)를 쓴다 */
+
+.editor {
+  border: 1px solid var(--gray-300);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+.editor:focus-within {
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px var(--brand-100);
+}
+.editorError {
+  border-color: var(--accent-600);
+}
+.disabled {
+  background: var(--gray-50);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.375rem;
+  border-bottom: 1px solid var(--gray-200);
+}
+.button {
+  min-width: 2rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  color: var(--gray-700);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.button:hover:not(:disabled) {
+  background: var(--gray-100);
+}
+.button[aria-pressed='true'] {
+  background: var(--brand-100);
+  color: var(--brand-800);
+}
+.button:disabled {
+  opacity: 0.5;
+}
+
+.content {
+  min-height: 10rem;
+  padding: 0.75rem;
+  outline: none;
+}
+.content blockquote {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--gray-300);
+  color: var(--gray-600);
+}
+.content hr {
+  margin: 1rem 0;
+  border: 0;
+  border-top: 1px solid var(--gray-300);
+}
