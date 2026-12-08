@@ -1,0 +1,197 @@
+package com.ieumtour.reservation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.contains;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
+import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_CLASS;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.ieumtour.product.entity.AgeType;
+import com.ieumtour.reservation.dto.ReservationSaveCommand;
+import com.ieumtour.reservation.dto.ReservationSaveCommand.Traveler;
+import com.ieumtour.reservation.entity.PaymentPlan;
+import com.ieumtour.reservation.entity.ReservationTraveler.Gender;
+import com.ieumtour.reservation.service.ReservationService;
+import com.ieumtour.support.FixedClockConfig;
+import com.ieumtour.support.TestcontainersConfig;
+import com.ieumtour.support.WithLoginAdmin;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@SpringBootTest(properties = "spring.jpa.hibernate.ddl-auto=validate")
+@AutoConfigureMockMvc
+@Import({TestcontainersConfig.class, FixedClockConfig.class})
+@Sql(scripts = {"/member/fixtures.sql", "/product/fixtures.sql"}, executionPhase = BEFORE_TEST_CLASS)
+@Sql("/reservation/list-fixtures.sql")
+@Sql(statements = {"delete from reservation_status_history", "delete from reservation_traveler", "delete from reservation"},
+        executionPhase = AFTER_TEST_METHOD)
+class AdminReservationApiTest {
+
+    private static final String URL = "/api/admin/reservations";
+    private static final String RESERVATION_NO = "IE-261201-NEWWEB";
+
+    @Autowired MockMvc mockMvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ReservationService reservationService;
+    @Autowired TransactionTemplate transaction;
+
+    @Test
+    @DisplayName("예약 목록은 관리자만 조회한다")
+    void requiresAdmin() throws Exception {
+        mockMvc.perform(get(URL)).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+        mockMvc.perform(get(URL).with(user("일반 사용자").roles("USER"))).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("신청 시각, ID 내림차순으로 한 쪽을 조회하고 휴대폰을 가린다")
+    void listsLatestFirst() throws Exception {
+        mockMvc.perform(get(URL).param("page", "0").param("size", "3"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.content[*].id", contains(7104, 7103, 7102)))
+                .andExpect(jsonPath("$.data.content[2].requestedAt").value("2026-12-01T23:59:59+09:00"))
+                .andExpect(jsonPath("$.data.content[2].productName").value("준비중 상품"))
+                .andExpect(jsonPath("$.data.content[2].departureDate").value("2026-12-18"))
+                .andExpect(jsonPath("$.data.content[2].bookerPhone").value("011-****-1234"))
+                .andExpect(jsonPath("$.data.content[2].bookerEmail").doesNotExist())
+                .andExpect(jsonPath("$.data.page.totalElements").value(5))
+                .andExpect(jsonPath("$.data.page.totalPages").value(2));
+        mockMvc.perform(get(URL).param("page", "-1").param("size", "500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page.number").value(0))
+                .andExpect(jsonPath("$.data.page.size").value(100));
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("같은 필터의 값은 OR, 분류가 다른 필터는 AND이고 한국 날짜 경계를 따른다")
+    void filters() throws Exception {
+        mockMvc.perform(get(URL).param("status", "REQUESTED", "CANCEL_REQUESTED")
+                        .param("paymentStatus", "UNPAID", "PAID").param("channel", "WEB", "EMAIL")
+                        .param("productId", "101").param("departureDateFrom", "2026-12-10")
+                        .param("departureDateTo", "2026-12-10").param("requestedAtFrom", "2026-12-01")
+                        .param("requestedAtTo", "2026-12-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(7103, 7101)))
+                .andExpect(jsonPath("$.data.page.totalElements").value(2));
+        mockMvc.perform(get(URL).param("requestedAtFrom", "2026-12-01").param("requestedAtTo", "2026-12-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(7103, 7102, 7101)));
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("예약번호·이름·전화번호를 검색하고 와일드카드를 문자 그대로 처리한다")
+    void searches() throws Exception {
+        mockMvc.perform(get(URL).param("q", " testaa ")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(7101)));
+        mockMvc.perform(get(URL).param("q", "sAmPlE")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(7102, 7101)));
+        mockMvc.perform(get(URL).param("q", "1234 - 5678")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(7101)));
+        mockMvc.perform(get(URL).param("q", "_")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(7103)));
+        mockMvc.perform(get(URL).param("q", "%")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isEmpty())
+                .andExpect(jsonPath("$.data.page.totalElements").value(0));
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("잘못된 필터, 반대 날짜 범위, 사용자 정렬은 칸별 오류로 거절한다")
+    void invalidFilters() throws Exception {
+        mockMvc.perform(get(URL).param("status", "BAD").param("productId", "no"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[?(@.field == 'status')]").isNotEmpty())
+                .andExpect(jsonPath("$.error.fieldErrors[?(@.field == 'productId')]").isNotEmpty());
+        mockMvc.perform(get(URL).param("requestedAtFrom", "2026-12-02").param("requestedAtTo", "2026-12-01")
+                        .param("departureDateFrom", "2026-12-04").param("departureDateTo", "2026-12-03"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("departureDateTo", "requestedAtTo")));
+        mockMvc.perform(get(URL).param("sort", "")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("sort"));
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("저장한 고객 예약·여행자·첫 이력을 확인하고 같은 예약번호를 관리자 목록에서 조회한다")
+    void savedWebReservationAppearsInList() throws Exception {
+        Long id = transaction.execute(status -> {
+            long reservationId = reservationService.saveReservation(webReservation());
+            reservationService.saveInitialStatusHistory(reservationId);
+            return reservationId;
+        });
+
+        assertThat(jdbc.queryForList("select price from reservation_traveler where reservation_id = ? order by price",
+                Long.class, id)).containsExactly(50000L, 500000L);
+        var history = jdbc.queryForMap("""
+                select field, from_value, to_value, changed_by_type, changed_by_id
+                from reservation_status_history where reservation_id = ?
+                """, id);
+        assertThat(history).containsEntry("field", "STATUS").containsEntry("from_value", null)
+                .containsEntry("to_value", "REQUESTED").containsEntry("changed_by_type", "CUSTOMER")
+                .containsEntry("changed_by_id", null);
+        mockMvc.perform(get(URL).param("q", RESERVATION_NO)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].reservationNo").value(RESERVATION_NO))
+                .andExpect(jsonPath("$.data.content[0].requestedAt").value("2026-12-01T12:00:00+09:00"))
+                .andExpect(jsonPath("$.data.content[0].paxAdult").value(1))
+                .andExpect(jsonPath("$.data.content[0].paxChild").value(0))
+                .andExpect(jsonPath("$.data.content[0].paxInfant").value(1))
+                .andExpect(jsonPath("$.data.content[0].totalAmount").value(550000))
+                .andExpect(jsonPath("$.data.content[0].status").value("REQUESTED"))
+                .andExpect(jsonPath("$.data.content[0].paymentStatus").value("UNPAID"))
+                .andExpect(jsonPath("$.data.content[0].channel").value("WEB"));
+    }
+
+    @Test
+    @DisplayName("중복 첫 이력이 거절되면 예약·여행자·첫 이력이 함께 롤백된다")
+    void rollsBackTogether() {
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+            long id = reservationService.saveReservation(webReservation());
+            reservationService.saveInitialStatusHistory(id);
+            reservationService.saveInitialStatusHistory(id);
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForObject("select count(*) from reservation where reservation_no = ?", Long.class,
+                RESERVATION_NO)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from reservation_traveler", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from reservation_status_history", Long.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("저장 메서드는 고객 신청 트랜잭션에 참여해야 한다")
+    void needsCallerTransaction() {
+        assertThatThrownBy(() -> reservationService.saveReservation(webReservation()))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> reservationService.saveInitialStatusHistory(7101))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    /** 고객 신청 서비스가 가격 계산을 마쳤을 때 넘기는 가짜 예약 값. */
+    private static ReservationSaveCommand webReservation() {
+        return new ReservationSaveCommand(RESERVATION_NO, 1011, PaymentPlan.FULL,
+                "가짜 예약자", "01099991234", "booker@example.test", 550000, 100000,
+                Instant.parse("2026-12-01T14:59:59Z"), null, null,
+                List.of(new Traveler(AgeType.ADULT, "가짜 여행자", LocalDate.of(1985, 3, 2), Gender.FEMALE,
+                                "01099991234", "adult@example.test", 500000),
+                        new Traveler(AgeType.INFANT, "가짜 유아", LocalDate.of(2025, 5, 1), Gender.MALE,
+                                "01099991234", "infant@example.test", 50000)));
+    }
+}
