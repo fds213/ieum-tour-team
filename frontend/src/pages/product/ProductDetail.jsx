@@ -1,17 +1,20 @@
 // C-04 상품 상세. 명세: docs/api/product.md 「C-04 상품 상세」「C-04 출발일」
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { getCategories, getProduct, PRODUCT_NOT_FOUND } from '../../api/product.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
+import { CheckIcon, CrossIcon } from '../../components/Icons.jsx'
 import { Loading } from '../../components/Loading.jsx'
 import { NotFound } from '../../components/NotFound.jsx'
 import { ProductImage } from '../../components/ProductImage.jsx'
 import { RichText } from '../../components/RichText.jsx'
-import { formatPrice, formatTripLength } from '../../utils/format.js'
+import { addDays } from '../../utils/dates.js'
+import { formatPrice, formatPriceOrFree, formatShortDate, formatTripLength } from '../../utils/format.js'
 import { REGION_TYPE_LABEL } from '../../utils/labels.js'
 import { idParam } from '../../utils/query.js'
 import { DepartureCalendar } from './DepartureCalendar.jsx'
 import styles from './ProductDetail.module.css'
+import { useBookingSelection } from './useBookingSelection.js'
 
 // 상품 상세 화면. 주소의 상품 번호가 바뀌면(다른 상품으로 가면) key 로 화면을 새로 그려 이전 상품이 남지 않게 한다.
 function ProductDetail() {
@@ -79,6 +82,16 @@ function ProductView({ id }) {
   }
   if (!product) return <Loading />
 
+  return <ProductBody product={product} categories={categories} />
+}
+
+// 불러온 상품을 그린다. 고른 출발편(useBookingSelection)은 출발일 선택 칸·일정의 날짜·휴대폰 아래 띠가 같이 쓴다.
+function ProductBody({ product, categories }) {
+  const [searchParams] = useSearchParams()
+  const booking = useBookingSelection(product, searchParams)
+  // 일정에 날짜를 붙일 첫날: 고른 날짜(그날 출발편이 있을 때만 고른 것으로 본다), 날짜 없이 출발편만 골랐으면 그 출발일
+  const startDate = booking.date ?? booking.selected?.departureDate
+
   return (
     <div className={styles.container}>
       <nav aria-label="위치" className={styles.breadcrumb}>
@@ -100,13 +113,55 @@ function ProductView({ id }) {
           <Gallery product={product} />
           <Summary product={product} />
         </div>
-        <aside className={styles.aside} aria-label="출발일 선택">
-          <DepartureCalendar product={product} />
+        {/* id: 휴대폰 아래 띠의 「출발일 고르기」가 여기로 옮겨 온다 */}
+        <aside id="booking" className={styles.aside} aria-label="출발일 선택">
+          <DepartureCalendar product={product} booking={booking} />
         </aside>
         <div className={styles.content}>
-          <Sections product={product} />
+          <Sections product={product} startDate={startDate} />
         </div>
       </div>
+      <MobileBookingBar minPrice={product.minPrice} selected={booking.selected} />
+    </div>
+  )
+}
+
+/**
+ * 좁은 화면(넓은 화면 64rem 아래)의 아래 띠: 가격과 출발일 선택 칸으로 옮겨 가는 링크.
+ * 좁은 화면에서는 출발일 선택 칸이 그림·요약 바로 아래에 있어, 긴 일정을 읽은 뒤 위로 되돌아가지 않게 한다.
+ * - 출발편을 고르기 전: 「성인 1인 기준」 최저가와 「출발일 고르기」(→ 출발일 선택 칸 #booking)
+ * - 고른 뒤: 그 출발편의 날짜·성인 가격과 「예약 계속하기」(→ 인원 선택 칸 #booking-pax) — 이미 골랐는데
+ *   「출발일 고르기」가 뜨면 헷갈린다
+ * - 예약할 수 있는 출발일이 없으면(최저가 없음) 옮겨 가도 고를 것이 없으니 그리지 않는다.
+ * - 화면 안 링크(#…)라 주소 뒤 값(고른 달·출발편)은 그대로다.
+ * - fixed 가 아니라 화면 내용 끝의 sticky: 띠가 제 높이만큼 자리를 차지해 맨 아래에서 바닥글을 가리지 않는다.
+ * - 띠 뒤의 단추에 키보드 초점이 가려지지 않게 전역 CSS(index.css)가 스크롤 여백을 둔다.
+ */
+function MobileBookingBar({ minPrice, selected }) {
+  if (minPrice === null) return null
+  // 성인 가격은 언제나 있다(명세 「C-04 출발일」 prices) — 없으면 최저가 쪽으로 돌아간다
+  const adult = selected?.prices.find((p) => p.ageType === 'ADULT')
+  const chosen = selected && adult ? selected : undefined
+  return (
+    <div id="mobile-booking-bar" className={styles.bookingBar}>
+      {chosen ? (
+        <p className={styles.bookingBarPrice}>
+          <span className={`${styles.bookingBarLabel} num`}>
+            {formatShortDate(chosen.departureDate)}
+            {chosen.startTime && ` ${chosen.startTime}`} 출발 · 성인 1인
+          </span>
+          <strong className="num">{formatPriceOrFree(adult.price)}</strong>
+        </p>
+      ) : (
+        <p className={styles.bookingBarPrice}>
+          <span className={styles.bookingBarLabel}>성인 1인 기준</span>
+          <strong className="num">{formatPriceOrFree(minPrice)}</strong>
+          {minPrice > 0 && <span className={styles.from}> 부터</span>}
+        </p>
+      )}
+      <a href={chosen ? '#booking-pax' : '#booking'} className={styles.bookingBarButton}>
+        {chosen ? '예약 계속하기' : '출발일 고르기'}
+      </a>
     </div>
   )
 }
@@ -177,9 +232,11 @@ function Summary({ product }) {
       <p className={styles.price}>
         {product.minPrice !== null ? (
           <>
-            <span>성인 1인 </span>
-            <strong className="num">{formatPrice(product.minPrice)}</strong>
-            <span>부터</span>
+            {/* 이 숫자가 누구 몇 명 값인지 먼저 — 최저가는 성인 1인 가격이다(docs/api/product.md 「최저가」) */}
+            <span className={styles.priceBasis}>성인 1인 기준</span>
+            {/* 0원은 목록 카드·달력처럼 「무료」로, 「부터」 없이 */}
+            <strong className="num">{formatPriceOrFree(product.minPrice)}</strong>
+            {product.minPrice > 0 && <span> 부터</span>}
           </>
         ) : (
           <span>출발일 준비 중</span>
@@ -198,7 +255,8 @@ function Summary({ product }) {
 }
 
 // 내용 탭: 상품정보 / 일정 / 포함·불포함 / 유의사항 / 취소규정. 내용이 없는 탭은 넣지 않는다. (후기는 P2)
-function Sections({ product }) {
+// startDate: 고른 출발일 — 있으면 일정의 일차마다 날짜를 붙인다
+function Sections({ product, startDate }) {
   const sections = [
     {
       id: 'info',
@@ -220,20 +278,27 @@ function Sections({ product }) {
       id: 'itinerary',
       title: '일정',
       show: product.itineraries.length > 0,
-      body: <Itinerary days={product.itineraries} />,
+      body: <Itinerary days={product.itineraries} startDate={startDate} />,
     },
     {
       id: 'included',
       title: '포함·불포함',
       show: Boolean(product.includedHtml || product.excludedHtml),
       body: (
+        // 값에 든 것과 따로 낼 것을 상자 둘로 가른다. 불포함도 빨강 없이 회색
         <div className={styles.twoColumns}>
-          <div>
-            <h3 className={styles.included}>포함</h3>
+          <div className={styles.includeBox}>
+            <h3 className={styles.included}>
+              <CheckIcon className={styles.includedIcon} />
+              포함
+            </h3>
             {product.includedHtml ? <RichText html={product.includedHtml} /> : <p>-</p>}
           </div>
-          <div>
-            <h3 className={styles.excluded}>불포함</h3>
+          <div className={styles.includeBox}>
+            <h3 className={styles.excluded}>
+              <CrossIcon className={styles.excludedIcon} />
+              불포함
+            </h3>
             {product.excludedHtml ? <RichText html={product.excludedHtml} /> : <p>-</p>}
           </div>
         </div>
@@ -274,8 +339,8 @@ function Sections({ product }) {
   )
 }
 
-// 일차별 일정
-function Itinerary({ days }) {
+// 일차별 일정. startDate(고른 출발일)가 있으면 「N일차」 옆에 그날 날짜를 붙인다
+function Itinerary({ days, startDate }) {
   return (
     <ol className={styles.itinerary}>
       {days.map((day) => {
@@ -289,7 +354,12 @@ function Itinerary({ days }) {
             <span className={styles.dayNo} aria-hidden="true">
               {day.dayNo}
             </span>
-            <p className={styles.dayLabel}>{day.dayNo}일차</p>
+            <p className={styles.dayLabel}>
+              {day.dayNo}일차
+              {startDate && (
+                <span className={`${styles.dayDate} num`}> · {formatShortDate(addDays(startDate, day.dayNo - 1))}</span>
+              )}
+            </p>
             <h3>{day.title}</h3>
             {day.contentHtml && (
               <div className={styles.dayContent}>
