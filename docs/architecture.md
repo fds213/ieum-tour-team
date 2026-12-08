@@ -18,7 +18,7 @@ flowchart LR
   end
 
   subgraph api["서버 — backend/"]
-    boot["Spring Boot<br/>/api/** · /api/admin/**"]
+    boot["Spring Boot<br/>/api/** · /api/admin/** · /files/**"]
   end
 
   db[("PostgreSQL<br/>표: db/ 스크립트")]
@@ -66,7 +66,7 @@ flowchart LR
 | 가짜 데이터 | `src/mocks/<영역>.js` |
 
 - 화면은 `src/api/<영역>.js`의 함수만 부른다. 서버가 아직 없으면 같은 함수가 가짜 데이터를 돌려준다. 그래서 서버가 붙어도 화면 코드는 고치지 않는다([api/README.md](api/README.md) 2장).
-- 개발 중에는 Vite 개발 서버(`npm run dev`, 5173)가 `/api` 요청을 서버(8080)로 넘긴다(Vite 프록시). 브라우저는 화면과 API를 같은 주소로 보므로 세션 쿠키가 그대로 오가고 CORS 설정이 필요 없다.
+- 개발 중에는 Vite 개발 서버(`npm run dev`, 5173)가 `/api` 요청과 올린 그림(`/files`)을 서버(8080)로 넘긴다(Vite 프록시). 브라우저는 화면과 API를 같은 주소로 보므로 세션 쿠키가 그대로 오가고 CORS 설정이 필요 없다.
 - GET이 아닌 요청은 **로그인 요청부터** `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 머리글로 보낸다(CSRF 막기, 3.3). 쿠키가 아직 없으면 먼저 GET 하나(예: `GET /api/ping`)를 불러 받는다. 로그인·로그아웃 응답이 새 토큰을 주므로 늘 가장 최근 쿠키 값을 쓴다. 이 처리는 `src/api/client.js`가 한 곳에서 한다.
 - 브라우저에서 그리는 앱이라 서버가 상품 화면의 HTML을 그려 보내지 않는다. 검색 노출을 어떻게 할지는 [미확정]이다([requirements.md](requirements.md) 6장).
 - 비회원 예약 조회 확인 토큰(`X-Reservation-Token`, [api/reservation.md](api/reservation.md) 1.2)을 화면이 어디에 둘지는 [미확정].
@@ -84,7 +84,8 @@ flowchart TB
     ccfg["config<br/>보안 · 시계 · JSON"]
     cexc["exception<br/>ErrorCode · BusinessException · GlobalExceptionHandler"]
     cres["response<br/>ApiResponse"]
-    cetc["entity · util · controller(ping)"]
+    cstore["storage<br/>FileStorage(올린 그림)"]
+    cetc["entity · util · controller(ping · files)"]
   end
 
   subgraph p["product — 상품 영역 (본보기)"]
@@ -181,7 +182,7 @@ flowchart LR
     f["화면<br/>npm run dev :5173"]
     s["서버<br/>./gradlew bootRun :8080"]
     d[("PostgreSQL :5433<br/>docker compose")]
-    f -- "/api (Vite 프록시)" --> s
+    f -- "/api · /files (Vite 프록시)" --> s
     s --> d
   end
   env[".env<br/>(저장소 맨 위)"] -.-> s

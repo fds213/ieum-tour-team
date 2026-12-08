@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 올린 그림을 내려 준다(docs/api/README.md 3.6). 로그인 없이 누구나 읽는다 — 고객 화면의 {@code <img src>}가 부른다.
+ * 올린 그림을 내려 준다(docs/api/README.md 3.7). 로그인 없이 누구나 읽는다 — 고객 화면의 {@code <img src>}가 부른다.
  *
  * <pre>
  * GET /files/0b9f…c1.jpg → 그림 바이트 (없으면 404 NOT_FOUND, 공통 응답 형식)

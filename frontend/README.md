@@ -7,7 +7,7 @@
 | 무엇 | 명령 (`frontend/`에서) | 설명 |
 |---|---|---|
 | 처음 한 번 | `npm install` | 패키지 설치 |
-| 화면 + 서버 | `npm run dev` | http://localhost:5173. `/api/…` 요청은 서버(8080)로 넘어간다(`vite.config.js`의 proxy). 서버를 먼저 켠다 |
+| 화면 + 서버 | `npm run dev` | http://localhost:5173. `/api/…` 요청과 올린 그림(`/files/…`)은 서버(8080)로 넘어간다(`vite.config.js`의 proxy). 서버를 먼저 켠다 |
 | 화면만 (가짜 데이터) | `npm run dev:mock` | 서버 없이 모든 API를 `src/mocks/`의 가짜 데이터로 돌린다. 상품 그림은 서버가 내보내는 파일이라 서버가 꺼져 있으면 「사진 준비 중」으로 보인다 |
 | 검사 | `npm run lint` · `npm run build` | 끝났다고 하기 전에 둘 다 통과시킨다 |
 

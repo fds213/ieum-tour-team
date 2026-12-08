@@ -20,7 +20,7 @@ spring:
     open-in-view: false
   servlet:
     multipart:
-      # 그림 한 장과 한 번에 보내는 요청 전체의 크기 상한(docs/api/README.md 3.6). 넘으면 413 FILE_TOO_LARGE.
+      # 그림 한 장과 한 번에 보내는 요청 전체의 크기 상한(docs/api/README.md 3.7). 넘으면 413 FILE_TOO_LARGE.
       max-file-size: 10MB
       max-request-size: 50MB
   data:
@@ -32,11 +32,16 @@ spring:
 # 이 프로젝트만의 설정
 ieum:
   file-storage:
-    # 올린 그림을 두는 폴더(common/storage/LocalFileStorage). 상대 경로면 서버를 켠 폴더 기준이다 — backend/ 에서 켜면 backend/uploads.
-    dir: ${FILE_STORAGE_DIR:uploads}
+    # 올린 그림을 두는 폴더(common/storage/LocalFileStorage). .env 에 적지 않으면 사용자 폴더 아래 ieum-tour/uploads —
+    # 서버를 backend/ 에서 켜든 IDE 에서 켜든 같은 폴더를 쓴다.
+    dir: ${FILE_STORAGE_DIR:}
 
 server:
   port: 8080
+  tomcat:
+    # 크기 상한을 넘은 요청도 이만큼은 끝까지 읽고 버린 뒤 413 을 보낸다. 기본(2MB)이면 그보다 많이 남은 요청은 연결을 끊어,
+    # 화면이 413 대신 연결 오류를 받는다.
+    max-swallow-size: 100MB
   # 이 PC 안에서 온 요청만 받는다. 로컬 DB의 예시 관리자는 비밀번호가 공개돼 있어, 같은 와이파이의 다른 기기가 관리자로 로그인하지
   # 못하게 한다. 다른 기기에서 받아야 하는 서버(시연·운영)는 예시 데이터(db/*_sample.sql) 없이 만든 DB로 열고 .env 에
   # SERVER_ADDRESS=0.0.0.0 을 적는다. 그 서버의 첫 관리자를 만드는 법은 아직 정하지 않았다(이슈 #47).

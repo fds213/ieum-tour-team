@@ -3,7 +3,6 @@ package com.ieumtour.common;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ieumtour.common.storage.FileStorage;
-import com.ieumtour.common.storage.ImageType;
 import com.ieumtour.support.TestcontainersConfig;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -20,6 +19,8 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -63,8 +64,8 @@ class FileApiTest {
     @Test
     @DisplayName("저장한 그림은 로그인 없이 형식·캐시 머리글과 함께 받는다")
     void readSavedImage() throws Exception {
-        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3};
-        String name = fileStorage.save(new ByteArrayInputStream(png), ImageType.PNG);
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 1, 2, 3};
+        String name = fileStorage.save(new ByteArrayInputStream(png), "바다.png");
 
         HttpResponse<byte[]> response = http.send(
                 HttpRequest.newBuilder(uri(fileStorage.url(name))).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
@@ -76,6 +77,8 @@ class FileApiTest {
         assertThat(response.headers().firstValue("Content-Disposition")).contains("inline");
         assertThat(response.headers().firstValue("Cache-Control")).hasValueSatisfying(value ->
                 assertThat(value).contains("max-age=31536000", "public", "immutable"));
+        // 누구나 같이 담아 두는 응답이라 사람마다 다른 쿠키(XSRF-TOKEN 등)를 붙이지 않는다
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
     }
 
     @Test
@@ -88,7 +91,8 @@ class FileApiTest {
                 "/files/0b9f1c2e-0000-4000-8000-000000000001.png",
                 "/files/0b9f1c2e-0000-4000-8000-000000000000.svg",
                 "/files/notes.png",
-                "/files/noextension"}) {
+                "/files/noextension",
+                "/files/0B9F1C2E-0000-4000-8000-000000000000.PNG"}) {
             HttpResponse<String> response = http.send(
                     HttpRequest.newBuilder(uri(target)).GET().build(), HttpResponse.BodyHandlers.ofString());
 
@@ -99,14 +103,28 @@ class FileApiTest {
     }
 
     @Test
-    @DisplayName("10MB를 넘는 파일을 올리면 413 FILE_TOO_LARGE")
-    void tooLarge() throws Exception {
+    @DisplayName("주소로 폴더 밖 파일을 부르면 받지 못한다")
+    void pathTraversal() throws Exception {
+        Files.writeString(dir.getParent().resolve("ieum-secret.txt"), "비밀");
+        for (String target : new String[] {"/files/..%2Fieum-secret.txt", "/files/%2e%2e/ieum-secret.txt", "/files/../ieum-secret.txt"}) {
+            HttpResponse<String> response = http.send(
+                    HttpRequest.newBuilder(uri(target)).GET().build(), HttpResponse.BodyHandlers.ofString());
+
+            assertThat(response.statusCode()).as(target).isNotEqualTo(200);
+            assertThat(response.body()).as(target).doesNotContain("비밀");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {11, 15, 60})
+    @DisplayName("10MB를 넘는 파일·50MB를 넘는 요청을 올리면 연결이 끊기지 않고 413 FILE_TOO_LARGE")
+    void tooLarge(int megabytes) throws Exception {
         String csrf = csrfToken();
         String boundary = "----ieum-boundary";
         byte[] head = ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"big.png\"\r\n"
                 + "Content-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8);
         byte[] tail = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
-        byte[] body = new byte[head.length + 11 * 1024 * 1024 + tail.length];
+        byte[] body = new byte[head.length + megabytes * 1024 * 1024 + tail.length];
         System.arraycopy(head, 0, body, 0, head.length);
         System.arraycopy(tail, 0, body, body.length - tail.length, tail.length);
 
