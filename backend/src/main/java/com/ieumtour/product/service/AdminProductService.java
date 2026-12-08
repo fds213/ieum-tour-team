@@ -3,7 +3,6 @@ package com.ieumtour.product.service;
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.util.KoreaTime;
-import com.ieumtour.product.dto.AdminCategory;
 import com.ieumtour.product.dto.AdminProductEditResponse;
 import com.ieumtour.product.dto.AdminProductListItem;
 import com.ieumtour.product.dto.AdminProductSearchCondition;
@@ -24,8 +23,6 @@ import jakarta.validation.constraints.Positive;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,7 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
-/** 관리자 화면의 상품 기본정보 저장과 상품·카테고리 조회 (docs/api/product.md 3장). */
+/** 관리자 화면의 상품 기본정보 저장과 상품 조회 (docs/api/product.md 3장). 카테고리는 {@link AdminCategoryService}. */
 @Service
 @RequiredArgsConstructor
 @Validated
@@ -102,22 +99,6 @@ public class AdminProductService {
                 product.getExcludedHtml(),
                 product.getNoticeHtml(),
                 product.getCancelPolicyHtml());
-    }
-
-    /** 카테고리 나무 (A-10, A-16). 숨긴 카테고리도 담는다. 같은 단계는 노출순서 → 번호 순. */
-    public List<AdminCategory> getCategories() {
-        List<Category> categories = categoryRepository.findAll(Sort.by("displayOrder", "id"));
-        Map<Long, List<AdminCategory>> children = new HashMap<>();
-        for (Category category : categories) {
-            if (category.getParent() != null) {
-                children.computeIfAbsent(category.getParent().getId(), id -> new ArrayList<>())
-                        .add(toAdminCategory(category, List.of()));
-            }
-        }
-        return categories.stream()
-                .filter(category -> category.getParent() == null)
-                .map(category -> toAdminCategory(category, children.getOrDefault(category.getId(), List.of())))
-                .toList();
     }
 
     /** 관리자가 입력한 기본정보를 저장하고 새 상품 번호를 돌려준다. */
@@ -233,11 +214,5 @@ public class AdminProductService {
                 summary == null ? null : summary.minPrice(),
                 summary == null ? null : summary.nextDepartureDate(),
                 KoreaTime.toApi(product.getUpdatedAt()));
-    }
-
-    /** 카테고리 하나를 응답 모양으로. */
-    private static AdminCategory toAdminCategory(Category category, List<AdminCategory> children) {
-        return new AdminCategory(
-                category.getId(), category.getName(), category.isVisible(), category.getDisplayOrder(), children);
     }
 }

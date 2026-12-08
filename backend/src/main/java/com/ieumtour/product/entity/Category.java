@@ -70,6 +70,14 @@ public class Category extends BaseTimeEntity {
         this.updatedBy = adminId;
     }
 
+    /** 같은 단계 안의 노출순서를 바꾼다. 순서가 그대로면 아무것도 고치지 않는다(수정자·수정 시각도 그대로). */
+    public void changeDisplayOrder(int displayOrder, Long adminId) {
+        if (this.displayOrder != displayOrder) {
+            this.displayOrder = displayOrder;
+            this.updatedBy = adminId;
+        }
+    }
+
     /** 최상위 카테고리인가. 하위 카테고리는 이것만 상위로 둘 수 있다(2단계까지). */
     public boolean isTopLevel() {
         return parent == null;
