@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -22,6 +24,8 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -51,6 +55,24 @@ import tools.jackson.databind.json.JsonMapper;
 public class SecurityConfig {
 
     private final JsonMapper jsonMapper;
+
+    /**
+     * 올린 그림 읽기({@code GET·HEAD /files/**}, common/controller/FileController)는 아래 설정보다 먼저 따로 본다. 로그인 없이
+     * 누구나 읽고, CSRF 쿠키를 붙이지 않는다 — 누구나 같이 담아 두는(public) 응답이라 사람마다 다른 쿠키(XSRF-TOKEN)를 붙이면
+     * 중간 저장소(CDN 등)를 거쳐 남에게 그대로 간다. 아래 설정의 {@code csrf.spa()}는 요청마다 토큰을 꺼내 쿠키를 쓰므로 따로 둔다.
+     * CSRF 보호는 끄지 않고 기본값(토큰을 쓸 때만 꺼냄)으로 둔다 — GET·HEAD 라 토큰을 쓰지 않으니 쿠키가 생기지 않는다.
+     */
+    @Bean
+    @Order(1)
+    SecurityFilterChain fileFilterChain(HttpSecurity http) throws Exception {
+        // HEAD 도 같은 응답 머리글로 답하므로 같이 본다
+        http.securityMatcher(new OrRequestMatcher(
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/files/**"),
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.HEAD, "/files/**")))
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .requestCache(cache -> cache.disable());
+        return http.build();
+    }
 
     /**
      * 주소별 권한, 로그인·로그아웃, 세션 확인 필터, 401·403 응답, CSRF를 정한다. {@code AdminAuthService}는 생성자가 아니라 여기서
