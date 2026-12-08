@@ -108,9 +108,12 @@ if errorlevel 1 goto :fail_dev_up
 echo [3/3] 컨테이너 상태
 call docker compose %COMPOSE_P% %COMPOSE_ENV% --profile dev ps
 
-call :read_port DB_PORT 5433 DB_PORT_VAL
-call :read_port BACKEND_PORT 8080 BACKEND_PORT_VAL
-call :read_port FRONTEND_PORT 5173 FRONTEND_PORT_VAL
+call :published_port db 5432 DB_PORT_VAL
+if errorlevel 1 goto :fail
+call :published_port backend-dev 8080 BACKEND_PORT_VAL
+if errorlevel 1 goto :fail
+call :published_port frontend-dev 5173 FRONTEND_PORT_VAL
+if errorlevel 1 goto :fail
 
 echo.
 echo 접속 주소 (dev)
@@ -146,7 +149,8 @@ if errorlevel 1 goto :fail_prod_up
 echo [3/3] 컨테이너 상태
 call docker compose %COMPOSE_P% %COMPOSE_ENV% --profile prod ps db-prod backend-prod frontend-prod
 
-call :read_port PROD_FRONTEND_PORT 8081 PROD_PORT_VAL
+call :published_port frontend-prod 80 PROD_PORT_VAL
+if errorlevel 1 goto :fail
 if "%PROD_PORT_VAL%"=="80" (
   set "PROD_URL=http://localhost"
 ) else (
@@ -220,19 +224,13 @@ if not defined _REQ_VAL (
 )
 exit /b 0
 
-rem 포트 값을 읽고 앞뒤 따옴표와 공백을 정리한 뒤 비어 있으면 기본값을 쓴다.
-:read_port
-call :read_env "%~1" _PORT_RAW
-if not defined _PORT_RAW (
-  set "%~3=%~2"
-  exit /b 0
+rem Compose가 반환한 바인딩에서 마지막 콜론 뒤의 호스트 포트를 읽는다.
+:published_port
+set "_PORT_BINDING="
+for /f "delims=" %%A in ('docker compose %COMPOSE_P% %COMPOSE_ENV% --profile %PROFILE% port %~1 %~2') do set "_PORT_BINDING=%%A"
+if not defined _PORT_BINDING (
+  set "MSG=%~1의 공개 포트를 확인하지 못했습니다."
+  exit /b 1
 )
-set "_PORT_CLEAN=%_PORT_RAW:"=%"
-set "_PORT_CLEAN=%_PORT_CLEAN:'=%"
-set "_PORT_CLEAN=%_PORT_CLEAN: =%"
-if "%_PORT_CLEAN%"=="" (
-  set "%~3=%~2"
-) else (
-  set "%~3=%_PORT_CLEAN%"
-)
+for %%P in ("%_PORT_BINDING::=" "%") do set "%~3=%%~P"
 exit /b 0

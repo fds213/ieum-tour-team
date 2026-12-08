@@ -107,6 +107,13 @@ run_compose() {
   fi
 }
 
+# Compose가 반환한 바인딩에서 호스트 포트를 읽는다.
+published_port() {
+  local binding
+  binding="$(run_compose --profile "$PROFILE" port "$1" "$2")" || return 1
+  printf '%s' "${binding##*:}"
+}
+
 if [[ "$PROFILE" == "dev" ]]; then
   echo "[1/3] dev 이미지 빌드 중..."
   run_compose --profile dev build
@@ -127,12 +134,9 @@ if [[ "$PROFILE" == "dev" ]]; then
   echo "[3/3] 컨테이너 상태"
   run_compose --profile dev ps
 
-  db_port="$(read_env DB_PORT)"
-  backend_port="$(read_env BACKEND_PORT)"
-  frontend_port="$(read_env FRONTEND_PORT)"
-  db_port="${db_port:-5433}"
-  backend_port="${backend_port:-8080}"
-  frontend_port="${frontend_port:-5173}"
+  db_port="$(published_port db 5432)"
+  backend_port="$(published_port backend-dev 8080)"
+  frontend_port="$(published_port frontend-dev 5173)"
 
   echo ""
   echo "접속 주소 (dev)"
@@ -161,8 +165,7 @@ else
   echo "[3/3] 컨테이너 상태"
   run_compose --profile prod ps "${PROD_SERVICES[@]}"
 
-  prod_port="$(read_env PROD_FRONTEND_PORT)"
-  prod_port="${prod_port:-8081}"
+  prod_port="$(published_port frontend-prod 80)"
   if [[ "$prod_port" == "80" ]]; then
     prod_url="http://localhost"
   else
