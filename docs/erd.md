@@ -94,7 +94,7 @@ erDiagram
     RESERVATION ||--o{ REFUND : "refunded by"
     RESERVATION ||--o{ RESERVATION_STATUS_HISTORY : logs
     RESERVATION ||--o{ RESERVATION_MEMO : notes
-    RESERVATION ||--|{ TERMS_AGREEMENT : agrees
+    RESERVATION ||--o{ TERMS_AGREEMENT : agrees
     TERMS ||--o{ TERMS_AGREEMENT : "version agreed"
     ADMIN_USER |o--o{ RESERVATION_STATUS_HISTORY : "changed by"
     ADMIN_USER |o--o{ PAYMENT : "recorded by"
