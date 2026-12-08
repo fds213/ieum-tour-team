@@ -54,6 +54,14 @@ class AdminApiGuardTest {
     /** 컨트롤러가 아니라 Spring Security가 처리하는 쓰기 주소. */
     static final Set<String> SECURITY_ENDPOINTS = Set.of("/api/admin/login", "/api/admin/logout");
 
+    /**
+     * {@code /api/admin} 밖에 두는 고객 쓰기 주소 — 방식과 주소가 함께 맞아야 허용한다(주소의 {변수}는 1로 적는다). 고객 쓰기 API를
+     * 더하면 명세에서 누구에게 열린 주소인지 보고 여기에 적는다. 적은 주소는 {@code customerWritesAreOpenButNeedCsrf}가 따로 본다.
+     */
+    static final Set<String> CUSTOMER_WRITE_ENDPOINTS = Set.of(
+            "POST /api/reservations" // C-10 예약 신청 — 비회원이 로그인 없이 부른다(docs/api/reservation.md)
+    );
+
     @Autowired
     MockMvc mockMvc;
 
@@ -92,12 +100,32 @@ class AdminApiGuardTest {
     }
 
     @Test
-    @DisplayName("컨트롤러의 쓰기 주소(GET·HEAD·OPTIONS가 아닌 것)는 모두 /api/admin/** 아래다 — 고객 쓰기 API를 더하면 이 시험을 고쳐 그 주소의 권한을 따로 본다")
+    @DisplayName("컨트롤러의 쓰기 주소(GET·HEAD·OPTIONS가 아닌 것)는 고객 쓰기 목록에 방식·주소까지 적은 것 말고는 모두 /api/admin/** 아래다")
     void writeEndpointsAreUnderAdmin() {
-        List<Endpoint> customerWrites = endpoints().stream()
+        List<Endpoint> unlisted = endpoints().stream()
                 .filter(e -> e.isWrite() && !e.isAdminPath())
+                .filter(e -> !CUSTOMER_WRITE_ENDPOINTS.contains(e.route()))
                 .toList();
-        assertThat(customerWrites).isEmpty();
+        assertThat(unlisted).isEmpty();
+    }
+
+    @Test
+    @DisplayName("고객 쓰기 목록의 주소는 로그인 없이도 CSRF 머리글이 없으면 403 FORBIDDEN, 머리글이 맞으면 보안 설정을 지나간다(401·403이 아니다)")
+    void customerWritesAreOpenButNeedCsrf() throws Exception {
+        List<Endpoint> customerWrites = endpoints().stream()
+                .filter(e -> CUSTOMER_WRITE_ENDPOINTS.contains(e.route()))
+                .toList();
+        Cookie csrf = csrfCookie(mockMvc);
+        for (Endpoint e : customerWrites) {
+            mockMvc.perform(request(e.method(), e.path()).cookie(csrf))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+            // 본문 없이 보내므로 컨트롤러가 400 등으로 거절한다 — 보안 설정이 막지 않았는지만 본다.
+            mockMvc.perform(withCsrf(request(e.method(), e.path()), csrf))
+                    .andExpect(result -> assertThat(result.getResponse().getStatus())
+                            .as(e.route() + " 이 로그인 없이 열려 있지 않다")
+                            .isNotIn(401, 403));
+        }
     }
 
     @Test
@@ -133,6 +161,11 @@ class AdminApiGuardTest {
         /** 상태를 바꿀 수 있는 방식인가 — CSRF가 걸리는 방식(GET·HEAD·OPTIONS·TRACE 밖). */
         boolean isWrite() {
             return !Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS, HttpMethod.TRACE).contains(method);
+        }
+
+        /** 고객 쓰기 목록과 견줄 「방식 주소」 꼴(예: {@code POST /api/reservations}). */
+        String route() {
+            return method.name() + " " + path;
         }
     }
 
