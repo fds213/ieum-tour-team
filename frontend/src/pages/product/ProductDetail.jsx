@@ -129,7 +129,7 @@ function ProductBody({ product, categories }) {
 /**
  * 좁은 화면(넓은 화면 64rem 아래)의 아래 띠: 가격과 출발일 선택 칸으로 옮겨 가는 링크.
  * 좁은 화면에서는 출발일 선택 칸이 그림·요약 바로 아래에 있어, 긴 일정을 읽은 뒤 위로 되돌아가지 않게 한다.
- * - 출발편을 고르기 전: 「성인 1인 기준」 최저가와 「출발일 고르기」(→ 출발일 선택 칸 #booking)
+ * - 출발편을 고르기 전: 「성인 1인 기준」 최저가(0원이면 「성인 1인 최저가」 무료 — minPriceBasis)와 「출발일 고르기」(→ 출발일 선택 칸 #booking)
  * - 고른 뒤: 그 출발편의 날짜·성인 가격과 「예약 계속하기」(→ 인원 선택 칸 #booking-pax) — 이미 골랐는데
  *   「출발일 고르기」가 뜨면 헷갈린다
  * - 예약할 수 있는 출발일이 없으면(최저가 없음) 옮겨 가도 고를 것이 없으니 그리지 않는다.
@@ -154,7 +154,7 @@ function MobileBookingBar({ minPrice, selected }) {
         </p>
       ) : (
         <p className={styles.bookingBarPrice}>
-          <span className={styles.bookingBarLabel}>성인 1인 기준</span>
+          <span className={styles.bookingBarLabel}>{minPriceBasis(minPrice)}</span>
           <strong className="num">{formatPriceOrFree(minPrice)}</strong>
           {minPrice > 0 && <span className={styles.from}> 부터</span>}
         </p>
@@ -164,6 +164,11 @@ function MobileBookingBar({ minPrice, selected }) {
       </a>
     </div>
   )
+}
+
+// 출발편을 고르기 전 최저가 앞의 글 — 0원이면 「부터」가 없으니 「최저가」라고 적어, 유료 편이 섞인 상품이 무료로만 읽히지 않게 한다
+function minPriceBasis(minPrice) {
+  return minPrice === 0 ? '성인 1인 최저가' : '성인 1인 기준'
 }
 
 // 없거나 보이지 않는 상품(판매중지·숨김) — API 의 404 PRODUCT_NOT_FOUND
@@ -233,8 +238,8 @@ function Summary({ product }) {
         {product.minPrice !== null ? (
           <>
             {/* 이 숫자가 누구 몇 명 값인지 먼저 — 최저가는 성인 1인 가격이다(docs/api/product.md 「최저가」) */}
-            <span className={styles.priceBasis}>성인 1인 기준</span>
-            {/* 0원은 목록 카드·달력처럼 「무료」로, 「부터」 없이 */}
+            <span className={styles.priceBasis}>{minPriceBasis(product.minPrice)}</span>
+            {/* 0원은 목록 카드·달력처럼 「무료」로, 「부터」 없이 — 최저가임은 앞 글(minPriceBasis)이 밝힌다 */}
             <strong className="num">{formatPriceOrFree(product.minPrice)}</strong>
             {product.minPrice > 0 && <span> 부터</span>}
           </>
