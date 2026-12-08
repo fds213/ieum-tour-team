@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_CLASS;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_CLASS;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -24,6 +25,8 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -38,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
 @Sql(scripts = {"/member/fixtures.sql", "/product/fixtures.sql"}, executionPhase = BEFORE_TEST_CLASS)
+@Sql(scripts = {"/product/cleanup.sql", "/member/cleanup.sql"}, executionPhase = AFTER_TEST_CLASS)
 @Sql("/reservation/list-fixtures.sql")
 @Sql(statements = {"delete from reservation_status_history", "delete from reservation_traveler", "delete from reservation"},
         executionPhase = AFTER_TEST_METHOD)
@@ -99,6 +103,24 @@ class AdminReservationApiTest {
 
     @Test
     @WithLoginAdmin
+    @DisplayName("시작일이나 종료일만 보낸 날짜 필터도 적용한다")
+    void filtersByOneDateBoundary() throws Exception {
+        mockMvc.perform(get(URL).param("requestedAtFrom", "2026-12-02"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(7104)));
+        mockMvc.perform(get(URL).param("requestedAtTo", "2026-11-30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(7105)));
+        mockMvc.perform(get(URL).param("departureDateFrom", "2026-12-18"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(7102)));
+        mockMvc.perform(get(URL).param("departureDateTo", "2026-12-10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(7104, 7103, 7101, 7105)));
+    }
+
+    @Test
+    @WithLoginAdmin
     @DisplayName("예약번호·이름·전화번호를 검색하고 와일드카드를 문자 그대로 처리한다")
     void searches() throws Exception {
         mockMvc.perform(get(URL).param("q", " testaa ")).andExpect(status().isOk())
@@ -128,6 +150,20 @@ class AdminReservationApiTest {
                 .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("departureDateTo", "requestedAtTo")));
         mockMvc.perform(get(URL).param("sort", "")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("sort"));
+        mockMvc.perform(get(URL).param("sort", "requestedAt,desc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("sort"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1"})
+    @WithLoginAdmin
+    @DisplayName("상품 번호가 양수가 아니면 거절한다")
+    void rejectsNonPositiveProductId(String productId) throws Exception {
+        mockMvc.perform(get(URL).param("productId", productId))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("productId"));
     }
 
     @Test
