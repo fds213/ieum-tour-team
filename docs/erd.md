@@ -661,7 +661,7 @@ erDiagram
 | `min_pax_cancel_notice` | [미확정] | | | — 인원 미달 취소를 정하는 기한. 기본은 표준약관 기준 [가정]. 값의 모양(출발 N일 전, 국내 당일·숙박 구분)은 약관 문구를 받은 뒤 정한다 |
 
 - 고객 공개에 ✓가 없는 키(운영 설정)는 `GET /api/site-settings`가 보내지 않는다.
-- `company_name`은 저장 API에서 필수로 검사한다.
+- `company_name`은 저장 API에서 필수로 검사한다. 고객 조회 API(`GET /api/site-settings`)는 `companyName`을 필수 문자열로 반환한다.
 - 은행 세 키가 모두 있을 때만 `bankAccount`를 보내고, 하나라도 비면 `null`이다.
 - 그 밖의 값이 비면 API는 `null`(목록은 `[]`)을 보낸다.
 - `04_content_values_sample.sql`은 로컬 개발용 가짜 약관 7종과 입금 계좌를 포함한 설정을 넣는다. 시험 데이터는 `backend/src/test/resources/content/fixtures.sql`을 따로 쓴다.
