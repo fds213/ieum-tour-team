@@ -4,7 +4,7 @@
 
 | API | 화면 | 상태 |
 |---|---|---|
-| [`GET /api/site-settings`](#c-50-c-51-사이트-설정--get-apisite-settings) | C-50, C-51, C-01 | 명세 |
+| [`GET /api/site-settings`](#c-50-c-51-사이트-설정--get-apisite-settings) | C-50, C-51, C-01 | 서버 |
 | [`GET /api/admin/site-settings`](#a-49-관리자-사이트-설정--get-apiadminsite-settings) | A-49 | 명세 [미확정] |
 | [`PUT /api/admin/site-settings`](#a-49-관리자-사이트-설정-저장--put-apiadminsite-settings) | A-49 | 명세 [미확정] |
 | [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 서버 |
@@ -22,12 +22,12 @@
 | 화면 | C-50 (머리글: 로고·시티투어 메뉴), C-51 (바닥글: 사업자 정보·입금 계좌·관련 링크), C-01 (상담 연락처) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 관리자가 사이트 설정(A-49)에 넣은 값 중 **고객에게 보여도 되는 것만** 한 묶음으로 돌려준다. 운영 설정값(미입금 자리 해제 기간, 유아 좌석 포함 여부 등)은 보내지 않는다.
 - 사이트 설정은 키-값 표(SITE_SETTING)다. 서버가 아래 칸으로 모아 보낸다. 키 이름과 칸의 짝은 [erd.md](../erd.md) 5.7.
-- 비어 있는 설정은 `null`, 링크 목록이 비어 있으면 `[]`. 화면은 `null`인 줄을 그리지 않는다.
+- 비어 있는 선택 설정은 `null`, 링크 목록이 비어 있으면 `[]`. 화면은 `null`인 줄을 그리지 않는다. 은행명·계좌번호·예금주 중 하나라도 비어 있으면 `bankAccount`는 `null`이다.
 - 사업자 정보(상호·대표·사업자등록번호·관광사업자 등록번호·보증보험·통신판매업 신고번호)는 바닥글에 싣는다. 전자상거래법·관광진흥법상 표시 의무가 있는 값이다. 실제 값은 코드·가짜 데이터·문서에 넣지 않는다 — 아래 예시는 지어낸 값이다.
 
 **요청**: 없음
@@ -72,7 +72,7 @@
   "address": "(주소 준비 중)",
   "phone": "031-000-0000",
   "email": "help@example.com",
-  "businessHours": "평일 09:00–18:00 (점심 12:00–13:00)",
+  "businessHours": "평일 09:00–18:00",
   "logoUrl": null,
   "bankAccount": { "bankName": "농협은행", "accountNo": "000-0000-0000-00", "accountHolder": "이음여행" },
   "kakaoChannelUrl": null,
@@ -83,7 +83,7 @@
 }
 ```
 
-**오류**: 없음
+**오류**: 별도 요청 오류는 없다. 필수 설정인 `company_name`이 비어 있거나 저장된 링크 목록을 읽을 수 없으면 공통 서버 오류(`500 INTERNAL_ERROR`)를 반환한다.
 
 ### A-49 관리자 사이트 설정 — `GET /api/admin/site-settings`
 
