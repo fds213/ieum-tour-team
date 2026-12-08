@@ -207,10 +207,29 @@ a.rowSelected:hover {
   white-space: nowrap;
 }
 
+/* 배지의 뜻(출발확정·모객중·예약마감) */
+.badgeMeanings {
+  margin-top: 0.75rem;
+  color: var(--gray-600);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+.badgeMeanings div {
+  display: flex;
+  gap: 0.375rem;
+}
+.badgeMeanings dt {
+  flex-shrink: 0;
+  color: var(--gray-700);
+  font-weight: 500;
+}
+
+/* scroll-margin-top: 휴대폰 아래 띠의 「예약 계속하기」로 옮겨 올 때 위에 붙은 머리글에 가리지 않게 */
 .selectedBox {
   margin-top: 1.25rem;
   padding-top: 1rem;
   border-top: 1px solid var(--gray-100);
+  scroll-margin-top: 5rem;
 }
 .hint {
   padding: 1rem;
