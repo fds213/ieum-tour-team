@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalLong;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Transactional(readOnly = true)
 public class SiteSettingService {
 
+    private static final String DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT = "domestic_full_payment_limit_amount";
     private static final List<String> PUBLIC_KEYS =
             Arrays.stream(PublicKey.values()).map(PublicKey::settingKey).toList();
 
@@ -60,6 +62,26 @@ public class SiteSettingService {
                 values.get(PublicKey.CITY_TOUR_URL.settingKey()),
                 readLinks(values, PublicKey.RELATED_LINKS, RelatedLink[].class),
                 readLinks(values, PublicKey.SNS_LINKS, SnsLink[].class));
+    }
+
+    /** 국내 예약 검증에 쓸 전액 결제 기준 금액을 읽는다. */
+    public OptionalLong getDomesticFullPaymentLimitAmount() {
+        String stored = siteSettingRepository.findValueBySettingKey(DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT).orElse(null);
+        if (!StringUtils.hasText(stored)) {
+            return OptionalLong.empty();
+        }
+
+        String invalidAmountMessage = DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT + " 설정값은 0 이상의 원 단위 정수여야 합니다.";
+        long amount;
+        try {
+            amount = Long.parseLong(stored.strip());
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException(invalidAmountMessage, e);
+        }
+        if (amount < 0) {
+            throw new IllegalStateException(invalidAmountMessage);
+        }
+        return OptionalLong.of(amount);
     }
 
     /** 은행명·계좌번호·예금주가 모두 설정된 계좌만 공개한다. */
