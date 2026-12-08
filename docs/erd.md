@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서 더했다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서 더했다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -291,7 +291,7 @@ erDiagram
 |---|---|---|---|
 | product_id | FK | ✓ | |
 | image_type | 코드 | ✓ | `THUMBNAIL`(대표) / `GALLERY`(상세) |
-| file_url | 문자열 | ✓ | 파일 저장소 주소 [미확정: 파일 저장 방식 — [mvp-scope.md](mvp-scope.md) T4] |
+| file_url | 문자열 | ✓ | 그림 주소. 올린 그림은 `/files/{저장 이름}`([api/README.md](api/README.md) 3.7) |
 | alt_text | 문자열 | | 그림 설명. 비면 화면이 상품명을 쓴다 |
 | display_order | 정수 | ✓ | 오름차순 |
 
@@ -471,13 +471,14 @@ erDiagram
 
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| terms_type | 코드 | ✓ | `SERVICE` / `OVERSEAS_TRAVEL` / `DOMESTIC_TRAVEL` / `DISPUTE_RESOLUTION` / `PRIVACY_POLICY` / `PRIVACY_CONSENT` / `MARKETING` |
-| title | 문자열 | ✓ | 화면 제목 |
-| version | 문자열 | ✓ | "2026-11-01 판". (종류, 판)은 겹치지 않는다 |
+| terms_type | `varchar(30)` | ✓ | `SERVICE` / `OVERSEAS_TRAVEL` / `DOMESTIC_TRAVEL` / `DISPUTE_RESOLUTION` / `PRIVACY_POLICY` / `PRIVACY_CONSENT` / `MARKETING`을 검사 제약으로 제한한다 |
+| title | `varchar(200)` | ✓ | 화면 제목 |
+| version | `varchar(50)` | ✓ | "2026-11-01 판". `(terms_type, version)`은 중복할 수 없다 |
 | content_html | HTML | ✓ | 본문 |
 | effective_at | 일시 | ✓ | 시행 시각 |
 
-- 시행 중인 판 = 종류마다 `effective_at`이 지금 이전인 판 중 가장 늦은 것. 옛 판은 지우지 않는다(동의 기록이 가리킨다).
+- [04_content_tables.sql](../db/04_content_tables.sql)에서 만든다. 공통 등록·수정 시각은 `NOT NULL DEFAULT now()`이고, 작성자·수정자는 `ADMIN_USER.id`를 가리킨다. 예시·시험 데이터는 작성자·수정자를 비울 수 있다.
+- 시행 중인 판은 종류별로 `effective_at`이 현재 시각 이하인 판 중 가장 늦은 것이다. 같은 종류에 시행 시각이 같은 판이 여러 개면 `id`가 큰 판을 우선한다 [가정]. 조회용 색인은 `(terms_type, effective_at DESC, id DESC)`다. 옛 판은 지우지 않는다(동의 기록이 가리킨다).
 - **종류별 성질(필수인지, 신청서에서 받는지, 어느 상품에 적용하는지, 약관 화면에 싣는지)은 표에 두지 않고 코드(enum)에 둔다.** 관리자가 바꾸지 않는 값이다. 값은 content.md 「C-10, C-41 약관」 표. 그래서 `is_required` 칸을 두지 않는다.
 
 ### 3.16 TERMS_AGREEMENT (MVP)
@@ -526,9 +527,10 @@ erDiagram
 
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| setting_key | 문자열 UK | ✓ | 키 목록은 5.7 |
+| setting_key | `varchar(80)` UK | ✓ | 키는 중복할 수 없다. 키 목록은 5.7 |
 | setting_value | 긴 글 | | 값. 목록은 JSON 글로 담는다 |
 
+- [04_content_tables.sql](../db/04_content_tables.sql)에서 만든다. 공통 시각·작성자·수정자 칸은 TERMS(3.15)와 같다.
 - 키-값으로 두는 이유: 사업자 정보·링크처럼 값이 하나씩이고 자주 늘어난다. 키를 더할 때 표 구조를 바꾸지 않는다.
 - 키는 코드에 정해 둔다. 관리자 화면(A-49)은 정해진 키의 값만 고친다.
 
@@ -659,9 +661,10 @@ erDiagram
 | `min_pax_cancel_notice` | [미확정] | | | — 인원 미달 취소를 정하는 기한. 기본은 표준약관 기준 [가정]. 값의 모양(출발 N일 전, 국내 당일·숙박 구분)은 약관 문구를 받은 뒤 정한다 |
 
 - 고객 공개에 ✓가 없는 키(운영 설정)는 `GET /api/site-settings`가 보내지 않는다.
-- `company_name`은 비울 수 없다(API에서 `null`이 아니다).
+- `company_name`은 저장 API에서 필수로 검사한다. 고객 조회 API(`GET /api/site-settings`)는 `companyName`을 필수 문자열로 반환한다.
 - 은행 세 키가 모두 있을 때만 `bankAccount`를 보내고, 하나라도 비면 `null`이다.
 - 그 밖의 값이 비면 API는 `null`(목록은 `[]`)을 보낸다.
+- `04_content_values_sample.sql`은 로컬 개발용 가짜 약관 7종과 입금 계좌를 포함한 설정을 넣는다. 시험 데이터는 `backend/src/test/resources/content/fixtures.sql`을 따로 쓴다.
 
 ### 5.8 시티투어
 - 시티투어는 기존 시티투어 예약 사이트를 그대로 쓴다. 우리 사이트에는 머리글 메뉴(`city_tour_url`)만 두고 상품·예약 표에 넣지 않는다. 시티투어 사이트는 따로 운영한다.
