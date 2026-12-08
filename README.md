@@ -38,6 +38,14 @@
 - 서버 시험(`./gradlew build`)은 도커로 시험용 DB를 잠깐 띄운다. 도커가 켜져 있어야 한다.
 - 관리자 API(`/api/admin/**`)는 로그인해야 부를 수 있다. 로컬 DB의 예시 관리자(아이디 `admin`, 비밀번호 `dev-admin-1234` — `db/03_admin_sample.sql`)로 `POST /api/admin/login`을 부른다. 예전에 만든 DB라 `admin_user` 표가 없으면 `AGENTS.md` 「DB」대로 `db/03_…` 두 파일을 넣는다. 표는 있는데 로그인이 `LOGIN_FAILED`면 `select id, login_id from admin_user order by id`로 `admin` 행이 있는지, 번호 1이 비어 있는지 본다. `admin`이 없고 번호 1도 비어 있으면 `db/03_admin_sample.sql`만 넣는다. 이 파일은 번호를 1로 정해 넣으므로, `admin`이 없어도 번호 1을 다른 계정이 쓰고 있으면 기본 키가 겹쳐 실패한다. 그때는 있던 계정을 지우지 말고 관리자 계정 표의 DB 담당(`fds213`)에게 넣는 방법을 묻는다.
 
+### Docker Compose로 한 번에 실행
+
+저장소 맨 위에서 `.env`를 준비한 뒤 스크립트로 빌드와 실행을 한 번에 할 수 있다(Windows는 Git Bash에서 실행). 프로필 없이 `docker compose up -d`를 실행하면 기존처럼 DB만 켜진다.
+
+- 개발(`dev`, DB + 서버 + 화면 소스 마운트): `./docker-up.sh dev`
+- 운영(`prod`, 예시 데이터 제외 DB + jar 서버 + Nginx 화면): `./docker-up.sh prod` (`.env`에 `PROD_DB_PASSWORD` 필요)
+- 내리기: `docker compose --profile dev down` 또는 `docker compose --profile prod down` (볼륨까지 지우려면 뒤에 `-v` 추가)
+
 ## 협업 흐름
 
 이슈 만들기 → `main`에서 브랜치 만들기 → 작업·커밋 → push → PR(양식 채우기) → 짝 승인 → 작성자가 merge commit으로 병합 → 모두 `git pull`. 자세한 규칙은 [AGENTS.md](AGENTS.md) 「Git」에 있다.
