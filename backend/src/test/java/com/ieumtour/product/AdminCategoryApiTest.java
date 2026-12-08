@@ -43,6 +43,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -323,6 +324,17 @@ class AdminCategoryApiTest {
     void anonymous() throws Exception {
         send(post("/api/admin/categories"), "{\"name\": \"남부\", \"parentId\": 1, \"visible\": true}")
                 .andExpect(status().isUnauthorized());
+
+        assertThat(jdbc.queryForObject("select count(*) from category", Long.class)).isEqualTo(7L);
+    }
+
+    @Test
+    @WithMockUser(roles = "MEMBER")
+    @DisplayName("관리자가 아닌 사용자는 만들거나 지울 수 없다(403)")
+    void notAdmin() throws Exception {
+        send(post("/api/admin/categories"), "{\"name\": \"남부\", \"parentId\": 1, \"visible\": true}")
+                .andExpect(status().isForbidden());
+        send(delete("/api/admin/categories/13"), null).andExpect(status().isForbidden());
 
         assertThat(jdbc.queryForObject("select count(*) from category", Long.class)).isEqualTo(7L);
     }
