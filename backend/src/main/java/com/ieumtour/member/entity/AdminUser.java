@@ -18,8 +18,8 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DynamicUpdate;
 
 /**
- * 관리자 계정 {@code admin_user} (erd.md 3.21, 스크립트 db/03_admin_account.sql). 로그인 규칙은 docs/api/member.md 1장이다.
- * 작성자·수정자 칸({@code created_by}·{@code updated_by})은 계정 관리(A-47)를 만들 때 더한다.
+ * 관리자 계정 {@code admin_user} (erd.md 3.21, 스크립트 db/03_admin_account.sql). 로그인 규칙은 docs/api/member.md 1장, 계정 관리는
+ * A-47이다.
  *
  * <p>{@code @DynamicUpdate}: 바뀐 칸만 UPDATE 한다. 로그인 기록(틀린 횟수 등)을 쓸 때 비밀번호 해시까지 SQL 값으로 보내면,
  * SQL 값 로그를 켰을 때 해시가 로그에 남는다.
@@ -78,6 +78,34 @@ public class AdminUser extends BaseTimeEntity {
     @Column(name = "session_version")
     private int sessionVersion;
 
+    /** 이 계정을 추가한 관리자의 번호(erd.md 0.2). 맨 처음 계정은 비어 있다. */
+    @Column(name = "created_by", updatable = false)
+    private Long createdBy;
+
+    /**
+     * 이 계정을 마지막으로 바꾼 관리자의 번호(erd.md 0.2). 관리자가 계정을 바꾼 때만 넣는다 — 자기 비밀번호 바꾸기는 자기 번호다.
+     * 로그인 성공·실패 기록은 바꾸지 않는다(이슈 #47 5).
+     */
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
+    /**
+     * 새 관리자 계정(member.md A-47 계정 추가): 역할 SUPER(1.2), 사용 중, 임시 비밀번호라 바꾸기 전 상태(1.4). 추가한 관리자가
+     * 작성자·수정자다.
+     */
+    public static AdminUser create(String loginId, String name, String temporaryPasswordHash, Long createdBy) {
+        AdminUser admin = new AdminUser();
+        admin.loginId = loginId;
+        admin.name = name;
+        admin.passwordHash = temporaryPasswordHash;
+        admin.role = AdminRole.SUPER;
+        admin.status = AdminStatus.ACTIVE;
+        admin.passwordChangeRequired = true;
+        admin.createdBy = createdBy;
+        admin.updatedBy = createdBy;
+        return admin;
+    }
+
     /** 지금 잠겨 있는가 — 풀리는 시각이 지금보다 뒤다. */
     public boolean isLocked(Instant now) {
         return lockedUntil != null && lockedUntil.isAfter(now);
@@ -105,12 +133,53 @@ public class AdminUser extends BaseTimeEntity {
         lastLoginAt = now;
     }
 
-    /** 틀린 비밀번호를 적는다. 5번째면 지금부터 10분 잠그고 횟수를 0으로 되돌린다. */
+    /** 틀린 비밀번호를 적는다. 5번째면 지금부터 10분 잠그고 횟수를 0으로 되돌린다. 로그인과 비밀번호 바꾸기가 같이 쓴다. */
     public void recordLoginFailure(Instant now) {
         failedLoginCount++;
         if (failedLoginCount >= MAX_FAILED_LOGINS) {
             lockedUntil = now.plus(LOCK_DURATION);
             failedLoginCount = 0;
         }
+    }
+
+    /**
+     * 자기 비밀번호를 바꾼다(member.md 1.3·1.5): 새 해시, 임시 비밀번호 풀기, 틀린 횟수 0, 잠금 풀기, 판 번호 1 올리기.
+     * 마지막 로그인 시각은 그대로다. 판 번호를 올리므로 이 관리자의 다른 세션은 다음 요청에서 끝난다.
+     */
+    public void changePassword(String newPasswordHash) {
+        passwordHash = newPasswordHash;
+        passwordChangeRequired = false;
+        failedLoginCount = 0;
+        lockedUntil = null;
+        sessionVersion++;
+        updatedBy = id;
+    }
+
+    /**
+     * 다른 관리자가 비밀번호를 초기화한다(member.md A-47 비밀번호 초기화): 임시 비밀번호 해시, 바꾸기 전 상태, 틀린 횟수 0, 잠금 풀기,
+     * 판 번호 1 올리기. 판 번호를 올리므로 이 관리자의 세션은 다음 요청에서 끝난다(1.5).
+     */
+    public void resetPassword(String temporaryPasswordHash, Long changedBy) {
+        passwordHash = temporaryPasswordHash;
+        passwordChangeRequired = true;
+        failedLoginCount = 0;
+        lockedUntil = null;
+        sessionVersion++;
+        updatedBy = changedBy;
+    }
+
+    /**
+     * 다른 관리자가 상태를 바꾼다(member.md A-47 사용 중지·다시 사용). 사용 중지면 판 번호를 1 올려 이 관리자의 세션을 끝낸다. 다시
+     * 사용은 판 번호를 그대로 두어 예전 세션이 살아나지 않는다(1.5). 틀린 횟수·잠금·비밀번호는 그대로다. 이미 그 상태면 아무것도 바꾸지 않는다.
+     */
+    public void changeStatus(AdminStatus newStatus, Long changedBy) {
+        if (status == newStatus) {
+            return;
+        }
+        status = newStatus;
+        if (newStatus == AdminStatus.DISABLED) {
+            sessionVersion++;
+        }
+        updatedBy = changedBy;
     }
 }

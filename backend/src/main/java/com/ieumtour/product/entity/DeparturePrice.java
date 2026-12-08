@@ -40,6 +40,21 @@ public class DeparturePrice extends BaseTimeEntity {
     @Column(name = "price")
     private long price;
 
+    /** 정가(할인 전 1인 가격). 비면 할인 없음. 있으면 price보다 크다 — 금액 계산에는 쓰지 않는다 */
+    @Column(name = "list_price")
+    private Long listPrice;
+
     @Column(name = "age_rule_text")
     private String ageRuleText;
+
+    /** 출발건의 연령별 가격 한 줄을 만든다. */
+    public static DeparturePrice of(Departure departure, AgeType ageType, long price, Long listPrice, String ageRuleText) {
+        DeparturePrice row = new DeparturePrice();
+        row.departure = departure;
+        row.ageType = ageType;
+        row.price = price;
+        row.listPrice = listPrice;
+        row.ageRuleText = ageRuleText;
+        return row;
+    }
 }
