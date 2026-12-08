@@ -14,6 +14,8 @@
 | [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 가짜 데이터 |
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 가짜 데이터 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 명세 |
+| [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 명세 |
+| [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 명세 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
 | [`GET /api/admin/departures`](#a-20-출발일-목록--get-apiadmindepartures) | A-20 | 서버 |
 | [`PATCH /api/admin/departures/{id}/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus) | A-20 | 서버 |
@@ -742,6 +744,130 @@
 | HTTP | `error.code` | 화면 동작 |
 |---|---|---|
 | 400 | `INVALID_INPUT` | 누락·형식 오류를 `fieldErrors`의 해당 칸에 표시한다. |
+| 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
+
+### A-14 일정 조회 — `GET /api/admin/products/{id}/itineraries`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-14 일정 |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 일정 탭을 열 때 상품의 일차별 일정을 `dayNo` 오름차순으로 모두 읽는다. 모든 판매상태와 노출 여부의 상품을 읽을 수 있다.
+- 일정이 없으면 빈 목록 `[]`을 돌려준다.
+
+**요청**
+
+- 주소: `id` (양의 정수, 필수).
+
+**응답 `data`**: `AdminItineraryResponse[]` (개수가 정해진 목록 → 배열, 성공 `200`)
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `dayNo` | 정수 | 1, 2, 3 … |
+| `title` | 문자열 | "김포 → 제주, 성산" |
+| `contentHtml` | HTML? | 그날 일정 |
+| `hotel` | 문자열? | 숙소 |
+| `mealBreakfast` | 문자열? | 아침 (포함·불포함·현지식 같은 글) |
+| `mealLunch` | 문자열? | 점심 |
+| `mealDinner` | 문자열? | 저녁 |
+
+```json
+[
+  {
+    "dayNo": 1,
+    "title": "김포 → 제주, 성산",
+    "contentHtml": "<p>제주 도착 후 성산일출봉에 오르고 섭지코지를 걷습니다.</p>",
+    "hotel": "성산 바다호텔 또는 동급",
+    "mealBreakfast": "불포함",
+    "mealLunch": "고기국수",
+    "mealDinner": "흑돼지 구이"
+  },
+  {
+    "dayNo": 2,
+    "title": "우도",
+    "contentHtml": null,
+    "hotel": null,
+    "mealBreakfast": "호텔식",
+    "mealLunch": null,
+    "mealDinner": null
+  }
+]
+```
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
+
+### A-14 일정 저장 — `PUT /api/admin/products/{id}/itineraries`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-14 일정 |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 일정 탭의 모든 일차를 한 번에 저장한다(통째로 바꾸기). 화면의 순서 바꾸기(↑·↓)·일차 추가·삭제는 「저장」을 누를 때 함께 반영된다 [가정: 제안].
+- 서버가 보낸 순서대로 `dayNo`를 1부터 다시 매긴다. 화면은 `dayNo`를 보내지 않는다.
+- 보내지 않은 일차는 지운다. 빈 목록을 보내면 일정을 모두 지운다.
+- 일차 수가 상품의 박/일과 달라도 막지 않는다 [가정].
+- A-11 기본정보, A-12 상세내용, 이미지, 출발건은 유지한다. 상품의 수정자·수정 시각을 갱신한다 [가정: A-10 목록의 수정 시각에 일정 수정도 보인다].
+- `contentHtml`은 1장의 공통 규칙에 따라 걸러 저장한다(거르는 방법은 #144). 화면의 내용 칸은 리치텍스트 편집기로 쓴다(#145).
+
+**요청**
+
+- 주소: `id` (양의 정수, 필수).
+- 본문: `AdminItinerarySaveRequest` (JSON).
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `days` | 목록 | ✓ | 1일차부터 차례대로. 빈 목록이면 일정을 모두 지운다 |
+| `days[].title` | 문자열 | ✓ | 200자까지. 앞뒤 빈칸을 지운 뒤 비면 오류 |
+| `days[].contentHtml` | HTML? | | 그날 일정 |
+| `days[].hotel` | 문자열? | | 200자까지 |
+| `days[].mealBreakfast` | 문자열? | | 100자까지 |
+| `days[].mealLunch` | 문자열? | | 100자까지 |
+| `days[].mealDinner` | 문자열? | | 100자까지 |
+
+```json
+{
+  "days": [
+    {
+      "title": "김포 → 제주, 성산",
+      "contentHtml": "<p>제주 도착 후 성산일출봉에 오르고 섭지코지를 걷습니다.</p>",
+      "hotel": "성산 바다호텔 또는 동급",
+      "mealBreakfast": "불포함",
+      "mealLunch": "고기국수",
+      "mealDinner": "흑돼지 구이"
+    },
+    {
+      "title": "우도",
+      "contentHtml": null,
+      "hotel": null,
+      "mealBreakfast": "호텔식",
+      "mealLunch": null,
+      "mealDinner": null
+    }
+  ]
+}
+```
+
+**응답 `data`**: `AdminItineraryResponse[]` (성공 `200`)
+
+저장한 뒤의 일정을 [일정 조회](#a-14-일정-조회--get-apiadminproductsiditineraries)와 같은 모양으로 돌려준다. 화면은 이 값으로 일차 번호를 다시 그린다.
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 누락·길이 오류를 `fieldErrors`의 해당 칸에 표시한다(칸 이름은 `days[1].title` 모양). |
 | 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
 
 ### A-10, A-16 카테고리 — `GET /api/admin/categories`
