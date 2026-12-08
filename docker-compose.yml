@@ -1,9 +1,15 @@
-# 로컬 개발용 PostgreSQL. 저장소 맨 위 폴더에서 쓴다.
-#   켜기: docker compose up -d     끄기: docker compose down
-#   처음부터 다시: docker compose down -v → docker compose up -d   (로컬 DB의 데이터가 모두 지워진다)
+# 이음여행 Docker Compose 구성. 저장소 맨 위 폴더에서 쓴다.
+#
+#   DB만 켜기(기존 방식, 기본):   docker compose up -d
+#   개발 전체 켜기(dev 프로필):   ./docker-up.sh dev   (또는 docker compose --profile dev up -d --build)
+#   로컬 확인용 켜기(prod 프로필):  ./docker-up.sh prod  (또는 docker compose --profile prod up -d --build db-prod backend-prod frontend-prod)
+#   끄기:                         docker compose --profile dev --profile prod down
+#   볼륨까지 지우고 처음부터:     docker compose --profile dev --profile prod down -v   (로컬 DB 데이터가 모두 지워진다)
 #
 # db/ 의 번호 붙은 SQL(01_…, 02_…)은 DB를 처음 만들 때(볼륨이 비어 있을 때) 한 번만 차례로 돈다.
-# 새 스크립트가 들어오면 그 파일만 SQL 도구로 돌리거나, 위의 "처음부터 다시"를 한다.
+# prod는 내 컴퓨터에서 예시 데이터 없이 jar·Nginx로 돌려 보는 확인용이다.
+# 배포 방식은 docs/architecture.md 6장에서 정합니다.
+# dev의 DB는 *_sample.sql까지 넣는다.
 # 접속 정보는 같은 폴더의 .env 에서 읽는다(.env.example 을 복사해 만든다).
 name: ieum-team
 
@@ -30,5 +36,130 @@ services:
       timeout: 3s
       retries: 10
 
+  backend-dev:
+    profiles: ["dev"]
+    build:
+      context: ./backend
+      target: dev
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-ieumtour}
+      DB_USERNAME: ${DB_USERNAME:?.env 파일에 DB_USERNAME 을 적어 주세요}
+      DB_PASSWORD: ${DB_PASSWORD:?.env 파일에 DB_PASSWORD 를 적어 주세요}
+      FILE_STORAGE_DIR: /data/uploads
+      # 컨테이너 안에서 프록시·포트 연결을 받으려고 0.0.0.0 으로 열고, 호스트 포트는 127.0.0.1 로만 묶는다.
+      SERVER_ADDRESS: 0.0.0.0
+      TZ: Asia/Seoul
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    volumes:
+      - ./backend:/app
+      - backend-gradle-home:/root/.gradle
+      - backend-gradle-project:/app/.gradle
+      - backend-build:/app/build
+      - backend-dev-uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/ping >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  frontend-dev:
+    profiles: ["dev"]
+    build:
+      context: ./frontend
+      target: dev
+    command: ["/bin/sh", "-c", "npm ci && exec npm run dev -- --host 0.0.0.0"]
+    environment:
+      VITE_API_PROXY_TARGET: http://backend-dev:8080
+      TZ: Asia/Seoul
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    depends_on:
+      backend-dev:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 2m
+
+  db-prod:
+    profiles: ["prod"]
+    build:
+      context: ./db
+      dockerfile_inline: |
+        FROM postgres:18-alpine
+        COPY *.sql /docker-entrypoint-initdb.d/
+        RUN rm -f /docker-entrypoint-initdb.d/*_sample.sql
+    environment:
+      POSTGRES_DB: ${PROD_DB_NAME:-ieumtour}
+      POSTGRES_USER: ${PROD_DB_USERNAME:-ieumtour}
+      POSTGRES_PASSWORD: ${PROD_DB_PASSWORD:-}
+      TZ: Asia/Seoul
+    volumes:
+      - db-prod-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  backend-prod:
+    profiles: ["prod"]
+    build:
+      context: ./backend
+      target: prod
+    environment:
+      DB_HOST: db-prod
+      DB_PORT: 5432
+      DB_NAME: ${PROD_DB_NAME:-ieumtour}
+      DB_USERNAME: ${PROD_DB_USERNAME:-ieumtour}
+      DB_PASSWORD: ${PROD_DB_PASSWORD:-}
+      FILE_STORAGE_DIR: /data/uploads
+      SERVER_ADDRESS: 0.0.0.0
+      TZ: Asia/Seoul
+    volumes:
+      - backend-prod-uploads:/data/uploads
+    depends_on:
+      db-prod:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/ping >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  frontend-prod:
+    profiles: ["prod"]
+    build:
+      context: ./frontend
+      target: prod
+    ports:
+      - "${PROD_BIND_ADDRESS:-127.0.0.1}:${PROD_FRONTEND_PORT:-8081}:80"
+    depends_on:
+      backend-prod:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   db-data:
+  db-prod-data:
+  backend-gradle-home:
+  backend-gradle-project:
+  backend-build:
+  frontend-node-modules:
+  backend-dev-uploads:
+  backend-prod-uploads:
