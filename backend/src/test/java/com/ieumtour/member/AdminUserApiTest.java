@@ -235,7 +235,7 @@ class AdminUserApiTest {
     }
 
     @Test
-    @DisplayName("임시 비밀번호는 24시간만 쓴다: 초기화로 받은 것은 23시간 뒤에는 로그인되고, 24시간·25시간에는 맞아도 LOGIN_FAILED이며 맞든 틀리든 틀린 횟수가 늘지 않는다. 계정 추가로 받은 것도 25시간 뒤에는 LOGIN_FAILED이고, 다시 초기화하면 새 임시 비밀번호로 24시간 로그인된다")
+    @DisplayName("임시 비밀번호는 24시간만 쓴다: 초기화·계정 추가로 받은 것은 23시간 뒤에는 로그인되고, 24시간·25시간에는 맞아도 LOGIN_FAILED이며 맞든 틀리든 틀린 횟수가 늘지 않는다. 다시 초기화하면 앞의 것은 안 되고 새 것이 그때부터 24시간 로그인된다")
     void temporaryPasswordExpires() throws Exception {
         String resetPassword = temporaryPassword(reset(admin, 9002));
         String createdPassword = temporaryPassword(create(admin, "park_01", "박담당"));
@@ -243,13 +243,15 @@ class AdminUserApiTest {
 
         clock.advance(Duration.ofHours(23));
         loginWith("test-super2", resetPassword);
+        loginWith("park_01", createdPassword);
 
-        clock.advance(Duration.ofHours(1));
-        loginFails("test-super2", resetPassword);
-        loginFails("test-super2", "wrong-password");
-        clock.advance(Duration.ofHours(1));
-        loginFails("test-super2", resetPassword);
-        loginFails("park_01", createdPassword);
+        for (int hours = 24; hours <= 25; hours++) {
+            clock.advance(Duration.ofHours(1));
+            loginFails("test-super2", resetPassword);
+            loginFails("test-super2", "wrong-password");
+            loginFails("park_01", createdPassword);
+            loginFails("park_01", "wrong-password");
+        }
         assertThat(row(9002).get("failed_login_count")).as("기간이 지난 뒤에는 세지 않는다").isEqualTo(0);
         assertThat(row(createdId).get("failed_login_count")).isEqualTo(0);
 
@@ -257,8 +259,11 @@ class AdminUserApiTest {
         MockHttpSession later = login(mockMvc, "test-super");
         String again = temporaryPassword(reset(later, 9002));
         assertThat(expiresAt(9002)).isEqualTo(clock.instant().plus(Duration.ofHours(24)));
+        loginFails("test-super2", resetPassword);
         clock.advance(Duration.ofHours(23));
         loginWith("test-super2", again);
+        clock.advance(Duration.ofHours(1));
+        loginFails("test-super2", again);
     }
 
     @Test
@@ -383,8 +388,10 @@ class AdminUserApiTest {
         List<String> responses = sendWhileHeld(
                 "select id from admin_user where id = 9001 for update",
                 held -> {
+                    // 초기화가 남기는 상태 그대로 — 임시 비밀번호와 그때부터 24시간의 기간(member.md 1.4).
                     held.executeUpdate("update admin_user set session_version = session_version + 1,"
-                            + " password_change_required = true where id = 9001");
+                            + " password_change_required = true,"
+                            + " temporary_password_expires_at = '2026-12-02 12:00:00+09' where id = 9001");
                     admin.setAttribute(SESSION_CONTEXT, storedLogin(1));
                 },
                 statusRequest(admin, 9002, "DISABLED"));

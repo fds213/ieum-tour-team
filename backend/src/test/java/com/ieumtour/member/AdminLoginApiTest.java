@@ -151,18 +151,14 @@ class AdminLoginApiTest {
     }
 
     @Test
-    @DisplayName("없는 아이디·틀린 비밀번호·잠김·사용 중지·SUPER가 아닌 역할·기간이 지난 임시 비밀번호(기간 칸이 빈 것 포함)는 같은 응답이고, 모두 비밀번호를 한 번 견준다")
+    @DisplayName("없는 아이디·틀린 비밀번호·잠김·사용 중지·SUPER가 아닌 역할·기간이 지난 임시 비밀번호(기간 칸이 빈 것 포함)는 같은 응답이고, 모두 비밀번호를 한 번 견준다. 기간이 지난 임시 비밀번호는 맞든 틀리든 실제 해시와 견주지 않고 앞서 쌓인 틀린 횟수를 그대로 둔다")
     void failuresLookTheSame() throws Exception {
         jdbcTemplate.update("update admin_user set locked_until = ? where id = 9002",
                 OffsetDateTime.ofInstant(FixedClockConfig.NOW.plusSeconds(60), ZoneOffset.UTC));
-        // 임시 비밀번호의 기간이 바로 지금 끝났다 — 그 시각과 같으면 지난 것이다(member.md 1.4).
-        jdbcTemplate.update("update admin_user set temporary_password_expires_at = ? where id = 9004",
-                OffsetDateTime.ofInstant(FixedClockConfig.NOW, ZoneOffset.UTC));
         String[][] cases = {
             {"no-such-admin", PASSWORD}, {"ad\u0000min", PASSWORD}, {"test-super", "wrong-password"},
             {"test-super2", PASSWORD}, {"test-super2", "wrong-password"}, {"test-disabled", PASSWORD},
-            {"test-disabled", "wrong-password"}, {"test-product", PASSWORD}, {"test-product", "wrong-password"},
-            {"test-temp", PASSWORD}, {"test-temp", "wrong-password"}
+            {"test-disabled", "wrong-password"}, {"test-product", PASSWORD}, {"test-product", "wrong-password"}
         };
         for (String[] attempt : cases) {
             int before = passwordEncoder.allMatches.get();
@@ -172,14 +168,20 @@ class AdminLoginApiTest {
         assertThat(failedCount(9005)).as("SUPER가 아닌 역할은 세지 않는다").isZero();
         assertThat(failedCount(9003)).isZero();
         assertThat(failedCount(9002)).as("잠긴 동안은 세지 않는다").isZero();
-        assertThat(failedCount(9004)).as("기간이 지난 임시 비밀번호는 세지 않는다").isZero();
 
-        jdbcTemplate.update("update admin_user set temporary_password_expires_at = null where id = 9004");
-        int realBefore = passwordEncoder.realHashMatches.get();
-        loginFails("test-temp", PASSWORD);
-        assertThat(passwordEncoder.realHashMatches.get()).as("기간 칸이 빈 임시 비밀번호는 실제 해시와 견주지 않는다")
-                .isEqualTo(realBefore);
-        assertThat(failedCount(9004)).isZero();
+        // 기간이 바로 지금 끝난 것(그 시각과 같으면 지난 것 — member.md 1.4)과 기간 칸이 빈 것. 앞서 틀린 횟수 2를 넣어 둔다.
+        jdbcTemplate.update("update admin_user set failed_login_count = 2 where id = 9004");
+        for (String expiresAt : List.of("'2026-12-01 12:00:00+09'", "null")) {
+            jdbcTemplate.update("update admin_user set temporary_password_expires_at = " + expiresAt + " where id = 9004");
+            for (String password : List.of(PASSWORD, "wrong-password")) {
+                int all = passwordEncoder.allMatches.get();
+                int real = passwordEncoder.realHashMatches.get();
+                loginFails("test-temp", password);
+                assertThat(passwordEncoder.allMatches.get() - all).as(expiresAt + " " + password).isEqualTo(1);
+                assertThat(passwordEncoder.realHashMatches.get() - real).as("실제 해시와는 견주지 않는다").isZero();
+            }
+        }
+        assertThat(failedCount(9004)).as("세지 않고 앞서 쌓인 횟수를 그대로 둔다").isEqualTo(2);
     }
 
     @Test
