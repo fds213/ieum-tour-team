@@ -200,6 +200,25 @@ class AdminPasswordChangeApiTest {
     }
 
     @Test
+    @DisplayName("임시 비밀번호의 기간 안에 로그인한 세션은 기간이 지나도 끊기지 않고 비밀번호를 바꿀 수 있다. 바꾸면 DB의 기간 칸이 비워지고, 처음 기간이 지난 뒤에도 새 비밀번호로 로그인된다")
+    void temporaryPasswordChangedAfterExpiry() throws Exception {
+        // 시험용 임시 비밀번호 계정(9004)의 기간은 처음 시각부터 24시간이다(fixtures.sql). 23시간에 로그인해 기간을 넘긴다.
+        clock.advance(Duration.ofHours(23));
+        MockHttpSession session = login(mockMvc, "test-temp");
+        clock.advance(Duration.ofHours(2));
+        mockMvc.perform(get("/api/admin/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.passwordChangeRequired").value(true));
+
+        change(session, PASSWORD, NEW_PASSWORD).andExpect(status().isOk());
+        assertThat(jdbcTemplate.queryForObject(
+                        "select temporary_password_expires_at from admin_user where id = 9004", OffsetDateTime.class))
+                .isNull();
+        mockMvc.perform(loginRequest(mockMvc, "test-temp", NEW_PASSWORD)).andExpect(status().isOk());
+        loginFails("test-temp", PASSWORD);
+    }
+
+    @Test
     @DisplayName("CSRF 머리글 없이 보낸 비밀번호 바꾸기는 403 FORBIDDEN이고 아무것도 바뀌지 않는다")
     void csrfRequired() throws Exception {
         MockHttpSession session = login(mockMvc, "test-super");

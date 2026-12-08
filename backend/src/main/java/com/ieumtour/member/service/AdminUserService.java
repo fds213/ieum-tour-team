@@ -59,8 +59,8 @@ public class AdminUserService {
         if (adminUserRepository.existsByLoginId(loginId)) {
             throw new BusinessException(MemberErrorCode.ADMIN_USER_LOGIN_ID_DUPLICATE);
         }
-        AdminUser created =
-                adminUserRepository.save(AdminUser.create(loginId, name, temporaryPasswordHash, requester.getId()));
+        AdminUser created = adminUserRepository.save(
+                AdminUser.create(loginId, name, temporaryPasswordHash, requester.getId(), clock.instant()));
         return new AdminUserTemporaryPassword(created.getId(), created.getLoginId(), temporaryPassword);
     }
 
@@ -83,7 +83,7 @@ public class AdminUserService {
         checkRequester(find(locked, requester.getId()), requester, false);
         AdminUser target = find(locked, targetId)
                 .orElseThrow(() -> new BusinessException(MemberErrorCode.ADMIN_USER_NOT_FOUND));
-        target.resetPassword(temporaryPasswordHash, requester.getId());
+        target.resetPassword(temporaryPasswordHash, requester.getId(), clock.instant());
         return new AdminUserTemporaryPassword(target.getId(), target.getLoginId(), temporaryPassword);
     }
 

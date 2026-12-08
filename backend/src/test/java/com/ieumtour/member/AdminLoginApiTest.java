@@ -151,14 +151,18 @@ class AdminLoginApiTest {
     }
 
     @Test
-    @DisplayName("없는 아이디·틀린 비밀번호·잠김·사용 중지·SUPER가 아닌 역할은 같은 응답이고, 모두 비밀번호를 한 번 견준다")
+    @DisplayName("없는 아이디·틀린 비밀번호·잠김·사용 중지·SUPER가 아닌 역할·기간이 지난 임시 비밀번호(기간 칸이 빈 것 포함)는 같은 응답이고, 모두 비밀번호를 한 번 견준다")
     void failuresLookTheSame() throws Exception {
         jdbcTemplate.update("update admin_user set locked_until = ? where id = 9002",
                 OffsetDateTime.ofInstant(FixedClockConfig.NOW.plusSeconds(60), ZoneOffset.UTC));
+        // 임시 비밀번호의 기간이 바로 지금 끝났다 — 그 시각과 같으면 지난 것이다(member.md 1.4).
+        jdbcTemplate.update("update admin_user set temporary_password_expires_at = ? where id = 9004",
+                OffsetDateTime.ofInstant(FixedClockConfig.NOW, ZoneOffset.UTC));
         String[][] cases = {
             {"no-such-admin", PASSWORD}, {"ad\u0000min", PASSWORD}, {"test-super", "wrong-password"},
             {"test-super2", PASSWORD}, {"test-super2", "wrong-password"}, {"test-disabled", PASSWORD},
-            {"test-disabled", "wrong-password"}, {"test-product", PASSWORD}, {"test-product", "wrong-password"}
+            {"test-disabled", "wrong-password"}, {"test-product", PASSWORD}, {"test-product", "wrong-password"},
+            {"test-temp", PASSWORD}, {"test-temp", "wrong-password"}
         };
         for (String[] attempt : cases) {
             int before = passwordEncoder.allMatches.get();
@@ -168,6 +172,14 @@ class AdminLoginApiTest {
         assertThat(failedCount(9005)).as("SUPER가 아닌 역할은 세지 않는다").isZero();
         assertThat(failedCount(9003)).isZero();
         assertThat(failedCount(9002)).as("잠긴 동안은 세지 않는다").isZero();
+        assertThat(failedCount(9004)).as("기간이 지난 임시 비밀번호는 세지 않는다").isZero();
+
+        jdbcTemplate.update("update admin_user set temporary_password_expires_at = null where id = 9004");
+        int realBefore = passwordEncoder.realHashMatches.get();
+        loginFails("test-temp", PASSWORD);
+        assertThat(passwordEncoder.realHashMatches.get()).as("기간 칸이 빈 임시 비밀번호는 실제 해시와 견주지 않는다")
+                .isEqualTo(realBefore);
+        assertThat(failedCount(9004)).isZero();
     }
 
     @Test
