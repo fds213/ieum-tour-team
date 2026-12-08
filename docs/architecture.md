@@ -201,6 +201,8 @@ flowchart LR
 - 화면은 빌드하면 정적 파일(HTML·JS)만 남는다. 어디서 내줄지, 화면과 API를 한 도메인에 묶을지는 배포를 정할 때 정한다.
 - 서버는 국내 지역 [가정: 개인정보 국외 이전 고지를 피한다], DB는 매일 자동 백업([requirements.md](requirements.md) 6장).
 - 올린 그림은 서버 디스크의 폴더(`FILE_STORAGE_DIR`)에 있다. 서버를 새로 만들거나 여러 대로 늘릴 때는 그 폴더를 옮기거나 오브젝트 스토리지로 바꾸고, DB와 함께 백업한다(7장).
+- HTTPS를 어디서 받을지 정하면, 그 주소로 관리자 로그인을 해 보고 응답의 세션 쿠키(`JSESSIONID`)와 CSRF 쿠키(`XSRF-TOKEN`)에 `Secure`가 붙는지 브라우저 개발자 도구에서 확인한다. 서버는 사설망 주소(도커 안쪽 등)에서 온 앞단의 `X-Forwarded-Proto`로 https인지 보므로([api/member.md](api/member.md) 1.1) 앞단을 어떻게 두느냐에 따라 달라진다. 지금 `frontend/nginx.conf`는 80번(http)만 받고 이 머리글을 자기가 받은 방식(`$scheme`)으로 덮어써 넘긴다. 그래서 nginx 설정을 고쳐 HTTPS를 직접 받게 하면 붙고, nginx 앞에 HTTPS를 받는 곳을 하나 더 두면 nginx가 `http`로 넘겨 붙지 않는다.
+- 앞에 하나 더 두는 구성을 고르면, [api/member.md](api/member.md) 1.1이 앞단에 맡긴 일(브라우저가 보낸 `X-Forwarded-Proto`를 덮어써 넘기기)은 가장 바깥 HTTPS 앞단이 하고, nginx는 그 값을 이어 넘기되 그 앞단에서만 닿게 막는다. 밖에서 nginx에 바로 닿으면 이 머리글을 꾸며 보낼 수 있다.
 
 ## 7. 아직 정하지 않은 것
 
