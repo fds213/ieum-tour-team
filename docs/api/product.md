@@ -10,9 +10,9 @@
 | [`GET /api/products/{id}`](#c-04-상품-상세--get-apiproductsid) | C-04 | 서버 |
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
-| [`GET /api/admin/products/{id}`](#a-11-상품-편집-조회--get-apiadminproductsid) | A-11, A-12 | 가짜 데이터 |
-| [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 가짜 데이터 |
-| [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 가짜 데이터 |
+| [`GET /api/admin/products/{id}`](#a-11-상품-편집-조회--get-apiadminproductsid) | A-11, A-12 | 서버 |
+| [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 서버 |
+| [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 서버 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 명세 |
 | [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 명세 |
 | [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 명세 |
@@ -505,7 +505,7 @@
 |---|---|
 | 화면 | A-11 기본정보, A-12 상세내용 |
 | 권한 | 관리자 |
-| 상태 | 가짜 데이터 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -565,7 +565,7 @@
 |---|---|
 | 화면 | A-11 기본정보 |
 | 권한 | 관리자 |
-| 상태 | 가짜 데이터 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -664,7 +664,7 @@
 |---|---|
 | 화면 | A-11 기본정보 |
 | 권한 | 관리자 |
-| 상태 | 가짜 데이터 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
