@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`는 `db/09_departure_max_pax_nullable.sql`에서 비울 수 있게 했다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서 비울 수 있게 했다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -111,7 +111,7 @@ erDiagram
         int nights
         int days
         int default_min_pax
-        int default_max_pax
+        int default_max_pax "nullable"
         string deposit_type
         money deposit_amount "FIXED"
         int deposit_rate "RATE"
@@ -264,7 +264,8 @@ erDiagram
 | region_type | 코드 | ✓ | `DOMESTIC` / `OVERSEAS`. 둘 다 판다 |
 | country_region | 문자열 | | 지역 자유 글(제주 동부). 검색(`q`) 대상 |
 | nights, days | 정수 | ✓ | 3박 5일. 당일은 0박 1일 |
-| default_min_pax, default_max_pax | 정수 | ✓ | 출발건을 만들 때 넣는 기본값(보통 최소 5–6명, 최대 20–30명) |
+| default_min_pax | 정수 | ✓ | 출발건을 만들 때 넣는 기본값(보통 5–6명) |
+| default_max_pax | 정수 | | 출발건을 만들 때 넣는 기본값(보통 20–30명). 비우면 그 상품의 기본은 인원 제한 없음이고, 출발건을 만들 때 최대 인원도 빈 채로 채운다(관리자가 그 자리에서 숫자를 넣을 수 있다 — #95). 있으면 `default_max_pax ≥ default_min_pax` |
 | deposit_type | 코드 | ✓ | 예약금 방식 `FIXED`(정액) / `RATE`(비율) [가정] |
 | deposit_amount | 금액 | `FIXED`일 때 | 1인 예약금 |
 | deposit_rate | 정수 | `RATE`일 때 | 총액의 몇 %(1–100) |

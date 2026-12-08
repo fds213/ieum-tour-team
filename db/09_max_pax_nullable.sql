@@ -1,5 +1,5 @@
--- 출발건 최대 인원을 비울 수 있게 (docs/erd.md 3.5, 5.2 — 이슈 #110, requirements.md 4.3)
--- 01의 travel_departure를 고친다. main에 들어간 01은 고치지 않는다(AGENTS.md 「DB」).
+-- 출발건 최대 인원과 상품의 기본 최대 인원을 비울 수 있게 (docs/erd.md 3.2, 3.5, 5.2 — 이슈 #110·#95, requirements.md 4.3)
+-- 01의 travel_product·travel_departure를 고친다. main에 들어간 01은 고치지 않는다(AGENTS.md 「DB」).
 begin;
 
 -- 비운 출발건은 인원 제한 없이 예약 마감일시까지 받는다. 검사 제약 max_pax >= min_pax와
@@ -12,5 +12,10 @@ alter table travel_departure
 update travel_departure
     set naver_quota = 0
     where naver_quota > 0;
+
+-- 상품의 기본 최대 인원도 비울 수 있다(#95 — 상품 표 주인 결정). 비우면 그 상품으로 출발건을 만들 때 최대 인원도 빈 채로 채운다.
+-- 검사 제약 default_max_pax >= default_min_pax는 값이 비면 통과하므로 그대로 둔다. 기본 최소 인원은 지금처럼 필수다.
+alter table travel_product
+    alter column default_max_pax drop not null;
 
 commit;
