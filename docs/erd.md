@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서 비울 수 있게 했다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -111,7 +111,7 @@ erDiagram
         int nights
         int days
         int default_min_pax
-        int default_max_pax
+        int default_max_pax "nullable"
         string deposit_type
         money deposit_amount "FIXED"
         int deposit_rate "RATE"
@@ -129,7 +129,7 @@ erDiagram
         string departure_place
         string flight_info
         int min_pax
-        int max_pax
+        int max_pax "nullable"
         int reserved_pax "cache"
         datetime booking_deadline "nullable"
         string status
@@ -264,7 +264,8 @@ erDiagram
 | region_type | 코드 | ✓ | `DOMESTIC` / `OVERSEAS`. 둘 다 판다 |
 | country_region | 문자열 | | 지역 자유 글(제주 동부). 검색(`q`) 대상 |
 | nights, days | 정수 | ✓ | 3박 5일. 당일은 0박 1일 |
-| default_min_pax, default_max_pax | 정수 | ✓ | 출발건을 만들 때 넣는 기본값(보통 최소 5–6명, 최대 20–30명) |
+| default_min_pax | 정수 | ✓ | 출발건을 만들 때 넣는 기본값(보통 5–6명) |
+| default_max_pax | 정수 | | 출발건을 만들 때 넣는 기본값(보통 20–30명). 비우면 그 상품의 기본은 인원 제한 없음이고, 출발건을 만들 때 최대 인원도 빈 채로 채운다(관리자가 그 자리에서 숫자를 넣을 수 있다 — #95). 있으면 `default_max_pax ≥ default_min_pax` |
 | deposit_type | 코드 | ✓ | 예약금 방식 `FIXED`(정액) / `RATE`(비율) [가정] |
 | deposit_amount | 금액 | `FIXED`일 때 | 1인 예약금 |
 | deposit_rate | 정수 | `RATE`일 때 | 총액의 몇 %(1–100) |
@@ -322,8 +323,9 @@ erDiagram
 | start_time | 시각 | | 체험 상품의 회차 시작 시각 [가정]. 같은 날 회차가 여럿이면 출발건도 여럿 |
 | departure_place | 문자열 | | 출발지(김포·인천 …) [미확정: 출발지별로 모객을 합산하는지] |
 | flight_info | 문자열 | | 항공편 자유 글. 항공 API는 쓰지 않는다 |
-| min_pax, max_pax | 정수 | ✓ | 상품 기본값을 복사해 넣고 고칠 수 있다 |
-| naver_quota | 정수 | ✓ | 네이버 예약에 떼어 둔 자리(기본 0). 홈페이지 몫 = `max_pax − naver_quota`. `0 ≤ naver_quota ≤ max_pax` |
+| min_pax | 정수 | ✓ | 상품 기본값을 복사해 넣고 고칠 수 있다 |
+| max_pax | 정수 | | 상품 기본값을 복사해 넣고 고칠 수 있다. 비우면 인원 제한 없이 예약 마감일시까지 받는다(남은 자리 값도 빈 값). 있으면 `max_pax ≥ min_pax` |
+| naver_quota | 정수 | ✓ | 네이버 예약에 떼어 둔 자리(기본 0, `db/06`). 표에는 두되 코드·API에서는 쓰지 않고, 기존 값은 `db/09`에서 0으로 돌렸다 — 네이버 등 다른 경로의 몫 칸을 따로 두지 않기로 한 [가정]이 바뀌면 되살린다(#110, requirements.md 4.3) |
 | reserved_pax | 정수 | ✓ | **시스템만 고치는 캐시**(기본 0). 관리자가 손으로 고치지 않는다(5.2) |
 | booking_deadline | 일시 | | 예약 마감 일시. 등록할 때 보내지 않으면 서버가 출발 3일 전 23:59:59(한국 시간)로 채운다. 비어 있는 옛 출발건은 출발일 전날까지(한국 날짜) |
 | status | 코드 | ✓ | `READY` / `OPEN` / `GUARANTEED` / `CLOSED` / `CANCELLED` / `DEPARTED`(user-flow.md 4.3) |
@@ -332,7 +334,7 @@ erDiagram
 - **마감**: 정원이 차거나 마감일시가 지나 닫히는 것은 상태를 바꾸지 않고 계산으로 막는다("예약할 수 있는 출발건", product.md 1장). `CLOSED`는 관리자가 일찍 닫은 것이다. 다시 열려면 `CLOSED` → `OPEN` 또는 `GUARANTEED`로 바꾼다(관리자가 고른다 — 닫기 전 상태는 저장하지 않는다). 정원·마감일시로 닫힌 것은 정원·마감일시를 고친다.
 - **`DEPARTED`**: 출발일이 지나고 칸 값이 `OPEN`·`GUARANTEED`·`CLOSED`인 출발건은 출발완료로 본다. `READY`·`CANCELLED`는 떠난 적이 없으므로 칸 값 그대로 본다(고객 화면은 "출발일이 오늘 이후" 조건으로 이미 걸러 낸다). 칸 값을 정기 작업으로 `DEPARTED`로 바꿀지는 서버를 만들 때 정한다 [미확정].
 - 같은 날 다른 항공편·회차가 있을 수 있어 (상품, 출발일) 유일 제약을 두지 않는다.
-- **홈페이지 몫**: 고객 신청은 `reserved_pax + 신청 인원 ≤ max_pax − naver_quota`일 때만 받는다(전체 예약 인원과 견준다 — requirements.md 4.3 "정해질 때까지 전체를 센다"). 네이버 예약을 대리 등록(`channel = NAVER`)하면 그 인원도 홈페이지 몫을 줄인다 — 네이버 예약을 따로 셀지 [미확정]. 관리자 대리 등록은 몫을 보지 않고 최대 인원도 넘길 수 있다(5.2).
+- **고객 신청 한도**: 최대 인원에 홈페이지에서 받을 인원을 넣는다 [가정](requirements.md 4.3). 고객 신청은 `max_pax`가 있을 때만 `reserved_pax + 신청 인원 ≤ max_pax`일 때 받고, 비어 있으면 인원을 견주지 않는다. `reserved_pax`에는 대리 등록(네이버 경로 포함)까지 자리를 잡는 모든 예약을 세므로(#110), 네이버 예약을 대신 등록하면 홈페이지 남은 자리도 준다 — 고객 신청 한도에 어느 경로의 예약까지 셀지 [미확정]. 관리자 대리 등록은 최대 인원을 넘길 수 있다(5.2).
 
 ### 3.6 DEPARTURE_PRICE (MVP)
 
@@ -616,8 +618,8 @@ erDiagram
 - `reserved_pax` = 그 출발건에서 좌석을 잡는 예약의 좌석 합. 조회를 빠르게 하는 캐시라서 **예약 생성·상태 변경·인원 수정(A-34)과 같은 트랜잭션 안에서만** 고친다. `infant_occupies_seat`를 바꾸면 출발일이 지나지 않은 출발건의 `reserved_pax`를 다시 계산한다.
 - 고객 화면은 지금 유아를 포함한 인원으로 남은 자리를 막는다(기본값과 같다). 이 설정을 끌 일이 생기면 고객 API에 그 값을 보내는 칸부터 명세에 더한다 [미확정].
 - 고객에게는 실제 인원만 보인다.
-- 동시 신청: 예약을 만들 때 **출발건 행을 잠그고(`SELECT … FOR UPDATE`)** 남은 자리를 확인한 뒤 넣는다. 또는 `UPDATE … SET reserved_pax = reserved_pax + n WHERE id = ? AND reserved_pax + n <= max_pax`의 영향 행 수로 가른다. 어느 쪽으로 할지는 예약 담당이 정해 PR에 쓴다([AGENTS.md](../AGENTS.md) 「핵심 로직(예약·좌석·결제·로그인)」).
-- 관리자 대리 등록도 같은 길을 탄다. 고객 신청은 홈페이지 몫(`max_pax − naver_quota`, 3.5)까지만 받고, 관리자는 최대 인원을 넘겨 받을 수 있다(requirements.md 4.3 R6).
+- 동시 신청: 예약을 만들 때 **출발건 행을 잠그고(`SELECT … FOR UPDATE`)** 남은 자리를 확인한 뒤 넣는다. 또는 `UPDATE … SET reserved_pax = reserved_pax + n WHERE id = ? AND (max_pax IS NULL OR reserved_pax + n <= max_pax)`의 영향 행 수로 가른다(`max_pax`가 비면 견주지 않는다). 어느 쪽으로 할지는 예약 담당이 정해 PR에 쓴다([AGENTS.md](../AGENTS.md) 「핵심 로직(예약·좌석·결제·로그인)」).
+- 관리자 대리 등록도 같은 길(출발건 행 잠금)을 탄다. 고객 신청은 `max_pax`까지만 받고(비면 제한 없음, 3.5), 관리자 대리 등록·인원 늘리기는 정원을 견주지 않고 최대 인원을 넘겨 받을 수 있다 — 행사취소한 출발건만 거절한다(requirements.md 4.3 R6, #110).
 
 ### 5.3 삭제 정책
 - 운영 데이터(상품·출발건·예약·결제·환불)는 **지우지 않는다.** 상태로 비활성화하고, 잘못 넣은 입금은 정정(`voided_at`)한다.
