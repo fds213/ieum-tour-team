@@ -8,9 +8,9 @@ export function normalizePhone(value) {
   return value.replace(/[\s-]/g, '')
 }
 
-/** 휴대폰번호: 01로 시작하는 숫자 10–11자리. 하이픈·빈칸은 있어도 된다. */
+/** 휴대폰번호: 010으로 시작하는 숫자 11자리(010 + 8자리). 하이픈·빈칸은 있어도 된다. */
 export function isValidPhone(value) {
-  return /^01\d{8,9}$/.test(normalizePhone(value))
+  return /^010\d{8}$/.test(normalizePhone(value))
 }
 
 /** 이메일: 100자 이하, 골뱅이와 점이 있는 모양 */
