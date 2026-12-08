@@ -13,7 +13,7 @@
 | [`GET /api/admin/products/{id}`](#a-11-상품-편집-조회--get-apiadminproductsid) | A-11, A-12 | 서버 |
 | [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 서버 |
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 서버 |
-| [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 명세 |
+| [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 서버 |
 | [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 명세 |
 | [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 명세 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
@@ -708,17 +708,18 @@
 |---|---|
 | 화면 | A-12 상세내용 |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
 - 상품 번호로 상세내용 여섯 칸을 저장하고 수정자·수정 시각을 갱신한다. A-11 기본정보, 이미지, 일차별 일정, 출발건은 유지한다.
-- 서버는 1장의 공통 규칙에 따라 HTML을 걸러 저장한다.
+- 서버는 1장의 공통 규칙에 따라 HTML을 걸러 저장한다. 거른 뒤 앞뒤 빈칸을 지우고, 남는 것이 없으면 `null`로 저장한다(빈 편집기는 `''`를 보낸다).
+- 기본정보(A-11)와 상세내용을 두 관리자가 동시에 저장해도 서로의 칸을 옛 값으로 되돌리지 않는다(각자 바꾼 칸만 쓴다).
 
 **요청**
 
 - 주소: `id` (양의 정수, 필수).
-- 본문: `ProductDetailUpdateRequest` (JSON). 상세내용 폼의 여섯 칸을 모두 보낸다. 비울 칸은 `null`을 보낸다.
+- 본문: `ProductDetailUpdateRequest` (JSON). 상세내용 폼의 여섯 칸을 모두 보낸다. 비울 칸은 `null`을 보낸다. 값은 비울 수 있지만 칸은 빼지 않는다([README.md](README.md) 3.4) — 칸이 하나라도 빠지면 `400`이고 아무것도 바꾸지 않는다(빠진 칸을 비우는 것으로 읽지 않는다).
 
 | 이름 | 형식 | 설명 |
 |---|---|---|
