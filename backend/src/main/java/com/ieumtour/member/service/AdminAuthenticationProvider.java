@@ -20,8 +20,8 @@ import org.springframework.stereotype.Component;
  *   <li>스프링 빈 하나로만 둔다. 빈이 하나면 Spring Security가 로그인 관리자에 넣고, Spring Boot는 기본 계정(user)을 만들지 않는다.
  *       {@code SecurityConfig}에서 {@code http.authenticationProvider(…)}로 또 넣지 않는다 — 두 곳에 있으면 틀린 비밀번호일 때
  *       바깥 관리자가 이 확인기를 한 번 더 불러 틀린 횟수가 두 번 오른다.
- *   <li>응답 시간 맞추기: 비밀번호를 견주지 않은 실패(없는 아이디·잠김·사용 중지·SUPER가 아닌 역할)도 서버가 켜질 때 만든 가짜 해시와
- *       한 번 견준다(member.md 1.3). 트랜잭션이 끝나 행 잠금을 푼 뒤에 하므로, 잠긴 계정에 몰린 요청이 잠금을 오래 잡지 않는다.
+ *   <li>응답 시간 맞추기: 비밀번호를 견주지 않은 실패(없는 아이디·잠김·사용 중지·SUPER가 아닌 역할·기간이 지난 임시 비밀번호)도 서버가
+ *       켜질 때 만든 가짜 해시와 한 번 견준다(member.md 1.3). 트랜잭션이 끝나 행 잠금을 푼 뒤에 하므로, 잠긴 계정에 몰린 요청이 잠금을 오래 잡지 않는다.
  * </ul>
  *
  * <p>Legacy와 다른 점: security-context.xml 의 {@code <authentication-provider>}·{@code <user-service>} 대신 이 클래스가 계정

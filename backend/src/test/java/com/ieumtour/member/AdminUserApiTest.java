@@ -29,6 +29,7 @@ import com.ieumtour.support.TestcontainersConfig;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -151,6 +152,7 @@ class AdminUserApiTest {
         assertThat(row.get("role")).isEqualTo("SUPER");
         assertThat(row.get("status")).isEqualTo("ACTIVE");
         assertThat(row.get("password_change_required")).isEqualTo(true);
+        assertThat(expiresAt(id)).isEqualTo(FixedClockConfig.NOW.plus(Duration.ofHours(24)));
         assertThat(row.get("failed_login_count")).isEqualTo(0);
         assertThat(row.get("session_version")).isEqualTo(0);
         assertThat(row.get("created_by")).isEqualTo(9001L);
@@ -214,6 +216,7 @@ class AdminUserApiTest {
 
         Map<String, Object> row = row(9002);
         assertThat(row.get("password_change_required")).isEqualTo(true);
+        assertThat(expiresAt(9002)).isEqualTo(FixedClockConfig.NOW.plus(Duration.ofHours(24)));
         assertThat(row.get("failed_login_count")).isEqualTo(0);
         assertThat(row.get("locked_until")).isNull();
         assertThat(row.get("session_version")).isEqualTo(1);
@@ -229,6 +232,38 @@ class AdminUserApiTest {
 
         reset(admin, 9003).andExpect(status().isOk());
         assertThat(row(9003).get("password_change_required")).as("사용 중지된 계정도 초기화한다").isEqualTo(true);
+    }
+
+    @Test
+    @DisplayName("임시 비밀번호는 24시간만 쓴다: 초기화·계정 추가로 받은 것은 23시간 뒤에는 로그인되고, 24시간·25시간에는 맞아도 LOGIN_FAILED이며 맞든 틀리든 틀린 횟수가 늘지 않는다. 다시 초기화하면 앞의 것은 안 되고 새 것이 그때부터 24시간 로그인된다")
+    void temporaryPasswordExpires() throws Exception {
+        String resetPassword = temporaryPassword(reset(admin, 9002));
+        String createdPassword = temporaryPassword(create(admin, "park_01", "박담당"));
+        long createdId = jdbcTemplate.queryForObject("select id from admin_user where login_id = 'park_01'", Long.class);
+
+        clock.advance(Duration.ofHours(23));
+        loginWith("test-super2", resetPassword);
+        loginWith("park_01", createdPassword);
+
+        for (int hours = 24; hours <= 25; hours++) {
+            clock.advance(Duration.ofHours(1));
+            loginFails("test-super2", resetPassword);
+            loginFails("test-super2", "wrong-password");
+            loginFails("park_01", createdPassword);
+            loginFails("park_01", "wrong-password");
+        }
+        assertThat(row(9002).get("failed_login_count")).as("기간이 지난 뒤에는 세지 않는다").isEqualTo(0);
+        assertThat(row(createdId).get("failed_login_count")).isEqualTo(0);
+
+        // 시간을 옮긴 뒤 다시 로그인한 관리자가 초기화한다 — 처음 세션의 수명과 상관없이 보려고.
+        MockHttpSession later = login(mockMvc, "test-super");
+        String again = temporaryPassword(reset(later, 9002));
+        assertThat(expiresAt(9002)).isEqualTo(clock.instant().plus(Duration.ofHours(24)));
+        loginFails("test-super2", resetPassword);
+        clock.advance(Duration.ofHours(23));
+        loginWith("test-super2", again);
+        clock.advance(Duration.ofHours(1));
+        loginFails("test-super2", again);
     }
 
     @Test
@@ -353,8 +388,10 @@ class AdminUserApiTest {
         List<String> responses = sendWhileHeld(
                 "select id from admin_user where id = 9001 for update",
                 held -> {
+                    // 초기화가 남기는 상태 그대로 — 임시 비밀번호와 그때부터 24시간의 기간(member.md 1.4).
                     held.executeUpdate("update admin_user set session_version = session_version + 1,"
-                            + " password_change_required = true where id = 9001");
+                            + " password_change_required = true,"
+                            + " temporary_password_expires_at = '2026-12-02 12:00:00+09' where id = 9001");
                     admin.setAttribute(SESSION_CONTEXT, storedLogin(1));
                 },
                 statusRequest(admin, 9002, "DISABLED"));
@@ -528,5 +565,26 @@ class AdminUserApiTest {
     /** 이 번호의 계정 행. */
     Map<String, Object> row(long id) {
         return jdbcTemplate.queryForMap("select * from admin_user where id = ?", id);
+    }
+
+    /** 이 번호 계정의 임시 비밀번호 기간이 끝나는 시각. 비었으면 null. */
+    Instant expiresAt(long id) {
+        OffsetDateTime value = jdbcTemplate.queryForObject(
+                "select temporary_password_expires_at from admin_user where id = ?", OffsetDateTime.class, id);
+        return value == null ? null : value.toInstant();
+    }
+
+    /** 계정 추가·비밀번호 초기화가 성공했는지 보고 응답의 임시 비밀번호를 꺼낸다. */
+    String temporaryPassword(ResultActions result) throws Exception {
+        String body = result.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return jsonMapper.readTree(body).at("/data/temporaryPassword").asString();
+    }
+
+    /** 이 아이디·비밀번호의 로그인이 401 LOGIN_FAILED와 정해진 문장으로 끝나는지 본다. */
+    void loginFails(String loginId, String password) throws Exception {
+        mockMvc.perform(loginRequest(mockMvc, loginId, password))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("LOGIN_FAILED"))
+                .andExpect(jsonPath("$.error.message").value(AdminLoginApiTest.FAILED_MESSAGE));
     }
 }

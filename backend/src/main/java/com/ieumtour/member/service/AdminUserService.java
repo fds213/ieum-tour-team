@@ -53,14 +53,16 @@ public class AdminUserService {
      */
     @Transactional
     public AdminUserTemporaryPassword create(LoginAdmin requester, String loginId, String name) {
+        // 임시 비밀번호의 24시간은 만든 때부터 센다 — 해시 계산·행 잠금 대기 뒤의 시각을 쓰면 그만큼 늘어난다.
+        Instant issuedAt = clock.instant();
         String temporaryPassword = AdminTemporaryPassword.generate();
         String temporaryPasswordHash = passwordEncoder.encode(temporaryPassword);
         checkRequester(adminUserRepository.findByIdForUpdate(requester.getId()), requester, false);
         if (adminUserRepository.existsByLoginId(loginId)) {
             throw new BusinessException(MemberErrorCode.ADMIN_USER_LOGIN_ID_DUPLICATE);
         }
-        AdminUser created =
-                adminUserRepository.save(AdminUser.create(loginId, name, temporaryPasswordHash, requester.getId()));
+        AdminUser created = adminUserRepository.save(
+                AdminUser.create(loginId, name, temporaryPasswordHash, requester.getId(), issuedAt));
         return new AdminUserTemporaryPassword(created.getId(), created.getLoginId(), temporaryPassword);
     }
 
@@ -77,13 +79,14 @@ public class AdminUserService {
     @Transactional
     public AdminUserTemporaryPassword resetPassword(LoginAdmin requester, Long targetId) {
         rejectSelf(requester, targetId);
+        Instant issuedAt = clock.instant();
         String temporaryPassword = AdminTemporaryPassword.generate();
         String temporaryPasswordHash = passwordEncoder.encode(temporaryPassword);
         List<AdminUser> locked = adminUserRepository.findAllByIdForUpdate(List.of(requester.getId(), targetId));
         checkRequester(find(locked, requester.getId()), requester, false);
         AdminUser target = find(locked, targetId)
                 .orElseThrow(() -> new BusinessException(MemberErrorCode.ADMIN_USER_NOT_FOUND));
-        target.resetPassword(temporaryPasswordHash, requester.getId());
+        target.resetPassword(temporaryPasswordHash, requester.getId(), issuedAt);
         return new AdminUserTemporaryPassword(target.getId(), target.getLoginId(), temporaryPassword);
     }
 
