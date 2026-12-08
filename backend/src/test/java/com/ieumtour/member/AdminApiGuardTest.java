@@ -27,6 +27,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -40,7 +41,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * 매핑된 주소 목록을 읽어 모두 부른다 — 새 컨트롤러를 더하면 저절로 시험에 들어간다. 보안 설정은 적어 둔 주소 밖을 누구나 부를 수
  * 있게 두므로({@code anyRequest().permitAll()}), 관리자 컨트롤러(이름이 {@code Admin}으로 시작 — AGENTS.md 「폴더·이름」)의 주소나
  * 쓰기 주소를 {@code /api/admin} 밖에 잘못 만들면 이 시험이 알린다 — 로그인 없이 누구나 부르는 쓰기({@code PUBLIC_WRITE_ENDPOINTS}에
- * 방식·주소까지 적은 것)만 밖에 두고, 그 주소는 로그인 없이 열려 있는지와 CSRF를 따로 본다. 주소를 비틀어 부르는 시험은 실제 Tomcat이 주소를 고치는 것까지
+ * 방식·주소까지 적은 것)만 밖에 두고, 그 주소는 로그인 없이 그 컨트롤러로 연결되는지와 CSRF를 따로 본다. 주소를 비틀어 부르는 시험은 실제 Tomcat이 주소를 고치는 것까지
  * 봐야 해서 내장 서버 HTTP 시험({@code AdminAuthHttpTest})에 있다.
  *
  * <p>{@code @Import}는 시계를 쓰지 않아도 다른 관리자 로그인 시험과 같게 둔다 — 같은 시험 문맥을 다시 써서 서버를 한 번 더 띄우지 않는다.
@@ -57,7 +58,7 @@ class AdminApiGuardTest {
 
     /**
      * {@code /api/admin} 밖에 두는, 로그인 없이 누구나 부르는 쓰기 주소 — 방식과 컨트롤러에 적은 주소 꼴({변수} 그대로)이 함께 맞아야
-     * 허용한다. 적은 주소는 {@code publicWritesAreOpenButNeedCsrf}가 로그인 없이 열려 있는지와 CSRF를 따로 본다. 조회 확인 토큰이나
+     * 허용한다. 적은 주소는 {@code publicWritesAreOpenButNeedCsrf}가 로그인 없이 그 컨트롤러로 연결되는지와 CSRF를 따로 본다. 조회 확인 토큰이나
      * 로그인이 있어야 하는 고객 쓰기(예: C-14 취소 요청)는 여기에 적지 않는다 — 그 주소의 권한 시험을 따로 만들고 이 시험을 고친다.
      * 요청 본문 없이도 처리되는 주소를 적으면 그 시험이 실제로 쓰기를 실행하니, 그때는 시험 데이터 정리도 함께 본다.
      */
@@ -113,7 +114,7 @@ class AdminApiGuardTest {
     }
 
     @Test
-    @DisplayName("공개 쓰기 목록의 주소는 로그인 없이도 CSRF 머리글이 없으면 403 FORBIDDEN, 머리글이 맞으면 보안 설정을 지나 컨트롤러가 4xx로 답한다(401·403이 아니다)")
+    @DisplayName("공개 쓰기 목록의 주소는 로그인 없이도 CSRF 머리글이 없으면 403 FORBIDDEN, 머리글이 맞으면 보안 설정을 지나 그 컨트롤러로 연결되고 4xx로 답한다(401·403이 아니다)")
     void publicWritesAreOpenButNeedCsrf() throws Exception {
         List<Endpoint> publicWrites = endpoints().stream()
                 .filter(e -> PUBLIC_WRITE_ENDPOINTS.contains(e.route()))
@@ -123,12 +124,18 @@ class AdminApiGuardTest {
             mockMvc.perform(request(e.method(), e.path()).cookie(csrf))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
-            // 본문 없이 보내므로 컨트롤러가 4xx로 거절한다 — 보안 설정이 막지 않았는지만 본다(500이면 무엇이 막았는지 모른다).
-            mockMvc.perform(withCsrf(request(e.method(), e.path()), csrf))
+            // 본문 없이 보내므로 컨트롤러가 4xx로 거절한다 — 보안 설정이 막지 않았는지와 요청이 그 컨트롤러로 연결됐는지 본다.
+            // 404·405·415처럼 컨트롤러를 고르기 전에 막혀도 4xx라 응답 번호만으로는 모른다(500이면 무엇이 막았는지 모른다).
+            // 연결은 주소 연결(HandlerMapping)이 고른 컨트롤러로 보므로, 그 뒤 인터셉터가 막는 것은 이 확인으로 잡지 못한다.
+            // JSON만 받는 주소(매핑에 consumes를 적은 것)도 연결되게 요청 형식은 JSON으로 적는다.
+            mockMvc.perform(withCsrf(request(e.method(), e.path()).contentType(MediaType.APPLICATION_JSON), csrf))
                     .andExpect(result -> assertThat(result.getResponse().getStatus())
                             .as(e.route() + " 이 로그인 없이 열려 있지 않다")
                             .isBetween(400, 499)
-                            .isNotIn(401, 403));
+                            .isNotIn(401, 403))
+                    .andExpect(result -> assertThat(result.getHandler() instanceof HandlerMethod h ? h.getBeanType() : null)
+                            .as(e.route() + " 요청이 그 컨트롤러로 연결되지 않았다")
+                            .isEqualTo(e.controller()));
         }
     }
 
