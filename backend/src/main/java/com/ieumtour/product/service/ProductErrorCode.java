@@ -6,7 +6,22 @@ import org.springframework.http.HttpStatus;
 /** 상품 영역의 오류. 명세: docs/api/product.md 각 API의 「오류」. */
 public enum ProductErrorCode implements ErrorCode {
     /** 없거나 고객에게 보이지 않는 상품(판매중지·숨김 등) — 화면은 "판매가 끝났거나 없는 상품" 화면을 보인다 */
-    PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "판매가 끝났거나 없는 상품입니다.");
+    PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "판매가 끝났거나 없는 상품입니다."),
+
+    /** 이미 사용 중인 상품코드. */
+    PRODUCT_CODE_DUPLICATE(HttpStatus.CONFLICT, "이미 등록된 상품코드입니다."),
+
+    /** 선택한 번호의 출발건이 없다 */
+    DEPARTURE_NOT_FOUND(HttpStatus.NOT_FOUND, "신청할 수 없는 출발일입니다."),
+
+    /** 남은 자리 < 신청 인원 */
+    DEPARTURE_FULL(HttpStatus.CONFLICT, "남은 자리보다 많은 인원입니다. 인원을 줄이거나 다른 출발일을 골라 주세요."),
+
+    /** 예약받는 상태가 아니거나, 마감일시가 지났거나, 남은 자리가 0이다 */
+    DEPARTURE_NOT_BOOKABLE(HttpStatus.CONFLICT, "마감되었거나 신청할 수 없는 출발일입니다. 다른 출발일을 골라 주세요."),
+
+    /** 지금 상태가 fromStatus와 다르거나(다른 관리자가 먼저 바꿈), 그 방향으로 갈 수 없거나, 출발일이 지났다 */
+    DEPARTURE_INVALID_STATUS(HttpStatus.CONFLICT, "상태를 바꿀 수 없습니다. 목록을 다시 불러와 지금 상태를 확인해 주세요.");
 
     private final HttpStatus status;
     private final String message;

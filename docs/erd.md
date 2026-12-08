@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서 더했다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -323,14 +323,16 @@ erDiagram
 | departure_place | 문자열 | | 출발지(김포·인천 …) [미확정: 출발지별로 모객을 합산하는지] |
 | flight_info | 문자열 | | 항공편 자유 글. 항공 API는 쓰지 않는다 |
 | min_pax, max_pax | 정수 | ✓ | 상품 기본값을 복사해 넣고 고칠 수 있다 |
+| naver_quota | 정수 | ✓ | 네이버 예약에 떼어 둔 자리(기본 0). 홈페이지 몫 = `max_pax − naver_quota`. `0 ≤ naver_quota ≤ max_pax` |
 | reserved_pax | 정수 | ✓ | **시스템만 고치는 캐시**(기본 0). 관리자가 손으로 고치지 않는다(5.2) |
-| booking_deadline | 일시 | | 예약 마감 일시. 비면 출발일 전날까지(한국 날짜) [가정] |
+| booking_deadline | 일시 | | 예약 마감 일시. 등록할 때 보내지 않으면 서버가 출발 3일 전 23:59:59(한국 시간)로 채운다. 비어 있는 옛 출발건은 출발일 전날까지(한국 날짜) |
 | status | 코드 | ✓ | `READY` / `OPEN` / `GUARANTEED` / `CLOSED` / `CANCELLED` / `DEPARTED`(user-flow.md 4.3) |
 | admin_note | 긴 글 | | 내부 메모. 고객 API에 보내지 않는다 |
 
 - **마감**: 정원이 차거나 마감일시가 지나 닫히는 것은 상태를 바꾸지 않고 계산으로 막는다("예약할 수 있는 출발건", product.md 1장). `CLOSED`는 관리자가 일찍 닫은 것이다. 다시 열려면 `CLOSED` → `OPEN` 또는 `GUARANTEED`로 바꾼다(관리자가 고른다 — 닫기 전 상태는 저장하지 않는다). 정원·마감일시로 닫힌 것은 정원·마감일시를 고친다.
-- **`DEPARTED`**: 출발일이 지난 출발건은 칸 값과 상관없이 출발완료로 본다(고객 화면은 "출발일이 오늘 이후" 조건으로 이미 걸러 낸다). 칸 값을 정기 작업으로 `DEPARTED`로 바꿀지는 서버를 만들 때 정한다 [미확정].
+- **`DEPARTED`**: 출발일이 지나고 칸 값이 `OPEN`·`GUARANTEED`·`CLOSED`인 출발건은 출발완료로 본다. `READY`·`CANCELLED`는 떠난 적이 없으므로 칸 값 그대로 본다(고객 화면은 "출발일이 오늘 이후" 조건으로 이미 걸러 낸다). 칸 값을 정기 작업으로 `DEPARTED`로 바꿀지는 서버를 만들 때 정한다 [미확정].
 - 같은 날 다른 항공편·회차가 있을 수 있어 (상품, 출발일) 유일 제약을 두지 않는다.
+- **홈페이지 몫**: 고객 신청은 `reserved_pax + 신청 인원 ≤ max_pax − naver_quota`일 때만 받는다(전체 예약 인원과 견준다 — requirements.md 4.3 "정해질 때까지 전체를 센다"). 네이버 예약을 대리 등록(`channel = NAVER`)하면 그 인원도 홈페이지 몫을 줄인다 — 네이버 예약을 따로 셀지 [미확정]. 관리자 대리 등록은 몫을 보지 않고 최대 인원도 넘길 수 있다(5.2).
 
 ### 3.6 DEPARTURE_PRICE (MVP)
 
@@ -338,7 +340,8 @@ erDiagram
 |---|---|---|---|
 | departure_id | FK | ✓ | |
 | age_type | 코드 | ✓ | `ADULT` / `CHILD` / `INFANT`. (출발건, 연령 구분)은 겹치지 않는다 |
-| price | 금액 | ✓ | 1인 판매가 |
+| price | 금액 | ✓ | 1인 판매가 — 실제로 받는 가격(할인가). 예상 금액·신청 금액·최저가는 이 값을 쓴다 |
+| list_price | 금액 | | 정가(할인 전 1인 가격). 비면 할인 없음. 있으면 `price`보다 크다 |
 | age_rule_text | 문자열 | | "만 12세 이상" 같은 기준 글 |
 
 - 출발건마다 `ADULT` 행은 꼭 있다(A-21). 연령 구분이 없는 상품은 `ADULT` 한 행.
@@ -607,7 +610,7 @@ erDiagram
 - 고객 화면은 지금 유아를 포함한 인원으로 남은 자리를 막는다(기본값과 같다). 이 설정을 끌 일이 생기면 고객 API에 그 값을 보내는 칸부터 명세에 더한다 [미확정].
 - 고객에게는 실제 인원만 보인다.
 - 동시 신청: 예약을 만들 때 **출발건 행을 잠그고(`SELECT … FOR UPDATE`)** 남은 자리를 확인한 뒤 넣는다. 또는 `UPDATE … SET reserved_pax = reserved_pax + n WHERE id = ? AND reserved_pax + n <= max_pax`의 영향 행 수로 가른다. 어느 쪽으로 할지는 예약 담당이 정해 PR에 쓴다([AGENTS.md](../AGENTS.md) 「핵심 로직(예약·좌석·결제·로그인)」).
-- 관리자 대리 등록도 같은 길을 탄다. 관리자만 정원을 넘겨 받을 수 있게 할지(오버부킹) [미확정].
+- 관리자 대리 등록도 같은 길을 탄다. 고객 신청은 홈페이지 몫(`max_pax − naver_quota`, 3.5)까지만 받고, 관리자는 최대 인원을 넘겨 받을 수 있다(requirements.md 4.3 R6).
 
 ### 5.3 삭제 정책
 - 운영 데이터(상품·출발건·예약·결제·환불)는 **지우지 않는다.** 상태로 비활성화하고, 잘못 넣은 입금은 정정(`voided_at`)한다.

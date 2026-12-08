@@ -4,15 +4,23 @@ import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.product.dto.AdminCategory;
+import com.ieumtour.product.dto.AdminProductEditResponse;
 import com.ieumtour.product.dto.AdminProductListItem;
 import com.ieumtour.product.dto.AdminProductSearchCondition;
+import com.ieumtour.product.dto.AdminProductSaveResponse;
 import com.ieumtour.product.dto.BookableSummary;
+import com.ieumtour.product.dto.ProductBasicInfoRequest;
 import com.ieumtour.product.entity.Category;
+import com.ieumtour.product.entity.DepositType;
 import com.ieumtour.product.entity.Product;
+import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.repository.CategoryRepository;
 import com.ieumtour.product.repository.DepartureRepository;
 import com.ieumtour.product.repository.ProductRepository;
 import com.ieumtour.product.repository.ProductSpecs;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -22,16 +30,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 
-/** 관리자 화면의 상품·카테고리 조회 (docs/api/product.md 3장). 판매상태·노출과 상관없이 모두 다룬다. */
+/** 관리자 화면의 상품 등록과 상품·카테고리 조회 (docs/api/product.md 3장). */
 @Service
 @RequiredArgsConstructor
+@Validated
 @Transactional(readOnly = true)
 public class AdminProductService {
 
@@ -60,6 +72,38 @@ public class AdminProductService {
         return page.map(product -> toListItem(product, summaries.get(product.getId())));
     }
 
+    /** 판매상태·노출에 관계없이 상품을 찾아 A-11·A-12의 기존 입력값을 돌려준다. */
+    public AdminProductEditResponse getProductForEdit(long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND, "상품이 없습니다."));
+        return new AdminProductEditResponse(
+                product.getId(),
+                product.getProductCode(),
+                product.getName(),
+                product.getSummary(),
+                product.getCategory().getId(),
+                product.getProductType(),
+                product.getRegionType(),
+                product.getCountryRegion(),
+                product.getNights(),
+                product.getDays(),
+                product.getDefaultMinPax(),
+                product.getDefaultMaxPax(),
+                product.getDepositType(),
+                product.getDepositAmount(),
+                product.getDepositRate(),
+                product.getBalanceDueDays(),
+                product.getStatus(),
+                product.isVisible(),
+                product.getDisplayOrder(),
+                product.getHighlightsHtml(),
+                product.getDetailHtml(),
+                product.getIncludedHtml(),
+                product.getExcludedHtml(),
+                product.getNoticeHtml(),
+                product.getCancelPolicyHtml());
+    }
+
     /** 카테고리 나무 (A-10, A-16). 숨긴 카테고리도 담는다. 같은 단계는 노출순서 → 번호 순. */
     public List<AdminCategory> getCategories() {
         List<Category> categories = categoryRepository.findAll(Sort.by("displayOrder", "id"));
@@ -74,6 +118,62 @@ public class AdminProductService {
                 .filter(category -> category.getParent() == null)
                 .map(category -> toAdminCategory(category, children.getOrDefault(category.getId(), List.of())))
                 .toList();
+    }
+
+    /** 관리자가 입력한 기본정보를 저장하고 새 상품 번호를 돌려준다. */
+    @Transactional
+    public AdminProductSaveResponse create(@Valid @NotNull ProductBasicInfoRequest request, @NotNull @Positive Long adminId) {
+        validateRegistration(request);
+        Category category = categoryRepository.findById(request.categoryId())
+                .orElseThrow(() -> BusinessException.invalidField("categoryId", "존재하지 않는 카테고리입니다."));
+        Product product = Product.registration()
+                .productCode(request.productCode())
+                .category(category)
+                .name(request.name())
+                .summary(request.summary())
+                .productType(request.productType())
+                .regionType(request.regionType())
+                .countryRegion(request.countryRegion())
+                .nights(request.nights())
+                .days(request.days())
+                .defaultMinPax(request.defaultMinPax())
+                .defaultMaxPax(request.defaultMaxPax())
+                .depositType(request.depositType())
+                .depositAmount(request.depositAmount())
+                .depositRate(request.depositRate())
+                .balanceDueDays(request.balanceDueDays())
+                .status(request.status())
+                .visible(request.visible())
+                .displayOrder(request.displayOrder() == null ? 0 : request.displayOrder())
+                .adminId(adminId)
+                .build();
+        try {
+            productRepository.saveAndFlush(product);
+        } catch (DataIntegrityViolationException e) {
+            if (e.getCause() instanceof ConstraintViolationException violation
+                    && "travel_product_product_code_key".equals(violation.getConstraintName())) {
+                throw new BusinessException(ProductErrorCode.PRODUCT_CODE_DUPLICATE);
+            }
+            throw e;
+        }
+        return new AdminProductSaveResponse(
+                product.getId(), product.getProductCode(), product.getName(), product.getStatus(), product.isVisible());
+    }
+
+    /** 필드 하나씩 검사해서는 알 수 없는 등록값 조합을 확인한다. */
+    private static void validateRegistration(ProductBasicInfoRequest request) {
+        if (request.defaultMinPax() > request.defaultMaxPax()) {
+            throw BusinessException.invalidField("defaultMaxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
+        }
+        boolean fixed = request.depositType() == DepositType.FIXED;
+        if (fixed && (request.depositAmount() == null || request.depositRate() != null)
+                || !fixed && (request.depositAmount() != null || request.depositRate() == null)) {
+            String field = fixed ? "depositAmount" : "depositRate";
+            throw BusinessException.invalidField(field, "예약금 방식에 맞는 금액 또는 비율을 입력해 주세요.");
+        }
+        if (request.status() != ProductStatus.DRAFT && request.status() != ProductStatus.ON_SALE) {
+            throw BusinessException.invalidField("status", "등록 시 준비중 또는 판매중을 선택해 주세요.");
+        }
     }
 
     /** 받은 정렬을 확인하고, 값이 같을 때를 위해 번호 내림차순(최근 등록 먼저)을 뒤에 붙인다. 보내지 않으면 노출순서. */

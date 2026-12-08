@@ -16,6 +16,12 @@ export const PRODUCT_TYPE_LABEL = {
   ACTIVITY: '체험',
 }
 
+/** 상품 예약금 방식 (erd.md TRAVEL_PRODUCT.deposit_type) */
+export const DEPOSIT_TYPE_LABEL = {
+  FIXED: '정액',
+  RATE: '비율',
+}
+
 /** 상품 판매상태 (erd.md TRAVEL_PRODUCT.status) */
 export const PRODUCT_STATUS_LABEL = {
   DRAFT: '준비중',
@@ -36,6 +42,19 @@ export const AGE_TYPE_LABEL = {
   ADULT: '성인',
   CHILD: '아동',
   INFANT: '유아',
+}
+
+/** 관리자 역할 (erd.md ADMIN_USER.role, user-flow.md 1.1) — MVP는 모두 SUPER */
+export const ADMIN_ROLE_LABEL = {
+  SUPER: '최고관리자',
+  PRODUCT: '상품관리자',
+  RESERVATION: '예약담당자',
+}
+
+/** 관리자 계정 상태 (erd.md ADMIN_USER.status, docs/api/member.md 1.3) */
+export const ADMIN_STATUS_LABEL = {
+  ACTIVE: '사용',
+  DISABLED: '사용 중지',
 }
 
 /** SNS 종류 (docs/api/content.md 사이트 설정 snsLinks[].type) — 바닥글(C-51)의 SNS 링크 이름 */

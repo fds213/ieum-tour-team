@@ -8,9 +8,10 @@
 | [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 명세 |
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 명세 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 명세 |
-| [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 |
+| [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
+| [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 명세 |
 
-약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API(A-30–A-35)는 관리자 예약 목록(A-30)을 만들 때 이 파일에 더한다.
+약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API는 3장에 적는다.
 
 ## 1. 이 영역의 공통 규칙
 
@@ -37,7 +38,8 @@
 ### 1.3 연락처·개인정보
 
 - 휴대폰번호는 `01`로 시작하는 숫자 10–11자리(휴대폰만 받는다 — 지역번호는 안 된다). 하이픈·빈칸은 있어도 서버가 지우고 숫자만 비교·저장한다.
-- 응답에서 예약자 휴대폰·이메일은 **서버가 가려서** 보낸다(README 3.4). 휴대폰은 가운데를 가린다 `"010-****-5678"`, 이메일은 아이디의 앞 2글자만 남긴다 `"he***@example.com"`(아이디가 2글자 이하면 1글자). 여행자의 휴대폰·이메일은 응답에 넣지 않는다.
+- 고객 API와 관리자 목록(A-30)에서 예약자 휴대폰·이메일을 응답에 포함할 때는 **서버가 가려서** 보낸다([README.md](README.md) 3.4). 휴대폰은 가운데를 가린다 `"010-****-5678"`, 이메일은 아이디의 앞 2글자만 남긴다 `"he***@example.com"`(아이디가 2글자 이하면 1글자). 이 응답에는 여행자의 휴대폰·이메일을 넣지 않는다.
+- 관리자 상세(A-31)는 업무에 필요한 예약자·여행자 연락처를 전체 값으로 보낸다([erd.md](../erd.md) 5.4).
 - 여행자의 이름·생년월일·성별은 고객이 입력한 철자를 확인하도록 그대로 돌려준다.
 - 여권 정보는 사이트에서 받지 않는다. 예약 확정 뒤 담당자가 따로 받는다([screens.md](../screens.md) C-10).
 
@@ -65,14 +67,20 @@
   - `FULL` 전액: 첫 입금 때 총액을 낸다.
   - `DEPOSIT` 예약금 먼저 + 잔금 나중: 첫 입금 때 예약금, 잔금은 출발 `balanceDueDays`일 전까지.
 - 결제 수단은 무통장입금이다. 입금 계좌는 [사이트 설정](content.md#c-50-c-51-사이트-설정--get-apisite-settings)의 `bankAccount`. 입금자명은 예약자 이름으로 안내한다.
-- **금액은 서버가 계산한다.** 화면은 금액을 보내지 않는다. 계산 규칙:
+- **금액은 서버가 계산한다.** 화면이 보낸 값은 서버 계산값과 비교에만 쓴다. 계산 규칙:
   - `totalAmount` = 연령별 1인 가격 × 인원의 합. 가격은 신청한 순간의 출발건 가격이다(erd 5.1 가격 스냅샷).
-  - `depositAmount` = [상품 상세](product.md#c-04-상품-상세--get-apiproductsid)의 예약금 규칙(정액·비율)으로 계산한 값. `FULL`을 골라도 계산해서 저장한다.
+  - `depositAmount` = [상품 상세](product.md#c-04-상품-상세--get-apiproductsid)의 예약금 규칙(정액·비율)으로 계산한 값. `FULL`을 골라도 계산해서 저장한다. 비율은 총액에 매긴다.
+  - **청구 가격** [가정]: 가격에 정가와 할인가가 모두 있으면 총액에 넣는 연령별 1인 가격은 할인가다(requirements.md 4.3). 할인하지 않는 가격을 어떻게 둘지는 가격 표 설계 때 정한다 [미확정]. C-04 예상 금액(`estimate.js`)과 신청 금액은 같은 가격을 읽는다.
+  - **1인실** [미확정]: 가격 구조가 정해질 때까지 금액 계산에 넣지 않는다. 그래서 예약금 비율은 지금 1인실 추가 요금이 없는 총액에 매긴다. 정해지면 추가 요금까지 더한 총액에 매긴다(4.3).
 - **첫 입금 기한** `depositDueAt` = 신청한 날(한국 날짜) + 미입금 자리 해제 기간(운영 설정 A-49) 일째 23:59:59(`+09:00`). [가정: 기본 2일]
   - **출발 전날을 넘지 않는다.** 출발이 코앞이면 기한이 여행 시작 뒤가 되지 않도록 줄인다. 신청한 날보다 앞서지도 않는다(당일 출발이면 신청한 날 23:59:59). [가정]
 - **잔금 기한** `balanceDueAt` = 출발일 − `balanceDueDays`일의 23:59:59(`+09:00`). `DEPOSIT`일 때만 있고 `FULL`이면 `null`.
 - 잔금 기한이 첫 입금 기한(위 상한을 적용한 값)보다 늦지 않으면(같은 날이거나 이르면) 그 출발건은 `DEPOSIT`을 고를 수 없다(→ 신청서용 출발건의 `paymentPlans`).
 - 예약금(`depositAmount`)이 총액 이상이면 나눠 낼 잔금이 없으므로 `DEPOSIT`으로는 신청할 수 없다(`400`, `paymentPlan`). 총액은 인원에 따라 달라 출발건만으로는 알 수 없어서 신청할 때 검사한다. 화면은 이 경우 선택지를 보이지 않는다.
+- **국내 상품 기준 금액**: `regionType`이 `DOMESTIC`이면 예약 총액이 기준 금액 이하일 때(같을 때도 포함) `FULL`만 받고, 넘으면 `FULL`·`DEPOSIT` 중에서 고른다. 해외 상품(`OVERSEAS`)에는 쓰지 않는다. 위의 잔금 기한·예약금 규칙은 그대로 함께 지킨다.
+  - 기준 금액은 관리자가 정하는 값이다. 어디에 둘지는 사이트 설정 설계에서 정한다 [미확정: #94]. 정해지면 그곳의 칸 이름으로 맞춘다.
+  - 총액이 인원에 따라 달라지므로 서버는 신청할 때 총액을 계산해 검사한다. 총액이 기준 금액 이하인데 `paymentPlan`이 `DEPOSIT`이면 `400 INVALID_INPUT`이고 `fieldErrors`에 `paymentPlan`을 담는다.
+  - 화면은 예상 총액이 기준 금액 이하면 `FULL`만 보인다. 기준 금액은 신청서용 출발건 응답의 `paymentLimitAmount` 값을 쓴다.
 
 ### 1.5.1 다음 입금 `nextPayment`
 
@@ -104,7 +112,7 @@
 - 상세 화면(C-04)이 `/reservations/new?departureId=&adult=&child=&infant=`로 넘긴 출발건의 정보를 돌려준다. 상품 `id`를 모르는 신청서가 [`GET /api/products/{id}/departures`](product.md#c-04-출발일--get-apiproductsiddepartures)(상품·달로만 부른다)를 대신할 수 없어 따로 둔다.
 - **보이는 출발건**([product.md](product.md) 1장)만 돌려준다. 그 밖(준비중·행사취소·출발 완료·숨긴 상품)은 `404`다.
 - 예약할 수 없는 출발건(`bookable`이 거짓)도 돌려준다. 화면이 "신청할 수 없는 출발일입니다"를 보이고 신청서를 막는다.
-- `paymentPlans`는 지금 이 출발건에서 고를 수 있는 결제 방식이다. `FULL`은 언제나 있고, `DEPOSIT`은 1.5의 마지막 규칙을 지킬 때만 있다.
+- `paymentPlans`는 지금 이 출발건에서 고를 수 있는 결제 방식이다. `FULL`은 언제나 있고, `DEPOSIT`은 1.5의 잔금 기한 규칙(잔금 기한이 첫 입금 기한보다 늦을 것)을 지킬 때만 있다. 국내 상품의 기준 금액 규칙은 인원에 따라 달라지므로 여기서 가르지 않고, 응답의 `paymentLimitAmount` 값으로 알려 준다(1.5).
 
 **요청**
 
@@ -127,6 +135,7 @@
 | `depositRate` | 정수? | |
 | `balanceDueDays` | 정수 | 잔금은 출발 며칠 전까지 |
 | `paymentPlans` | 목록(코드 `FULL`·`DEPOSIT`) | 고를 수 있는 결제 방식. `FULL` 먼저 |
+| `paymentLimitAmount` | 금액? | 국내 상품의 전액 결제 기준 금액. 예약 총액이 이 값 이하면 `FULL`만 된다. 해외 상품이면 `null` [가정: 칸 이름·출처는 #94 결정 뒤 확정] |
 
 ```json
 {
@@ -155,7 +164,8 @@
   "depositAmount": 100000,
   "depositRate": null,
   "balanceDueDays": 14,
-  "paymentPlans": ["FULL", "DEPOSIT"]
+  "paymentPlans": ["FULL", "DEPOSIT"],
+  "paymentLimitAmount": 500000
 }
 ```
 
@@ -177,12 +187,14 @@
 - 서버가 하는 일(한 트랜잭션): 예약할 수 있는지 확인한다 → 남은 자리 확인과 좌석 점유를 한 번에 한다(방식은 1.6) → 금액을 계산한다(1.5) → 예약과 여행자별 가격을 저장한다 → 약관 동의를 기록한다(`TERMS_AGREEMENT`) → 상태 이력을 남긴다. 예약은 `REQUESTED` + `UNPAID`, 예약 경로 `channel`은 `WEB`이다.
 - **인원은 `travelers`로 정한다.** 연령 구분별 인원은 `travelers[].ageType`의 개수다. 따로 보내지 않는다.
 - **금액은 서버가 계산한다.** 화면이 보여 준 총액(`expectedTotalAmount`)이 서버 계산과 다르면 만들지 않는다(→ `409 RESERVATION_PRICE_CHANGED`). 신청서를 연 뒤에 관리자가 가격을 바꿔도 모르는 금액으로 신청되지 않게 한다.
+  - `paymentPlan`이 `DEPOSIT`이면 화면이 보여 준 예약금(`expectedDepositAmount`)도 서버 계산과 비교해 다르면 같은 `409`다. 정액 예약금은 1인 예약금이 그 사람의 가격을 넘지 않게 깎이므로(1.5), 총액이 같아도 연령별 가격이 바뀌면 예약금이 달라질 수 있다. 관리자가 상품의 예약금 규칙(정액·비율)을 바꿔도 총액은 그대로이고 예약금만 달라질 수 있다. `FULL`은 예약금을 비교하지 않는다.
 - 입력값이 틀리면 `400 INVALID_INPUT`이고, 칸별 이유를 `fieldErrors`에 담는다. 칸 이름은 요청의 칸 이름이고, 목록 안의 칸은 `travelers[0].birthDate`처럼 쓴다.
 - 서버가 검사하는 것
   - 예약자: 이름 1–50자, 휴대폰(1.3), 이메일 형식.
   - 여행자: 1명 이상, 성인 1명 이상 [가정], 연령 구분은 그 출발건의 `prices`에 있는 것만. 이름 1–50자, 생년월일은 오늘 이전의 있는 날짜, 성별, 휴대폰, 이메일은 모두 필수 [가정: screens.md C-10].
-  - `paymentPlan`은 그 출발건의 `paymentPlans`에 있는 것이고, `DEPOSIT`이면 예약금이 총액보다 작아야 한다(1.5).
-  - `expectedTotalAmount`는 0 이상의 정수.
+  - `paymentPlan`은 그 출발건의 `paymentPlans`에 있는 것이고, `DEPOSIT`이면 예약금이 총액보다 작아야 한다. 국내 상품이고 총액이 기준 금액 이하면 `DEPOSIT`은 받지 않는다(1.5).
+  - 예약자 휴대폰 본인인증: 인증 업체가 정해질 때까지 인증 자리와 가짜 구현만 둔다. 가짜 구현은 항상 통과시키고 실제 인증은 하지 않는다. 요청에 넣을 인증 결과 칸, 인증을 부르는 API, 아이핀, 예약 조회 때의 인증은 업체가 정해진 뒤 명세한다 [미확정].
+  - `expectedTotalAmount`는 0 이상의 정수. `expectedDepositAmount`는 `DEPOSIT`이면 필수이고 0 이상의 정수.
   - `agreedTermIds`에는 그 상품에 적용되는(`appliesTo`) **필수 약관이 모두** 들어 있어야 한다. 없으면 `agreedTermIds`에 `fieldErrors`. 지금 시행 중인 약관의 번호만 받는다.
   - `customerRequest`는 500자 이하.
 - 생년월일과 연령 구분이 어긋나도(예: 아동으로 넣었는데 성인 나이) 서버는 막지 않는다. 연령 기준은 상품마다 다르므로 담당자가 확인한다 [가정].
@@ -195,6 +207,7 @@
 | `departureId` | 정수 | ✓ | 출발건 `id` |
 | `paymentPlan` | 코드(`FULL`·`DEPOSIT`) | ✓ | 결제 방식 |
 | `expectedTotalAmount` | 금액 | ✓ | 화면이 보여 준 예상 총액 |
+| `expectedDepositAmount` | 금액? | `DEPOSIT`이면 ✓ | 화면이 보여 준 예상 예약금. `FULL`이면 보내지 않는다 |
 | `bookerName` | 문자열 | ✓ | 예약자 이름 |
 | `bookerPhone` | 문자열 | ✓ | 예약자 휴대폰. 조회 확인(C-12)에 쓴다 |
 | `bookerEmail` | 문자열 | ✓ | 예약자 이메일 |
@@ -213,6 +226,7 @@
   "departureId": 302,
   "paymentPlan": "DEPOSIT",
   "expectedTotalAmount": 1028000,
+  "expectedDepositAmount": 250000,
   "bookerName": "김이음",
   "bookerPhone": "010-1234-5678",
   "bookerEmail": "ieum@example.com",
@@ -252,7 +266,7 @@
 | 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없거나 보이지 않는다 · 메시지와 상품 목록으로 가는 링크를 보인다 |
 | 409 | `DEPARTURE_FULL` | 남은 자리가 신청 인원보다 적다 · 메시지를 보이고 출발일·인원을 다시 고르게 상세로 보낸다 |
 | 409 | `DEPARTURE_NOT_BOOKABLE` | 그 사이 마감됐거나 마감일시가 지났거나 남은 자리가 0이 됐다(`bookable`이 거짓) · 메시지를 보이고 상세로 보낸다 |
-| 409 | `RESERVATION_PRICE_CHANGED` | 화면이 본 총액과 서버 계산이 다르다 · 메시지를 보이고 신청서의 출발건을 자동으로 다시 불러 새 금액을 보이고, 메시지로 알린다 |
+| 409 | `RESERVATION_PRICE_CHANGED` | 화면이 본 총액이나 예약금(`DEPOSIT`일 때)이 서버 계산과 다르다 · 메시지를 보이고 신청서의 출발건을 자동으로 다시 불러 새 금액을 보이고, 메시지로 알린다 |
 
 ### C-12 비회원 예약 조회 확인 — `POST /api/reservations/lookup`
 
@@ -312,7 +326,7 @@
 **하는 일·업무 규칙**
 - 예약 하나의 상태·출발건·금액·입금내역·여행자·취소규정을 돌려준다. 신청한 직후(C-11)와 조회한 뒤(C-13)가 같은 응답을 쓴다.
 - 요청 머리글 `X-Reservation-Token`이 이 예약번호의 `accessToken`이어야 한다(1.2).
-- `cancelable`은 취소 요청 단추를 보여도 되는지다. `status`가 `REQUESTED`·`CONFIRMED`일 때만 참이다([user-flow.md](../user-flow.md) 2.2). 화면은 다시 계산하지 않는다.
+- `cancelable`은 예약 상태가 취소 요청을 허용하는지 나타낸다. `status`가 `REQUESTED`·`CONFIRMED`일 때만 참이다([user-flow.md](../user-flow.md) 2.2). 화면은 다시 계산하지 않는다. C-14 보류 중 화면 표시는 [screens.md](../screens.md)의 C-13을 따른다.
 - `nextPayment`는 1.5.1, 입금 내역 `payments`는 입금 확인된 것만(정정으로 지운 입금은 넣지 않는다).
 - 취소 요청을 했으면 `cancelRequestedAt`(접수 시각)과 `cancelReason`이 있다. 접수 시각이 취소 수수료를 가르는 기준이다([user-flow.md](../user-flow.md) 3.2).
 - `cancelPolicyHtml`은 상품의 취소·환불 규정이다([상품 상세](product.md#c-04-상품-상세--get-apiproductsid)와 같은 값). 수수료를 자동으로 계산하지 않는다 — 규정은 참고용이고 담당자가 금액을 정한다 [가정].
@@ -437,7 +451,7 @@
 | 화면 | C-14 |
 |---|---|
 | 권한 | 본인 — 조회 확인(1.2)한 사람 |
-| 상태 | 명세 |
+| 상태 | 명세 [보류: 사이트에서 취소를 계속 받을지와 환불 규정 표시가 정해질 때까지 만들지 않는다. requirements.md 4.3] |
 
 **하는 일·업무 규칙**
 - 고객이 취소를 **요청**한다. 취소가 끝난 것이 아니다 — 담당자가 수수료·환불액을 정하고 처리한다(A-35).
@@ -481,3 +495,94 @@
 | 400 | `INVALID_INPUT` | 사유가 비었거나 500자를 넘었다 · 칸 옆에 이유를 보인다 |
 | 403 | `RESERVATION_ACCESS_DENIED` | 조회 확인이 없거나 만료됐다 · 예약 조회(C-12)로 보낸다 |
 | 409 | `RESERVATION_INVALID_STATUS` | 취소 요청을 할 수 없는 상태다 · 메시지를 보이고 예약 상세로 보낸다 |
+
+## 3. 관리자 화면 명세
+
+### A-30 예약 목록 — `GET /api/admin/reservations`
+
+| 화면 | [A-30 예약 목록](../ui/admin.md#a-30-예약-목록) |
+|---|---|
+| 권한 | 관리자(`ADMIN`, A-01 로그인 세션) |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 고객 신청(C-10)을 저장하면 A-30 기본 목록에 같은 예약번호가 `REQUESTED`(예약접수), `UNPAID`(입금대기), `WEB`(고객 신청)으로 표시된다. 목록은 예약 한 건을 한 행으로 돌려준다.
+- 관리자 목록은 상품 노출 여부·판매 상태와 관계없이 저장된 예약을 조회한다. 서로 다른 필터와 검색어 조건을 모두 만족해야 한다. 같은 이름으로 여러 값을 받은 필터는 그중 하나에 맞으면 된다. 페이지의 전체 건수와 쪽 수는 이 조건을 적용한 결과로 센다.
+- 신청 시각은 서버가 기록한 `requestedAt`을 쓰고 화면에서 경과 시간을 표시한다. 표의 인원은 성인·아동·유아 인원 합계이며, 총액은 저장된 `totalAmount`를 쓴다.
+- 예약자 휴대폰은 서버에서 가려서 돌려준다(1.3). 응답은 목록에 필요한 값으로 한정한다. 관리자 상세(A-31)에서 예약을 식별할 때는 행의 `id`를 쓴다.
+- 결제상태 표시와 필터에는 예약 표의 `payment_status`를 쓴다. 입금 기록이 없는 새 예약도 `UNPAID`로 조회된다. 입금자명 검색은 입금 기록 표(`PAYMENT`)가 만들어진 뒤 추가한다.
+- [미확정] 대시보드(A-02)의 입금 기한 경과·잔금 기한 임박에서 A-30을 여는 경우의 필터는 A-02 명세를 정할 때 함께 맞춘다. 이 명세에는 입금·잔금 기한 필터가 없다.
+
+**요청** (주소 뒤 값, 본문 없음)
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `q` | 문자열 | | 예약번호·예약자명·휴대폰 중 검색어가 들어 있는 칸이 하나라도 있으면 찾는다. 휴대폰의 검색어 조건은 아래 규칙을 따른다 |
+| `status` | 코드 | | 예약상태(1.4). 여러 값은 같은 이름을 반복해서 보낸다 |
+| `paymentStatus` | 코드 | | 결제상태(1.4). 여러 값은 같은 이름을 반복해서 보낸다 |
+| `productId` | 정수 | | 상품 `id` |
+| `departureDateFrom`, `departureDateTo` | 날짜 | | 출발일 범위 |
+| `requestedAtFrom`, `requestedAtTo` | 날짜 | | 신청일 범위. 한국 날짜 기준으로 조회한다 |
+| `channel` | 코드(`WEB`·`PHONE`·`EMAIL`·`KAKAO`·`NAVER`·`VISIT`) | | 예약 경로([erd.md](../erd.md) 3.7). 여러 값은 같은 이름을 반복해서 보낸다. 고객 신청은 `WEB`이다 |
+| `page`, `size` | 정수 | | `page`는 0부터, 기본 `0`. `size`는 1–100, 기본 `20` ([README.md](README.md) 3.5). 범위를 벗어난 값의 처리는 아래 규칙을 따른다 |
+
+- 검색어는 앞뒤 빈칸을 지우고, 빈 값은 조건을 생략한 것으로 본다. [가정] 예약번호·이름은 대소문자를 가리지 않고 포함 검색한다. 휴대폰은 검색어가 숫자·공백·하이픈으로만 이루어진 경우 공백과 하이픈을 뺀 숫자로 저장된 번호를 포함 검색한다. 입금자명 검색을 추가할 때는 정정되지 않은 입금 기록에서 찾는다. 여러 입금 기록이 일치해도 예약은 한 행으로 표시한다.
+- 날짜 범위는 `YYYY-MM-DD`로 받고 한쪽만 보낼 수 있다.
+  출발일 범위는 시작일과 종료일을 모두 포함한다.
+  신청일은 한국 시간 기준으로 `requestedAtFrom` 당일 00:00부터 포함하고,
+  `requestedAtTo` 다음 날 00:00부터는 제외한다.
+- 여러 예약상태를 함께 찾으려면 `status=REQUESTED&status=CANCEL_REQUESTED`처럼 보낸다. `paymentStatus`, `channel`에도 같은 방식을 쓴다.
+- 쪽 값은 관리자 상품 목록(A-10)과 같은 `Pageable` 방식으로 읽는다. 예를 들어 `page=-1`은 `0`, `size=500`은 `100`으로 읽는다.
+- [가정] 목록은 `requestedAt` 내림차순, 같은 시각이면 `id` 내림차순으로 고정한다. 요청에 `sort`가 있으면 `400 INVALID_INPUT`을 돌려준다.
+
+**응답 `data`**: `PagedModel<AdminReservationListItem>`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 관리자 상세(A-31)에 쓰는 예약 `id` |
+| `reservationNo` | 문자열 | 고객에게 발급한 예약번호 |
+| `requestedAt` | 날짜+시각 | 신청 시각(`+09:00`) |
+| `productName` | 문자열 | 상품명 |
+| `departureDate` | 날짜 | 출발일 |
+| `bookerName` | 문자열 | 예약자 이름 |
+| `bookerPhone` | 문자열 | 서버에서 가린 휴대폰 번호 |
+| `paxAdult`, `paxChild`, `paxInfant` | 정수 | 신청 인원. 각각 성인·아동·유아 |
+| `totalAmount` | 금액 | 예약 총액(원 단위 정수) |
+| `status` | 코드 | 예약상태(1.4) |
+| `paymentStatus` | 코드 | 예약 표에 저장된 결제상태(1.4) |
+| `channel` | 코드 | 예약 경로 |
+
+응답의 `data` 예시다. 결과가 없으면 `200`으로 응답하고 `content`는 `[]`이다.
+
+```json
+{
+  "content": [
+    {
+      "id": 7,
+      "reservationNo": "IE-261124-K7M3Q9",
+      "requestedAt": "2026-11-24T10:00:12+09:00",
+      "productName": "제주 동쪽 오름과 우도 3일",
+      "departureDate": "2026-12-24",
+      "bookerName": "김이음",
+      "bookerPhone": "010-****-5678",
+      "paxAdult": 2,
+      "paxChild": 0,
+      "paxInfant": 1,
+      "totalAmount": 1028000,
+      "status": "REQUESTED",
+      "paymentStatus": "UNPAID",
+      "channel": "WEB"
+    }
+  ],
+  "page": { "size": 20, "number": 0, "totalElements": 1, "totalPages": 1 }
+}
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 필터 형식이나 값이 틀리거나, 날짜 시작값이 종료값보다 늦거나, `sort`를 보냈다. `fieldErrors`에 있는 이유를 해당 입력에 표시한다 |
+
+로그인·권한 오류는 [공통 규칙 3.3](README.md#33-응답)을 따른다.
