@@ -9,6 +9,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpMethod;
@@ -28,6 +30,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <ul>
  *   <li>관리자 권한으로 통과한 {@code /api/admin/**} 요청만 본다. 로그인 안 함(401)·관리자 아님(403)은 Spring Security가 먼저 가르고,
  *       로그인·로그아웃 요청은 앞의 필터가 처리해 여기로 오지 않는다.
+ *   <li>로그인한 지 {@link #MAX_SESSION_AGE}가 지났으면 그 사이 계속 썼어도 세션을 끝내고 401(절대 수명, member.md 1.1). 계정을
+ *       읽기 전에 본다. 시각은 서버 시계({@code ClockConfig})로 잰다 — 시험에서 시계를 옮겨 확인한다.
  *   <li>계정이 없거나·사용 중지거나·역할이 SUPER가 아니거나·세션 판 번호가 다르면 세션을 끝내고 401. {@code XSRF-TOKEN} 쿠키는 세션과
  *       따로라 그대로 둔다 — 지우면 화면이 로그인 화면에서 바로 보내는 로그인이 403이 된다. 끝내기 직전에 세션에 저장된 로그인
  *       정보를 다시 읽어, 같은 세션의 비밀번호 바꾸기가 새 판 번호를 저장해 두었으면 끝내지 않는다.
@@ -46,7 +50,14 @@ public class AdminSessionFilter extends OncePerRequestFilter {
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/admin/me"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.PUT, "/api/admin/me/password"));
 
+    /**
+     * 로그인한 뒤 세션을 쓸 수 있는 가장 긴 시간(절대 수명, member.md 1.1). 30분 동안 요청이 없으면 끝나는 것(Spring Boot 기본)과
+     * 따로, 30분마다 요청을 보내도 이 시간이 지나면 다시 로그인한다 — 훔친 세션 쿠키로 세션을 끝없이 살리지 못하게.
+     */
+    public static final Duration MAX_SESSION_AGE = Duration.ofHours(12);
+
     private final AdminAuthService adminAuthService;
+    private final Clock clock;
     private final ErrorWriter errorWriter;
 
     /** 실패 응답을 공통 형식으로 쓰는 방법. {@code SecurityConfig}가 넘긴다. */
@@ -76,6 +87,11 @@ public class AdminSessionFilter extends OncePerRequestFilter {
             errorWriter.write(response, CommonErrorCode.UNAUTHORIZED);
             return;
         }
+        if (isTooOld(loginAdmin)) {
+            AdminSessions.end(request);
+            errorWriter.write(response, CommonErrorCode.UNAUTHORIZED);
+            return;
+        }
         SessionStatus status = adminAuthService.checkSession(loginAdmin.getId(), loginAdmin.getSessionVersion());
         if (status == SessionStatus.ENDED) {
             status = recheckWithStoredLoginAdmin(request, loginAdmin);
@@ -90,6 +106,11 @@ public class AdminSessionFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    /** 로그인한 지 절대 수명이 지났는가 — 지금이 로그인 시각 + 12시간과 같거나 뒤다. */
+    private boolean isTooOld(LoginAdmin loginAdmin) {
+        return !clock.instant().isBefore(loginAdmin.getLoggedInAt().plus(MAX_SESSION_AGE));
     }
 
     /** 관리자 권한({@code ROLE_ADMIN})을 가진 로그인인가. */

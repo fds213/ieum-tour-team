@@ -25,6 +25,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     runtimeOnly 'org.postgresql:postgresql'
+    // 관리자가 리치텍스트로 쓴 HTML에서 허용한 태그만 남긴다(common/util/HtmlSanitizer). Boot가 판을 정해 주지 않아 직접 적는다.
+    implementation 'org.jsoup:jsoup:1.24.1'
 
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'

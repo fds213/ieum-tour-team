@@ -240,6 +240,13 @@
 
 **오류**: 없음
 
+#### C-10 예약 약관 동의 기록(서버 내부)
+
+- [예약 신청](reservation.md#c-10-예약-신청--post-apireservations)에서 예약을 먼저 저장하고, 같은 트랜잭션 안에서 `TermService.recordAgreements(long reservationId, RegionType regionType, List<Long> agreedTermIds)`를 호출한다. `reservationId`는 저장한 예약의 내부 ID, `regionType`은 예약 상품의 국내·국외 구분이다.
+- 이용약관·개인정보 수집·이용 동의·상품 지역의 여행약관은 필수다. 선택한 마케팅 동의도 함께 저장한다. 목록에는 위 조회와 같은 기준의 최신 시행 판 중 해당 예약에서 동의를 받는 약관만 보낼 수 있다.
+- 필수 동의가 빠졌거나, 시행 전·구버전·없는 약관 또는 해당 예약에서 동의를 받지 않는 약관이 포함되면 `400 INVALID_INPUT`의 `agreedTermIds` 칸 오류로 응답한다. 같은 판이 목록에 여러 번 있으면 한 행만 남긴다.
+- 검증이 끝나면 `TERMS_AGREEMENT`에 약관 판 ID와 서버 동의 시각을 기록한다. 예약 트랜잭션이 실패하면 기록도 함께 롤백한다.
+
 ### C-30 공지 목록 — `GET /api/notices`
 
 | 화면 | C-30 (목록) |

@@ -37,6 +37,9 @@ public class AdminUser extends BaseTimeEntity {
     /** 잠그는 시간 [가정](member.md 1.3). */
     static final Duration LOCK_DURATION = Duration.ofMinutes(10);
 
+    /** 임시 비밀번호를 로그인에 쓸 수 있는 기간(member.md 1.4). */
+    static final Duration TEMPORARY_PASSWORD_LIFETIME = Duration.ofHours(24);
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")
@@ -64,6 +67,13 @@ public class AdminUser extends BaseTimeEntity {
     @Column(name = "password_change_required")
     private boolean passwordChangeRequired;
 
+    /**
+     * 임시 비밀번호의 기간이 끝나는 시각 — 이 시각부터 로그인할 수 없다(member.md 1.4). 임시 비밀번호가 아니면 비어 있다. 임시 비밀번호인데 비어 있으면
+     * 지난 것으로 본다 — {@link #isTemporaryPasswordExpired}.
+     */
+    @Column(name = "temporary_password_expires_at")
+    private Instant temporaryPasswordExpiresAt;
+
     @Column(name = "failed_login_count")
     private int failedLoginCount;
 
@@ -90,10 +100,11 @@ public class AdminUser extends BaseTimeEntity {
     private Long updatedBy;
 
     /**
-     * 새 관리자 계정(member.md A-47 계정 추가): 역할 SUPER(1.2), 사용 중, 임시 비밀번호라 바꾸기 전 상태(1.4). 추가한 관리자가
-     * 작성자·수정자다.
+     * 새 관리자 계정(member.md A-47 계정 추가): 역할 SUPER(1.2), 사용 중, 임시 비밀번호라 바꾸기 전 상태이고 지금부터 24시간 쓸 수
+     * 있다(1.4). 추가한 관리자가 작성자·수정자다.
      */
-    public static AdminUser create(String loginId, String name, String temporaryPasswordHash, Long createdBy) {
+    public static AdminUser create(
+            String loginId, String name, String temporaryPasswordHash, Long createdBy, Instant now) {
         AdminUser admin = new AdminUser();
         admin.loginId = loginId;
         admin.name = name;
@@ -101,6 +112,7 @@ public class AdminUser extends BaseTimeEntity {
         admin.role = AdminRole.SUPER;
         admin.status = AdminStatus.ACTIVE;
         admin.passwordChangeRequired = true;
+        admin.temporaryPasswordExpiresAt = now.plus(TEMPORARY_PASSWORD_LIFETIME);
         admin.createdBy = createdBy;
         admin.updatedBy = createdBy;
         return admin;
@@ -109,6 +121,15 @@ public class AdminUser extends BaseTimeEntity {
     /** 지금 잠겨 있는가 — 풀리는 시각이 지금보다 뒤다. */
     public boolean isLocked(Instant now) {
         return lockedUntil != null && lockedUntil.isAfter(now);
+    }
+
+    /**
+     * 임시 비밀번호의 기간이 지났는가(member.md 1.4) — 임시 비밀번호이고, 끝나는 시각이 비었거나 지금이 그 시각과 같거나 뒤다. 임시
+     * 비밀번호가 아니면 늘 거짓이다. 로그인만 이것을 본다 — 기간 안에 로그인한 세션은 끊지 않는다.
+     */
+    public boolean isTemporaryPasswordExpired(Instant now) {
+        return passwordChangeRequired
+                && (temporaryPasswordExpiresAt == null || !now.isBefore(temporaryPasswordExpiresAt));
     }
 
     /** 로그인할 수 있는 계정인가 — 사용 중이고 역할이 SUPER다(member.md 1.2·1.3). 잠금은 {@link #isLocked}로 따로 본다. */
@@ -121,9 +142,9 @@ public class AdminUser extends BaseTimeEntity {
         return canLogin() && this.sessionVersion == sessionVersion;
     }
 
-    /** 세션에 담을 로그인 정보 — 지금의 판 번호를 담는다. */
-    public LoginAdmin toLoginAdmin() {
-        return new LoginAdmin(id, loginId, name, sessionVersion);
+    /** 세션에 담을 로그인 정보 — 지금의 판 번호와 이 로그인 시각을 담는다(member.md 1.1 절대 수명은 이 시각부터 센다). */
+    public LoginAdmin toLoginAdmin(Instant loggedInAt) {
+        return new LoginAdmin(id, loginId, name, sessionVersion, loggedInAt);
     }
 
     /** 로그인 성공을 적는다: 틀린 횟수 0, 잠금 풀기, 마지막 로그인 시각. */
@@ -143,12 +164,13 @@ public class AdminUser extends BaseTimeEntity {
     }
 
     /**
-     * 자기 비밀번호를 바꾼다(member.md 1.3·1.5): 새 해시, 임시 비밀번호 풀기, 틀린 횟수 0, 잠금 풀기, 판 번호 1 올리기.
-     * 마지막 로그인 시각은 그대로다. 판 번호를 올리므로 이 관리자의 다른 세션은 다음 요청에서 끝난다.
+     * 자기 비밀번호를 바꾼다(member.md 1.3·1.5): 새 해시, 임시 비밀번호 풀기(끝나는 시각도 비우기), 틀린 횟수 0, 잠금 풀기, 판 번호
+     * 1 올리기. 마지막 로그인 시각은 그대로다. 판 번호를 올리므로 이 관리자의 다른 세션은 다음 요청에서 끝난다.
      */
     public void changePassword(String newPasswordHash) {
         passwordHash = newPasswordHash;
         passwordChangeRequired = false;
+        temporaryPasswordExpiresAt = null;
         failedLoginCount = 0;
         lockedUntil = null;
         sessionVersion++;
@@ -156,12 +178,13 @@ public class AdminUser extends BaseTimeEntity {
     }
 
     /**
-     * 다른 관리자가 비밀번호를 초기화한다(member.md A-47 비밀번호 초기화): 임시 비밀번호 해시, 바꾸기 전 상태, 틀린 횟수 0, 잠금 풀기,
-     * 판 번호 1 올리기. 판 번호를 올리므로 이 관리자의 세션은 다음 요청에서 끝난다(1.5).
+     * 다른 관리자가 비밀번호를 초기화한다(member.md A-47 비밀번호 초기화): 임시 비밀번호 해시, 바꾸기 전 상태, 지금부터 24시간 쓸 수
+     * 있음(1.4), 틀린 횟수 0, 잠금 풀기, 판 번호 1 올리기. 판 번호를 올리므로 이 관리자의 세션은 다음 요청에서 끝난다(1.5).
      */
-    public void resetPassword(String temporaryPasswordHash, Long changedBy) {
+    public void resetPassword(String temporaryPasswordHash, Long changedBy, Instant now) {
         passwordHash = temporaryPasswordHash;
         passwordChangeRequired = true;
+        temporaryPasswordExpiresAt = now.plus(TEMPORARY_PASSWORD_LIFETIME);
         failedLoginCount = 0;
         lockedUntil = null;
         sessionVersion++;

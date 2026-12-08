@@ -125,14 +125,15 @@ class AdminPasswordChangeApiTest {
     }
 
     @Test
-    @DisplayName("바꾸면 틀린 횟수 0·잠금 비움·마지막 로그인 시각 그대로·임시 비밀번호 풀림·판 번호 1 올림이고, 바꾼 세션만 남고 같은 관리자의 다른 세션은 401, 새 비밀번호로만 로그인된다")
+    @DisplayName("바꾸면 틀린 횟수 0·잠금 비움·마지막 로그인 시각 그대로·임시 비밀번호 풀림(기간 칸도 비움)·판 번호 1 올림이고, 바꾼 세션만 남고 같은 관리자의 다른 세션은 401, 새 비밀번호로만 로그인된다")
     void successKeepsOnlyThisSession() throws Exception {
         MockHttpSession changing = login(mockMvc, "test-super");
         MockHttpSession other = login(mockMvc, "test-super");
         Instant lastLogin = instant("last_login_at");
         jdbcTemplate.update("update admin_user set failed_login_count = 3, locked_until = ?,"
-                        + " password_change_required = true where id = 9001",
-                OffsetDateTime.ofInstant(FixedClockConfig.NOW.minusSeconds(60), ZoneOffset.UTC));
+                        + " password_change_required = true, temporary_password_expires_at = ? where id = 9001",
+                OffsetDateTime.ofInstant(FixedClockConfig.NOW.minusSeconds(60), ZoneOffset.UTC),
+                OffsetDateTime.ofInstant(FixedClockConfig.NOW.plus(Duration.ofHours(24)), ZoneOffset.UTC));
         clock.advance(Duration.ofMinutes(1));
 
         change(changing, PASSWORD, NEW_PASSWORD)
@@ -145,6 +146,7 @@ class AdminPasswordChangeApiTest {
         assertThat(instant("locked_until")).isNull();
         assertThat(instant("last_login_at")).isEqualTo(lastLogin);
         assertThat(column("password_change_required", Boolean.class)).isFalse();
+        assertThat(instant("temporary_password_expires_at")).isNull();
         assertThat(column("session_version", Integer.class)).isEqualTo(1);
         assertThat(column("updated_by", Long.class)).isEqualTo(9001L);
         assertThat(passwordHash()).isNotEqualTo(PASSWORD_HASH).doesNotContain(NEW_PASSWORD);
@@ -200,6 +202,26 @@ class AdminPasswordChangeApiTest {
     }
 
     @Test
+    @DisplayName("임시 비밀번호의 기간 안에 로그인한 세션은 기간이 지나도 끊기지 않고 비밀번호를 바꿀 수 있다. 바꾸면 DB의 기간 칸이 비워지고, 처음 기간이 지난 뒤에도 새 비밀번호로 로그인된다")
+    void temporaryPasswordChangedAfterExpiry() throws Exception {
+        // 시험용 임시 비밀번호 계정(9004)의 기간은 처음 시각부터 24시간이다(fixtures.sql). 끝나기 1분 전에 로그인하고 2분 뒤에
+        // 쓴다 — 세션이 실제로 살아 있을 수 있는 간격(마지막 요청 뒤 30분 — 1.1)으로 기간의 끝을 넘긴다.
+        clock.advance(Duration.ofHours(24).minusMinutes(1));
+        MockHttpSession session = login(mockMvc, "test-temp");
+        clock.advance(Duration.ofMinutes(2));
+        mockMvc.perform(get("/api/admin/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.passwordChangeRequired").value(true));
+
+        change(session, PASSWORD, NEW_PASSWORD).andExpect(status().isOk());
+        assertThat(jdbcTemplate.queryForObject(
+                        "select temporary_password_expires_at from admin_user where id = 9004", OffsetDateTime.class))
+                .isNull();
+        mockMvc.perform(loginRequest(mockMvc, "test-temp", NEW_PASSWORD)).andExpect(status().isOk());
+        loginFails("test-temp", PASSWORD);
+    }
+
+    @Test
     @DisplayName("CSRF 머리글 없이 보낸 비밀번호 바꾸기는 403 FORBIDDEN이고 아무것도 바뀌지 않는다")
     void csrfRequired() throws Exception {
         MockHttpSession session = login(mockMvc, "test-super");
@@ -251,17 +273,19 @@ class AdminPasswordChangeApiTest {
     }
 
     @Test
-    @DisplayName("계정 행을 기다리는 사이 다른 관리자가 비밀번호를 초기화(해시·판 번호를 바꿈)하면, 차례가 와도 비밀번호를 보지 않고 401로 세션을 끝내며 틀린 횟수도 세지 않는다")
+    @DisplayName("계정 행을 기다리는 사이 다른 관리자가 비밀번호를 초기화(해시·기간·판 번호를 바꿈)하면, 차례가 와도 비밀번호를 보지 않고 401로 세션을 끝내며 틀린 횟수도 세지 않고 초기화한 기간도 그대로다")
     void resetWhileWaitingForRow() throws Exception {
         MockHttpSession session = login(mockMvc, "test-super");
         String resetHash = passwordEncoder.encode("temporary-pw-12");
         passwordEncoder.reset();
         String response = changeWhileRowHeld(session, other -> other.executeUpdate(
                 "update admin_user set password_hash = '" + resetHash + "', password_change_required = true,"
+                        + " temporary_password_expires_at = '2026-12-02 12:00:00+09',"
                         + " session_version = session_version + 1 where id = 9001"));
         assertThat(response).startsWith("401 ").contains("\"code\":\"UNAUTHORIZED\"");
         assertThat(passwordEncoder.allMatches.get()).as("비밀번호를 보지 않았다").isZero();
         assertThat(passwordHash()).isEqualTo(resetHash);
+        assertThat(instant("temporary_password_expires_at")).isEqualTo(FixedClockConfig.NOW.plus(Duration.ofHours(24)));
         assertThat(failedCount()).as("방금 초기화한 계정에 틀린 횟수를 더하지 않는다").isZero();
         assertThat(session.isInvalid()).as("세션을 끝냈다").isTrue();
     }
@@ -289,7 +313,8 @@ class AdminPasswordChangeApiTest {
             other.executeUpdate("update admin_user set password_hash = '" + changedHash + "',"
                     + " session_version = session_version + 1 where id = 9001");
             SecurityContext changed = SecurityContextHolder.createEmptyContext();
-            changed.setAuthentication(new LoginAdmin(9001L, "test-super", "시험 관리자", 1).toAuthentication());
+            changed.setAuthentication(
+                    new LoginAdmin(9001L, "test-super", "시험 관리자", 1, FixedClockConfig.NOW).toAuthentication());
             session.setAttribute(SESSION_CONTEXT, changed);
         });
         assertThat(response).startsWith("400 ").contains("ADMIN_CURRENT_PASSWORD_MISMATCH");

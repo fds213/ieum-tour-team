@@ -1,8 +1,8 @@
 package com.ieumtour.product.dto;
 
 import com.ieumtour.product.entity.DepartureStatus;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
-import java.time.YearMonth;
 
 /**
  * {@code GET /api/products}의 검색 조건(주소 뒤 값). 명세: product.md C-02. 보내지 않은 조건은 {@code null}이다.
@@ -17,5 +17,5 @@ public record ProductSearchCondition(
         String q,
         @PositiveOrZero Integer daysFrom,
         @PositiveOrZero Integer daysTo,
-        YearMonth month,
+        @Pattern(regexp = "[0-9]{4}-(0[1-9]|1[0-2])", message = "달은 YYYY-MM 형식으로 입력해 주세요.") String month,
         DepartureStatus departureStatus) {}

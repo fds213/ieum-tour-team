@@ -112,7 +112,7 @@ public class ProductService {
         List<Long> productIds = products.stream().map(Product::getId).toList();
 
         // 2. 상품마다 예약할 수 있는 출발건 요약. 달·출발 상태를 고르면 그 출발건만으로 계산한다
-        YearMonth month = condition.month();
+        YearMonth month = condition.month() == null ? null : YearMonth.parse(condition.month());
         Map<Long, BookableSummary> summaries = departureRepository.findBookableSummaryMap(
                 productIds,
                 month == null ? today : month.atDay(1),
