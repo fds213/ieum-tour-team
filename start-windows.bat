@@ -19,14 +19,15 @@ if not exist ".env" (
   set "MSG=.env 파일이 없습니다. README 「처음 한 번」 3번대로 만든 뒤 다시 실행하세요."
   goto :fail
 )
-docker info >nul 2>&1
+rem docker·npm 은 call 로 부른다. 배치 파일(.cmd)로 감싼 명령을 call 없이 부르면 끝날 때 이 스크립트도 같이 끝난다.
+call docker info >nul 2>&1
 if errorlevel 1 (
   set "MSG=도커가 꺼져 있습니다. Docker Desktop을 켜고 잠시 기다린 뒤 다시 실행하세요."
   goto :fail
 )
 
 echo [1/3] DB를 켭니다. 준비될 때까지 기다립니다...
-docker compose up -d --wait
+call docker compose up -d --wait
 if errorlevel 1 (
   set "MSG=DB가 켜지지 않았습니다. 이 폴더에서 docker compose logs db 로 이유를 보세요."
   goto :fail
