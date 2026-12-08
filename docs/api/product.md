@@ -15,7 +15,7 @@
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 서버 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 명세 |
 | [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 서버 |
-| [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 명세 |
+| [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 서버 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
 | [`POST /api/admin/categories`](#a-16-카테고리-등록--post-apiadmincategories) | A-16 | 서버 |
 | [`PUT /api/admin/categories/{id}`](#a-16-카테고리-수정--put-apiadmincategoriesid) | A-16 | 서버 |
@@ -42,7 +42,7 @@
 | 최저가 | 예약할 수 있는 출발건들의 성인(`ADULT`) 1인 가격 중 가장 낮은 값. 그런 출발건이 없으면 `null` |
 
 - 출발건마다 가격이 다르다. 성수기·비수기는 기간을 나눠 출발건을 등록하므로 출발건 가격이 곧 그 날의 가격이다(A-22).
-- `…Html` 칸은 관리자가 리치텍스트 편집기로 쓴 HTML이다. 서버가 저장할 때 허용한 태그만 남기고(`<script>`·`on…` 속성 제거), 고객 화면은 받은 그대로 그린다. [미확정: 거르는 방법은 A-12를 만들 때 정한다]
+- `…Html` 칸은 관리자가 리치텍스트 편집기로 쓴 HTML이다. 서버가 저장할 때 허용한 태그만 남기고(`<script>`·`on…` 속성 제거), 고객 화면은 받은 그대로 그린다. 거르는 것은 공통 `HtmlSanitizer`(#157)로 하고, 허용 목록은 그 클래스 설명에 있다.
 
 ## 2. 고객 화면 명세
 
@@ -815,7 +815,7 @@
 |---|---|
 | 화면 | A-14 일정 |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -825,7 +825,9 @@
 - 기존 일차 지우기, 새 일차 넣기, 상품 수정자·수정 시각 갱신을 한 트랜잭션으로 한다. 중간에 실패하면 모두 되돌려 이전 일정이 그대로 남는다.
 - 일차 수가 상품의 박/일과 달라도 막지 않는다 [가정].
 - A-11 기본정보, A-12 상세내용, 이미지, 출발건은 유지한다. 상품의 수정자·수정 시각을 갱신한다 [가정: A-10 목록의 수정 시각에 일정 수정도 보인다].
-- `contentHtml`은 1장의 공통 규칙에 따라 걸러 저장한다(거르는 방법은 #144). 화면의 내용 칸은 리치텍스트 편집기로 쓴다(#145).
+- `contentHtml`은 1장의 공통 규칙에 따라 걸러 저장한다. 화면의 내용 칸은 리치텍스트 편집기로 쓴다(#145).
+- `title` 말고 다른 칸(`contentHtml`·`hotel`·`meal…`)은 앞뒤 빈칸을 지우고, 지운 뒤 비면 `null`로 저장한다(거른 뒤 빈 `contentHtml`도).
+- 0 이하의 `id`는 없는 상품으로 보아 `404`다.
 
 **요청**
 

@@ -50,4 +50,30 @@ public class ProductItinerary extends BaseTimeEntity {
 
     @Column(name = "meal_dinner")
     private String mealDinner;
+
+    @Column(name = "created_by", updatable = false)
+    private Long createdBy;
+
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
+    /** 일차 하나를 만든다(A-14 저장 — 일정은 통째로 바꾸므로 고치지 않고 새로 만든다). 저장한 관리자가 작성자·수정자다. */
+    public static ProductItinerary create(Product product, int dayNo, Content content, Long adminId) {
+        ProductItinerary itinerary = new ProductItinerary();
+        itinerary.product = product;
+        itinerary.dayNo = dayNo;
+        itinerary.title = content.title();
+        itinerary.contentHtml = content.contentHtml();
+        itinerary.hotel = content.hotel();
+        itinerary.mealBreakfast = content.mealBreakfast();
+        itinerary.mealLunch = content.mealLunch();
+        itinerary.mealDinner = content.mealDinner();
+        itinerary.createdBy = adminId;
+        itinerary.updatedBy = adminId;
+        return itinerary;
+    }
+
+    /** 일차 하나의 내용(일차 번호 빼고). 값은 Service가 다듬어(앞뒤 빈칸 지우기·HTML 거르기) 넣는다. */
+    public record Content(
+            String title, String contentHtml, String hotel, String mealBreakfast, String mealLunch, String mealDinner) {}
 }
