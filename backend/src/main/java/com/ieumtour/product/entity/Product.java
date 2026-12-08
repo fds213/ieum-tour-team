@@ -66,8 +66,9 @@ public class Product extends BaseTimeEntity {
     @Column(name = "default_min_pax")
     private int defaultMinPax;
 
+    /** 비우면(null) 인원 제한 없음 — 이 상품으로 출발건을 만들 때 최대 인원도 빈 채로 채운다(#95). */
     @Column(name = "default_max_pax")
-    private int defaultMaxPax;
+    private Integer defaultMaxPax;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "deposit_type")
@@ -163,7 +164,7 @@ public class Product extends BaseTimeEntity {
             int nights,
             int days,
             int defaultMinPax,
-            int defaultMaxPax,
+            Integer defaultMaxPax,
             DepositType depositType,
             Long depositAmount,
             Integer depositRate,
