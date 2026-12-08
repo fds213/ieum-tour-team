@@ -97,7 +97,7 @@
 | A-11 | 상품 등록/수정 — 기본정보 | 코드, 명, 카테고리, 유형, 지역, 박/일, 기본 인원, **예약금(정액·비율 중 선택 + 값)** [가정], **잔금기한(출발 N일 전)** [가정], 판매상태, 노출여부. 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products` · `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}` | MVP |
 | A-12 | 상품 등록/수정 — 상세내용 | 리치텍스트: 소개·핵심포인트·포함/불포함·유의사항·취소규정. 「사이트에서 보기」(C-04) | ADMIN | `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}/detail` · TRAVEL_PRODUCT | MVP |
 | A-13 | 상품 등록/수정 — 이미지 | 대표/상세 업로드, 순서 변경. 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products/{id}/images` · PRODUCT_IMAGE | MVP |
-| A-14 | 상품 등록/수정 — 일정 | 일차 추가/삭제/순서, 숙소·식사. 「사이트에서 보기」(C-04) | ADMIN | PRODUCT_ITINERARY | MVP |
+| A-14 | 상품 등록/수정 — 일정 | 일차 추가/삭제/순서, 숙소·식사. 「사이트에서 보기」(C-04) | ADMIN | `GET·PUT /api/admin/products/{id}/itineraries` · PRODUCT_ITINERARY | MVP |
 | A-15 | 상품 옵션 | 1인실 추가 등 | ADMIN | PRODUCT_OPTION | [조건부] |
 | A-16 | 카테고리 관리 | 2단계, 순서·노출. 국내 지역(화성·제주·서울·강원·남부 — requirements.md 4.3) | ADMIN | `/api/admin/categories` · CATEGORY | MVP |
 
