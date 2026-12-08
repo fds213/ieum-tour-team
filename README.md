@@ -46,6 +46,25 @@
 - 서버 시험(`./gradlew build`)은 도커로 시험용 DB를 잠깐 띄운다. 도커가 켜져 있어야 한다.
 - 관리자 API(`/api/admin/**`)는 로그인해야 부를 수 있다. 로컬 DB의 예시 관리자(아이디 `admin`, 비밀번호 `dev-admin-1234` — `db/03_admin_sample.sql`)로 `POST /api/admin/login`을 부른다. 예전에 만든 DB라 `admin_user` 표가 없으면 `AGENTS.md` 「DB」대로 `db/03_…` 두 파일을 넣는다. 표는 있는데 로그인이 `LOGIN_FAILED`면 `select id, login_id from admin_user order by id`로 `admin` 행이 있는지, 번호 1이 비어 있는지 본다. `admin`이 없고 번호 1도 비어 있으면 `db/03_admin_sample.sql`만 넣는다. 이 파일은 번호를 1로 정해 넣으므로, `admin`이 없어도 번호 1을 다른 계정이 쓰고 있으면 기본 키가 겹쳐 실패한다. 그때는 있던 계정을 지우지 말고 관리자 계정 표의 DB 담당(`fds213`)에게 넣는 방법을 묻는다.
 
+### Docker Compose 스크립트 가이드
+
+저장소 맨 위에서 스크립트로 DB·서버·화면을 한 번에 올리고 내릴 수 있다. 프로필 없이 `docker compose up -d`를 실행하면 기존처럼 DB만 켜진다.
+
+- **처음 준비**: 위 「처음 한 번」 3번대로 `.env.example`을 `.env`로 복사해 값을 채운다. 이미 `.env`가 있으면 `.env.example`에 새로 생긴 줄을 옮겨 적는다. 이미 만들어 둔 로컬 DB 볼륨(`ieum-team_db-data`)이 있으면 `DB_USERNAME`·`DB_PASSWORD`를 볼륨을 처음 만든 값과 같게 맞춘다. `prod`는 `PROD_DB_PASSWORD`도 채운다.
+- **올리기**:
+  - 맥·Linux·Windows Git Bash: `./docker-up.sh dev` 또는 `./docker-up.sh prod`
+  - Windows(Git Bash 없이): `docker-up.bat`을 두 번 눌러 `dev`·`prod`를 선택하거나 `docker-up.bat dev` / `docker-up.bat prod` 실행
+- **내리기**(컨테이너만 내리고 볼륨·DB 데이터는 유지):
+  - 맥·Linux·Windows Git Bash: `./docker-down.sh [dev|prod|all]` (인자 없으면 `all`)
+  - Windows(Git Bash 없이): `docker-down.bat`을 두 번 누르면 `all`, 또는 `docker-down.bat dev|prod|all` 실행
+- **dev와 prod 차이**:
+  - `dev`: 기존 DB(`db-data`, 예시 데이터 포함) + 서버(소스 마운트 자동 반영, `localhost:8080`) + 화면(Vite 개발 서버, `localhost:5173`).
+  - Windows에서 `dev`의 소스 변경 자동 반영은 미확인.
+  - `prod`는 내 컴퓨터에서 예시 데이터 없이 서버(jar)와 화면(Nginx)을 돌려 보는 확인용이다. DB는 `dev`와 분리되고(`db-prod-data`), Nginx가 화면과 `/api`를 `localhost:8081`로 제공한다. 배포 방식은 [아키텍처 6장](docs/architecture.md#6-배포-미확정)에서 정한다.
+  - `prod`는 예시 데이터를 넣지 않아 **관리자 계정이 없다**(첫 관리자 생성 방식은 이슈 #47에서 정할 예정).
+- Compose에서 올린 그림은 `dev`와 `prod`의 별도 볼륨에 저장되며, 내리기 스크립트로 내렸다가 켜도 유지된다.
+- **로그 보기**: `docker compose --profile dev logs -f backend-dev` (`db`·`frontend-dev`, `prod`는 `--profile prod logs -f backend-prod`).
+
 ## 협업 흐름
 
 이슈 만들기 → `main`에서 브랜치 만들기 → 작업·커밋 → push → PR(양식 채우기) → 짝 승인 → 작성자가 merge commit으로 병합 → 모두 `git pull`. 자세한 규칙은 [AGENTS.md](AGENTS.md) 「Git」에 있다.
