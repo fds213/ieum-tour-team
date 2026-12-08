@@ -97,6 +97,16 @@ export const PAYMENT_STATUS_LABEL = {
   REFUNDED: '환불완료',
 }
 
+/** 예약 경로 (erd.md RESERVATION.channel) */
+export const RESERVATION_CHANNEL_LABEL = {
+  WEB: '고객 신청',
+  PHONE: '전화',
+  EMAIL: '이메일',
+  KAKAO: '카카오톡',
+  NAVER: '네이버',
+  VISIT: '방문',
+}
+
 /** 결제 방식 — 신청할 때 고른다 (reservation.md 1.5) */
 export const PAYMENT_PLAN_LABEL = {
   FULL: '전액 결제',

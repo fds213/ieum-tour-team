@@ -9,7 +9,7 @@ import {
   normalizeReservationNo,
 } from '../utils/validation.js'
 import { termsMock } from './content.js'
-import { departuresMock, departureWithProductMock } from './product.js'
+import { adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
 
 /*
  * 예약 영역의 가짜 데이터(가짜 서버). 서버가 없을 때 src/api/reservation.js 의 함수가 이 값을 돌려준다.
@@ -637,4 +637,93 @@ function ensureSeeded(now) {
     s.reservations.set(reservation.reservationNo, reservation)
   }
   saveStore()
+}
+
+/** 페이지 이동과 복수 경로를 확인할 수 있는 관리자 목록용 가짜 예약을 만든다. */
+function adminSamples(now) {
+  const { content: products } = adminProductListMock({ size: 100 }, now)
+  const states = [
+    ['REQUESTED', 'UNPAID', 'WEB'],
+    ['CONFIRMED', 'DEPOSIT_PAID', 'PHONE'],
+    ['CONFIRMED', 'PAID', 'EMAIL'],
+    ['CANCEL_REQUESTED', 'PAID', 'KAKAO'],
+    ['CANCELLED', 'REFUND_PENDING', 'NAVER'],
+    ['COMPLETED', 'PAID', 'VISIT'],
+    ['REJECTED', 'UNPAID', 'WEB'],
+  ]
+  return Array.from({ length: 24 }, (_, index) => {
+    const id = index + 1
+    const [status, paymentStatus, channel] = states[index % states.length]
+    const product = products[index % products.length]
+    const requestedAt = koreaIso(now.getTime() - id * 3_600_000)
+    return {
+      id, status, paymentStatus, channel, requestedAt,
+      reservationNo: `IE-${requestedAt.slice(2, 10).replaceAll('-', '')}-A30${String(id).padStart(3, '0')}`,
+      departure: {
+        productId: product.id,
+        productName: product.name,
+        departureDate: addDays(koreaToday(now), 2 + id),
+      },
+      bookerName: `시험 예약자 ${id}`,
+      bookerPhone: `0100000${String(id).padStart(4, '0')}`,
+      paxAdult: 2,
+      paxChild: index % 2,
+      paxInfant: index % 3 === 0 ? 1 : 0,
+      totalAmount: (index + 2) * 49_000,
+    }
+  })
+}
+
+/** A-30 필터를 검증하고 일치하는 행의 필요한 값만 돌려준다. */
+export function adminReservationListMock(params = {}, now = new Date()) {
+  const { q = '', status = [], paymentStatus = [], productId, channel = [], page = 0, size = 20 } = params
+  const bounds = [
+    ['departureDateFrom', 'departureDateTo'],
+    ['requestedAtFrom', 'requestedAtTo'],
+  ]
+  const errors = []
+  for (const [start, end] of bounds) {
+    const from = params[start]
+    const to = params[end]
+    for (const name of [start, end]) {
+      if (params[name] && !isDate(params[name])) errors.push({ field: name, reason: '날짜 형식을 확인해 주세요.' })
+    }
+    if (isDate(from) && isDate(to) && from > to) {
+      errors.push({ field: end, reason: '종료일은 시작일보다 앞설 수 없습니다.' })
+    }
+  }
+  if (productId && !/^[1-9]\d*$/.test(String(productId))) {
+    errors.push({ field: 'productId', reason: '상품 번호는 양수여야 합니다.' })
+  }
+  if (errors.length) throw invalidInput(errors)
+
+  ensureSeeded(now)
+  const submitted = [...mockStore().reservations.values()].map((item, index) => ({ ...item, id: 1000 + index, channel: 'WEB' }))
+  const textQuery = q.trim().toLowerCase()
+  const phoneQuery = /^[\d\s-]+$/.test(textQuery) ? normalizePhone(textQuery) : ''
+  const matching = [...submitted, ...adminSamples(now)].filter((row) => (
+    (!textQuery || [row.reservationNo, row.bookerName].some((text) => text.toLowerCase().includes(textQuery)) ||
+      (phoneQuery && row.bookerPhone.includes(phoneQuery))) &&
+    (!productId || String(row.departure.productId) === String(productId)) &&
+    (!status.length || status.includes(row.status)) &&
+    (!paymentStatus.length || paymentStatus.includes(row.paymentStatus)) &&
+    (!channel.length || channel.includes(row.channel)) &&
+    [row.departure.departureDate, row.requestedAt.slice(0, 10)].every((date, i) => {
+      const [start, end] = bounds[i]
+      return (!params[start] || date >= params[start]) && (!params[end] || date <= params[end])
+    })
+  )).sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt) || b.id - a.id)
+
+  const number = Math.max(page, 0)
+  const pageSize = Math.min(100, Math.max(1, size))
+  return {
+    content: matching.slice(number * pageSize, (number + 1) * pageSize).map((row) => ({
+      id: row.id, reservationNo: row.reservationNo, requestedAt: row.requestedAt,
+      productName: row.departure.productName, departureDate: row.departure.departureDate,
+      bookerName: row.bookerName, bookerPhone: maskPhone(row.bookerPhone),
+      paxAdult: row.paxAdult, paxChild: row.paxChild, paxInfant: row.paxInfant,
+      totalAmount: row.totalAmount, status: row.status, paymentStatus: row.paymentStatus, channel: row.channel,
+    })),
+    page: { size: pageSize, number, totalElements: matching.length, totalPages: Math.ceil(matching.length / pageSize) },
+  }
 }
