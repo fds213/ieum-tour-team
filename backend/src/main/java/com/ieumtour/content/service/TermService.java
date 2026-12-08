@@ -17,6 +17,7 @@ public class TermService {
     private final TermRepository termRepository;
     private final Clock clock;
 
+    /** 서버 시각에 시행 중인 최신 판을 종류별로 골라 명세 순서로 돌려준다. */
     @Transactional(readOnly = true)
     public List<TermResponse> getCurrentTerms() {
         return termRepository.findCurrentTerms(clock.instant()).stream()

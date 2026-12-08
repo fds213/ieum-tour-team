@@ -18,6 +18,7 @@ public record TermResponse(
         TermType.AppliesTo appliesTo,
         boolean listed) {
 
+    /** 약관 판에 종류별 동의·표시 정보를 붙여 고객 응답으로 바꾼다. */
     public static TermResponse from(Term term) {
         TermType type = term.getTermsType();
         return new TermResponse(

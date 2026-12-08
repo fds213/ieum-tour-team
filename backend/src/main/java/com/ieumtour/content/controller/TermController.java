@@ -15,6 +15,7 @@ public class TermController {
 
     private final TermService termService;
 
+    /** 약관 목록(C-10, C-41): 종류별로 시행 중인 최신 판을 조회한다. */
     @GetMapping("/api/terms")
     public ApiResponse<List<TermResponse>> getTerms() {
         return ApiResponse.ok(termService.getCurrentTerms());
