@@ -15,6 +15,10 @@
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 가짜 데이터 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 명세 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
+| [`POST /api/admin/categories`](#a-16-카테고리-등록--post-apiadmincategories) | A-16 | 명세 |
+| [`PUT /api/admin/categories/{id}`](#a-16-카테고리-수정--put-apiadmincategoriesid) | A-16 | 명세 |
+| [`PATCH /api/admin/categories/order`](#a-16-카테고리-순서-바꾸기--patch-apiadmincategoriesorder) | A-16 | 명세 |
+| [`DELETE /api/admin/categories/{id}`](#a-16-카테고리-삭제--delete-apiadmincategoriesid) | A-16 | 명세 |
 | [`GET /api/admin/departures`](#a-20-출발일-목록--get-apiadmindepartures) | A-20 | 서버 |
 | [`PATCH /api/admin/departures/{id}/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus) | A-20 | 서버 |
 | [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 서버 |
@@ -753,7 +757,7 @@
 
 **하는 일·업무 규칙**
 - 모든 카테고리(숨김 포함)를 2단계 나무 모양으로 돌려준다. 같은 단계는 노출순서 오름차순, 같으면 `id` 오름차순.
-- 카테고리 관리(A-16)를 만들 때 등록·수정 API를 더한다.
+- 고치는 API는 아래 A-16 등록·수정·순서 바꾸기·삭제다.
 
 **요청**: 없음
 
@@ -782,6 +786,139 @@
 ```
 
 **오류**: 없음
+
+### A-16 카테고리 등록 — `POST /api/admin/categories`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-16 카테고리 관리 (「+ 최상위 추가」·「+ 하위 추가」) |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 카테고리 하나를 만든다. `parentId`가 비면 최상위, 있으면 그 아래 하위 카테고리다.
+- **2단계까지**: `parentId`는 최상위 카테고리(자기 상위가 없는 것)여야 한다.
+- 새 카테고리는 같은 단계의 맨 뒤에 붙는다(노출순서 = 같은 단계의 가장 큰 값 + 1). 순서는 [순서 바꾸기](#a-16-카테고리-순서-바꾸기--patch-apiadmincategoriesorder)로 고친다.
+- 같은 단계에 같은 이름이 있어도 막지 않는다 [가정].
+
+**요청**
+
+- 본문: `AdminCategorySaveRequest` (JSON).
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `name` | 문자열 | ✓ | 50자까지. 앞뒤 빈칸을 지운 뒤 비면 오류 |
+| `parentId` | 정수? | | 상위 카테고리. 비면 최상위 |
+| `visible` | 참/거짓 | ✓ | 고객 화면에 보일지 |
+
+```json
+{ "name": "남부", "parentId": 1, "visible": true }
+```
+
+**응답 `data`**: `AdminCategory` (성공 `200`)
+
+[카테고리 읽기](#a-10-a-16-카테고리--get-apiadmincategories)의 한 칸과 같은 모양이다. 새 카테고리라 `children`은 `[]`다.
+
+```json
+{ "id": 15, "name": "남부", "visible": true, "displayOrder": 5, "children": [] }
+```
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 누락·길이 오류, 없거나 하위인 `parentId`. `fieldErrors`의 해당 칸에 표시한다. |
+
+### A-16 카테고리 수정 — `PUT /api/admin/categories/{id}`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-16 카테고리 관리 (수정 칸의 「저장」) |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 이름·상위·노출을 통째로 고친다. 요청 모양과 검사는 [등록](#a-16-카테고리-등록--post-apiadmincategories)과 같다.
+- 자기 자신을 상위로 둘 수 없다. 하위 카테고리가 있는 카테고리는 다른 카테고리 아래로 옮길 수 없다(3단계가 된다).
+- 상위를 바꾸면 새 단계의 맨 뒤로 간다. 상위가 그대로면 노출순서는 바뀌지 않는다.
+- 숨기면(`visible` 거짓) 고객 메뉴에서 빠진다. 상위를 숨기면 하위도 고객에게 보내지 않는다([C-50](#c-50-카테고리-메뉴--get-apicategories)). 달린 상품은 그대로다.
+
+**요청**
+
+- 주소: `id` (양의 정수, 필수).
+- 본문: `AdminCategorySaveRequest` — 등록과 같다.
+
+**응답 `data`**: `AdminCategory` (성공 `200`) — 고친 뒤의 카테고리. 하위가 있으면 `children`에 함께 담는다.
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 등록과 같은 검사, 그리고 자기 자신이나 3단계가 되는 `parentId`. `fieldErrors`의 해당 칸에 표시한다. |
+| 404 | `CATEGORY_NOT_FOUND` | 카테고리가 없다는 안내를 보이고 나무를 다시 불러온다. |
+
+### A-16 카테고리 순서 바꾸기 — `PATCH /api/admin/categories/order`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-16 카테고리 관리 (나무에서 끌어 놓기) |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 한 단계(같은 상위 아래, 또는 최상위끼리) 안의 순서를 바꾼다. 화면은 끌어 놓은 뒤 그 단계의 카테고리 번호를 모두 새 순서대로 보낸다.
+- 서버는 보낸 순서대로 노출순서를 1부터 다시 매긴다.
+- 보낸 번호들이 그 단계의 카테고리와 정확히 같아야 한다(빠지거나 남는 번호, 다른 단계의 번호가 있으면 오류). 다른 단계로 옮기는 것은 [수정](#a-16-카테고리-수정--put-apiadmincategoriesid)의 `parentId`로 한다.
+
+**요청**
+
+- 본문: `AdminCategoryOrderRequest` (JSON).
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `parentId` | 정수? | | 순서를 바꿀 단계의 상위. 비면 최상위끼리 |
+| `categoryIds` | 목록(정수) | ✓ | 그 단계의 카테고리 번호를 새 순서대로 모두 |
+
+```json
+{ "parentId": 1, "categoryIds": [12, 11, 13, 14, 15] }
+```
+
+**응답 `data`**: `AdminCategory[]` (성공 `200`) — 바뀐 뒤의 전체 나무. [카테고리 읽기](#a-10-a-16-카테고리--get-apiadmincategories)와 같은 모양이다.
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 보낸 번호가 그 단계와 맞지 않는다(다른 관리자가 그사이 바꿨을 수 있다). 안내를 보이고 나무를 다시 불러온다. |
+
+### A-16 카테고리 삭제 — `DELETE /api/admin/categories/{id}`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-16 카테고리 관리 (수정 칸의 「삭제」) |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 쓰이지 않는 카테고리만 지운다. 하위 카테고리가 있거나, 판매상태·노출과 상관없이 상품이 하나라도 달려 있으면 지우지 않는다 [가정: 제안 — `docs/ui/admin.md` A-16]. 쓰이는 카테고리를 고객에게서 감추려면 숨긴다(`visible` 거짓).
+- 카테고리는 운영 데이터(상품·출발건·예약·결제·환불)가 아니라 행을 지운다([README.md](README.md) 3.2 `DELETE`).
+
+**요청**
+
+- 주소: `id` (양의 정수, 필수).
+
+**응답 `data`**: `null` (성공 `200`)
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 404 | `CATEGORY_NOT_FOUND` | 카테고리가 없다는 안내를 보이고 나무를 다시 불러온다. |
+| 409 | `CATEGORY_IN_USE` | "하위 카테고리나 상품이 있어 지울 수 없습니다. 숨기기를 쓰세요."처럼 서버 문장을 보인다. |
 
 ### A-20 출발일 목록 — `GET /api/admin/departures`
 
