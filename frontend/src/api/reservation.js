@@ -1,4 +1,5 @@
 import {
+  adminReservationListMock,
   bookingDepartureMock,
   cancelRequestMock,
   createReservationMock,
@@ -7,7 +8,7 @@ import {
   lookupReservationMock,
   reservationDetailMock,
 } from '../mocks/reservation.js'
-import { api, isMocked, mockResponse } from './client.js'
+import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
 /** 서버가 거절했을 때 오는 오류(status·code·message·fieldErrors). 화면이 client.js 를 직접 가져오지 않게 여기서 내보낸다 */
 export { ApiError } from './client.js'
@@ -15,7 +16,8 @@ export { ApiError } from './client.js'
 /*
  * 예약 영역 API (신청서용 출발건·예약 신청·비회원 조회·예약 상세·취소 요청). 명세: docs/api/reservation.md
  * — 칸을 바꾸려면 명세부터 고친다. 응답 칸 이름은 명세의 이름 그대로다.
- * 서버 API가 아직 없어 client.js 의 MOCK_DOMAINS 에 'reservation' 이 있다 — 서버를 만들면 거기서 지운다.
+ * 가짜 데이터는 client.js의 MOCK_API_GROUPS에 있는 API 묶음별로 사용한다.
+ * 고객 예약(departures·reservations)과 관리자 목록(admin/reservations)은 따로 전환한다.
  *
  * 조회 확인(accessToken)을 브라우저 어디에 두는지는 pages/reservation/reservationAccess.js 가 정한다.
  * 이 파일의 함수는 받은 토큰을 머리글(X-Reservation-Token)로 보낼 뿐이다.
@@ -54,7 +56,7 @@ export const ACCESS_TOKEN_HEADER = 'X-Reservation-Token'
  *   paymentPlans(["FULL"] 또는 ["FULL", "DEPOSIT"] — 지금 고를 수 있는 결제 방식)
  */
 export function getBookingDeparture(id) {
-  if (isMocked('reservation')) return mockResponse(() => bookingDepartureMock(id))
+  if (isMocked('departures')) return mockResponse(() => bookingDepartureMock(id))
   return api.get(`/api/departures/${id}`)
 }
 
@@ -68,7 +70,7 @@ export function getBookingDeparture(id) {
  *   409 DEPARTURE_FULL · DEPARTURE_NOT_BOOKABLE · RESERVATION_PRICE_CHANGED
  */
 export function createReservation(request) {
-  if (isMocked('reservation')) return mockResponse(() => createReservationMock(request))
+  if (isMocked('reservations')) return mockResponse(() => createReservationMock(request))
   return api.post('/api/reservations', request)
 }
 
@@ -78,7 +80,7 @@ export function createReservation(request) {
  * 오류: 400 INVALID_INPUT, 404 RESERVATION_LOOKUP_FAILED(맞지 않음), 429 RESERVATION_LOOKUP_LIMITED(횟수 초과)
  */
 export function lookupReservation(request) {
-  if (isMocked('reservation')) return mockResponse(() => lookupReservationMock(request))
+  if (isMocked('reservations')) return mockResponse(() => lookupReservationMock(request))
   return api.post('/api/reservations/lookup', request)
 }
 
@@ -92,7 +94,7 @@ export function lookupReservation(request) {
  *   travelers: [{ ageType, name, birthDate, gender, price }], cancelPolicyHtml
  */
 export function getReservation(reservationNo, accessToken) {
-  if (isMocked('reservation')) return mockResponse(() => reservationDetailMock(reservationNo, accessToken))
+  if (isMocked('reservations')) return mockResponse(() => reservationDetailMock(reservationNo, accessToken))
   return api.get(`/api/reservations/${encodeURIComponent(reservationNo)}`, {
     headers: { [ACCESS_TOKEN_HEADER]: accessToken },
   })
@@ -104,7 +106,7 @@ export function getReservation(reservationNo, accessToken) {
  * 오류: 400 INVALID_INPUT(reason), 403 RESERVATION_ACCESS_DENIED, 409 RESERVATION_INVALID_STATUS
  */
 export function requestCancel(reservationNo, accessToken, reason) {
-  if (isMocked('reservation')) return mockResponse(() => cancelRequestMock(reservationNo, accessToken, reason))
+  if (isMocked('reservations')) return mockResponse(() => cancelRequestMock(reservationNo, accessToken, reason))
   return api.post(
     `/api/reservations/${encodeURIComponent(reservationNo)}/cancel-request`,
     { reason },
@@ -118,6 +120,19 @@ export function requestCancel(reservationNo, accessToken, reason) {
  * 화면이 mocks/ 를 직접 가져오지 않게 여기서 건넨다.
  */
 export function getLookupDemo() {
-  if (!isMocked('reservation')) return null
+  if (!isMocked('reservations')) return null
   return { phone: DEMO_PHONE, reservations: DEMO_RESERVATIONS }
+}
+
+/** A-30 관리자 예약 목록. 공통 세션으로 조회하며 정렬은 서버의 신청 시각 최신순을 따른다. */
+export function getAdminReservations({
+  q, status, paymentStatus, productId, departureDateFrom, departureDateTo,
+  requestedAtFrom, requestedAtTo, channel, page, size,
+} = {}) {
+  const query = {
+    q, status, paymentStatus, productId, departureDateFrom, departureDateTo,
+    requestedAtFrom, requestedAtTo, channel, page, size,
+  }
+  if (isMocked('admin/reservations')) return mockResponse(() => adminReservationListMock(query))
+  return api.get(`/api/admin/reservations${toQueryString(query)}`)
 }

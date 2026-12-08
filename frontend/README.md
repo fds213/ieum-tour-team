@@ -11,7 +11,7 @@
 | 화면만 (가짜 데이터) | `npm run dev:mock` | 서버 없이 모든 API를 `src/mocks/`의 가짜 데이터로 돌린다. 상품 그림은 서버가 내보내는 파일이라 서버가 꺼져 있으면 「사진 준비 중」으로 보인다 |
 | 검사 | `npm run lint` · `npm run build` | 끝났다고 하기 전에 둘 다 통과시킨다 |
 
-- 관리자 화면(`/admin`)은 로그인해야 열린다. 로그인하지 않았으면 로그인 화면(`/admin/login`)으로 가고, 로그인하면 가려던 화면으로 돌아온다. 실제 서버(`npm run dev`)에서 로그인할 관리자 계정은 맨 위 `README.md` 「실행」에 있다. 서버에 비밀번호 바꾸기 API(이슈 #52)가 생기기 전까지 실제 서버에서는 머리의 「비밀번호 바꾸기」가 보이지 않는다(가짜 데이터에서는 보인다). `npm run dev:mock`에서는 처음부터 가짜 관리자로 로그인해 있고, 로그아웃한 뒤 로그인 화면에 보이는 시험용 계정으로 다시 들어간다.
+- 관리자 화면(`/admin`)은 로그인해야 열린다. 로그인하지 않았으면 로그인 화면(`/admin/login`)으로 가고, 로그인하면 가려던 화면으로 돌아온다. 실제 서버(`npm run dev`)에서 로그인할 관리자 계정은 맨 위 `README.md` 「실행」에 있다. `npm run dev:mock`에서는 처음부터 가짜 관리자로 로그인해 있고, 로그아웃한 뒤 로그인 화면에 보이는 시험용 계정으로 다시 들어간다.
 - 로그인 확인과 이동은 관리자 틀(`layouts/AdminLayout.jsx`·`layouts/adminAuth.js`)과 `api/client.js`가 한다. 관리자 API가 `401 UNAUTHORIZED`면 로그인 화면으로, `403 ADMIN_PASSWORD_CHANGE_REQUIRED`면 비밀번호 바꾸기 화면으로 간다(`docs/api/member.md` 1.6). 영역 화면은 로그인을 따로 확인하지 않는다.
 
 ## 폴더
@@ -32,7 +32,7 @@ src/
                          예상 금액(estimate.js), 입력 검사(validation.js), 탭 제목(pageTitle.js), 화면이 떠 있는지(mounted.js)
 ```
 
-먼저 만들어 둔 고객 화면: 메인(C-01), 예약 신청·완료·조회·상세·취소(C-10–C-14), 공지·FAQ·상담 안내·회사 소개·약관(C-30–C-41), 머리글·바닥글(C-50·C-51), 상품 상세의 인원 선택·예상 금액. 서버 API가 아직 없는 콘텐츠·예약·메인은 `MOCK_DOMAINS`로 가짜 데이터가 돈다. 모양·흐름은 `docs/ui/` 설계를 따른 것이라, 바꿀 곳이 있으면 문서(`docs/ui/`·`docs/api/`)를 먼저 고친다.
+먼저 만들어 둔 고객 화면: 메인(C-01), 예약 신청·완료·조회·상세·취소(C-10–C-14), 공지·FAQ·상담 안내·회사 소개·약관(C-30–C-41), 머리글·바닥글(C-50·C-51), 상품 상세의 인원 선택·예상 금액. 서버 API가 아직 없는 콘텐츠·예약·메인은 `MOCK_API_GROUPS`로 가짜 데이터가 돈다. 모양·흐름은 `docs/ui/` 설계를 따른 것이라, 바꿀 곳이 있으면 문서(`docs/ui/`·`docs/api/`)를 먼저 고친다.
 
 ## 본보기: 상품 한 줄
 
@@ -43,13 +43,13 @@ src/
 
    ```js
    export function getProducts(params = {}) {
-     if (isMocked('product')) return mockResponse(() => productListMock(params))
+     if (isMocked('products')) return mockResponse(() => productListMock(params))
      return api.get(`/api/products${toQueryString(params)}`)
    }
    ```
 
 3. **가짜 데이터**(`mocks/<영역>.js`)는 API 명세(`docs/api/<영역>.md`)의 응답 모양 그대로 만든다. 칸 이름은 서버 DTO와 같게, 번호·값은 서버 예시 데이터(`db/*_sample.sql`)와 같게 둔다 — 서버를 붙여도 화면이 그대로다.
-4. 서버 API가 아직 없는 영역은 `api/client.js`의 `MOCK_DOMAINS`에 있어 `npm run dev`에서도 가짜 데이터가 돈다. 이 목록은 화면 공통 담당만 고친다 — 영역은 서버 API가 생기면 화면 공통에 이슈로 실제 서버 전환을 요청한다(`AGENTS.md` 「수정 범위」).
+4. 서버에 아직 없는 API는 `api/client.js`의 `MOCK_API_GROUPS`에 있어 `npm run dev`에서도 가짜 데이터가 돈다. 영역이 아니라 API 묶음 단위로 바꾼다 — `isMocked`에 넘기는 묶음 이름은 주소에서 `/api/` 바로 다음 마디다(`/api/products/{id}` → `products`, 관리자 API는 `admin/` 뒤 마디까지 — `/api/admin/products` → `admin/products`). 같은 마디인데 서버에 생기는 때가 다르면 API 주인과 정해 묶음을 나누고, 나눈 묶음은 주소의 마디를 하나 더 붙여 부른다(`/api/admin/me/password` → `admin/me/password`). 이 목록은 화면 공통 담당만 고친다 — API 주인은 서버에 그 묶음이 생기면 화면 공통에 이슈로 실제 서버 전환을 요청한다(`AGENTS.md` 「수정 범위」).
 
 화면에서 서버를 부를 때의 틀(`pages/product/ProductList.jsx`):
 

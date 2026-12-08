@@ -44,6 +44,19 @@ export const AGE_TYPE_LABEL = {
   INFANT: '유아',
 }
 
+/** 관리자 역할 (erd.md ADMIN_USER.role, user-flow.md 1.1) — MVP는 모두 SUPER */
+export const ADMIN_ROLE_LABEL = {
+  SUPER: '최고관리자',
+  PRODUCT: '상품관리자',
+  RESERVATION: '예약담당자',
+}
+
+/** 관리자 계정 상태 (erd.md ADMIN_USER.status, docs/api/member.md 1.3) */
+export const ADMIN_STATUS_LABEL = {
+  ACTIVE: '사용',
+  DISABLED: '사용 중지',
+}
+
 /** SNS 종류 (docs/api/content.md 사이트 설정 snsLinks[].type) — 바닥글(C-51)의 SNS 링크 이름 */
 export const SNS_LABEL = {
   INSTAGRAM: '인스타그램',
@@ -51,6 +64,16 @@ export const SNS_LABEL = {
   THREADS: '스레드',
   YOUTUBE: '유튜브',
   BLOG: '블로그',
+}
+
+/**
+ * 약관 종류 → 바닥글(C-51) 링크 이름 (docs/api/content.md 「약관」 termsType).
+ * 약관 화면의 제목(명세의 정식 이름, 예: DOMESTIC_TRAVEL 은 「국내여행 표준약관」)과 달리 바닥글에 맞춰 줄인 이름이다.
+ */
+export const TERMS_TYPE_FOOTER_LABEL = {
+  SERVICE: '이용약관',
+  PRIVACY_POLICY: '개인정보처리방침',
+  DOMESTIC_TRAVEL: '여행약관',
 }
 
 // ── 예약 (docs/user-flow.md 4.1·4.2, docs/api/reservation.md 1.4·1.5) ──
@@ -72,6 +95,16 @@ export const PAYMENT_STATUS_LABEL = {
   PAID: '결제완료',
   REFUND_PENDING: '환불대기',
   REFUNDED: '환불완료',
+}
+
+/** 예약 경로 (erd.md RESERVATION.channel) */
+export const RESERVATION_CHANNEL_LABEL = {
+  WEB: '고객 신청',
+  PHONE: '전화',
+  EMAIL: '이메일',
+  KAKAO: '카카오톡',
+  NAVER: '네이버',
+  VISIT: '방문',
 }
 
 /** 결제 방식 — 신청할 때 고른다 (reservation.md 1.5) */

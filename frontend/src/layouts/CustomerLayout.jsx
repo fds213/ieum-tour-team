@@ -7,7 +7,7 @@ import { ExternalIcon, MenuIcon, PhoneIcon, SearchIcon } from '../components/Ico
 import { Logo } from '../components/Logo.jsx'
 import { PageErrorBoundary } from '../components/PageErrorBoundary.jsx'
 import { PhoneText } from '../components/PhoneText.jsx'
-import { SNS_LABEL } from '../utils/labels.js'
+import { SNS_LABEL, TERMS_TYPE_FOOTER_LABEL } from '../utils/labels.js'
 import styles from './CustomerLayout.module.css'
 
 /*
@@ -26,9 +26,9 @@ const TOP_LINKS = [
 
 /** 바닥글의 약관·안내 링크. 약관·방침(C-41)은 ?type= 으로 종류를 고른다 */
 const FOOTER_LINKS = [
-  { to: '/terms?type=SERVICE', label: '이용약관' },
-  { to: '/terms?type=PRIVACY_POLICY', label: '개인정보처리방침', strong: true },
-  { to: '/terms?type=DOMESTIC_TRAVEL', label: '여행약관' },
+  { to: '/terms?type=SERVICE', label: TERMS_TYPE_FOOTER_LABEL.SERVICE },
+  { to: '/terms?type=PRIVACY_POLICY', label: TERMS_TYPE_FOOTER_LABEL.PRIVACY_POLICY, strong: true },
+  { to: '/terms?type=DOMESTIC_TRAVEL', label: TERMS_TYPE_FOOTER_LABEL.DOMESTIC_TRAVEL },
   { to: '/company', label: '회사 소개' },
   { to: '/notices', label: '공지사항' },
   { to: '/faq', label: '자주 묻는 질문' },

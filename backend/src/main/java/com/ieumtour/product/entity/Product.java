@@ -13,14 +13,14 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
  * 상품 {@code travel_product} (erd.md 3.2). 일정·그림은 상품에, 날짜·정원·가격은 출발건({@link Departure})에 둔다.
  *
- * <p>지금은 읽기만 한다. 등록·수정(A-11)을 만들 때 값을 바꾸는 메서드를 여기에 더한다 — setter 대신 뜻이 있는 이름으로
- * (예: {@code changeStatus(ProductStatus)}).
+ * <p>기본정보(A-11)는 등록·수정할 때 한 번에 채운다.
  */
 @Entity
 @Table(name = "travel_product")
@@ -112,4 +112,62 @@ public class Product extends BaseTimeEntity {
 
     @Column(name = "display_order")
     private int displayOrder;
+
+    @Column(name = "created_by", updatable = false)
+    private Long createdBy;
+
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
+    /** 처음 저장할 판매상태와 작성자를 넣어 상품을 만든다. */
+    public static Product register(BasicInfo info, ProductStatus status, Long adminId) {
+        Product product = new Product();
+        product.status = status;
+        product.createdBy = adminId;
+        product.updateBasicInfo(info, adminId);
+        return product;
+    }
+
+    /** A-11 기본정보와 수정자를 갱신한다. */
+    public void updateBasicInfo(BasicInfo info, Long adminId) {
+        this.productCode = info.productCode();
+        this.category = info.category();
+        this.name = info.name();
+        this.summary = info.summary();
+        this.productType = info.productType();
+        this.regionType = info.regionType();
+        this.countryRegion = info.countryRegion();
+        this.nights = info.nights();
+        this.days = info.days();
+        this.defaultMinPax = info.defaultMinPax();
+        this.defaultMaxPax = info.defaultMaxPax();
+        this.depositType = info.depositType();
+        this.depositAmount = info.depositAmount();
+        this.depositRate = info.depositRate();
+        this.balanceDueDays = info.balanceDueDays();
+        this.visible = info.visible();
+        this.displayOrder = info.displayOrder();
+        this.updatedBy = adminId;
+    }
+
+    /** 등록과 수정에서 함께 받는 상품 기본정보. */
+    @Builder
+    public record BasicInfo(
+            String productCode,
+            Category category,
+            String name,
+            String summary,
+            ProductType productType,
+            RegionType regionType,
+            String countryRegion,
+            int nights,
+            int days,
+            int defaultMinPax,
+            int defaultMaxPax,
+            DepositType depositType,
+            Long depositAmount,
+            Integer depositRate,
+            int balanceDueDays,
+            boolean visible,
+            int displayOrder) {}
 }

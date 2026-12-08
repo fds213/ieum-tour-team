@@ -8,8 +8,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.core.Authentication;
@@ -29,7 +29,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *   <li>관리자 권한으로 통과한 {@code /api/admin/**} 요청만 본다. 로그인 안 함(401)·관리자 아님(403)은 Spring Security가 먼저 가르고,
  *       로그인·로그아웃 요청은 앞의 필터가 처리해 여기로 오지 않는다.
  *   <li>계정이 없거나·사용 중지거나·역할이 SUPER가 아니거나·세션 판 번호가 다르면 세션을 끝내고 401. {@code XSRF-TOKEN} 쿠키는 세션과
- *       따로라 그대로 둔다 — 지우면 화면이 로그인 화면에서 바로 보내는 로그인이 403이 된다.
+ *       따로라 그대로 둔다 — 지우면 화면이 로그인 화면에서 바로 보내는 로그인이 403이 된다. 끝내기 직전에 세션에 저장된 로그인
+ *       정보를 다시 읽어, 같은 세션의 비밀번호 바꾸기가 새 판 번호를 저장해 두었으면 끝내지 않는다.
  *   <li>임시 비밀번호를 아직 바꾸지 않았으면 방식과 주소가 모두 맞는 셋(로그아웃·내 정보·비밀번호 바꾸기) 밖은
  *       403 {@code ADMIN_PASSWORD_CHANGE_REQUIRED}.
  * </ul>
@@ -77,7 +78,10 @@ public class AdminSessionFilter extends OncePerRequestFilter {
         }
         SessionStatus status = adminAuthService.checkSession(loginAdmin.getId(), loginAdmin.getSessionVersion());
         if (status == SessionStatus.ENDED) {
-            endSession(request);
+            status = recheckWithStoredLoginAdmin(request, loginAdmin);
+        }
+        if (status == SessionStatus.ENDED) {
+            AdminSessions.end(request);
             errorWriter.write(response, CommonErrorCode.UNAUTHORIZED);
             return;
         }
@@ -95,16 +99,20 @@ public class AdminSessionFilter extends OncePerRequestFilter {
                 .anyMatch("ROLE_ADMIN"::equals);
     }
 
-    /** 세션만 끝낸다. 로그아웃 처리기를 부르지 않는다 — 그러면 XSRF-TOKEN 쿠키까지 지운다. */
-    private static void endSession(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            try {
-                session.invalidate();
-            } catch (IllegalStateException alreadyInvalidated) {
-                // 같은 세션의 다른 요청이 먼저 끝냈다(화면이 API 여럿을 한꺼번에 부를 때). 이미 끝난 것이니 그대로 401이다.
-            }
+    /**
+     * 세션을 끝내기 직전에 세션에 지금 저장된 로그인 정보를 다시 읽는다(이슈 #47 2). 같은 세션에서 비밀번호를 바꾼 요청이 이 요청보다
+     * 먼저 끝나 새 판 번호를 저장했으면, 이 요청은 바꾸기 전 번호를 들고 있어도 세션을 끝내지 않고 새 로그인 정보로 이어 간다.
+     * 저장된 것도 DB와 다르면(또는 다른 관리자거나 같은 번호면) 그대로 끝낸다.
+     */
+    private SessionStatus recheckWithStoredLoginAdmin(HttpServletRequest request, LoginAdmin loginAdmin) {
+        Optional<LoginAdmin> stored = AdminSessions.newerStoredLoginAdmin(request, loginAdmin);
+        if (stored.isEmpty()) {
+            return SessionStatus.ENDED;
         }
-        SecurityContextHolder.clearContext();
+        SessionStatus status = adminAuthService.checkSession(stored.get().getId(), stored.get().getSessionVersion());
+        if (status != SessionStatus.ENDED) {
+            AdminSessions.useForThisRequest(stored.get());
+        }
+        return status;
     }
 }

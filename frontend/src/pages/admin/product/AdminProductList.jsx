@@ -1,6 +1,6 @@
 // A-10 상품 목록(관리자). 명세: docs/api/product.md 「A-10 상품 목록」
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { canPreviewAdminProductForm, getAdminCategories, getAdminProducts } from '../../../api/product.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Loading } from '../../../components/Loading.jsx'
@@ -8,7 +8,6 @@ import { Pagination } from '../../../components/Pagination.jsx'
 import { formatCount, formatDate, formatDateTime, formatPrice, formatTripLength } from '../../../utils/format.js'
 import { PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, REGION_TYPE_LABEL } from '../../../utils/labels.js'
 import { intParam, linkWith } from '../../../utils/query.js'
-import { AdminProductForm } from './AdminProductForm.jsx'
 import styles from './AdminProductList.module.css'
 
 /*
@@ -25,13 +24,14 @@ const SORTABLE = ['displayOrder', 'productCode', 'name', 'updatedAt']
 
 // 관리자 상품 목록 화면
 function AdminProductList() {
+  const { pathname, search } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const [categories, setCategories] = useState([])
   // 목록 API 의 응답({ content, page }) 또는 오류를, 그것을 부른 조건(key)과 함께 둔다
   const [loaded, setLoaded] = useState({ key: null, data: null, error: null })
   const [retry, setRetry] = useState(0)
-  const [editor, setEditor] = useState(null)
   const showEditorActions = canPreviewAdminProductForm()
+  const from = `${pathname}${search}`
 
   // 화면 주소 뒤 값 → 검색 조건. 모르는 값은 버린다.
   const q = searchParams.get('q')?.trim() || undefined
@@ -118,10 +118,6 @@ function AdminProductList() {
     </th>
   )
 
-  if (editor) {
-    return <AdminProductForm productId={editor.id} onBack={() => setEditor(null)} onSaved={() => setRetry((n) => n + 1)} />
-  }
-
   return (
     <div>
       <div className={styles.header}>
@@ -130,7 +126,7 @@ function AdminProductList() {
           <p>판매상태·노출과 상관없이 모든 상품을 봅니다.</p>
         </div>
         {showEditorActions && (
-          <button type="button" className={styles.primary} onClick={() => setEditor({ id: null })}>+ 상품 등록</button>
+          <Link to={`${PATH}/new`} state={{ from }} className={styles.primary}>+ 상품 등록</Link>
         )}
       </div>
 
@@ -264,8 +260,14 @@ function AdminProductList() {
                     <td className="num">{formatDateTime(product.updatedAt)}</td>
                     {showEditorActions && (
                       <td>
-                        <button type="button" className={styles.secondary} aria-label={`${product.name} 수정`}
-                          onClick={() => setEditor({ id: product.id })}>수정</button>
+                        <Link
+                          to={`${PATH}/${product.id}/edit`}
+                          state={{ from }}
+                          className={styles.secondary}
+                          aria-label={`${product.name} 수정`}
+                        >
+                          수정
+                        </Link>
                       </td>
                     )}
                   </tr>

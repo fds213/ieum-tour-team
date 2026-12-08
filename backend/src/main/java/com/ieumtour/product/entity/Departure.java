@@ -65,10 +65,14 @@ public class Departure extends BaseTimeEntity {
     @Column(name = "max_pax")
     private int maxPax;
 
+    /** 네이버에 따로 파는 몫. 홈페이지 몫 = maxPax − naverQuota (erd.md 3.5) */
+    @Column(name = "naver_quota")
+    private int naverQuota;
+
     @Column(name = "reserved_pax")
     private int reservedPax;
 
-    /** 비면 출발일 전날까지(한국 날짜) [가정] */
+    /** 등록할 때 비우면 서버가 출발 3일 전 23:59:59(한국 시간)로 채운다. 비어 있는 옛 출발건은 출발일 전날까지 [가정] */
     @Column(name = "booking_deadline")
     private Instant bookingDeadline;
 
@@ -79,8 +83,74 @@ public class Departure extends BaseTimeEntity {
     @Column(name = "admin_note")
     private String adminNote;
 
+    @Column(name = "created_by")
+    private Long createdBy;
+
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
     /** 남은 자리. 예약 인원이 정원을 넘었으면(오버부킹 [미확정]) 0. */
     public int remainingPax() {
         return Math.max(maxPax - reservedPax, 0);
     }
+
+    /** 자리를 잡는다 — 예약 인원을 늘린다. 예약할 수 있는지·정원 검사는 {@code DepartureSeatService}가 먼저 한다. */
+    public void occupy(int seats) {
+        this.reservedPax += seats;
+    }
+
+    /** 자리를 푼다 — 예약 인원을 줄인다. 0 아래로 내려가면 부르는 쪽의 잘못이라 {@link IllegalStateException}을 던진다. */
+    public void release(int seats) {
+        if (this.reservedPax < seats) {
+            throw new IllegalStateException(
+                    "예약 인원(" + this.reservedPax + ")보다 많이 풀 수 없다: 출발건 " + this.id + ", 풀려는 자리 " + seats);
+        }
+        this.reservedPax -= seats;
+    }
+
+    /** 상태를 바꾼다. 갈 수 있는지는 {@code AdminDepartureService}가 먼저 확인한다. */
+    public void changeStatus(DepartureStatus next) {
+        this.status = next;
+    }
+
+    /** 새 출발건을 만든다. 첫 상태는 언제나 준비중이고 예약 인원은 0 (product.md A-21 등록). */
+    public static Departure register(Product product, Info info, Long adminId) {
+        Departure departure = new Departure();
+        departure.product = product;
+        departure.status = DepartureStatus.READY;
+        departure.reservedPax = 0;
+        departure.createdBy = adminId;
+        departure.update(info, adminId);
+        return departure;
+    }
+
+    /** 관리자가 고치는 칸을 바꾼다(등록·수정). 상태·예약 인원은 여기서 바꾸지 않는다. */
+    public void update(Info info, Long adminId) {
+        this.departureCode = info.departureCode();
+        this.departureDate = info.departureDate();
+        this.returnDate = info.returnDate();
+        this.startTime = info.startTime();
+        this.departurePlace = info.departurePlace();
+        this.flightInfo = info.flightInfo();
+        this.minPax = info.minPax();
+        this.maxPax = info.maxPax();
+        this.naverQuota = info.naverQuota();
+        this.bookingDeadline = info.bookingDeadline();
+        this.adminNote = info.adminNote();
+        this.updatedBy = adminId;
+    }
+
+    /** 등록·수정에서 관리자가 정하는 칸. 기본값(마감일시·네이버 몫)은 Service가 채워 넣는다. */
+    public record Info(
+            String departureCode,
+            LocalDate departureDate,
+            LocalDate returnDate,
+            LocalTime startTime,
+            String departurePlace,
+            String flightInfo,
+            int minPax,
+            int maxPax,
+            int naverQuota,
+            Instant bookingDeadline,
+            String adminNote) {}
 }

@@ -1,0 +1,208 @@
+/* A-47 관리자 계정 관리: 표와 대화상자(docs/ui/admin.md A-47). 표의 모양은 상품 목록(A-10)과 맞춘다 */
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.header p {
+  margin-top: 0.25rem;
+  color: var(--gray-600);
+  font-size: 0.875rem;
+}
+
+.notice {
+  margin-top: 1rem;
+}
+
+/* 단추 */
+.primary,
+.secondary,
+.danger,
+.dangerSolid {
+  display: inline-flex;
+  height: 2.25rem;
+  align-items: center;
+  padding: 0 1rem;
+  border-radius: 0.5rem;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.primary {
+  border: 0;
+  background: var(--brand-600);
+  color: #fff;
+}
+.primary:hover:not(:disabled) {
+  background: var(--brand-700);
+}
+.secondary {
+  border: 1px solid var(--gray-300);
+  background: #fff;
+}
+.secondary:hover:not(:disabled) {
+  background: var(--gray-50);
+}
+.danger {
+  border: 1px solid var(--accent-500);
+  background: #fff;
+  color: var(--accent-700);
+}
+.danger:hover:not(:disabled) {
+  background: var(--accent-50);
+}
+.dangerSolid {
+  border: 0;
+  background: var(--accent-600);
+  color: #fff;
+}
+.dangerSolid:hover:not(:disabled) {
+  background: var(--accent-700);
+}
+.primary:disabled,
+.secondary:disabled,
+.danger:disabled,
+.dangerSolid:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 표가 화면보다 넓으면 표만 옆으로 밀어 본다 */
+.tableBox {
+  overflow-x: auto;
+  margin-top: 1.25rem;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--gray-200);
+}
+.table {
+  width: 100%;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.table th,
+.table td {
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--gray-100);
+  text-align: left;
+  vertical-align: middle;
+}
+.table th {
+  background: var(--gray-50);
+  color: var(--gray-700);
+  font-weight: 600;
+}
+.table tbody tr:hover {
+  background: var(--brand-50);
+}
+.sub {
+  color: var(--gray-500);
+  font-size: 0.8125rem;
+}
+.actions {
+  display: flex;
+  gap: 0.375rem;
+}
+.actions button {
+  height: 2rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+}
+.meBadge {
+  margin-left: 0.375rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.375rem;
+  background: var(--brand-100);
+  color: var(--brand-800);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* 상태 배지 — 클래스 이름이 상태 코드다 */
+.status {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.ACTIVE {
+  background: #dcfce7;
+  color: #166534;
+}
+.DISABLED {
+  background: var(--gray-100);
+  color: var(--gray-700);
+}
+.statusNote {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--accent-700);
+  font-size: 0.75rem;
+}
+
+/* 대화상자 */
+.dialog {
+  width: calc(100% - 2rem);
+  max-width: 32rem;
+  padding: 1.5rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.2);
+  color: var(--gray-900);
+}
+.dialog::backdrop {
+  background: rgb(17 24 39 / 0.45);
+}
+.dialogTitle {
+  margin-bottom: 1rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.dialogForm {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+}
+.dialogText {
+  margin-bottom: 1rem;
+  color: var(--gray-700);
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.dialogButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+.dialogForm .dialogButtons {
+  margin-top: 0.25rem;
+}
+.password {
+  display: block;
+  width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--gray-300);
+  border-radius: 0.5rem;
+  background: var(--gray-50);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.25rem;
+  letter-spacing: 0.1em;
+  text-align: center;
+}

@@ -1,26 +1,31 @@
 package com.ieumtour.reservation.service;
 
+import static org.springframework.http.HttpStatus.CONFLICT;
+
 import com.ieumtour.common.exception.ErrorCode;
+import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 
+@AllArgsConstructor
 public enum ReservationErrorCode implements ErrorCode {
-    RESERVATION_INVALID_STATUS;
+    RESERVATION_PRICE_CHANGED(CONFLICT, "금액이 변경되었습니다."),
+    RESERVATION_INVALID_STATUS(CONFLICT, "현재 예약 상태에서 이 작업을 할 수 없습니다.");
 
-    /** 상태 충돌의 HTTP 상태 코드. */
+    private final HttpStatus status;
+    private final String message;
+
     @Override
     public HttpStatus status() {
-        return HttpStatus.CONFLICT;
+        return status;
     }
 
-    /** API 명세의 오류 코드. */
     @Override
     public String code() {
         return name();
     }
 
-    /** 사용자에게 보여 줄 상태 오류 메시지. */
     @Override
     public String message() {
-        return "현재 예약 상태에서 이 작업을 할 수 없습니다.";
+        return message;
     }
 }

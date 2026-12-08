@@ -3,13 +3,16 @@ package com.ieumtour.product.repository;
 import com.ieumtour.product.dto.BookableSummary;
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.product.entity.DepartureStatus;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -34,6 +37,14 @@ public interface DepartureRepository extends JpaRepository<Departure, Long> {
 
     /** 출발일 범위를 끝없이 둘 때의 끝 날짜 */
     LocalDate NO_END = LocalDate.of(9999, 12, 31);
+
+    /**
+     * 좌석을 바꾸려고 출발건 한 줄을 잠가 읽는다({@code SELECT … FOR UPDATE}, 이슈 #14).
+     * 같은 출발건을 잠그려는 다른 트랜잭션은 이 트랜잭션이 끝날 때까지 기다린다. 트랜잭션 안에서만 부른다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from Departure d where d.id = :id")
+    Optional<Departure> findByIdForUpdate(@Param("id") long id);
 
     /**
      * 상품마다 예약할 수 있는 출발건의 요약(성인 최저가·가장 이른 출발일·출발확정 수). 그런 출발건이 없는 상품은 결과에 없다.
@@ -94,6 +105,18 @@ public interface DepartureRepository extends JpaRepository<Departure, Long> {
             @Param("from") LocalDate from,
             @Param("to") LocalDate to,
             @Param("today") LocalDate today);
+
+    /** 한 상품의 출발일 범위 안 출발건을 상태와 상관없이 모두(A-20). 출발일 → 시작 시각(없는 것 먼저) → 번호 순. */
+    @Query("""
+            select d from Departure d
+            where d.product.id = :productId
+              and d.departureDate between :from and :to
+            order by d.departureDate, d.startTime nulls first, d.id
+            """)
+    List<Departure> findAllInRange(
+            @Param("productId") long productId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
 
     /** 주어진 출발건 중 예약할 수 있는 것의 번호. */
     @Query("select d.id from Departure d where d.id in :ids and" + BOOKABLE)
