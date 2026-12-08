@@ -38,6 +38,8 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
+    // 패키지끼리의 의존 규칙(AGENTS.md 「수정 범위」·「핵심 로직」)을 시험으로 확인한다(src/test/java/com/ieumtour/ArchitectureRulesTest.java). Boot가 판을 정해 주지 않아 직접 적는다.
+    testImplementation 'com.tngtech.archunit:archunit:1.5.1'
     testCompileOnly 'org.projectlombok:lombok'
     testAnnotationProcessor 'org.projectlombok:lombok'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
