@@ -291,7 +291,7 @@ erDiagram
 |---|---|---|---|
 | product_id | FK | ✓ | |
 | image_type | 코드 | ✓ | `THUMBNAIL`(대표) / `GALLERY`(상세) |
-| file_url | 문자열 | ✓ | 파일 저장소 주소 [미확정: 파일 저장 방식 — [mvp-scope.md](mvp-scope.md) T4] |
+| file_url | 문자열 | ✓ | 그림 주소. 올린 그림은 `/files/{저장 이름}`([api/README.md](api/README.md) 3.7) |
 | alt_text | 문자열 | | 그림 설명. 비면 화면이 상품명을 쓴다 |
 | display_order | 정수 | ✓ | 오름차순 |
 
