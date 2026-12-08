@@ -9,6 +9,12 @@ rem 하는 일은 README 「실행」의 세 명령과 같다. 맥은 start-mac.
 
 cd /d "%~dp0"
 
+rem 응답에 이 글자가 있으면 이음여행 서버·화면으로 본다(서버는 공통 응답의 success, 화면은 index.html 의 시작 파일).
+set "SERVER_URL=http://localhost:8080/api/categories"
+set "SERVER_MARK=success"
+set "FRONT_URL=http://localhost:5173/"
+set "FRONT_MARK=src/main.jsx"
+
 if not exist ".env" (
   set "MSG=.env 파일이 없습니다. README 「처음 한 번」 3번대로 만든 뒤 다시 실행하세요."
   goto :fail
@@ -27,21 +33,27 @@ if errorlevel 1 (
 )
 
 echo [2/3] 서버를 켭니다...
-curl -s -o nul --max-time 2 http://localhost:8080
-if errorlevel 1 (
-  start "이음여행 서버" /d "%~dp0backend" cmd /k gradlew.bat bootRun
-) else (
-  echo   서버가 이미 켜져 있어 그대로 둡니다.
+call :probe "%SERVER_URL%" "%SERVER_MARK%"
+if "%PROBE%"=="0" echo   서버가 이미 켜져 있어 그대로 둡니다.
+if "%PROBE%"=="1" (
+  set "MSG=8080 포트를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄고 다시 실행하세요."
+  goto :fail
 )
+if "%PROBE%"=="2" start "이음여행 서버" /d "%~dp0backend" cmd /k gradlew.bat bootRun
 
 echo [3/3] 화면을 켭니다...
-curl -s -o nul --max-time 2 http://localhost:5173
-if not errorlevel 1 (
+call :probe "%FRONT_URL%" "%FRONT_MARK%"
+if "%PROBE%"=="0" (
   echo   화면이 이미 켜져 있어 그대로 둡니다.
   goto :wait_start
 )
-if not exist "frontend\node_modules" (
-  echo   화면 패키지를 처음 설치합니다. npm install...
+if "%PROBE%"=="1" (
+  set "MSG=5173 포트를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄고 다시 실행하세요."
+  goto :fail
+)
+rem .package-lock.json 은 npm install 이 끝까지 됐을 때 생긴다. 설치가 중간에 끊겼으면 다시 한다.
+if not exist "frontend\node_modules\.package-lock.json" (
+  echo   화면 패키지를 설치합니다. npm install...
   pushd frontend
   call npm install
   if errorlevel 1 (
@@ -54,16 +66,17 @@ if not exist "frontend\node_modules" (
 start "이음여행 화면" /d "%~dp0frontend" cmd /k npm run dev
 
 :wait_start
-echo 서버와 화면이 응답하면 브라우저를 엽니다. 처음에는 몇 분 걸릴 수 있습니다...
+echo 서버와 화면이 응답하면 브라우저를 엽니다. 처음에는 몇 분 걸릴 수 있습니다.
+echo 그사이 서버 창이나 화면 창에 오류가 나오면 이 창을 닫고 그 오류를 보세요.
 set /a TRIES=0
 
 :wait
-curl -s -o nul --max-time 2 http://localhost:8080
-if errorlevel 1 goto :not_yet
-curl -s -o nul --max-time 2 http://localhost:5173
-if errorlevel 1 goto :not_yet
-start "" http://localhost:5173
-echo 다 켰습니다: http://localhost:5173 — 이 창은 닫아도 됩니다.
+call :probe "%SERVER_URL%" "%SERVER_MARK%"
+if not "%PROBE%"=="0" goto :not_yet
+call :probe "%FRONT_URL%" "%FRONT_MARK%"
+if not "%PROBE%"=="0" goto :not_yet
+start "" "%FRONT_URL%"
+echo 다 켰습니다: %FRONT_URL% — 이 창은 닫아도 됩니다.
 timeout /t 5 >nul
 exit /b 0
 
@@ -81,3 +94,18 @@ echo.
 echo 멈춤: %MSG%
 pause
 exit /b 1
+
+rem 주소(첫째 값)가 이음여행 것인지 PROBE 에 적는다. 0 = 이음여행이 응답, 1 = 다른 프로그램이 응답, 2 = 응답 없음.
+:probe
+curl -s -o nul --max-time 2 %1
+if errorlevel 1 (
+  set "PROBE=2"
+  exit /b
+)
+curl -s --max-time 2 %1 | findstr /l /c:%2 >nul
+if errorlevel 1 (
+  set "PROBE=1"
+) else (
+  set "PROBE=0"
+)
+exit /b
