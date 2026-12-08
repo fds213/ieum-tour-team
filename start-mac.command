@@ -24,7 +24,7 @@ fail() {
 # 주소가 이음여행 것인지 본다. 0 = 이음여행이 응답, 1 = 다른 프로그램이 응답, 2 = 응답 없음.
 probe() {
   local body
-  body=$(curl -s --max-time 2 "$1") || return 2
+  body=$(curl -s --max-time 5 "$1") || return 2
   case "$body" in
     *"$2"*) return 0 ;;
     *) return 1 ;;

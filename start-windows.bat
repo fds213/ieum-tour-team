@@ -98,13 +98,16 @@ pause
 exit /b 1
 
 rem 주소(첫째 값)가 이음여행 것인지 PROBE 에 적는다. 0 = 이음여행이 응답, 1 = 다른 프로그램이 응답, 2 = 응답 없음.
+rem 응답은 한 번만 받아 임시 파일에 두고 그 파일에서 찾는다(파이프로 넘기면 findstr 이 아주 긴 줄을 놓친다).
 :probe
-curl -s -o nul --max-time 2 %1
+set "PROBE_FILE=%TEMP%\ieum-probe.txt"
+del "%PROBE_FILE%" >nul 2>&1
+curl -s --max-time 5 -o "%PROBE_FILE%" %1
 if errorlevel 1 (
   set "PROBE=2"
   exit /b
 )
-curl -s --max-time 2 %1 | findstr /l /c:%2 >nul
+findstr /l /c:%2 "%PROBE_FILE%" >nul 2>&1
 if errorlevel 1 (
   set "PROBE=1"
 ) else (
