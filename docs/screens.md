@@ -25,7 +25,7 @@
 | C-11 | 예약 신청 완료 | 예약번호, 입금 계좌·금액(고른 결제 방식에 따라 예약금 또는 전액)·기한, "담당자 확인 후 확정" 안내, 조회 방법 | GUEST | `GET /api/reservations/{reservationNo}` (신청 응답의 조회 확인 `accessToken`으로) | MVP |
 | C-12 | 비회원 예약 조회 | 예약번호 + 휴대폰번호 입력, 시도 횟수 제한 | GUEST | `POST /api/reservations/lookup` | MVP |
 | C-13 | 예약 상세 | 예약상태·결제상태, 출발건 정보, 금액·입금내역 요약, 여행자, 취소규정, 취소 요청 버튼(C-14 보류 중에는 숨긴다 [가정]) | 본인(조회 확인) | `GET /api/reservations/{reservationNo}` · RESERVATION, PAYMENT(합계), RESERVATION_TRAVELER | MVP |
-| C-14 | 취소 요청 | 사유 입력, 수수료 규정 안내(참고), 요청 접수 → 접수시각 표시 | 본인 | `POST /api/reservations/{reservationNo}/cancel-request` · RESERVATION.cancel_requested_at, RESERVATION_STATUS_HISTORY | MVP [보류: 사이트에서 취소를 계속 받을지와 환불 규정 표시가 정해질 때까지 서버 API 구현을 미룬다. 주소로 직접 접속하면 「준비 중인 화면」을 보여 준다 [가정]. requirements.md 4.3] |
+| C-14 | 취소 요청 | 사유 입력, 수수료 규정 안내(참고), 요청 접수 → 접수시각 표시 | 본인 | `POST /api/reservations/{reservationNo}/cancel-request` · RESERVATION.cancel_requested_at, RESERVATION_STATUS_HISTORY | MVP [보류: 사이트에서 취소를 계속 받을지가 정해질 때까지 서버 API 구현을 미룬다. 주소로 직접 접속하면 「준비 중인 화면」을 보여 준다 [가정]. requirements.md 4.3] |
 
 - 결제 수단: MVP는 무통장입금. 카드·실시간 계좌이체·간편결제는 결제대행(PG)을 붙이는 P2 [가정]. 가상계좌는 하지 않는다.
 - 여권정보는 사이트에서 받지 않는다. 확정 뒤 담당자가 따로 받는다.
@@ -124,7 +124,7 @@
 | A-32 | 입금 등록 | 유형(예약금/잔금/전액), 금액, 입금자명, 입금일시 → 결제상태 자동 갱신, 정정(void) | ADMIN | `POST /api/admin/reservations/{id}/payments` · PAYMENT | MVP (A-31 내 패널) |
 | A-33 | 예약 대리 등록 | 전화·메일·카카오톡·네이버로 들어온 예약을 관리자가 입력, 예약 경로 선택, 좌석 검사 동일 적용. 네이버 예약과 자리를 맞추는 방법 [미확정] | ADMIN | `POST /api/admin/reservations` | MVP |
 | A-34 | 예약 정보 수정 | 인원·여행자·금액 조정(사유 필수) | ADMIN | `PUT /api/admin/reservations/{id}` | MVP |
-| A-35 | 취소·환불 처리 | 취소요청 목록(접수시각순), 수수료·환불액 입력(규정 참고), 환불계좌, 환불완료 처리 | ADMIN | `GET /api/admin/refunds` · `POST /api/admin/reservations/{id}/refunds` · `PATCH /api/admin/refunds/{id}` · REFUND | MVP [보류: 사이트에서 취소를 계속 받을지와 환불 규정 표시가 정해질 때까지 만들지 않는다. requirements.md 4.3] |
+| A-35 | 취소·환불 처리 | 취소요청 목록(접수시각순), 수수료·환불액 입력(규정 참고), 환불계좌, 환불완료 처리 | ADMIN | `GET /api/admin/refunds` · `POST /api/admin/reservations/{id}/refunds` · `PATCH /api/admin/refunds/{id}` · REFUND | MVP — 환불 대기·환불 완료(행사취소·관리자가 직접 한 취소·입금 뒤 예약불가로 생긴 환불). 취소요청 목록은 [보류: 사이트에서 취소를 계속 받을지가 정해질 때까지 C-14와 함께 만들지 않는다. requirements.md 4.3] |
 | A-36 | 대기예약 관리 | | ADMIN | WAITLIST | P2 |
 
 ### 2.5 게시판·설정·기타
