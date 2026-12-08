@@ -33,6 +33,9 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     /** 한 상위 카테고리의 하위들. 노출순서 → 번호 순. 없는 상위면 빈 목록. */
     List<Category> findByParentIdOrderByDisplayOrderAscIdAsc(Long parentId);
 
+    /** 하위 카테고리가 하나라도 있는지. */
+    boolean existsByParentId(Long parentId);
+
     /**
      * 카테고리 몇 개를 잠그고 읽는다(A-16 등록·수정). 두 관리자가 동시에 고쳐 3단계가 되는 것을 막는다 — 예를 들어 한 사람이
      * 최상위 A를 B 아래로 옮기는 사이 다른 사람이 A 아래에 하위를 만드는 경우. 번호 순으로 잠가 서로 기다리다 멈추지 않게 한다.

@@ -17,6 +17,9 @@ public enum ProductErrorCode implements ErrorCode {
     /** 고치거나 지울 카테고리가 없다(다른 관리자가 먼저 지웠을 수 있다) */
     CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "카테고리가 없습니다. 나무를 다시 불러와 주세요."),
 
+    /** 하위 카테고리나 상품(판매상태·노출과 상관없이)이 달려 있어 지울 수 없다 */
+    CATEGORY_IN_USE(HttpStatus.CONFLICT, "하위 카테고리나 상품이 있어 지울 수 없습니다. 숨기기를 쓰세요."),
+
     /** 선택한 번호의 출발건이 없다 */
     DEPARTURE_NOT_FOUND(HttpStatus.NOT_FOUND, "신청할 수 없는 출발일입니다."),
 

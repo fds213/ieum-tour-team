@@ -6,7 +6,9 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -35,11 +37,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
- * A-16 카테고리 등록·수정 (docs/api/product.md 「A-16 카테고리」). 시험마다 카테고리를 새로 넣고 지운다 — 시험이
+ * A-16 카테고리 등록·수정·순서 바꾸기·삭제 (docs/api/product.md 「A-16 카테고리」). 시험마다 카테고리를 새로 넣고 지운다 — 시험이
  * 나무를 고치므로 서로 영향을 주지 않게 한다. 시험 데이터: product/category-fixtures.sql.
  *
  * <pre>
- * 1 국내여행 ─ 11 화성 · 12 제주 · 13 빈 지역(숨김)
+ * 1 국내여행 ─ 11 화성 · 12 제주(상품 있음) · 13 빈 지역(숨김)
  * 2 해외여행 ─ 21 일본
  * 3 빈 최상위
  * </pre>
@@ -169,6 +171,82 @@ class AdminCategoryApiTest {
     @DisplayName("없는 카테고리를 고치면 404")
     void updateNotFound() throws Exception {
         send(put("/api/admin/categories/999"), "{\"name\": \"없음\", \"parentId\": 1, \"visible\": true}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("CATEGORY_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("한 단계의 순서를 보낸 순서대로 1부터 다시 매기고 전체 나무를 돌려준다")
+    void reorderChildren() throws Exception {
+        send(patch("/api/admin/categories/order"), "{\"parentId\": 1, \"categoryIds\": [13, 11, 12]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id", contains(1, 2, 3)))
+                .andExpect(jsonPath("$.data[0].children[*].id", contains(13, 11, 12)))
+                .andExpect(jsonPath("$.data[0].children[*].displayOrder", contains(1, 2, 3)));
+
+        assertThat(jdbc.queryForMap("select display_order, updated_by from category where id = 13"))
+                .containsEntry("display_order", 1)
+                .containsEntry("updated_by", 9001L);
+    }
+
+    @Test
+    @DisplayName("상위를 비우면 최상위끼리 순서를 바꾼다")
+    void reorderTopLevel() throws Exception {
+        send(patch("/api/admin/categories/order"), "{\"parentId\": null, \"categoryIds\": [3, 1, 2]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id", contains(3, 1, 2)))
+                .andExpect(jsonPath("$.data[*].displayOrder", contains(1, 2, 3)));
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @CsvSource(delimiter = '|', value = {
+        "{\"parentId\": 1, \"categoryIds\": [11, 12]}",          // 빠진 번호
+        "{\"parentId\": 1, \"categoryIds\": [11, 12, 13, 21]}",  // 다른 단계의 번호
+        "{\"parentId\": 1, \"categoryIds\": [11, 12, 12]}",      // 같은 번호 두 번
+        "{\"parentId\": 999, \"categoryIds\": [11]}",            // 없는 상위
+        "{\"parentId\": 1, \"categoryIds\": []}",                // 빈 목록
+    })
+    @DisplayName("보낸 번호가 그 단계와 정확히 같지 않으면 400이고 순서는 그대로다")
+    void reorderMismatch(String body) throws Exception {
+        send(patch("/api/admin/categories/order"), body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("categoryIds")));
+
+        tree().andExpect(jsonPath("$.data[0].children[*].id", contains(11, 12, 13)));
+    }
+
+    @Test
+    @DisplayName("하위도 상품도 없는 카테고리는 행을 지운다")
+    void deleteUnused() throws Exception {
+        send(delete("/api/admin/categories/13"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").isEmpty());
+        send(delete("/api/admin/categories/3"), null).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForList("select id from category order by id", Long.class))
+                .containsExactly(1L, 2L, 11L, 12L, 21L);
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}번")
+    @CsvSource({
+        "12", // 준비중·숨김 상품이 달려 있다
+        "1",  // 하위 카테고리가 있다
+    })
+    @DisplayName("상품(판매상태·노출과 상관없이)이나 하위가 달린 카테고리는 지우지 않고 409")
+    void deleteInUse(long id) throws Exception {
+        send(delete("/api/admin/categories/" + id), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("CATEGORY_IN_USE"));
+
+        assertThat(jdbc.queryForObject("select count(*) from category where id = ?", Long.class, id)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("없는 카테고리를 지우면 404")
+    void deleteNotFound() throws Exception {
+        send(delete("/api/admin/categories/999"), null)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("CATEGORY_NOT_FOUND"));
     }
