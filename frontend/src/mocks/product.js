@@ -1010,6 +1010,26 @@ function saveAdminProductMock(request, existing) {
     DETAIL_FIELDS.forEach((field) => { product[field] = null })
     PRODUCTS.push(product)
   }
+  return storeAndRespond(product)
+}
+
+/**
+ * PUT /api/admin/products/{id}/detail — 상세내용 여섯 칸만 바꾼다.
+ * 서버처럼 칸이 하나라도 빠지면 400이고 아무것도 바꾸지 않는다. 앞뒤 빈칸을 지워 남는 것이 없으면 null 로 둔다.
+ * HTML 거르기는 서버(HtmlSanitizer)만 한다 — 가짜 데이터는 받은 HTML을 그대로 둔다.
+ */
+export function updateAdminProductDetailMock(id, request) {
+  if (DETAIL_FIELDS.some((field) => !Object.hasOwn(request ?? {}, field))) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
+  }
+  const product = findProductForEdit(id)
+  DETAIL_FIELDS.forEach((field) => { product[field] = request[field]?.trim() || null })
+  product.updatedAt = koreaIso()
+  return storeAndRespond(product)
+}
+
+/** 가짜 서버의 상품을 이번 탭에 보관하고 저장 응답(AdminProductSaveResponse)을 만든다. */
+function storeAndRespond(product) {
   try {
     sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify(PRODUCTS))
   } catch {

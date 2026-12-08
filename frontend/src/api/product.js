@@ -8,6 +8,7 @@ import {
   mainMock,
   productDetailMock,
   productListMock,
+  updateAdminProductDetailMock,
   updateAdminProductMock,
 } from '../mocks/product.js'
 import { api, isMocked, mockResponse, toQueryString } from './client.js'
@@ -120,6 +121,17 @@ export function createAdminProduct(request) {
 export function updateAdminProduct(id, request) {
   if (isMocked('admin/products')) return mockResponse(() => updateAdminProductMock(id, request))
   return api.put(`/api/admin/products/${id}`, request)
+}
+
+/**
+ * A-12 상세내용 여섯 칸만 저장한다(기본정보·이미지·일정은 그대로). 명세: docs/api/product.md 「A-12 상품 상세내용 수정」.
+ * request: { highlightsHtml, detailHtml, includedHtml, excludedHtml, noticeHtml, cancelPolicyHtml } — 여섯 칸을 모두 보내고 비울 칸은 null.
+ *   서버가 HTML을 걸러 저장하고, 거른 뒤 빈 글은 null 로 저장한다.
+ * 응답(AdminProductSaveResponse): id, productCode, name, status, visible. 없는 상품이면 ApiError(404, PRODUCT_NOT_FOUND).
+ */
+export function updateAdminProductDetail(id, request) {
+  if (isMocked('admin/products')) return mockResponse(() => updateAdminProductDetailMock(id, request))
+  return api.put(`/api/admin/products/${id}/detail`, request)
 }
 
 /**
