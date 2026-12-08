@@ -124,7 +124,7 @@
 | A-32 | 입금 등록 | 유형(예약금/잔금/전액), 금액, 입금자명, 입금일시 → 결제상태 자동 갱신, 정정(void) | ADMIN | `POST /api/admin/reservations/{id}/payments` · PAYMENT | MVP (A-31 내 패널) |
 | A-33 | 예약 대리 등록 | 전화·메일·카카오톡·네이버로 들어온 예약을 관리자가 입력, 예약 경로 선택, 좌석 검사 동일 적용. 네이버 예약과 자리를 맞추는 방법 [미확정] | ADMIN | `POST /api/admin/reservations` | MVP |
 | A-34 | 예약 정보 수정 | 인원·여행자·금액 조정(사유 필수) | ADMIN | `PUT /api/admin/reservations/{id}` | MVP |
-| A-35 | 취소·환불 처리 | 취소요청 목록(접수시각순), 수수료·환불액 입력(규정 참고), 환불계좌, 환불완료 처리 | ADMIN | `GET /api/admin/refunds` · `POST /api/admin/reservations/{id}/refunds` · `PATCH /api/admin/refunds/{id}` · REFUND | MVP [보류: 사이트에서 취소를 계속 받을지와 환불 규정 표시가 정해질 때까지 만들지 않는다. requirements.md 4.3] |
+| A-35 | 취소·환불 처리 | 취소요청 목록(접수시각순), 수수료·환불액 입력(규정 참고), 환불계좌, 환불완료 처리 | ADMIN | `GET /api/admin/refunds` · `POST /api/admin/reservations/{id}/refunds` · `PATCH /api/admin/refunds/{id}` · REFUND | MVP — 환불 대기·환불 완료(행사취소·관리자가 직접 한 취소·입금 뒤 예약불가로 생긴 환불). 취소요청 목록은 [보류: 사이트에서 취소를 계속 받을지가 정해질 때까지 C-14와 함께 만들지 않는다. requirements.md 4.3] |
 | A-36 | 대기예약 관리 | | ADMIN | WAITLIST | P2 |
 
 ### 2.5 게시판·설정·기타
