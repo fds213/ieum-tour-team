@@ -53,7 +53,7 @@ class ArchitectureRulesTest {
                 .check(classes);
     }
 
-    @ParameterizedTest(name = "com.ieumtour.{0} 패키지는 다른 영역(common 포함)의 repository·controller를 쓰지 않는다")
+    @ParameterizedTest(name = "com.ieumtour.{0} 패키지는 다른 영역(common 포함)의 repository·controller를 쓰지 않는다", quoteTextArguments = false)
     @ValueSource(strings = {"product", "reservation", "member", "content", "common"})
     void areasDoNotUseOtherAreasRepositoryOrController(String area) {
         String[] otherAreasRepositoryAndController = Stream.of("product", "reservation", "member", "content", "common")
