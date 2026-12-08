@@ -567,7 +567,7 @@ class AdminUserApiTest {
         return jdbcTemplate.queryForMap("select * from admin_user where id = ?", id);
     }
 
-    /** 이 번호 계정의 임시 비밀번호 기간(마지막 시각). 비었으면 null. */
+    /** 이 번호 계정의 임시 비밀번호 기간이 끝나는 시각. 비었으면 null. */
     Instant expiresAt(long id) {
         OffsetDateTime value = jdbcTemplate.queryForObject(
                 "select temporary_password_expires_at from admin_user where id = ?", OffsetDateTime.class, id);

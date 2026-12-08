@@ -544,7 +544,7 @@ erDiagram
 | role | 코드 | ✓ | `SUPER` / `PRODUCT` / `RESERVATION`. MVP는 모두 `SUPER` [가정: user-flow.md 1.1] |
 | status | 코드 | ✓ | `ACTIVE` / `DISABLED` |
 | password_change_required | 참/거짓 | ✓ | 임시 비밀번호(계정 추가·비밀번호 초기화)면 참. 참이면 비밀번호를 바꾸기 전까지 다른 관리자 API를 막는다. 기본 참 |
-| temporary_password_expires_at | 일시 | | 임시 비밀번호를 로그인에 쓸 수 있는 마지막 시각. 계정 추가·비밀번호 초기화 때 서버가 그때부터 24시간 뒤로 넣고, 자기 비밀번호를 바꾸면 비운다. `password_change_required`가 참인데 비었으면 지난 것으로 본다(로그인할 수 없다 — DB를 직접 고칠 때 빠뜨려도 기간 없는 임시 비밀번호가 생기지 않게) |
+| temporary_password_expires_at | 일시 | | 임시 비밀번호의 기간이 끝나는 시각 — 이 시각부터 그 임시 비밀번호로 로그인할 수 없다. 계정 추가·비밀번호 초기화 때 서버가 그때부터 24시간 뒤로 넣고, 자기 비밀번호를 바꾸면 비운다. `password_change_required`가 참인데 비었으면 지난 것으로 본다(로그인할 수 없다 — DB에 직접 넣은 행이 빠뜨려도 기간 없는 임시 비밀번호가 생기지 않게. 기존 행을 직접 초기화할 때는 예전 값이 남지 않게 함께 바꾼다 — [api/member.md](api/member.md) 1.3 끝) |
 | failed_login_count | 정수 | ✓ | 로그인·비밀번호 바꾸기에서 틀린 횟수. 기본 0 |
 | locked_until | 일시 | | 로그인 실패 잠금이 풀리는 시각. 잠금은 `status`가 아니라 이 칸으로 정한다 |
 | last_login_at | 일시 | | |

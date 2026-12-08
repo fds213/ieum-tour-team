@@ -68,7 +68,7 @@ public class AdminUser extends BaseTimeEntity {
     private boolean passwordChangeRequired;
 
     /**
-     * 임시 비밀번호를 로그인에 쓸 수 있는 마지막 시각(member.md 1.4). 임시 비밀번호가 아니면 비어 있다. 임시 비밀번호인데 비어 있으면
+     * 임시 비밀번호의 기간이 끝나는 시각 — 이 시각부터 로그인할 수 없다(member.md 1.4). 임시 비밀번호가 아니면 비어 있다. 임시 비밀번호인데 비어 있으면
      * 지난 것으로 본다 — {@link #isTemporaryPasswordExpired}.
      */
     @Column(name = "temporary_password_expires_at")
@@ -124,7 +124,7 @@ public class AdminUser extends BaseTimeEntity {
     }
 
     /**
-     * 임시 비밀번호의 기간이 지났는가(member.md 1.4) — 임시 비밀번호이고, 마지막 시각이 비었거나 지금이 그 시각과 같거나 뒤다. 임시
+     * 임시 비밀번호의 기간이 지났는가(member.md 1.4) — 임시 비밀번호이고, 끝나는 시각이 비었거나 지금이 그 시각과 같거나 뒤다. 임시
      * 비밀번호가 아니면 늘 거짓이다. 로그인만 이것을 본다 — 기간 안에 로그인한 세션은 끊지 않는다.
      */
     public boolean isTemporaryPasswordExpired(Instant now) {
@@ -164,7 +164,7 @@ public class AdminUser extends BaseTimeEntity {
     }
 
     /**
-     * 자기 비밀번호를 바꾼다(member.md 1.3·1.5): 새 해시, 임시 비밀번호 풀기(마지막 시각도 비우기), 틀린 횟수 0, 잠금 풀기, 판 번호
+     * 자기 비밀번호를 바꾼다(member.md 1.3·1.5): 새 해시, 임시 비밀번호 풀기(끝나는 시각도 비우기), 틀린 횟수 0, 잠금 풀기, 판 번호
      * 1 올리기. 마지막 로그인 시각은 그대로다. 판 번호를 올리므로 이 관리자의 다른 세션은 다음 요청에서 끝난다.
      */
     public void changePassword(String newPasswordHash) {
