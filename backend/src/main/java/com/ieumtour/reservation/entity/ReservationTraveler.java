@@ -51,7 +51,7 @@ public class ReservationTraveler extends BaseTimeEntity {
     @Column(name = "phone", nullable = false, length = 11)
     private String phone;
 
-    @Column(name = "email", nullable = false, length = 254)
+    @Column(name = "email", length = 254)
     private String email;
 
     @Column(name = "price", nullable = false)

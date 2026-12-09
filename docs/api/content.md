@@ -85,6 +85,12 @@
 
 **오류**: 별도 요청 오류는 없다. 필수 설정인 `company_name`이 비어 있거나 저장된 링크 목록을 읽을 수 없으면 공통 서버 오류(`500 INTERNAL_ERROR`)를 반환한다.
 
+#### 예약 신청용 국내 상품 전액 결제 기준 금액(서버 내부)
+
+- 예약 검증은 `SiteSettingService.getDomesticFullPaymentLimitAmount()`로 `domestic_full_payment_limit_amount`를 읽는다(#94, #108). 값은 원 단위 정수로 반환하고 금액의 국내 상품 적용과 예약금 허용 판단은 예약 영역에서 한다.
+- 반환형은 `OptionalLong`이다. 설정 행이 없거나 값이 비면 `OptionalLong.empty()`이며, `0`은 설정된 금액으로 돌려준다. 음수·정수가 아닌 값·`bigint` 범위를 벗어난 값은 서버 설정 오류로 처리한다.
+- 이 값은 고객용 `GET /api/site-settings` 응답에서 제외한다.
+
 ### A-49 관리자 사이트 설정 — `GET /api/admin/site-settings`
 
 > **[미확정] 요구사항 수령 전 검토용 초안.** 기존 화면 설계·ERD·공개 API를 기준으로 `GET` 조회와 `PUT` 저장을 나누고 요청 필드와 저장 검증을 정리했다. 요구사항을 받은 뒤 아래 확인 항목을 맞춰 API 계약을 확정한다.
@@ -239,6 +245,13 @@
 ```
 
 **오류**: 없음
+
+#### C-10 예약 약관 동의 기록(서버 내부)
+
+- [예약 신청](reservation.md#c-10-예약-신청--post-apireservations)에서 예약을 먼저 저장하고, 같은 트랜잭션 안에서 `TermService.recordAgreements(long reservationId, RegionType regionType, List<Long> agreedTermIds)`를 호출한다. `reservationId`는 저장한 예약의 내부 ID, `regionType`은 예약 상품의 국내·국외 구분이다.
+- 이용약관·개인정보 수집·이용 동의·상품 지역의 여행약관은 필수다. 선택한 마케팅 동의도 함께 저장한다. 목록에는 위 조회와 같은 기준의 최신 시행 판 중 해당 예약에서 동의를 받는 약관만 보낼 수 있다.
+- 필수 동의가 빠졌거나, 시행 전·구버전·없는 약관 또는 해당 예약에서 동의를 받지 않는 약관이 포함되면 `400 INVALID_INPUT`의 `agreedTermIds` 칸 오류로 응답한다. 같은 판이 목록에 여러 번 있으면 한 행만 남긴다.
+- 검증이 끝나면 `TERMS_AGREEMENT`에 약관 판 ID와 서버 동의 시각을 기록한다. 예약 트랜잭션이 실패하면 기록도 함께 롤백한다.
 
 ### C-30 공지 목록 — `GET /api/notices`
 

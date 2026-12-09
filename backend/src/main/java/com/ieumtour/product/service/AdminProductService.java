@@ -206,7 +206,7 @@ public class AdminProductService {
 
     /** 등록과 수정의 인원·예약금 조합을 확인한다. */
     private static void validateBasicInfo(ProductBasicInfoRequest request) {
-        if (request.defaultMinPax() > request.defaultMaxPax()) {
+        if (request.defaultMaxPax() != null && request.defaultMinPax() > request.defaultMaxPax()) {
             throw BusinessException.invalidField("defaultMaxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
         }
         boolean fixed = request.depositType() == DepositType.FIXED;

@@ -175,6 +175,41 @@ public class AdminDepartureService {
         return new AdminDepartureSaveResponse(departure.getId());
     }
 
+    /**
+     * 출발일 수정(A-21). 좌석 메서드와 같은 줄을 저장하므로 잠가 읽는다 — 그사이 바뀐 예약 인원을 옛 값으로 덮지 않게.
+     * 정원은 줄일 때만 예약 인원과 견준다(정원을 넘겨 받은 출발건도 그대로 두거나 늘릴 수 있게). 가격은 통째로 바꾼다.
+     */
+    @Transactional
+    public void update(long id, AdminDepartureSaveRequest request, long adminId) {
+        // ① 잠가 읽기
+        Departure departure = departureRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND));
+
+        // ② 고칠 수 있는 출발건인가 — 행사취소·지난 출발건은 409
+        boolean cancelled = departure.getStatus() == DepartureStatus.CANCELLED;
+        boolean past = departure.getDepartureDate().isBefore(LocalDate.now(clock));
+        if (cancelled || past) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_EDITABLE);
+        }
+
+        // ③ 입력 검사(등록과 같다, productId는 보지 않는다)
+        validate(request);
+
+        // ④ 정원은 줄일 때만
+        boolean shrinking = request.maxPax() < departure.getMaxPax();
+        if (shrinking && request.maxPax() < departure.getReservedPax()) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_MAX_PAX_TOO_SMALL);
+        }
+
+        // ⑤ 칸 바꾸기(상태·예약 인원은 그대로) → ⑥ 가격 통째로 바꾸기
+        departure.update(toInfo(request), adminId);
+        departurePriceRepository.deleteAllOfDeparture(id);
+        departurePriceRepository.saveAll(request.prices().stream()
+                .map(price -> DeparturePrice.of(
+                        departure, price.ageType(), price.price(), price.listPrice(), price.ageRuleText()))
+                .toList());
+    }
+
     /** 칸 하나로는 알 수 없는 입력 검사(product.md A-21 「입력 검사」). 어기면 400과 그 칸 이름. */
     private void validate(AdminDepartureSaveRequest request) {
         if (request.returnDate().isBefore(request.departureDate())) {

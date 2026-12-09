@@ -111,11 +111,12 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     }
   }
 
-  /** 기존 값 또는 입력한 값을 이름표가 있는 입력 칸에 표시한다. */
-  function inputField(name, label, props = {}, wide) {
+  /** 기존 값 또는 입력한 값을 이름표가 있는 입력 칸에 표시한다(hint는 칸 아래 도움말). */
+  function inputField(name, label, { hint, ...props } = {}, wide) {
     const id = `product-${name}`
     return (
-      <Field key={name} id={id} label={label} required={props.required} error={fieldErrors[name]} className={wide}>
+      <Field key={name} id={id} label={label} required={props.required} hint={hint} error={fieldErrors[name]}
+        className={wide}>
         <TextInput id={id} name={name} error={fieldErrors[name]}
           {...('value' in props ? {} : { defaultValue: product[name] ?? '' })} {...props} />
       </Field>
@@ -225,7 +226,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
                 {inputField('nights', '숙박(박)', integer(0))}
                 {inputField('days', '여행 기간(일)', integer(1))}
                 {inputField('defaultMinPax', '기본 최소 인원', integer(1))}
-                {inputField('defaultMaxPax', '기본 최대 인원', integer(1))}
+                {inputField('defaultMaxPax', '기본 최대 인원', { ...integer(1), required: false, hint: '비우면 인원 제한 없음' })}
               </div>
             </section>
 
@@ -352,7 +353,8 @@ function checkForm(request) {
   const errors = {}
   if (!request.productCode) errors.productCode = '상품코드를 입력해 주세요.'
   if (!request.name) errors.name = '상품명을 입력해 주세요.'
-  if (request.defaultMaxPax < request.defaultMinPax) {
+  // 기본 최대 인원은 비울 수 있다(인원 제한 없음). 값이 있을 때만 최소 인원과 견준다
+  if (request.defaultMaxPax != null && request.defaultMaxPax < request.defaultMinPax) {
     errors.defaultMaxPax = '최대 인원은 최소 인원 이상이어야 합니다.'
   }
   return errors

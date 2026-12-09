@@ -996,7 +996,8 @@ function saveAdminProductMock(request, existing) {
   if (!CATEGORIES.some((category) => category.id === request.categoryId)) {
     errors.push({ field: 'categoryId', reason: '존재하는 카테고리를 선택해 주세요.' })
   }
-  if (request.defaultMaxPax < request.defaultMinPax) {
+  // 기본 최대 인원은 비울 수 있다(null = 인원 제한 없음). 값이 있을 때만 최소 인원과 견준다
+  if (request.defaultMaxPax != null && request.defaultMaxPax < request.defaultMinPax) {
     errors.push({ field: 'defaultMaxPax', reason: '최대 인원은 최소 인원 이상이어야 합니다.' })
   }
   if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)

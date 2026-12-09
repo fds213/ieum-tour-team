@@ -17,6 +17,16 @@
 | C-03 | 검색 결과 | 키워드 검색(상품명·지역·코드) | GUEST | `GET /api/products?q=` | MVP (C-02와 같은 화면 재사용) |
 | C-04 | 상품 상세 | 요약(기간·출발지·예약금), 이미지, 탭(상품정보/일정/포함·불포함/유의사항/취소규정/후기), **출발일 달력**(일자별 가격 — 성수기·비수기 가격은 출발건마다 다른 가격으로 보인다), 출발건 리스트(항공·시작 시각·잔여석·상태 배지), 인원 선택, **예상 금액(총액·예약금)**, 예약하기. P2: 지도(미팅 장소·일정 경로) [가정] | GUEST | `GET /api/products/{id}` · `GET /api/products/{id}/departures?month=` · TRAVEL_PRODUCT, PRODUCT_IMAGE, PRODUCT_ITINERARY, TRAVEL_DEPARTURE, DEPARTURE_PRICE (조건부 PRODUCT_OPTION) | MVP |
 
+#### 홈페이지 개편 A안 [가정]
+
+| 화면 | 변경 검토 내용 | 연동 기준 |
+|---|---|---|
+| C-01 | 짧은 히어로, 여행 종류·도착지·날짜 검색, 국내·해외·체험 상품 섹션, 공지·FAQ 요약, 빠른 메뉴 | 진열은 최상위 카테고리로 나누고 전체 보기에는 `categoryId`를 전달한다. 카테고리·상품 검색, 공지와 FAQ, 사이트 설정을 활용한다. 홈의 상품 묶음과 추천 표시는 #154에 맞춘다. |
+| C-02·C-03 | 지역 미정 상태의 탐색과 검색어 유지, 지역 조건 재선택 | `GET /api/products`의 현재 조건을 우선 활용한다. 상품 유형·출발지·정확한 날짜·인원·좌석 조건은 계약 합의 후 연결한다 [미확정]. |
+| C-04 | 월별 출발일과 그날 예약 가능한 성인 1인 최저가 비교 | 기존 출발건 API를 사용한다. 예약 정책·금액 산정은 기존 담당 영역의 계약을 따른다. |
+| C-50 | 자유여행·패키지·체험 메뉴, 외부 시티투어 링크, 상품 검색 모달 | 검색 제안은 상품명·지역·코드 검색 결과를 사용한다. 인기 검색어 운영 기준은 협의한다 [미확정]. |
+| C-51 | 약관·안내 아래 사업자 정보, 다음 행에 상담과 입금 계좌 | 기존 사이트 설정을 사용한다. 인스타그램·블로그 버튼 제거는 [미확정]. 결정 전에는 C-51 5번에 따라 사이트 설정에 등록된 SNS를 표시한다. |
+
 ### 1.2 예약
 
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
@@ -94,7 +104,7 @@
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
 | A-10 | 상품 목록 | 검색(명·코드·카테고리·상태), 판매상태 변경, 노출순서, 복사 | ADMIN(P2: PRODUCT) | `GET /api/admin/products` · TRAVEL_PRODUCT | MVP |
-| A-11 | 상품 등록/수정 — 기본정보 | 코드, 명, 카테고리, 유형, 지역, 박/일, 기본 인원, **예약금(정액·비율 중 선택 + 값)** [가정], **잔금기한(출발 N일 전)** [가정], 판매상태, 노출여부. 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products` · `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}` | MVP |
+| A-11 | 상품 등록/수정 — 기본정보 | 코드, 명, 카테고리, 유형, 지역, 박/일, 기본 인원, **예약금(정액·비율 중 선택 + 값)** [가정], **잔금기한(출발 N일 전)** [가정], 판매상태, 노출여부. **임시저장**(등록 화면에서 — 비운 칸이 있어도 따로 보관했다가 불러와 등록, #155). 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products` · `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}` · `/api/admin/product-drafts`(임시저장) · TRAVEL_PRODUCT, PRODUCT_DRAFT | MVP |
 | A-12 | 상품 등록/수정 — 상세내용 | 리치텍스트: 소개·핵심포인트·포함/불포함·유의사항·취소규정. 「사이트에서 보기」(C-04) | ADMIN | `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}/detail` · TRAVEL_PRODUCT | MVP |
 | A-13 | 상품 등록/수정 — 이미지 | 대표/상세 업로드, 순서 변경. 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products/{id}/images` · PRODUCT_IMAGE | MVP |
 | A-14 | 상품 등록/수정 — 일정 | 일차 추가/삭제/순서, 숙소·식사. 「사이트에서 보기」(C-04) | ADMIN | `GET·PUT /api/admin/products/{id}/itineraries` · PRODUCT_ITINERARY | MVP |
@@ -120,10 +130,10 @@
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
 | A-30 | 예약 목록 | 검색(예약번호·예약자명·전화·입금자명), 필터(예약상태·결제상태·상품·출발일·신청일·채널), 연락처 마스킹 | ADMIN(P2: RESERVATION) | `GET /api/admin/reservations` · RESERVATION | MVP |
-| A-31 | 예약 상세 | 예약·결제 상태, 출발건, 금액, 여행자 정보, 상태 변경(확정/거절/취소, 사유 필수), 상태 이력, 메모. **입금 전에도 확정할 수 있다**(단체 등 예외) — 미입금 확정은 확인 창을 띄운다 [가정] | ADMIN | `GET /api/admin/reservations/{id}` · `PATCH /api/admin/reservations/{id}/status` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_STATUS_HISTORY, RESERVATION_MEMO | MVP |
+| A-31 | 예약 상세 | 예약·결제 상태, 출발건, 금액, 여행자 정보, 상태 변경(확정/거절/취소, 사유 필수), 상태 이력, 메모, 현금영수증 신청 여부. 1인실을 고른 예약은 신청 시점의 옵션 이름·수량·1인 단가·합계를 금액에 표시한다. 상세 응답은 A-34의 정원 초과 안내를 위해 출발건 최대 인원과 현재 확보한 좌석 수(`reservedPax`, 대리 등록 포함)를 제공한다. **입금 전에도 확정할 수 있다**(단체 등 예외) — 미입금 확정은 확인 창을 띄운다 | ADMIN | `GET /api/admin/reservations/{id}` · `PATCH /api/admin/reservations/{id}/status` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_OPTION, RESERVATION_STATUS_HISTORY, RESERVATION_MEMO | MVP |
 | A-32 | 입금 등록 | 유형(예약금/잔금/전액), 금액, 입금자명, 입금일시 → 결제상태 자동 갱신, 정정(void) | ADMIN | `POST /api/admin/reservations/{id}/payments` · PAYMENT | MVP (A-31 내 패널) |
-| A-33 | 예약 대리 등록 | 전화·메일·카카오톡·네이버로 들어온 예약을 관리자가 입력, 예약 경로 선택, 좌석 검사 동일 적용. 네이버 예약과 자리를 맞추는 방법 [미확정] | ADMIN | `POST /api/admin/reservations` | MVP |
-| A-34 | 예약 정보 수정 | 인원·여행자·금액 조정(사유 필수) | ADMIN | `PUT /api/admin/reservations/{id}` | MVP |
+| A-33 | 예약 대리 등록 | 전화·메일·카카오톡·네이버로 들어온 예약을 관리자가 입력, 예약 경로 선택. 담당자는 최대 인원을 넘겨 등록할 수 있고, 행사취소 출발건은 등록을 막는다. 최대 인원이 있고 등록 뒤 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없으면 확인창을 띄우지 않는다. 네이버 예약과 자리를 맞추는 방법 [미확정] | ADMIN | `POST /api/admin/reservations` | MVP |
+| A-34 | 예약 정보 수정 | 인원·여행자·금액 조정(사유 필수). 담당자가 인원을 늘릴 때 최대 인원을 넘길 수 있고, 행사취소 출발건의 좌석 추가는 막는다. 최대 인원이 있고 점유 좌석이 늘어 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없거나 점유 좌석이 늘지 않으면 확인창을 띄우지 않는다 | ADMIN | `PUT /api/admin/reservations/{id}` | MVP |
 | A-35 | 취소·환불 처리 | 취소요청 목록(접수시각순), 수수료·환불액 입력(규정 참고), 환불계좌, 환불완료 처리 | ADMIN | `GET /api/admin/refunds` · `POST /api/admin/reservations/{id}/refunds` · `PATCH /api/admin/refunds/{id}` · REFUND | MVP — 환불 대기·환불 완료(행사취소·관리자가 직접 한 취소·입금 뒤 예약불가로 생긴 환불). 취소요청 목록은 [보류: 사이트에서 취소를 계속 받을지가 정해질 때까지 C-14와 함께 만들지 않는다. requirements.md 4.3] |
 | A-36 | 대기예약 관리 | | ADMIN | WAITLIST | P2 |
 

@@ -4,6 +4,7 @@ import static com.ieumtour.support.AdminLogin.login;
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_CLASS;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_CLASS;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -95,9 +96,32 @@ class AdminProductRegistrationApiTest {
                 .andExpect(jsonPath("$.error.code").value("PRODUCT_CODE_DUPLICATE"));
     }
 
+    @Test
+    @WithLoginAdmin
+    @DisplayName("기본 최대 인원을 비우면 인원 제한 없는 상품으로 저장하고 편집 조회에 null로 돌려준다")
+    void registerWithoutMaxPax() throws Exception {
+        String body = JsonPath.parse(request("A11-NO-MAX-001", 11)).set("$.defaultMaxPax", null).jsonString();
+        String response = mockMvc.perform(withCsrf(mockMvc, post("/api/admin/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        Number id = JsonPath.read(response, "$.data.id");
+
+        assertThat(jdbc.queryForMap("select default_min_pax, default_max_pax from travel_product where id = ?",
+                id.longValue()))
+                .containsEntry("default_min_pax", 6)
+                .containsEntry("default_max_pax", null);
+        mockMvc.perform(get("/api/admin/products/{id}", id.longValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.defaultMinPax").value(6))
+                .andExpect(jsonPath("$.data.defaultMaxPax").value(nullValue()));
+    }
+
     @WithLoginAdmin
     @ParameterizedTest(name = "{0} 입력 오류에 입력칸 이름이 포함된다")
-    @CsvSource(value = {"categoryId, 999", "defaultMaxPax, 5", "depositAmount, NONE"}, nullValues = "NONE")
+    @CsvSource(value = {"categoryId, 999", "defaultMaxPax, 5", "defaultMaxPax, 0", "depositAmount, NONE"},
+            nullValues = "NONE")
     void invalidRegistrationField(String field, Integer value) throws Exception {
         String invalidRequest = JsonPath.parse(request("A11-INVALID-001", 11))
                 .set("$." + field, value)
