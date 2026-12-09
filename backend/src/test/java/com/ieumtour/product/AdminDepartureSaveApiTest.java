@@ -240,6 +240,17 @@ class AdminDepartureSaveApiTest {
     }
 
     @Test
+    @DisplayName("수정의 본문 칸 오류도 본문 칸 이름으로 나간다 — 주소 번호에 @Positive가 있어도 request가 아니다(#188)")
+    void updateFieldName() throws Exception {
+        update(1011, JsonPath.parse(edit("$.maxPax", 18)).delete("$.minPax").jsonString())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("minPax")));
+        update(1011, edit("$.prices[0].price", -1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("prices[0].price")));
+    }
+
+    @Test
     @DisplayName("수정이 커밋되기 전에 같은 출발건에 좌석을 잡으면 기다렸다가 잡는다 — 수정이 예약 인원을 옛 값으로 덮지 않는다")
     void updateWhileOccupying() throws Exception {
         AdminDepartureSaveRequest request =
