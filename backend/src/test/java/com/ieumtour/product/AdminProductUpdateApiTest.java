@@ -114,6 +114,26 @@ class AdminProductUpdateApiTest {
     }
 
     @Test
+    @DisplayName("기본 최대 인원을 비우는 수정은 저장하고, 다시 넣을 때 최소 인원보다 작으면 400이고 바꾸지 않는다")
+    void clearMaxPax() throws Exception {
+        String cleared = JsonPath.parse(request("JJ-105", "DRAFT")).set("$.defaultMaxPax", null).jsonString();
+        save(105, cleared).andExpect(status().isOk());
+        assertThat(jdbc.queryForMap("select default_min_pax, default_max_pax from travel_product where id = 105"))
+                .containsEntry("default_min_pax", 6)
+                .containsEntry("default_max_pax", null);
+        mockMvc.perform(get("/api/admin/products/105"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.defaultMaxPax").value(nullValue()));
+
+        String tooSmall = JsonPath.parse(request("JJ-105", "DRAFT")).set("$.defaultMaxPax", 5).jsonString();
+        save(105, tooSmall)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("defaultMaxPax")));
+        assertThat(jdbc.queryForObject("select default_max_pax from travel_product where id = 105", Integer.class))
+                .isNull();
+    }
+
+    @Test
     @DisplayName("판매상태를 바꾸는 요청은 첫 주 기본정보 수정 범위에서 저장하지 않는다")
     void preserveStatus() throws Exception {
         save(101, request("JJ-101", "STOPPED"))

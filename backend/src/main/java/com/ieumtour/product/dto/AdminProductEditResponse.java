@@ -18,7 +18,7 @@ public record AdminProductEditResponse(
         int nights,
         int days,
         int defaultMinPax,
-        int defaultMaxPax,
+        Integer defaultMaxPax,
         DepositType depositType,
         Long depositAmount,
         Integer depositRate,
