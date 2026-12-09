@@ -1,30 +1,17 @@
-// C-50 머리글·메뉴, C-51 바닥글 — 고객 화면의 공통 틀
-import { useEffect, useState } from 'react'
+// C-50 머리글·메뉴, C-51 바닥글 — 고객 화면 공통.
+import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { getSiteSettings } from '../api/content.js'
-import { getCategories } from '../api/product.js'
-import { ExternalIcon, MenuIcon, PhoneIcon, SearchIcon } from '../components/Icons.jsx'
+import { getCategories, getProducts } from '../api/product.js'
+import { CustomerDialog } from '../components/CustomerDialog.jsx'
+import { ExternalIcon, SearchIcon } from '../components/Icons.jsx'
 import { Logo } from '../components/Logo.jsx'
 import { PageErrorBoundary } from '../components/PageErrorBoundary.jsx'
 import { PhoneText } from '../components/PhoneText.jsx'
-import { SNS_LABEL, TERMS_TYPE_FOOTER_LABEL } from '../utils/labels.js'
+import { PRODUCT_TYPE_LABEL, SNS_LABEL, TERMS_TYPE_FOOTER_LABEL } from '../utils/labels.js'
+import { linkWith } from '../utils/query.js'
 import styles from './CustomerLayout.module.css'
 
-/*
- * 카테고리 메뉴는 GET /api/categories(상품 영역), 로고·상담 전화·시티투어·바닥글 사업자 정보는 GET /api/site-settings(콘텐츠 영역).
- * 머리글·바닥글은 불러오지 못한 부분만 빼고 그린다 — 화면 전체가 멈추지 않게.
- * 시티투어 메뉴는 우리 상품이 아니라 사이트 설정의 cityTourUrl(기존 시티투어 예약 사이트)로 보낸다. 비어 있으면 메뉴를 그리지 않는다.
- * 하위 카테고리는 PC 머리글에 펼치지 않는다 — 상품 목록 화면의 칸에서 고른다(docs/ui/customer.md C-50). 휴대폰 메뉴에는 보인다.
- */
-
-/** 머리글 위 띠의 고객 메뉴(PC) */
-const TOP_LINKS = [
-  { to: '/reservations/lookup', label: '예약 조회' },
-  { to: '/notices', label: '공지사항' },
-  { to: '/faq', label: '자주 묻는 질문' },
-]
-
-/** 바닥글의 약관·안내 링크. 약관·방침(C-41)은 ?type= 으로 종류를 고른다 */
 const FOOTER_LINKS = [
   { to: '/terms?type=SERVICE', label: TERMS_TYPE_FOOTER_LABEL.SERVICE },
   { to: '/terms?type=PRIVACY_POLICY', label: TERMS_TYPE_FOOTER_LABEL.PRIVACY_POLICY, strong: true },
@@ -34,302 +21,157 @@ const FOOTER_LINKS = [
   { to: '/faq', label: '자주 묻는 질문' },
   { to: '/support', label: '상담 안내' },
 ]
+const TYPES = ['FREE', 'PACKAGE', 'ACTIVITY']
+const POPULAR = ['제주', '오사카', '요트', '다낭', '경주']
 
-// 고객 화면의 틀: 머리글 + 화면(Outlet) + 바닥글
+// 공통에서 읽은 카테고리·사이트 설정은 메인에도 전달한다.
 function CustomerLayout() {
-  const [categories, setCategories] = useState([])
-  // 사이트 설정: undefined = 불러오는 중, null = 불러오지 못함
-  const [settings, setSettings] = useState(undefined)
+  const [categories, setCategories] = useState(null)
+  const [categoryError, setCategoryError] = useState(null)
+  const [settings, setSettings] = useState(null)
   const { pathname } = useLocation()
 
-  // 카테고리 메뉴. 불러오지 못하면 메뉴만 비우고 화면은 그대로 보인다.
   useEffect(() => {
-    let ignore = false
-    getCategories()
-      .then((data) => {
-        if (!ignore) setCategories(data)
-      })
-      .catch(() => {})
-    return () => {
-      ignore = true
-    }
+    let active = true
+    getCategories().then(
+      (data) => { if (active) setCategories(data) },
+      (error) => { if (active) setCategoryError(error) },
+    )
+    getSiteSettings().then((data) => { if (active) setSettings(data) }).catch(() => {})
+    return () => { active = false }
   }, [])
 
-  // 사이트 설정(로고·상담 전화·시티투어·사업자 정보). 불러오지 못하면 그 줄들만 뺀다.
-  useEffect(() => {
-    let ignore = false
-    getSiteSettings()
-      .then((data) => {
-        if (!ignore) setSettings(data)
-      })
-      .catch(() => {
-        if (!ignore) setSettings(null)
-      })
-    return () => {
-      ignore = true
-    }
-  }, [])
-
-  // 다른 화면으로 가면 맨 위에서 보인다(같은 화면 안에서 조건만 바꿀 때는 그 자리에 둔다).
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname])
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 
   return (
     <div className={styles.page}>
-      <a href="#main-content" className={styles.skipLink}>
-        본문 바로가기
-      </a>
-      <SiteHeader categories={categories} settings={settings} />
+      <a href="#main-content" className={styles.skipLink}>본문 바로가기</a>
+      <SiteHeader settings={settings} />
       <main id="main-content" tabIndex={-1} className={styles.main}>
-        <PageErrorBoundary resetKey={pathname}>
-          <Outlet />
-        </PageErrorBoundary>
+        <PageErrorBoundary resetKey={pathname}><Outlet context={{ categories, categoryError, settings }} /></PageErrorBoundary>
       </main>
-      {/* 메인은 살구빛 바탕이 바닥글에 바로 닿게 위 여백을 없앤다 */}
-      <SiteFooter settings={settings} flush={pathname === '/'} />
+      <SiteFooter settings={settings} home={pathname === '/'} />
     </div>
   )
 }
 
-// 머리글(C-50): 상담 띠(PC) · 로고 · 카테고리 메뉴 · 검색창 · 좁은 화면의 메뉴 단추
-function SiteHeader({ categories, settings }) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const cityTourUrl = settings?.cityTourUrl
-  const phone = settings?.phone
-
+// 상품 유형을 먼저 보여 주고 현재 사이트 설정의 시티투어를 연결한다.
+function SiteHeader({ settings }) {
+  const [open, setOpen] = useState(false)
+  const opener = useRef(null)
+  const [params] = useSearchParams()
+  function dismiss() {
+    setOpen(false)
+    requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }))
+  }
   return (
     <header className={styles.header}>
-      {/* 고객 메뉴(예약 조회·공지·FAQ)는 늘 보인다 — PC 에서는 예약 조회로 가는 길이 여기뿐이다.
-          상담 전화는 사이트 설정에 있을 때만(불러오는 중·실패·값 없음이면 그 자리만 비운다) */}
-      <div className={styles.topBar}>
-        <div className={`${styles.inner} ${styles.topBarInner}`}>
-          {phone && (
-            <p className={styles.topPhone}>
-              <PhoneIcon size={14} />
-              <span>
-                상담 <PhoneText value={phone} />
-                {settings.businessHours && ` · ${settings.businessHours}`}
-              </span>
-            </p>
-          )}
-          <nav aria-label="고객 메뉴" className={styles.topLinks}>
-            {TOP_LINKS.map((link) => (
-              <Link key={link.to} to={link.to}>
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      </div>
-      {/* 최상위 카테고리가 많아 한 줄에 다 들어가지 않으면 메뉴가 둘째 줄로 내려간다(높이를 막지 않는다) */}
       <div className={`${styles.inner} ${styles.mainBar}`}>
         <Logo name={settings?.companyName ?? '이음여행'} imageUrl={settings?.logoUrl} />
-        <nav aria-label="상품 메뉴" className={styles.categoryNav}>
-          <ul>
-            {categories.map((category) => (
-              <li key={category.id}>
-                {/* 긴 이름은 한 줄로 두고 줄여 보인다 — 전체 이름은 title 로 */}
-                <Link to={`/products?categoryId=${category.id}`} title={category.name} className={styles.categoryLink}>
-                  {category.name}
-                </Link>
-              </li>
-            ))}
-            {cityTourUrl && (
-              <li>
-                <a href={cityTourUrl} target="_blank" rel="noopener noreferrer" className={styles.cityTourLink}>
-                  시티투어
-                  <ExternalIcon />
-                  <span className="sr-only">(새 창, 시티투어 예약 사이트)</span>
-                </a>
-              </li>
-            )}
-          </ul>
+        <nav aria-label="상품 메뉴" className={styles.productNav}>
+          {TYPES.map((type) => <Link key={type} to={`/products?productType=${type}`}>{PRODUCT_TYPE_LABEL[type]}</Link>)}
+          {settings?.cityTourUrl && <a href={settings.cityTourUrl} target="_blank" rel="noopener noreferrer">시티투어 <ExternalIcon size={14} /><span className="sr-only">(새 창)</span></a>}
         </nav>
-        <SearchForm id="q-header" className={styles.headerSearch} />
-        <div className={styles.menuArea}>
-          <button
-            type="button"
-            className={styles.menuButton}
-            aria-expanded={menuOpen}
-            aria-controls="mobile-menu"
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <MenuIcon />
-            <span className="sr-only">{menuOpen ? '메뉴 닫기' : '메뉴 열기'}</span>
-          </button>
-          {menuOpen && (
-            // 좁은 화면의 메뉴. 안의 링크를 누르면 닫는다.
-            <div
-              id="mobile-menu"
-              className={styles.mobileMenu}
-              onClick={(event) => {
-                if (event.target.closest('a')) setMenuOpen(false)
-              }}
-            >
-              <SearchForm id="q-menu" onSearch={() => setMenuOpen(false)} />
-              <nav aria-label="상품 메뉴" className={styles.mobileNav}>
-                {categories.map((category) => (
-                  <div key={category.id}>
-                    <Link to={`/products?categoryId=${category.id}`} className={styles.mobileTop}>
-                      {category.name}
-                    </Link>
-                    {category.children.length > 0 && (
-                      <ul className={styles.mobileChildren}>
-                        {category.children.map((child) => (
-                          <li key={child.id}>
-                            <Link to={`/products?categoryId=${child.id}`}>{child.name}</Link>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ))}
-                <div className={styles.mobileLinks}>
-                  {cityTourUrl && (
-                    <a href={cityTourUrl} target="_blank" rel="noopener noreferrer" className={styles.withIcon}>
-                      시티투어 <ExternalIcon />
-                      <span className="sr-only">(새 창, 시티투어 예약 사이트)</span>
-                    </a>
-                  )}
-                  {TOP_LINKS.map((link) => (
-                    <Link key={link.to} to={link.to}>
-                      {link.label}
-                    </Link>
-                  ))}
-                  {phone && (
-                    <a href={`tel:${phone}`}>
-                      상담 <PhoneText value={phone} />
-                    </a>
-                  )}
-                </div>
-              </nav>
-            </div>
-          )}
-        </div>
+        <nav aria-label="고객 메뉴" className={styles.utility}>
+          <Link to="/reservations/lookup">예약 조회</Link><Link to="/support">고객센터</Link>
+        </nav>
+        <button type="button" ref={opener} className={styles.headerSearch} aria-haspopup="dialog" onClick={() => setOpen(true)}><SearchIcon size={17} />상품 검색</button>
       </div>
+      {open && <HeaderSearch initial={params.get('q') ?? ''} onDismiss={dismiss} />}
     </header>
   )
 }
 
-// 상품 검색(C-03): 검색어를 넣으면 /products?q=검색어 로 간다
-function SearchForm({ id, className = '', onSearch }) {
+// 공개 키워드 검색을 짧게 기다렸다 호출하고, 이전 입력의 응답을 무시한다.
+function HeaderSearch({ initial, onDismiss }) {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const current = searchParams.get('q') ?? ''
+  const [query, setQuery] = useState(initial)
+  const [result, setResult] = useState(null)
+  const [index, setIndex] = useState(-1)
+  const q = query.trim()
+  const options = result?.q === q ? result.items : []
+  const active = options[index]
+  useEffect(() => {
+    if (q.length < 2) return
+    let current = true
+    const delay = window.setTimeout(() => {
+      getProducts({ q, size: 6 }).then(
+        (data) => { if (current) setResult({ q, items: data.content }) },
+        () => { if (current) setResult({ q, items: [] }) },
+      )
+    }, 180)
+    return () => { current = false; window.clearTimeout(delay) }
+  }, [q])
 
-  // 찾기를 누르면 검색 결과(상품 목록) 화면으로
-  function handleSubmit(event) {
-    event.preventDefault()
-    const q = new FormData(event.currentTarget).get('q').trim()
-    navigate(q ? `/products?q=${encodeURIComponent(q)}` : '/products')
-    onSearch?.()
+  function go(keyword, item) {
+    onDismiss()
+    navigate(item ? `/products/${item.id}` : linkWith('/products', new URLSearchParams(), { q: keyword }))
   }
 
   return (
-    <form role="search" className={`${styles.search} ${className}`} onSubmit={handleSubmit}>
-      <label className="sr-only" htmlFor={id}>
-        상품 검색
-      </label>
-      {/* key: 주소의 검색어가 바뀌면 입력 칸도 그 값으로 새로 그린다 */}
-      <input
-        key={current}
-        id={id}
-        name="q"
-        type="search"
-        defaultValue={current}
-        placeholder="지역·상품명·상품코드 검색"
-      />
-      <button type="submit" aria-label="검색">
-        <SearchIcon size={16} />
-      </button>
-    </form>
+    <CustomerDialog title="어디로 떠나고 싶으세요?" onDismiss={onDismiss}>
+      <form role="search" className={styles.searchForm} onSubmit={(event) => { event.preventDefault(); go(q, active) }}>
+        <label htmlFor="header-keyword" className="sr-only">지역·상품명·상품코드</label>
+        <input id="header-keyword" type="search" role="combobox" data-initial-focus autoComplete="off" value={query}
+          placeholder="지역·상품명·상품코드" aria-expanded={options.length > 0} aria-autocomplete="list"
+          aria-controls="header-suggestions" aria-activedescendant={active ? `header-option-${active.id}` : undefined}
+          onChange={(event) => { setQuery(event.target.value); setIndex(-1) }}
+          onKeyDown={(event) => {
+            if (!options.length || event.nativeEvent.isComposing || !['ArrowDown', 'ArrowUp'].includes(event.key)) return
+            event.preventDefault()
+            const down = event.key === 'ArrowDown'
+            setIndex((current) => current < 0 ? (down ? 0 : options.length - 1) : (current + (down ? 1 : -1) + options.length) % options.length)
+          }} />
+        <button type="submit">검색</button>
+      </form>
+      <ul id="header-suggestions" role="listbox" aria-label="자동완성" hidden={!options.length} className={styles.suggestions}>
+        {options.map((item, i) => <li key={item.id} id={`header-option-${item.id}`} role="option" aria-selected={i === index}>
+          <button tabIndex={-1} type="button" onClick={() => go(q, item)}>{item.name}<small>{item.productCode}</small></button>
+        </li>)}
+      </ul>
+      {!q && <div className={styles.popular}><h3>인기 검색어</h3><div>{POPULAR.map((word) => <button type="button" key={word} onClick={() => go(word)}>{word}</button>)}</div></div>}
+    </CustomerDialog>
   )
 }
 
-// 바닥글(C-51): 약관·안내 링크 · 사업자 정보 · 상담·입금 계좌 · 관련 링크·SNS. 비어 있는 설정은 그 줄째 뺀다(명세).
-function SiteFooter({ settings, flush }) {
-  // 사업자 정보는 표시 의무가 있는 값이라 비어 있는 줄만 빼고 모두 싣는다(docs/api/content.md)
-  const business = settings
-    ? [
-        ['상호', settings.companyName],
-        ['대표', settings.ceoName],
-        ['사업자등록번호', settings.businessNo],
-        ['관광사업자 등록번호', settings.tourismBusinessNo],
-        ['통신판매업 신고번호', settings.mailOrderBusinessNo],
-        ['주소', settings.address],
-        ['보증보험', settings.guaranteeInsurance],
-      ].filter(([, value]) => Boolean(value))
-    : []
-  const hasContact = Boolean(settings?.phone || settings?.businessHours || settings?.email)
-  const hasLinks = Boolean(settings && (settings.relatedLinks.length > 0 || settings.snsLinks.length > 0))
+// 사업자와 상담 정보를 각각 한 줄로 배치한다. 좁은 화면에서는 자연스럽게 줄을 넘긴다.
+function SiteFooter({ settings, home }) {
+  const bank = settings?.bankAccount
+  const business = [
+    ['상호', settings?.companyName], ['대표', settings?.ceoName], ['사업자등록번호', settings?.businessNo],
+    ['관광사업자 등록번호', settings?.tourismBusinessNo], ['통신판매업 신고번호', settings?.mailOrderBusinessNo],
+    ['주소', settings?.address], ['보증보험', settings?.guaranteeInsurance],
+  ]
+  const contact = [
+    ['상담', settings?.phone && <a href={`tel:${settings.phone}`}><PhoneText value={settings.phone} /></a>],
+    ['운영 시간', settings?.businessHours], ['이메일', settings?.email],
+    ['입금 계좌', bank && `${bank.bankName} ${bank.accountNo} · 예금주 ${bank.accountHolder}`],
+  ]
+  const related = settings?.relatedLinks ?? []
+  const social = (settings?.snsLinks ?? []).filter(({ type }) => !['INSTAGRAM', 'BLOG'].includes(type))
 
   return (
-    <footer className={`${styles.footer} ${flush ? styles.footerFlush : ''}`}>
+    <footer className={`${styles.footer} ${home ? styles.homeFooter : ''}`}>
       <div className={styles.inner}>
         <nav aria-label="약관·안내" className={styles.footerLinks}>
-          {FOOTER_LINKS.map((link) => (
-            <Link key={link.to} to={link.to} className={link.strong ? styles.strong : undefined}>
-              {link.label}
-            </Link>
-          ))}
+          {FOOTER_LINKS.map(({ to, label, strong }) => <Link key={to} to={to} className={strong ? styles.strong : undefined}>{label}</Link>)}
         </nav>
-
-        {settings && (
-          <div className={styles.footerInfo}>
-            {/* 이름표 칸은 많아야 40% — 긴 주소·번호가 와도 이름표가 눌리거나 값이 칸을 넘지 않는다 */}
-            <dl className={styles.business}>
-              {business.map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className={styles.footerContact}>
-              {hasContact && (
-                <div>
-                  <p className={styles.footerLabel}>상담</p>
-                  {settings.phone && (
-                    <a href={`tel:${settings.phone}`} className={`${styles.footerPhone} num`}>
-                      <PhoneText value={settings.phone} />
-                    </a>
-                  )}
-                  {settings.businessHours && <p className={styles.small}>{settings.businessHours}</p>}
-                  {settings.email && <p className={styles.small}>{settings.email}</p>}
-                </div>
-              )}
-              {settings.bankAccount && (
-                <div>
-                  <p className={styles.footerLabel}>입금 계좌</p>
-                  <p className={styles.footerAccount}>
-                    {settings.bankAccount.bankName} {settings.bankAccount.accountNo}
-                  </p>
-                  <p className={styles.small}>예금주 {settings.bankAccount.accountHolder}</p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {hasLinks && (
-          <div className={styles.footerRelated}>
-            {settings.relatedLinks.map((link) => (
-              <a key={link.url + link.name} href={link.url} target="_blank" rel="noopener noreferrer">
-                {link.name}
-              </a>
-            ))}
-            {settings.snsLinks.map((link) => (
-              <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className={styles.sns}>
-                {SNS_LABEL[link.type]}
-              </a>
-            ))}
-          </div>
-        )}
+        <FooterRow entries={business} />
+        <FooterRow entries={contact} />
+        {(related.length > 0 || social.length > 0) && <div className={styles.related}>
+          {related.map(({ url, name }) => <a key={url + name} href={url} target="_blank" rel="noopener noreferrer">{name}</a>)}
+          {social.map(({ url, type }) => <a key={url + type} href={url} target="_blank" rel="noopener noreferrer">{SNS_LABEL[type]}</a>)}
+        </div>}
         <p className={styles.copyright}>© {settings?.companyName ?? '이음여행'}</p>
       </div>
     </footer>
   )
+}
+
+// 등록되지 않은 운영 정보는 빈 라벨을 그리지 않는다.
+function FooterRow({ entries }) {
+  const shown = entries.filter(([, value]) => Boolean(value))
+  return shown.length ? <dl className={styles.footerRow}>{shown.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : null
 }
 
 export { CustomerLayout }
