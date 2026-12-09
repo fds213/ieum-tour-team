@@ -8,6 +8,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -55,16 +58,44 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return invalidInput(fieldErrors, headers, status);
     }
 
-    /** 주소·쿼리 값 검사 실패: {@code @RequestParam @Min(1) int page} 같은 경우. */
+    /**
+     * 주소·쿼리 값 검사 실패: {@code @RequestParam @Min(1) int page} 같은 경우.
+     *
+     * <p>주소·쿼리 값에 검사가 붙은 메서드({@code @PathVariable @Positive long id})는 {@code @Valid @RequestBody} 본문
+     * 검사 실패도 이 예외로 함께 온다(Spring 6.1부터). 본문처럼 칸이 있는 값({@link ParameterErrors})은 본문의 칸 이름
+     * ({@code minPax}, {@code prices[0].price})으로, 본문 객체 전체에 걸린 오류와 주소·쿼리 값은 파라미터 이름
+     * ({@code request}, {@code id})으로 담는다(이슈 #188).
+     */
     @Override
     protected ResponseEntity<Object> handleHandlerMethodValidationException(
             HandlerMethodValidationException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         List<FieldErrorDetail> fieldErrors = ex.getParameterValidationResults().stream()
-                .flatMap(result -> result.getResolvableErrors().stream()
-                        .map(error -> new FieldErrorDetail(
-                                result.getMethodParameter().getParameterName(), error.getDefaultMessage())))
+                .flatMap(result -> {
+                    String parameterName = result.getMethodParameter().getParameterName();
+                    if (result instanceof ParameterErrors errors) {
+                        String prefix = elementPrefix(result);
+                        return errors.getAllErrors().stream()
+                                .map(error -> new FieldErrorDetail(
+                                        error instanceof FieldError fieldError
+                                                ? prefix + fieldError.getField()
+                                                : parameterName,
+                                        error.getDefaultMessage()));
+                    }
+                    return result.getResolvableErrors().stream()
+                            .map(error -> new FieldErrorDetail(parameterName, error.getDefaultMessage()));
+                })
                 .toList();
         return invalidInput(fieldErrors, headers, status);
+    }
+
+    /** 본문이 목록 그 자체({@code List<항목>})면 칸 이름 앞에 몇 번째 항목인지({@code [1].})를 붙인다. */
+    private String elementPrefix(ParameterValidationResult result) {
+        Integer index = result.getContainerIndex();
+        Object key = result.getContainerKey();
+        if (index != null) {
+            return "[" + index + "].";
+        }
+        return key != null ? "[" + key + "]." : "";
     }
 
     /** 위에서 따로 다루지 않은 Spring MVC 오류는 모두 여기를 거친다. 모양만 공통 형식으로 바꾼다. */
