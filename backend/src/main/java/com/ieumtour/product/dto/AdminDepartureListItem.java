@@ -16,8 +16,8 @@ public record AdminDepartureListItem(
         DepartureStatus status,
         int reservedPax,
         int minPax,
-        int maxPax,
-        int remainingPax,
+        Integer maxPax,
+        Integer remainingPax,
         boolean bookable,
         long adultPrice,
         OffsetDateTime bookingDeadline) {}

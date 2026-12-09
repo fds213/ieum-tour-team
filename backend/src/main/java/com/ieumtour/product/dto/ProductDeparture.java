@@ -19,7 +19,7 @@ public record ProductDeparture(
         String departurePlace,
         String flightInfo,
         DepartureStatus status,
-        int remainingPax,
+        Integer remainingPax,
         boolean bookable,
         OffsetDateTime bookingDeadline,
         List<DeparturePriceResponse> prices) {}

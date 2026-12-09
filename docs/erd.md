@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -43,6 +43,7 @@
 | PRODUCT_ITINERARY | MVP | 일차별 일정 | C-04, A-14 |
 | TRAVEL_DEPARTURE | MVP | 출발건(출발일·회차) | C-04, A-20–A-24 |
 | DEPARTURE_PRICE | MVP | 출발건 × 연령 구분 가격 | C-04, A-21 |
+| PRODUCT_DRAFT | MVP | 상품 임시저장(등록 전 A-11 기본정보) | A-11 · product.md |
 | RESERVATION | MVP | 예약 | C-10–C-14, A-30–A-34 · [reservation.md](api/reservation.md) |
 | RESERVATION_TRAVELER | MVP | 여행자 | C-10, C-13, A-23, A-31 |
 | PAYMENT | MVP | 입금 기록(예약금·잔금 각각 한 행) | C-13, A-32 |
@@ -88,6 +89,8 @@ erDiagram
     TRAVEL_PRODUCT ||--o{ PRODUCT_ITINERARY : has
     TRAVEL_PRODUCT ||--o{ TRAVEL_DEPARTURE : "sold as"
     TRAVEL_DEPARTURE ||--|{ DEPARTURE_PRICE : priced
+    CATEGORY |o--o{ PRODUCT_DRAFT : "drafted in"
+    TRAVEL_PRODUCT |o--o| PRODUCT_DRAFT : "registered from"
     TRAVEL_DEPARTURE ||--o{ RESERVATION : receives
     RESERVATION ||--|{ RESERVATION_TRAVELER : includes
     RESERVATION ||--o{ PAYMENT : "paid by"
@@ -207,6 +210,13 @@ erDiagram
         bigint reservation_id FK
         bigint terms_id FK
         datetime agreed_at
+    }
+    PRODUCT_DRAFT {
+        bigint id PK
+        bigint category_id FK "nullable, set null"
+        string product_code "nullable"
+        string name "nullable"
+        bigint product_id FK,UK "nullable"
     }
 ```
 
@@ -507,6 +517,11 @@ erDiagram
 | pinned | 참/거짓 | ✓ | 상단고정 |
 | visible | 참/거짓 | ✓ | 숨긴 공지는 고객에게 없는 것과 같다(404) |
 | created_at | 일시 | ✓ | 등록 시각. 상단고정 다음 정렬 기준 |
+| updated_at | 일시 | ✓ | 수정 시각 |
+| created_by, updated_by | 관리자 FK | | 작성·수정 관리자([3.21](#321-admin_user-mvp)). 개발·시험 데이터는 비울 수 있다 |
+
+- [11_notice_table.sql](../db/11_notice_table.sql)에서 만든다. 제목은 200자까지다.
+- 고객 목록(C-30)과 메인(C-01, 최대 5개)은 보이는 공지만 `pinned DESC, created_at DESC, id DESC` 순으로 읽는다(등록 시각이 같으면 번호 큰 것 먼저). 이 순서의 부분 색인(`WHERE visible`)을 둔다.
 
 ### 3.18 FAQ (MVP)
 
@@ -574,6 +589,20 @@ erDiagram
 | INQUIRY | P2 | type(`QUOTE`), member_id(비울 수 있음), name, phone, email, pax, preferred_date(글), budget(글), content, answer, status | 단체 견적 문의(C-34). 1:1 문의는 카카오톡 채널로 받아 표를 두지 않는다(C-32, A-43 보류) |
 | BANNER | P2 | image_url, link_url, start_at, end_at, display_order, visible | MVP는 메인 고정 이미지 |
 | WAITLIST | P2 | departure_id, name, phone, pax, status | 대기예약 |
+
+### 3.23 PRODUCT_DRAFT (MVP) — 상품 임시저장
+
+| 칸 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| product_code ~ display_order | TRAVEL_PRODUCT(3.2)의 A-11 기본정보 칸과 같다 | | 모두 비울 수 있다. 상세내용·이미지·일정은 등록한 뒤에 쓰므로 두지 않는다 |
+| status | 코드 | | 등록할 때 고를 판매상태 `DRAFT`·`ON_SALE` |
+| product_id | FK → TRAVEL_PRODUCT, UK | | 등록에 성공하면 만든 상품. 비어 있으면 등록 전 |
+
+- [12_product_draft.sql](../db/12_product_draft.sql)에서 만든다. 칸의 타입·길이는 그 스크립트가 원본이다(#155 1절). 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`도 둔다.
+- 칸 하나만 보는 검사(코드 값·범위)만 둔다. 최소 ≤ 최대 인원, 예약금 방식과 금액의 짝 같은 칸끼리 검사는 등록할 때 서버가 한다 — 예약금 방식만 골라 둔 임시저장도 저장되게.
+- `product_code`는 유일 제약이 없다. 겹치는지는 등록할 때 `TRAVEL_PRODUCT`의 유일 제약이 본다.
+- `category_id`는 `ON DELETE SET NULL`이다. 임시저장은 운영 데이터(5.3)가 아니라 카테고리를 지울 때 막지 않고 칸만 비운다. 이 칸에 색인을 둔다.
+- `product_id`의 유일 제약은 상품 하나를 임시저장 둘이 가리키지 않게 한다. 임시저장 하나로 상품이 둘 생기지 않게 하는 것은 등록·덮어쓰기·버리기가 이 행을 잠가 읽는 서버 쪽이다(#155 3절).
 
 ## 4. 다국어 — 번역 표 (P2)
 
