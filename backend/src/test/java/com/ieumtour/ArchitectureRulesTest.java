@@ -3,9 +3,14 @@ package com.ieumtour;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ieumtour.product.entity.Departure;
+import com.ieumtour.product.service.DepartureSeatService;
+import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -21,8 +26,8 @@ import org.springframework.stereotype.Controller;
 
 /**
  * AGENTS.md 「수정 범위」·「핵심 로직」의 의존 규칙을 서버 코드(시험 코드는 넣지 않음)에서 확인한다.
- * 실패하면 메시지의 because 뒤에 무엇을 어겼고 어떻게 고치는지 적혀 있고, 그 아래 줄마다 어긴 곳이 나온다
- * (부른 곳은 파일:줄이 나온다. 줄이 0이면 필드·매개변수·선언이라 메시지에 나온 클래스·메서드·필드 이름으로 찾는다).
+ * 실패 메시지에는 무엇을 어겼고 어떻게 고치는지 적혀 있다. 호출한 곳은 파일과 줄로 찾고,
+ * 필드·매개변수·선언처럼 줄이 0인 곳은 메시지에 나온 클래스·메서드·필드 이름으로 찾는다.
  */
 class ArchitectureRulesTest {
 
@@ -70,6 +75,20 @@ class ArchitectureRulesTest {
                         + "repository·controller 패키지에 있으면 그 영역 담당에게 요청합니다(이름·입력·반환값을 정리하고, 반환 타입은 dto 패키지로). "
                         + "다른 영역의 표를 조회에서 읽는 것(엔티티 연관·JOIN)은 됩니다(AGENTS.md 「수정 범위」)")
                 .check(classes);
+    }
+
+    @ParameterizedTest(name = "Departure.{0}(int)는 DepartureSeatService에서만 쓴다", quoteTextArguments = false)
+    @ValueSource(strings = {"occupy", "release"})
+    void onlySeatServiceChangesReservedPax(String methodName) {
+        JavaMethod seatMethod = classes.get(Departure.class).tryGetMethod(methodName, int.class)
+                .orElseThrow(() -> new AssertionError("Departure." + methodName
+                        + "(int)를 찾지 못했습니다. 좌석 메서드를 바꿨다면 이 시험의 이름과 매개변수도 맞춰 주세요."));
+
+        assertThat(seatMethod.getAccessesToSelf().stream()
+                .filter(access -> !access.getOriginOwner().isEquivalentTo(DepartureSeatService.class))
+                .map(JavaAccess::getDescription))
+                .as("Departure.%s(int)는 DepartureSeatService에서만 쓸 수 있습니다. 좌석을 잡거나 풀 때는 이 서비스의 메서드를 불러 주세요.", methodName)
+                .isEmpty();
     }
 
     // @Transactional은 붙인 클래스·메서드(인터페이스 포함)가 선언된 패키지로 본다. service 패키지 안의 다른 역할 클래스는 가리지 않는다.

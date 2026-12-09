@@ -62,12 +62,9 @@ public class Departure extends BaseTimeEntity {
     @Column(name = "min_pax")
     private int minPax;
 
+    /** 비우면(null) 인원 제한 없음 — 마감일시까지 계속 받는다(#110). 표의 naver_quota 칸은 쓰지 않는다 [가정] */
     @Column(name = "max_pax")
-    private int maxPax;
-
-    /** 네이버에 따로 파는 몫. 홈페이지 몫 = maxPax − naverQuota (erd.md 3.5) */
-    @Column(name = "naver_quota")
-    private int naverQuota;
+    private Integer maxPax;
 
     @Column(name = "reserved_pax")
     private int reservedPax;
@@ -89,9 +86,14 @@ public class Departure extends BaseTimeEntity {
     @Column(name = "updated_by")
     private Long updatedBy;
 
-    /** 남은 자리. 예약 인원이 정원을 넘었으면(오버부킹 [미확정]) 0. */
-    public int remainingPax() {
-        return Math.max(maxPax - reservedPax, 0);
+    /** 남은 자리. 최대 인원이 비었으면 null(제한 없음), 예약 인원이 정원을 넘었으면 0. */
+    public Integer remainingPax() {
+        return maxPax == null ? null : Math.max(maxPax - reservedPax, 0);
+    }
+
+    /** 자리가 seats개 남았는가. 최대 인원이 비었으면 언제나 참. */
+    public boolean hasRoomFor(int seats) {
+        return maxPax == null || maxPax - reservedPax >= seats;
     }
 
     /** 자리를 잡는다 — 예약 인원을 늘린다. 예약할 수 있는지·정원 검사는 {@code DepartureSeatService}가 먼저 한다. */
@@ -134,13 +136,12 @@ public class Departure extends BaseTimeEntity {
         this.flightInfo = info.flightInfo();
         this.minPax = info.minPax();
         this.maxPax = info.maxPax();
-        this.naverQuota = info.naverQuota();
         this.bookingDeadline = info.bookingDeadline();
         this.adminNote = info.adminNote();
         this.updatedBy = adminId;
     }
 
-    /** 등록·수정에서 관리자가 정하는 칸. 기본값(마감일시·네이버 몫)은 Service가 채워 넣는다. */
+    /** 등록·수정에서 관리자가 정하는 칸. 기본값(마감일시)은 Service가 채워 넣는다. maxPax가 null이면 제한 없음. */
     public record Info(
             String departureCode,
             LocalDate departureDate,
@@ -149,8 +150,7 @@ public class Departure extends BaseTimeEntity {
             String departurePlace,
             String flightInfo,
             int minPax,
-            int maxPax,
-            int naverQuota,
+            Integer maxPax,
             Instant bookingDeadline,
             String adminNote) {}
 }

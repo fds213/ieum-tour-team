@@ -29,10 +29,11 @@ public interface DepartureRepository extends JpaRepository<Departure, Long> {
     String VISIBLE = " (d.status in (OPEN, GUARANTEED, CLOSED) and d.departureDate >= :today) ";
 
     /**
-     * 보이는 출발건 중 예약할 수 있는 것: 모객중·출발확정이고, 남은 자리가 있고, 마감 전이다.
+     * 보이는 출발건 중 예약할 수 있는 것: 모객중·출발확정이고, 남은 자리가 있고(최대 인원이 비면 제한 없음), 마감 전이다.
      * 마감일시가 비면 출발일 전날까지(한국 날짜) [가정] — 출발일이 오늘보다 뒤면 된다.
      */
-    String BOOKABLE = " (" + VISIBLE + " and d.status in (OPEN, GUARANTEED) and d.maxPax - d.reservedPax >= 1"
+    String BOOKABLE = " (" + VISIBLE + " and d.status in (OPEN, GUARANTEED)"
+            + " and (d.maxPax is null or d.maxPax - d.reservedPax >= 1)"
             + " and (d.bookingDeadline > :now or (d.bookingDeadline is null and d.departureDate > :today))) ";
 
     /** 출발일 범위를 끝없이 둘 때의 끝 날짜 */

@@ -116,7 +116,6 @@ public class AdminDepartureService {
                 departure.getFlightInfo(),
                 departure.getMinPax(),
                 departure.getMaxPax(),
-                departure.getNaverQuota(),
                 departure.getReservedPax(),
                 departure.remainingPax(),
                 bookable,
@@ -152,7 +151,7 @@ public class AdminDepartureService {
 
     /**
      * 출발일 등록(A-21). 출발건과 가격을 한 트랜잭션에 저장한다 — 하나라도 실패하면 아무것도 남지 않는다.
-     * 마감일시를 비우면 출발 3일 전 23:59:59(한국 시간), 네이버 몫을 비우면 0.
+     * 마감일시를 비우면 출발 3일 전 23:59:59(한국 시간). 최대 인원을 비우면 인원 제한 없음.
      */
     @Transactional
     public AdminDepartureSaveResponse create(AdminDepartureSaveRequest request, long adminId) {
@@ -177,7 +176,8 @@ public class AdminDepartureService {
 
     /**
      * 출발일 수정(A-21). 좌석 메서드와 같은 줄을 저장하므로 잠가 읽는다 — 그사이 바뀐 예약 인원을 옛 값으로 덮지 않게.
-     * 정원은 줄일 때만 예약 인원과 견준다(정원을 넘겨 받은 출발건도 그대로 두거나 늘릴 수 있게). 가격은 통째로 바꾼다.
+     * 정원은 줄일 때만 예약 인원과 견준다(정원을 넘겨 받은 출발건도 그대로 두거나 늘릴 수 있게). 비어 있던(제한 없음) 정원에
+     * 숫자를 넣는 것도 줄이는 것으로 본다(#110 (가)). 정원을 비우는 것은 늘리는 것이라 보지 않는다. 가격은 통째로 바꾼다.
      */
     @Transactional
     public void update(long id, AdminDepartureSaveRequest request, long adminId) {
@@ -196,7 +196,8 @@ public class AdminDepartureService {
         validate(request);
 
         // ④ 정원은 줄일 때만
-        boolean shrinking = request.maxPax() < departure.getMaxPax();
+        boolean shrinking = request.maxPax() != null
+                && (departure.getMaxPax() == null || request.maxPax() < departure.getMaxPax());
         if (shrinking && request.maxPax() < departure.getReservedPax()) {
             throw new BusinessException(ProductErrorCode.DEPARTURE_MAX_PAX_TOO_SMALL);
         }
@@ -218,11 +219,8 @@ public class AdminDepartureService {
         if (request.departureDate().isBefore(LocalDate.now(clock))) {
             throw BusinessException.invalidField("departureDate", "지난 날짜에는 출발건을 만들 수 없습니다.");
         }
-        if (request.maxPax() < request.minPax()) {
+        if (request.maxPax() != null && request.maxPax() < request.minPax()) {
             throw BusinessException.invalidField("maxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
-        }
-        if (request.naverQuota() != null && request.naverQuota() > request.maxPax()) {
-            throw BusinessException.invalidField("naverQuota", "네이버 몫은 최대 인원보다 클 수 없습니다.");
         }
         Instant departureStart = request.departureDate().atStartOfDay(KoreaTime.ZONE).toInstant();
         if (request.bookingDeadline() != null && !request.bookingDeadline().toInstant().isBefore(departureStart)) {
@@ -252,7 +250,6 @@ public class AdminDepartureService {
         Instant deadline = request.bookingDeadline() != null
                 ? request.bookingDeadline().toInstant()
                 : request.departureDate().minusDays(3).atTime(LocalTime.of(23, 59, 59)).atZone(KoreaTime.ZONE).toInstant();
-        int naverQuota = request.naverQuota() != null ? request.naverQuota() : 0;
         return new Departure.Info(
                 request.departureCode(),
                 request.departureDate(),
@@ -262,7 +259,6 @@ public class AdminDepartureService {
                 request.flightInfo(),
                 request.minPax(),
                 request.maxPax(),
-                naverQuota,
                 deadline,
                 request.adminNote());
     }

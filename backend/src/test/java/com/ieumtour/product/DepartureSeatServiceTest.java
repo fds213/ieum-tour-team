@@ -160,6 +160,20 @@ class DepartureSeatServiceTest {
         assertError(() -> inTx(() -> seatService.occupySeats(3007L, 1)), ProductErrorCode.DEPARTURE_NOT_BOOKABLE);
     }
 
+    @Test
+    @DisplayName("최대 인원이 빈 출발건은 인원 제한 없이 잡힌다")
+    void noMaxPax() {
+        inTx(() -> seatService.occupySeats(3009L, 30));
+        assertThat(reservedPax(3009L)).isEqualTo(35);
+    }
+
+    @Test
+    @DisplayName("최대 인원이 빈 출발건도 마감일시가 지나면 DEPARTURE_NOT_BOOKABLE")
+    void noMaxPaxAfterDeadline() {
+        assertError(() -> inTx(() -> seatService.occupySeats(3010L, 1)), ProductErrorCode.DEPARTURE_NOT_BOOKABLE);
+        assertThat(reservedPax(3010L)).isEqualTo(5);
+    }
+
     // ── 관리자 인원 늘리기 occupySeatsByAdmin ──
 
     @Test
@@ -179,9 +193,10 @@ class DepartureSeatServiceTest {
     }
 
     @Test
-    @DisplayName("관리자도 정원은 넘지 못한다")
-    void adminFull() {
-        assertError(() -> inTx(() -> seatService.occupySeatsByAdmin(3003L, 1)), ProductErrorCode.DEPARTURE_FULL);
+    @DisplayName("관리자는 정원을 넘겨서도 자리를 잡는다(#110)")
+    void adminOverCapacity() {
+        inTx(() -> seatService.occupySeatsByAdmin(3003L, 2));
+        assertThat(reservedPax(3003L)).isEqualTo(22);
     }
 
     // ── 자리 풀기 releaseSeats ──

@@ -29,7 +29,7 @@ public class DepartureSeatService {
     private final Clock clock;
     private final EntityManager entityManager;
 
-    /** 손님 신청·관리자 대리 등록 때 자리를 잡는다. 예약받는 중이 아니면 DEPARTURE_NOT_BOOKABLE, 자리가 모자라면 DEPARTURE_FULL. */
+    /** 손님 신청(C-10) 때 자리를 잡는다. 관리자 대리 등록(A-33)은 정원을 넘길 수 있으니 occupySeatsByAdmin을 쓴다. 예약받는 중이 아니면 DEPARTURE_NOT_BOOKABLE, 자리가 모자라면 DEPARTURE_FULL. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void occupySeats(Long departureId, int seats) {
         if (isZero(seats)) {
@@ -42,7 +42,7 @@ public class DepartureSeatService {
         addSeats(departure, seats);
     }
 
-    /** 관리자가 예약 인원을 늘릴 때(A-34) 자리를 잡는다. 마감일시는 보지 않고, 행사취소된 출발건만 막는다. */
+    /** 관리자 대리 등록(A-33)·예약 인원 늘리기(A-34) 때 자리를 잡는다. 마감일시·정원은 보지 않고(정원 넘기기 허용, #110), 행사취소된 출발건만 막는다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void occupySeatsByAdmin(Long departureId, int seats) {
         if (isZero(seats)) {
@@ -52,7 +52,7 @@ public class DepartureSeatService {
         if (departure.getStatus() == DepartureStatus.CANCELLED) {
             throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_BOOKABLE);
         }
-        addSeats(departure, seats);
+        departure.occupy(seats);
     }
 
     /** 예약이 취소완료·예약불가가 되거나 인원이 줄 때 자리를 푼다. 예약 인원보다 많이 풀면 IllegalStateException. */
@@ -83,7 +83,7 @@ public class DepartureSeatService {
     }
 
     /**
-     * 손님이 예약할 수 있는 출발건인가: 모객중·출발확정이고, 출발일이 오늘 이후이고, 마감 전이고, 남은 자리가 1 이상.
+     * 손님이 예약할 수 있는 출발건인가: 모객중·출발확정이고, 출발일이 오늘 이후이고, 마감 전이고, 남은 자리가 1 이상(최대 인원이 비면 제한 없음).
      * {@code DepartureRepository.BOOKABLE}의 출발건 조건과 같다. 상품이 보이는지는 보지 않는다 — 예약 쪽이 상품을 먼저 확인한다.
      * 신청 인원만큼 자리가 있는지는 {@link #addSeats}가 본다(DEPARTURE_FULL).
      */
@@ -96,13 +96,13 @@ public class DepartureSeatService {
         boolean beforeDeadline = departure.getBookingDeadline() != null
                 ? now.isBefore(departure.getBookingDeadline())
                 : today.isBefore(departure.getDepartureDate());
-        boolean hasSeat = departure.remainingPax() >= 1;
+        boolean hasSeat = departure.hasRoomFor(1);
         return openStatus && notDeparted && beforeDeadline && hasSeat;
     }
 
     /** 정원을 검사하고 자리를 더한다. 남은 자리가 모자라면 DEPARTURE_FULL. */
     private void addSeats(Departure departure, int seats) {
-        if (departure.remainingPax() < seats) {
+        if (!departure.hasRoomFor(seats)) {
             throw new BusinessException(ProductErrorCode.DEPARTURE_FULL);
         }
         departure.occupy(seats);
