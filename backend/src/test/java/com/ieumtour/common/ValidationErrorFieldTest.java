@@ -4,6 +4,7 @@ import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_CLASS;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_CLASS;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -35,9 +36,12 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -110,6 +114,59 @@ class ValidationErrorFieldTest {
                 .andExpect(jsonPath("$.error.fieldErrors[*].field", containsInAnyOrder("[0].price", "[2].price")));
     }
 
+    @Test
+    @DisplayName("쿼리 값이 틀리면 요청에 쓴 이름 size로 오류가 나온다")
+    void namedRequestParam() throws Exception {
+        mockMvc.perform(get("/api/admin/validation-sample/size").param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", containsInAnyOrder("size")));
+    }
+
+    @Test
+    @DisplayName("주소 값이 틀리면 주소에 붙인 이름 id로 오류가 나온다")
+    void namedPathVariable() throws Exception {
+        mockMvc.perform(get("/api/admin/validation-sample/{id}", 0))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", containsInAnyOrder("id")));
+    }
+
+    @Test
+    @DisplayName("헤더 값이 틀리면 요청에 쓴 이름 X-Count로 오류가 나온다")
+    void namedRequestHeader() throws Exception {
+        mockMvc.perform(get("/api/admin/validation-sample/count").header("X-Count", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", containsInAnyOrder("X-Count")));
+    }
+
+    @Test
+    @DisplayName("쿼리 이름을 생략하면 자바 파라미터 이름 page로 오류가 나온다")
+    void unnamedRequestParam() throws Exception {
+        mockMvc.perform(get("/api/admin/validation-sample/page").param("page", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", containsInAnyOrder("page")));
+    }
+
+    @Test
+    @DisplayName("헤더 이름을 생략하면 자바 파라미터 이름 count로 오류가 나온다")
+    void unnamedRequestHeader() throws Exception {
+        mockMvc.perform(get("/api/admin/validation-sample/unnamed-header").header("count", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", containsInAnyOrder("count")));
+    }
+
+    @Test
+    @DisplayName("주소·쿼리·헤더·본문이 함께 틀리면 네 칸의 이름이 모두 나온다")
+    void pathQueryHeaderAndBodyErrors() throws Exception {
+        mockMvc.perform(withCsrf(mockMvc, put("/api/admin/validation-sample/{id}/combined", 0)
+                        .param("size", "0")
+                        .header("X-Count", "0")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"price\":-1}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field",
+                        containsInAnyOrder("id", "size", "X-Count", "price")));
+    }
+
     /** 시험용 주소에 본문을 보낸다. */
     private ResultActions save(long id, String body) throws Exception {
         return mockMvc.perform(withCsrf(mockMvc, put("/api/admin/validation-sample/{id}", id)
@@ -131,6 +188,46 @@ class ValidationErrorFieldTest {
         /** 본문이 목록 그 자체인 경우. */
         @PutMapping("/api/admin/validation-sample/{id}/items")
         ApiResponse<Void> saveItems(@PathVariable @Positive long id, @RequestBody List<@Valid SampleItem> items) {
+            return ApiResponse.ok(null);
+        }
+
+        /** 이름을 지정한 쿼리 값을 검사한다. */
+        @GetMapping("/api/admin/validation-sample/size")
+        ApiResponse<Void> size(@RequestParam("size") @Positive int pageSize) {
+            return ApiResponse.ok(null);
+        }
+
+        /** 이름을 지정한 주소 값을 검사한다. */
+        @GetMapping("/api/admin/validation-sample/{id}")
+        ApiResponse<Void> product(@PathVariable("id") @Positive long productId) {
+            return ApiResponse.ok(null);
+        }
+
+        /** 이름을 지정한 헤더 값을 검사한다. */
+        @GetMapping("/api/admin/validation-sample/count")
+        ApiResponse<Void> count(@RequestHeader(name = "X-Count") @Positive int count) {
+            return ApiResponse.ok(null);
+        }
+
+        /** 이름을 생략한 쿼리 값을 검사한다. */
+        @GetMapping("/api/admin/validation-sample/page")
+        ApiResponse<Void> page(@RequestParam @Positive int page) {
+            return ApiResponse.ok(null);
+        }
+
+        /** 이름을 생략한 헤더 값을 검사한다. */
+        @GetMapping("/api/admin/validation-sample/unnamed-header")
+        ApiResponse<Void> unnamedHeader(@RequestHeader @Positive int count) {
+            return ApiResponse.ok(null);
+        }
+
+        /** 한 요청의 주소·쿼리·헤더 값과 본문을 함께 검사한다. */
+        @PutMapping("/api/admin/validation-sample/{id}/combined")
+        ApiResponse<Void> combined(
+                @PathVariable(name = "id") @Positive long productId,
+                @RequestParam(name = "size") @Positive int pageSize,
+                @RequestHeader("X-Count") @Positive int count,
+                @Valid @RequestBody SampleItem item) {
             return ApiResponse.ok(null);
         }
     }
