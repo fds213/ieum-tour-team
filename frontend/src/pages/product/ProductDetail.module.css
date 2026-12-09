@@ -25,7 +25,7 @@
 /* 좁은 화면: 위(그림·요약) → 출발일 → 내용. 넓은 화면: 왼쪽에 그림·요약·내용, 오른쪽에 출발일 */
 /* scroll-margin-top: 휴대폰 아래 띠의 「출발일 고르기」로 옮겨 올 때 위에 붙은 머리글에 가리지 않게 */
 .aside {
-  scroll-margin-top: 5rem;
+  scroll-margin-top: calc(var(--customer-header-height, 4rem) + 1rem);
 }
 .layout {
   display: grid;
@@ -139,16 +139,11 @@
 /* 내용 탭: 위에 붙어 따라오는 차례 + 칸마다 제목 */
 .tabs {
   position: sticky;
-  top: 4rem;
+  top: var(--customer-header-height, 4rem);
   z-index: 10;
   overflow-x: auto;
   border-bottom: 1px solid var(--gray-200);
   background: rgb(255 255 255 / 0.95);
-}
-@media (min-width: 64rem) {
-  .tabs {
-    top: 6rem;
-  }
 }
 .tabs ul {
   display: flex;
@@ -170,7 +165,7 @@
 .section {
   padding: 2rem 0;
   border-bottom: 1px solid var(--gray-100);
-  scroll-margin-top: 8rem;
+  scroll-margin-top: calc(var(--customer-header-height, 4rem) + 4rem);
 }
 .section:last-child {
   border-bottom: 0;
