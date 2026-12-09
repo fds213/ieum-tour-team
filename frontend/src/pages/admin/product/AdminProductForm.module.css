@@ -30,17 +30,48 @@
   padding: 0.55rem 0;
 }
 
-.tabs .current {
-  border-bottom: 2px solid var(--brand-700);
+.tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--gray-600);
+  cursor: pointer;
+}
+
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--brand-700);
   color: var(--brand-800);
   font-weight: 700;
 }
 
-.tabs button {
-  border: 0;
-  background: transparent;
-  color: var(--gray-500);
+.tabs button:disabled {
+  color: var(--gray-400);
   cursor: default;
+}
+
+.tabHint {
+  margin: -0.5rem 0 0;
+  color: var(--gray-600);
+  font-size: 0.8rem;
+}
+
+.panel {
+  display: grid;
+  gap: 1rem;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+/* A-12 상세내용 — 핵심·소개는 한 줄을 다 쓰고, 포함·불포함과 유의사항·취소 규정은 나란히 */
+.detailGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.wide {
+  grid-column: 1 / -1;
 }
 
 .form, .fields, .identity, .details, .cards {
@@ -143,7 +174,7 @@
 }
 
 @media (max-width: 48rem) {
-  .cards {
+  .cards, .detailGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
