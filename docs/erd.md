@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -44,6 +44,8 @@
 | TRAVEL_DEPARTURE | MVP | 출발건(출발일·회차) | C-04, A-20–A-24 |
 | DEPARTURE_PRICE | MVP | 출발건 × 연령 구분 가격 | C-04, A-21 |
 | PRODUCT_DRAFT | MVP | 상품 임시저장(등록 전 A-11 기본정보) | A-11 · product.md |
+| PRODUCT_COLLECTION | MVP | 상품 묶음(추천·이벤트·가성비 등) | C-01, C-02, C-50, A-16 · product.md |
+| PRODUCT_COLLECTION_ITEM | MVP | 묶음에 넣은 상품 | C-01, C-02, A-16 |
 | RESERVATION | MVP | 예약 | C-10–C-14, A-30–A-34 · [reservation.md](api/reservation.md) |
 | RESERVATION_TRAVELER | MVP | 여행자 | C-10, C-13, A-23, A-31 |
 | PAYMENT | MVP | 입금 기록(예약금·잔금 각각 한 행) | C-13, A-32 |
@@ -91,6 +93,8 @@ erDiagram
     TRAVEL_DEPARTURE ||--|{ DEPARTURE_PRICE : priced
     CATEGORY |o--o{ PRODUCT_DRAFT : "drafted in"
     TRAVEL_PRODUCT |o--o| PRODUCT_DRAFT : "registered from"
+    PRODUCT_COLLECTION ||--o{ PRODUCT_COLLECTION_ITEM : contains
+    TRAVEL_PRODUCT ||--o{ PRODUCT_COLLECTION_ITEM : "collected in"
     TRAVEL_DEPARTURE ||--o{ RESERVATION : receives
     RESERVATION ||--|{ RESERVATION_TRAVELER : includes
     RESERVATION ||--o{ PAYMENT : "paid by"
@@ -210,6 +214,18 @@ erDiagram
         bigint reservation_id FK
         bigint terms_id FK
         datetime agreed_at
+    }
+    PRODUCT_COLLECTION {
+        bigint id PK
+        string name
+        int display_order
+        boolean visible
+    }
+    PRODUCT_COLLECTION_ITEM {
+        bigint id PK
+        bigint collection_id FK "cascade"
+        bigint product_id FK
+        int display_order
     }
     PRODUCT_DRAFT {
         bigint id PK
@@ -598,6 +614,30 @@ erDiagram
 - `product_code`는 유일 제약이 없다. 겹치는지는 등록할 때 `TRAVEL_PRODUCT`의 유일 제약이 본다.
 - `category_id`는 `ON DELETE SET NULL`이다. 임시저장은 운영 데이터(5.3)가 아니라 카테고리를 지울 때 막지 않고 칸만 비운다. 이 칸에 색인을 둔다.
 - `product_id`의 유일 제약은 상품 하나를 임시저장 둘이 가리키지 않게 한다. 임시저장 하나로 상품이 둘 생기지 않게 하는 것은 등록·덮어쓰기·버리기가 이 행을 잠가 읽는 서버 쪽이다(#155 3절).
+
+### 3.24 PRODUCT_COLLECTION · PRODUCT_COLLECTION_ITEM (MVP) — 상품 묶음
+
+**PRODUCT_COLLECTION** — 묶음
+
+| 칸 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| name | 문자열 | ✓ | "추천 상품", "이벤트", "가성비" (카테고리 이름과 같은 50자) |
+| display_order | 정수 | ✓ | 메인·메뉴에서의 순서(오름차순, 같으면 `id` 순). 기본 0 |
+| visible | 참/거짓 | ✓ | 숨기면 메인·메뉴·목록에서 빠진다. 기본 참 |
+
+**PRODUCT_COLLECTION_ITEM** — 묶음에 넣은 상품
+
+| 칸 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| collection_id | FK → PRODUCT_COLLECTION | ✓ | 묶음을 지우면 이 행도 지워진다(`ON DELETE CASCADE`) |
+| product_id | FK → TRAVEL_PRODUCT | ✓ | 상품은 지우지 않으므로 삭제 규칙이 없다 |
+| display_order | 정수 | ✓ | 묶음 안의 순서. 저장할 때 보낸 순서대로 1부터 |
+
+- [13_product_collection_table.sql](../db/13_product_collection_table.sql)에서 만든다. 개발용 예시(「추천 상품」 묶음 하나)는 `db/13_product_collection_values_sample.sql`이다(#154 2절).
+- 묶음은 카테고리와 따로 둔다. 상품 하나가 묶음 여럿에 들어가고, 상품 표와 카테고리는 그대로다. 묶음에 넣어도 고객에게는 1장의 「보이는 상품」만 나온다.
+- 묶음 표에는 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`를 둔다. 연결 표는 목록을 통째로 바꾸므로 `created_at`·`created_by`(그 목록을 마지막으로 저장한 때·사람)만 둔다.
+- `(collection_id, product_id)`는 중복할 수 없다. 첫 칸이 `collection_id`라 묶음별로 읽는 색인을 겸한다.
+- `ON DELETE CASCADE`는 묶음이 운영 데이터(5.3)가 아니어서 둔다 — 묶음을 지우면 연결 행만 함께 지우고 상품은 그대로다.
 
 ## 4. 다국어 — 번역 표 (P2)
 
