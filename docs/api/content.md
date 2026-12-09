@@ -85,6 +85,12 @@
 
 **오류**: 별도 요청 오류는 없다. 필수 설정인 `company_name`이 비어 있거나 저장된 링크 목록을 읽을 수 없으면 공통 서버 오류(`500 INTERNAL_ERROR`)를 반환한다.
 
+#### 예약 신청용 국내 상품 전액 결제 기준 금액(서버 내부)
+
+- 예약 검증은 `SiteSettingService.getDomesticFullPaymentLimitAmount()`로 `domestic_full_payment_limit_amount`를 읽는다(#94, #108). 값은 원 단위 정수로 반환하고 금액의 국내 상품 적용과 예약금 허용 판단은 예약 영역에서 한다.
+- 반환형은 `OptionalLong`이다. 설정 행이 없거나 값이 비면 `OptionalLong.empty()`이며, `0`은 설정된 금액으로 돌려준다. 음수·정수가 아닌 값·`bigint` 범위를 벗어난 값은 서버 설정 오류로 처리한다.
+- 이 값은 고객용 `GET /api/site-settings` 응답에서 제외한다.
+
 ### A-49 관리자 사이트 설정 — `GET /api/admin/site-settings`
 
 > **[미확정] 요구사항 수령 전 검토용 초안.** 기존 화면 설계·ERD·공개 API를 기준으로 `GET` 조회와 `PUT` 저장을 나누고 요청 필드와 저장 검증을 정리했다. 요구사항을 받은 뒤 아래 확인 항목을 맞춰 API 계약을 확정한다.
