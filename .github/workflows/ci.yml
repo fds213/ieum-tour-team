@@ -31,7 +31,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # main에 병합된 db/ 스크립트는 고치지 않는다(AGENTS.md 「DB」). 이미 그 스크립트를 돌린 PC의 DB와 어긋나기 때문이다.
-      # PR이 main에 있는 db/ 파일을 고치거나 지우면 실패한다. 새 파일을 더하는 것은 통과한다.
+      # PR이 main에 있는 db/ 파일을 고치거나 지우면 실패한다. main에 없는 새 파일을 더하는 것은 통과한다.
       # 빌드·시험처럼 이 검사도 CI가 돈 그때의 main을 기준으로 본다. 그 뒤 다른 PR이 병합되거나 PR의 대상을 main으로 바꾸면
       # 새 커밋을 push하거나 PR을 닫았다 다시 열어야 다시 본다(대상 바꾸기만으로는 CI가 다시 돌지 않는다).
       - name: 병합된 db/ 스크립트를 고치지 않았는지 보기
@@ -46,9 +46,10 @@ jobs:
             git fetch --no-tags --depth=1 origin main
             main_ref=FETCH_HEAD
           fi
-          # 대상 브랜치에 견줘 고치거나 지운 db/ 파일 가운데, main에 있고 합친 결과가 main과 다른 것을 모은다.
+          # 대상 브랜치에 견줘 더하거나 고치거나 지운 db/ 파일 가운데, main에 있고 합친 결과가 main과 다른 것을 모은다.
+          # 더한 것(A)도 넣는다 — 대상 브랜치가 main보다 뒤처져 있으면, main에만 있는 파일을 같은 이름·다른 내용으로 더해도 대상 기준으로는 추가로 보인다.
           # 이름 바꾸기는 옛 이름을 지운 것(D)으로 잡힌다. 이름에 특수 문자가 있어도 그대로 읽게 -z(NUL 구분)로 받는다.
-          changed=$(git diff -z --name-only --diff-filter=MDT --no-renames HEAD^1 HEAD -- db |
+          changed=$(git diff -z --name-only --diff-filter=ADMT --no-renames HEAD^1 HEAD -- db |
             while IFS= read -r -d '' f; do
               if git cat-file -e "$main_ref:$f" 2>/dev/null && ! git --literal-pathspecs diff --quiet "$main_ref" HEAD -- "$f"; then echo "$f"; fi
             done)
@@ -59,7 +60,7 @@ jobs:
           last=$(for ref in "$main_ref" HEAD; do git -c core.quotepath=off ls-tree --name-only "$ref" db/; done |
             sed -n 's|^db/\([0-9][0-9]*\)_.*|\1|p' | sort -n | tail -n 1)
           next=$(printf '%02d' $((10#${last:-0} + 1)))
-          echo "main에 병합된 db/ 스크립트를 고치거나 지웠습니다(이름을 바꾼 것도 지운 것으로 봅니다)."
+          echo "main에 병합된 db/ 스크립트를 고치거나 지웠습니다(이름을 바꾼 것은 지운 것으로, main에 있는 이름으로 내용이 다른 파일을 더한 것은 고친 것으로 봅니다)."
           while IFS= read -r f; do
             echo "::error file=$f,title=병합된 db 스크립트를 고침::$f — main에 병합된 스크립트라 고치거나 지울 수 없습니다. 바꿀 내용은 새 번호 파일로 더해 주세요(AGENTS.md 「DB」)."
           done <<< "$changed"
@@ -68,6 +69,7 @@ jobs:
           echo "고치는 법(명령은 저장소 맨 위 폴더에서 칩니다):"
           echo "  1. 바꾸려던 내용을 새 번호 파일(예: db/${next}_<내용>.sql)에 먼저 옮겨 적습니다. 열린 PR이 같은 번호를 쓰는지도 확인해 주세요."
           echo "  2. 위 파일을 main 상태로 되돌립니다. 이름을 바꿨다면 새 이름의 파일은 git rm으로 지웁니다."
+          echo "     main을 받아 생긴 파일이 아니라 main에 이미 있는 이름으로 직접 새로 만든 파일이면, 되돌리지 않고 그 파일을 git rm으로 지웁니다."
           echo "       git fetch origin"
           while IFS= read -r f; do
             echo "       git restore --source origin/main --staged --worktree -- \"$f\""
