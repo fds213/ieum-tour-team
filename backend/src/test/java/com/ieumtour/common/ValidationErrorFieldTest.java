@@ -11,10 +11,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
+import jakarta.validation.Constraint;
+import jakarta.validation.ConstraintValidator;
+import jakarta.validation.ConstraintValidatorContext;
+import jakarta.validation.Payload;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -83,6 +91,25 @@ class ValidationErrorFieldTest {
                 .andExpect(jsonPath("$.error.fieldErrors[*].field", containsInAnyOrder("id")));
     }
 
+    @Test
+    @DisplayName("본문 객체 전체에 걸린 검사가 틀리면 파라미터 이름으로 남는다")
+    void wholeBodyError() throws Exception {
+        save(1, "{\"minPax\":5,\"maxPax\":3,\"items\":[{\"price\":1000}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", containsInAnyOrder("request")))
+                .andExpect(jsonPath("$.error.fieldErrors[0].reason").value("최소 인원이 최대 인원보다 큽니다"));
+    }
+
+    @Test
+    @DisplayName("본문이 목록 그 자체면 칸 이름 앞에 몇 번째 항목인지 붙인다")
+    void topLevelListBody() throws Exception {
+        mockMvc.perform(withCsrf(mockMvc, put("/api/admin/validation-sample/{id}/items", 1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[{\"price\":-1},{\"price\":1000},{\"price\":-2}]")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", containsInAnyOrder("[0].price", "[2].price")));
+    }
+
     /** 시험용 주소에 본문을 보낸다. */
     private ResultActions save(long id, String body) throws Exception {
         return mockMvc.perform(withCsrf(mockMvc, put("/api/admin/validation-sample/{id}", id)
@@ -100,9 +127,38 @@ class ValidationErrorFieldTest {
         ApiResponse<Void> save(@PathVariable @Positive long id, @Valid @RequestBody SampleRequest request) {
             return ApiResponse.ok(null);
         }
+
+        /** 본문이 목록 그 자체인 경우. */
+        @PutMapping("/api/admin/validation-sample/{id}/items")
+        ApiResponse<Void> saveItems(@PathVariable @Positive long id, @RequestBody List<@Valid SampleItem> items) {
+            return ApiResponse.ok(null);
+        }
     }
 
-    record SampleRequest(@NotNull Integer minPax, @NotNull List<@Valid SampleItem> items) {}
+    @PaxRange
+    record SampleRequest(@NotNull Integer minPax, Integer maxPax, @NotNull List<@Valid SampleItem> items) {}
+
+    /** 본문 객체 전체에 거는 검사: 최소 인원이 최대 인원보다 크면 안 된다. */
+    @Target(ElementType.TYPE)
+    @Retention(RetentionPolicy.RUNTIME)
+    @Constraint(validatedBy = PaxRangeValidator.class)
+    @interface PaxRange {
+        String message() default "최소 인원이 최대 인원보다 큽니다";
+
+        Class<?>[] groups() default {};
+
+        Class<? extends Payload>[] payload() default {};
+    }
+
+    /** {@link PaxRange}를 확인한다. */
+    static class PaxRangeValidator implements ConstraintValidator<PaxRange, SampleRequest> {
+
+        /** 두 값이 다 있을 때만 크기를 견준다. */
+        @Override
+        public boolean isValid(SampleRequest value, ConstraintValidatorContext context) {
+            return value.minPax() == null || value.maxPax() == null || value.minPax() <= value.maxPax();
+        }
+    }
 
     record SampleItem(@PositiveOrZero long price) {}
 }
