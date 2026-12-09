@@ -11,7 +11,12 @@
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
 | [`GET /api/admin/products/{id}`](#a-11-상품-편집-조회--get-apiadminproductsid) | A-11, A-12 | 서버 |
-| [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 서버 |
+| [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 서버 (`draftId`는 명세) |
+| [`GET /api/admin/product-drafts`](#a-11-임시저장-목록--get-apiadminproduct-drafts) | A-11 | 명세 |
+| [`POST /api/admin/product-drafts`](#a-11-임시저장-만들기--post-apiadminproduct-drafts) | A-11 | 명세 |
+| [`GET /api/admin/product-drafts/{id}`](#a-11-임시저장-열기--get-apiadminproduct-draftsid) | A-11 | 명세 |
+| [`PUT /api/admin/product-drafts/{id}`](#a-11-임시저장-덮어쓰기--put-apiadminproduct-draftsid) | A-11 | 명세 |
+| [`DELETE /api/admin/product-drafts/{id}`](#a-11-임시저장-버리기--delete-apiadminproduct-draftsid) | A-11 | 명세 |
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 서버 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 서버 |
 | [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 서버 |
@@ -573,6 +578,9 @@
 - 상품 기본정보를 먼저 저장하고 새 상품 번호를 돌려준다. 화면은 이 번호로 이미지(A-13)·일정(A-14) 탭을 연다. 고객 상세(C-04)는 판매중·노출 상품에서 열 수 있다.
 - 상품이 `ON_SALE`이고 `visible`이 참이면 고객에게 보인다. 출발건은 A-21에서 등록한다. 예약할 수 있는 출발건이 없는 상품은 출발월·출발확정 필터를 쓰지 않은 목록에서 「출발일 준비 중」으로 표시된다.
 - 상품 번호는 DB가 발급한다. 작성자·수정자 번호는 로그인한 관리자에서 가져오고, 기록 시각은 서버가 정한다. 관리자 번호를 가져오는 방식은 관리자 계정 작업과 맞춘다.
+- **임시저장에서 등록**: 본문에 `draftId`(정수?)를 더해 보낸다. 빼거나 `null`이면 임시저장 없이 등록한다. 있으면 한 트랜잭션에서 ① 그 임시저장 행을 잠가 읽고([임시저장 공통 규칙](#a-11-임시저장--공통-규칙)) ② 이미 등록됐으면 `409 PRODUCT_DRAFT_REGISTERED` ③ 아래 요청 본문으로 등록 검사를 거쳐 상품을 만들고 ④ 만든 상품 번호를 임시저장에 잇는다.
+  - 등록은 요청 본문의 값(화면 폼에 있는 값)으로 한다. 임시저장에 저장된 값은 쓰지 않는다.
+  - 등록 검사에 걸리면(`400`, `409 PRODUCT_CODE_DUPLICATE`) 트랜잭션이 되돌려져 임시저장은 마지막으로 저장한 그대로다. 같은 임시저장으로 다시 등록해도 상품은 하나만 생긴다.
 
 **요청 본문**: `ProductBasicInfoRequest` (JSON)
 
@@ -595,6 +603,7 @@
 | `status` | 코드(`DRAFT`·`ON_SALE`) | ✓ | 준비중·판매중. 최초 등록에서 선택할 상태는 [미확정]. |
 | `visible` | 참/거짓 | ✓ | 노출 여부. |
 | `displayOrder` | 정수 | | 추천 목록에서의 순서. 등록 요청에서 생략하면 서버가 `0`으로 채운다. |
+| `draftId` | 정수? | | 임시저장에서 등록할 때만 그 임시저장 번호를 보낸다(위 「임시저장에서 등록」). 빼거나 `null`이면 임시저장 없이 등록한다. 등록에만 있다(수정에서는 보내도 쓰지 않는다). |
 
 - 기본 최소·최대 인원은 A-11에서 받는다. 출발건(A-21)을 처음 만들 때 이 값을 기본으로 채우며(기본 최대 인원이 비었으면 최대 인원 칸도 비운다), 출발건마다 인원을 수정할 수 있다. 출발지(`departurePlace`)는 A-21에서 받는다.
 - 쓰기 요청의 CSRF 헤더와 공통 응답은 [공통 규칙](README.md) 3.2~3.3을 따른다.
@@ -650,6 +659,8 @@
 |---|---|---|
 | 400 | `INVALID_INPUT` | 필수값·형식·범위, 카테고리 참조, 인원·예약금 조합 오류. `fieldErrors`를 입력칸 아래에 표시한다. |
 | 409 | `PRODUCT_CODE_DUPLICATE` [미확정] | 기존 상품과 코드가 겹친다. 코드 입력칸을 표시하고 다른 코드를 입력할 수 있게 한다. |
+| 404 | `PRODUCT_DRAFT_NOT_FOUND` | `draftId`의 임시저장이 없다(그사이 버려짐). 안내를 보인다. 폼의 값은 그대로라 `draftId` 없이 다시 등록할 수 있다. |
+| 409 | `PRODUCT_DRAFT_REGISTERED` | 같은 임시저장으로 이미 등록됐다. [임시저장 열기](#a-11-임시저장-열기--get-apiadminproduct-draftsid)의 `productId`로 그 상품의 수정 화면으로 가는 안내를 보인다. |
 
 - 관리자 인증·권한 오류는 [공통 규칙](README.md) 3.3을 따른다.
 - 같은 상품코드를 동시에 저장해도 DB의 유일성 제약으로 한 건만 저장된다. 상품코드 유일성 제약에 걸린 요청은 `409`로 응답한다.
@@ -679,7 +690,7 @@
 **요청**
 
 - 주소: `id` (양의 정수, 필수).
-- 본문: 등록과 같은 `ProductBasicInfoRequest`. 상품 번호는 주소로 받는다. 수정 폼에서 노출순서까지 보내므로 `displayOrder`는 필수다.
+- 본문: 등록과 같은 `ProductBasicInfoRequest`. `draftId`는 등록에만 있다(보내도 쓰지 않는다). 상품 번호는 주소로 받는다. 수정 폼에서 노출순서까지 보내므로 `displayOrder`는 필수다.
 - `status`는 `DRAFT`·`ON_SALE`·`STOPPED`·`ARCHIVED` 중 보낸다. 값의 형식과 상태를 바꿀 수 있는지는 각각 검사한다.
 
 **응답 `data`**: `AdminProductSaveResponse` (성공 `200`)
@@ -702,6 +713,249 @@
 - 기본정보를 수정해도 기존 상품 번호와 상세·이미지·일정·출발건은 유지된다. 자기 상품코드는 그대로 저장할 수 있다.
 - A-12를 저장해도 기본정보는 유지된다. 상세내용 한 칸을 `null`로 보내면 그 칸을 비운다.
 - 이미 쓰는 상품코드를 저장하면 `409`가 나오고, 같은 코드가 동시에 들어온 경우에도 한 건만 저장된다. 없는 상품 번호를 수정하면 `404`가 나온다. 카테고리가 없거나 인원·예약금 조합이 틀리면 해당 칸에 오류가 나온다.
+
+### A-11 임시저장 — 공통 규칙
+
+상품 등록 화면(A-11)에서 다 채우지 못한 기본정보를 따로 보관했다가 이어서 쓰고 등록한다([requirements.md](../requirements.md) 4.3, 설계는 #155). 아래 다섯 API가 이 규칙을 따른다.
+
+- **보관하는 곳**: 표 `product_draft`(칸·제약은 #155 1절, [erd.md](../erd.md)에는 상품 표 DB 담당이 더한다). 상품 표(`travel_product`)의 필수 칸·검사와 고객 API는 바꾸지 않는다. 임시저장은 고객에게 보이지 않는다.
+- **담는 칸**: A-11 기본정보 18칸([A-11 등록 요청](#a-11-상품-등록--post-apiadminproducts)과 같은 칸 이름·형식)이고 모두 비울 수 있다. 상세내용·이미지·일정은 지금처럼 등록한 뒤 탭에서 쓰므로 담지 않는다.
+- **등록 전 / 등록됨**: 임시저장으로 상품을 등록하면([`draftId`](#a-11-상품-등록--post-apiadminproducts)) 만든 상품 번호(`productId`)가 이어진다. 이어진 임시저장은 목록에서 빠지고, 덮어쓰기·버리기를 할 수 없다(`409`). 같은 임시저장으로 상품이 둘 생기지 않는다.
+- **관리자는 모두 같은 임시저장을 본다**(MVP는 권한이 하나 — A-48은 P2).
+
+**저장할 때 검사**(만들기·덮어쓰기)
+
+- 등록 요청의 검사에서 「반드시 넣기」만 뺀 것이다. 넣은 칸만 본다.
+  - 길이: `productCode` 30자, `name` 200자, `summary` 300자, `countryRegion` 100자까지.
+  - 범위: `nights` 0 이상, `days`·`defaultMinPax`·`defaultMaxPax` 1 이상, `depositAmount` 0 이상, `depositRate` 1~100, `balanceDueDays` 0 이상.
+  - 코드 값: `productType`·`regionType`·`depositType`은 등록과 같고, `status`는 `DRAFT`·`ON_SALE`만.
+  - `categoryId`가 있으면 그 카테고리가 있어야 한다(열어 둔 화면에서 그사이 지워진 카테고리를 보내도 `500`이 나지 않게).
+- 칸끼리 맞추는 검사(최소 ≤ 최대 인원, 정액·비율 예약금 짝)는 하지 않는다. 예약금 방식만 골라 둔 임시저장도 저장된다. 이 검사는 등록할 때 한다.
+- 글 칸(`productCode`·`name`·`summary`·`countryRegion`)은 앞뒤 빈칸을 지우고, 지운 뒤 비면 `null`로 둔다.
+- 화면은 폼의 18칸을 모두 보내고 비운 칸은 `null`로 보낸다([README.md](README.md) 3.4). 빠진 칸은 `null`로 본다 — 덮어쓰기에서는 그 칸이 빈다.
+- 칸별 오류는 `400 INVALID_INPUT`의 `fieldErrors`(칸 이름은 요청 칸 이름).
+
+**쓰기는 모두 행을 잠가 읽는다**(등록·덮어쓰기·버리기)
+
+- 세 쓰기는 같은 잠금 조회(`PESSIMISTIC_WRITE`, 본보기 `DepartureRepository.findByIdForUpdate`)로 임시저장 행을 먼저 읽고, 잠근 뒤 다시 읽는다(같은 트랜잭션에서 먼저 읽어 둔 객체에 옛 `productId`가 남지 않게 — 본보기 `DepartureSeatService`의 `lock`).
+- 그래서 같은 임시저장으로 동시에 등록하거나 등록과 덮어쓰기·버리기가 겹쳐도 하나씩 차례로 처리된다. 「조회해 보고 → 저장」으로는 둘 다 통과한다([AGENTS.md](../../AGENTS.md) 「핵심 로직」).
+- 없으면 `404 PRODUCT_DRAFT_NOT_FOUND`, 이미 등록됐으면 `409 PRODUCT_DRAFT_REGISTERED`.
+- 알아 둘 것: 임시저장으로 등록하는 순간 다른 관리자가 같은 카테고리를 지우면 DB가 한쪽을 교착 오류로 되돌릴 수 있다. 데이터는 깨지지 않고 다시 하면 맞게 되어 따로 막지 않는다(#155).
+
+**오류 코드**
+
+| HTTP | `error.code` | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 404 | `PRODUCT_DRAFT_NOT_FOUND` | 없는 임시저장(그사이 다른 관리자가 버림). 안내를 보이고 목록을 다시 불러온다. |
+| 409 | `PRODUCT_DRAFT_REGISTERED` | 이미 등록된 임시저장. [임시저장 열기](#a-11-임시저장-열기--get-apiadminproduct-draftsid)의 `productId`로 그 상품의 수정 화면으로 가는 안내를 보인다. |
+
+- 서버를 만들 때 넣을 시험은 #155 5절(같은 임시저장 두 번·동시에 두 번 등록, 등록된 건 덮어쓰기·버리기, 먼저 읽은 뒤 잠그기, 저장 검사, 카테고리 삭제).
+
+### A-11 임시저장 목록 — `GET /api/admin/product-drafts`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-11 등록 화면의 「임시저장 불러오기」 창 |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 등록 전 임시저장만 돌려준다. 언제나 최근 수정 먼저(`updatedAt` 내림차순, 같으면 `id` 내림차순)이고 `sort`는 받지 않는다.
+
+**요청** (주소 뒤 값): `page`, `size`([README.md](README.md) 3.5).
+
+**응답 `data`**: `PagedModel<AdminProductDraftListItem>`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 임시저장 번호 |
+| `productCode` | 문자열? | |
+| `name` | 문자열? | |
+| `categoryPath` | 문자열? | 상위 › 하위 이름(`국내여행 › 제주`). [A-10 상품 목록](#a-10-상품-목록--get-apiadminproducts)과 같다 |
+| `updatedAt` | 날짜+시각 | 마지막으로 저장한 때 |
+
+```json
+{
+  "content": [
+    { "id": 3, "productCode": null, "name": "제주 겨울 오름 3일", "categoryPath": "국내여행 › 제주", "updatedAt": "2026-12-09T10:20:00+09:00" },
+    { "id": 1, "productCode": "SE-NEW-01", "name": null, "categoryPath": null, "updatedAt": "2026-12-08T17:05:00+09:00" }
+  ],
+  "page": { "size": 20, "number": 0, "totalElements": 2, "totalPages": 1 }
+}
+```
+
+**오류**: 없음
+
+### A-11 임시저장 만들기 — `POST /api/admin/product-drafts`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-11 등록 화면의 「임시저장」(처음 누를 때) |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 새 임시저장을 만든다. 검사는 [공통 규칙](#a-11-임시저장--공통-규칙)의 「저장할 때 검사」. 모두 비워도 저장된다.
+- 만든 사람·수정한 사람은 로그인한 관리자, 시각은 서버가 정한다.
+- 화면은 돌려받은 `id`를 들고 있다가 다음 「임시저장」부터 [덮어쓰기](#a-11-임시저장-덮어쓰기--put-apiadminproduct-draftsid)를 부른다.
+
+**요청**
+
+- 본문: `AdminProductDraftSaveRequest` (JSON). A-11 기본정보 18칸, 모두 `?`.
+
+```json
+{
+  "productCode": null,
+  "name": "제주 겨울 오름 3일",
+  "summary": null,
+  "categoryId": 12,
+  "productType": "PACKAGE",
+  "regionType": "DOMESTIC",
+  "countryRegion": null,
+  "nights": 2,
+  "days": 3,
+  "defaultMinPax": 4,
+  "defaultMaxPax": null,
+  "depositType": "FIXED",
+  "depositAmount": null,
+  "depositRate": null,
+  "balanceDueDays": null,
+  "status": "DRAFT",
+  "visible": false,
+  "displayOrder": null
+}
+```
+
+**응답 `data`**: `AdminProductDraftSaveResponse` (성공 `200`)
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 임시저장 번호 |
+| `updatedAt` | 날짜+시각 | 저장한 때. 화면에 「10:20에 임시저장함」처럼 보인다 |
+
+```json
+{ "id": 3, "updatedAt": "2026-12-09T10:20:00+09:00" }
+```
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 길이·범위·코드 값, 없는 `categoryId`. `fieldErrors`를 입력칸 아래에 표시한다. |
+
+### A-11 임시저장 열기 — `GET /api/admin/product-drafts/{id}`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-11 등록 화면 — 「임시저장 불러오기」 창에서 고른 뒤 |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 임시저장 하나를 읽어 등록 폼을 채운다. 등록된 임시저장도 읽을 수 있다(`productId`가 차 있다 — 화면은 그 상품의 수정 화면으로 보낸다).
+
+**요청**
+
+- 주소: `id` (양의 정수, 필수).
+
+**응답 `data`**: `AdminProductDraftResponse` (성공 `200`)
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 임시저장 번호 |
+| 기본정보 18칸 | [A-11 등록 요청](#a-11-상품-등록--post-apiadminproducts)과 같은 칸 이름·형식, 모두 `?` | 저장한 값. 비운 칸은 `null` |
+| `productId` | 정수? | 이 임시저장으로 등록한 상품 번호. 등록 전이면 `null` |
+| `updatedAt` | 날짜+시각 | 마지막으로 저장한 때 |
+
+```json
+{
+  "id": 3,
+  "productCode": null,
+  "name": "제주 겨울 오름 3일",
+  "summary": null,
+  "categoryId": 12,
+  "productType": "PACKAGE",
+  "regionType": "DOMESTIC",
+  "countryRegion": null,
+  "nights": 2,
+  "days": 3,
+  "defaultMinPax": 4,
+  "defaultMaxPax": null,
+  "depositType": "FIXED",
+  "depositAmount": null,
+  "depositRate": null,
+  "balanceDueDays": null,
+  "status": "DRAFT",
+  "visible": false,
+  "displayOrder": null,
+  "productId": null,
+  "updatedAt": "2026-12-09T10:20:00+09:00"
+}
+```
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 404 | `PRODUCT_DRAFT_NOT_FOUND` | 그사이 버려진 임시저장. 안내를 보이고 목록을 다시 불러온다. |
+
+### A-11 임시저장 덮어쓰기 — `PUT /api/admin/product-drafts/{id}`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-11 등록 화면의 「임시저장」(두 번째부터, 또는 불러온 임시저장에서) |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 같은 임시저장의 18칸을 통째로 바꾼다. 검사는 만들기와 같다. 수정한 사람·시각을 바꾼다.
+- 행을 잠가 읽고, 등록된 임시저장이면 바꾸지 않는다([공통 규칙](#a-11-임시저장--공통-규칙)). 잠그지 않으면 등록이 끝난 사이에 덮어쓰기가 `productId`를 다시 비워 등록된 건이 목록에 다시 나온다.
+- 두 관리자가 같은 임시저장을 고치면 나중에 저장한 값이 남는다 [가정].
+
+**요청**
+
+- 주소: `id` (양의 정수, 필수).
+- 본문: 만들기와 같은 `AdminProductDraftSaveRequest`.
+
+**응답 `data`**: `AdminProductDraftSaveResponse` (성공 `200`) — 만들기와 같다.
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 만들기와 같다. |
+| 404 | `PRODUCT_DRAFT_NOT_FOUND` | 그사이 버려진 임시저장. 「새로 임시저장」할 수 있게 들고 있던 `id`를 비운다. |
+| 409 | `PRODUCT_DRAFT_REGISTERED` | 이미 등록된 임시저장. 공통 규칙의 오류 코드대로 상품 수정 화면으로 가는 안내를 보인다. |
+
+### A-11 임시저장 버리기 — `DELETE /api/admin/product-drafts/{id}`
+
+| 항목 | 값 |
+|---|---|
+| 화면 | A-11 「임시저장 불러오기」 창의 「버리기」 |
+| 권한 | 관리자 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+
+- 등록 전 임시저장을 지운다. 임시저장은 운영 데이터가 아니라 행을 지운다([README.md](README.md) 3.2 `DELETE`).
+- 행을 잠가 읽고, 등록된 임시저장은 지우지 않는다(상품과의 연결이 남아야 같은 임시저장으로 다시 등록해도 상품이 하나다).
+
+**요청**
+
+- 주소: `id` (양의 정수, 필수).
+
+**응답 `data`**: `null` (성공 `200`)
+
+**오류와 화면 처리**
+
+| HTTP | `error.code` | 화면 동작 |
+|---|---|---|
+| 404 | `PRODUCT_DRAFT_NOT_FOUND` | 이미 버려졌다. 목록을 다시 불러온다. |
+| 409 | `PRODUCT_DRAFT_REGISTERED` | 그사이 등록됐다. 목록을 다시 불러온다(목록에서 빠진다). |
 
 ### A-12 상품 상세내용 수정 — `PUT /api/admin/products/{id}/detail`
 
