@@ -29,7 +29,7 @@ public class DepartureSeatService {
     private final Clock clock;
     private final EntityManager entityManager;
 
-    /** 손님 신청·관리자 대리 등록 때 자리를 잡는다. 예약받는 중이 아니면 DEPARTURE_NOT_BOOKABLE, 자리가 모자라면 DEPARTURE_FULL. */
+    /** 손님 신청(C-10) 때 자리를 잡는다. 관리자 대리 등록(A-33)은 정원을 넘길 수 있으니 occupySeatsByAdmin을 쓴다. 예약받는 중이 아니면 DEPARTURE_NOT_BOOKABLE, 자리가 모자라면 DEPARTURE_FULL. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void occupySeats(Long departureId, int seats) {
         if (isZero(seats)) {
@@ -42,7 +42,7 @@ public class DepartureSeatService {
         addSeats(departure, seats);
     }
 
-    /** 관리자가 예약 인원을 늘릴 때(A-34) 자리를 잡는다. 마감일시·정원은 보지 않고(정원 넘기기 허용, #110), 행사취소된 출발건만 막는다. */
+    /** 관리자 대리 등록(A-33)·예약 인원 늘리기(A-34) 때 자리를 잡는다. 마감일시·정원은 보지 않고(정원 넘기기 허용, #110), 행사취소된 출발건만 막는다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void occupySeatsByAdmin(Long departureId, int seats) {
         if (isZero(seats)) {

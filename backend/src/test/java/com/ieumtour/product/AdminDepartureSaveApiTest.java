@@ -280,7 +280,8 @@ class AdminDepartureSaveApiTest {
                 .andExpect(jsonPath("$.data[?(@.id == 1014)].remainingPax", contains(nullValue())));
         mockMvc.perform(get("/api/admin/departures?productId=101&month=2026-12"))
                 .andExpect(jsonPath("$.data[?(@.id == 1014)].bookable", contains(true)))
-                .andExpect(jsonPath("$.data[?(@.id == 1014)].maxPax", contains(nullValue())));
+                .andExpect(jsonPath("$.data[?(@.id == 1014)].maxPax", contains(nullValue())))
+                .andExpect(jsonPath("$.data[?(@.id == 1014)].remainingPax", contains(nullValue())));
     }
 
     /** DB에 저장된 최대 인원(비었으면 null). */
