@@ -25,6 +25,7 @@ src/
   components/            여럿이 함께 쓰는 부품(상품 카드, 쪽 이동, 오류·준비 중 안내 …)
   pages/<영역>/          고객 화면        예: pages/product/ProductList.jsx (C-02)
   pages/admin/<영역>/    관리자 화면      예: pages/admin/product/AdminProductList.jsx (A-10)
+  pages/admin/<영역>/routes.jsx  관리자 틀에서 열 주소와 화면 목록
   api/client.js          서버 호출 공통: 공통 응답 풀기, 오류(ApiError), CSRF 머리글, 폼 값 보내기, 관리자 로그인 풀림 알림, 가짜 데이터 전환
   api/<영역>.js          영역의 API 함수   예: api/product.js
   mocks/<영역>.js        서버가 없을 때 돌려줄 가짜 데이터
@@ -49,7 +50,8 @@ src/
    ```
 
 3. **가짜 데이터**(`mocks/<영역>.js`)는 API 명세(`docs/api/<영역>.md`)의 응답 모양 그대로 만든다. 칸 이름은 서버 DTO와 같게, 번호·값은 서버 예시 데이터(`db/*_sample.sql`)와 같게 둔다 — 서버를 붙여도 화면이 그대로다.
-4. 서버에 아직 없는 API는 `api/client.js`의 `MOCK_API_GROUPS`에 있어 `npm run dev`에서도 가짜 데이터가 돈다. 영역이 아니라 API 묶음 단위로 바꾼다 — `isMocked`에 넘기는 묶음 이름은 주소에서 `/api/` 바로 다음 마디다(`/api/products/{id}` → `products`, 관리자 API는 `admin/` 뒤 마디까지 — `/api/admin/products` → `admin/products`). 같은 마디인데 서버에 생기는 때가 다르면 API 주인과 정해 묶음을 나누고, 나눈 묶음은 주소의 마디를 하나 더 붙여 부른다(`/api/admin/me/password` → `admin/me/password`). 이 목록은 화면 공통 담당만 고친다 — API 주인은 서버에 그 묶음이 생기면 화면 공통에 이슈로 실제 서버 전환을 요청한다(`AGENTS.md` 「수정 범위」).
+4. 서버에 아직 없는 API는 `api/client.js`의 `MOCK_API_GROUPS`에 있어 `npm run dev`에서도 가짜 데이터가 돈다. 영역이 아니라 API 묶음 단위로 바꾼다 — `isMocked`에 넘기는 묶음 이름은 주소에서 `/api/` 바로 다음 마디다(`/api/products/{id}` → `products`, 관리자 API는 `admin/` 뒤 마디까지 — `/api/admin/products` → `admin/products`). 같은 마디인데 서버에 생기는 때가 다르면 화면 공통 담당이 API 담당자와 정해 묶음을 나누고, 나눈 묶음은 주소의 마디를 하나 더 붙여 부른다(`/api/admin/me/password` → `admin/me/password`).
+5. 한 묶음의 호출이 모두 준비되면 서버 API 담당자가 그 API PR에서 자기 묶음 줄을 지운다. `npm run dev`에서 실제 서버 응답으로 화면을 확인하고, 작성자가 아닌 화면 공통 담당 한 명이 승인한다. 서로의 데이터를 쓰는 묶음은 담당자끼리 맞춰 한 PR에서 함께 전환한다. 첫 시연의 신청서용 출발건·고객 예약·약관은 화면 공통 담당이 #219에서 전환한다(`AGENTS.md` 「수정 범위」). `npm run dev:mock`용 가짜 데이터는 계속 둔다.
 
 화면에서 서버를 부를 때의 틀(`pages/product/ProductList.jsx`):
 
@@ -66,7 +68,8 @@ useEffect(() => {
 - 실패하면 `ApiError`가 온다: `status`(HTTP 상태), `code`(오류 코드, 예 `PRODUCT_NOT_FOUND`), `message`(화면에 그대로 보여도 되는 문장), `fieldErrors`(입력 칸별 오류).
 - 목록의 조건·정렬·쪽 번호는 화면 주소 뒤 값(`?categoryId=12&page=2`)에 둔다 — 새로고침·뒤로 가기·링크 공유가 된다. 화면 주소의 쪽 번호는 1부터, API는 0부터다.
 - 단추를 눌러 보내는 요청(신청·조회·취소)은 응답이 오기 전에 다른 화면으로 옮겼을 수 있다 — `utils/mounted.js`의 `useMountedRef()`로 화면이 아직 떠 있을 때만 옮기거나 바꾼다(`pages/reservation/ReservationLookup.jsx`).
-- 아직 만들지 않은 화면은 `App.jsx`의 「준비 중」 목록에 있다. 화면을 만들면 그 목록에서 지우고 Route를 더한다.
+- 관리자 틀에서 열 화면(목록·등록·수정·상세 등)은 화면 담당자가 `src/pages/admin/<영역>/routes.jsx`에서 화면을 가져와 주소와 짝지어 등록한다. 예를 들어 상품 목록은 `{ path: '/admin/products', element: <AdminProductList /> }`이다. 메뉴에 있는 주소를 등록하면 준비 중 안내가 그 화면으로 바뀐다. 하위 화면의 주소는 해당 메뉴 주소 아래에 둔다. 새 메뉴 항목은 화면 공통 담당에게 요청한다.
+- 고객 화면은 화면 공통 담당이 `App.jsx`에 Route를 더하고 `CUSTOMER_TODO`에 같은 주소가 있으면 지운다. 관리자 로그인·비밀번호 변경도 `App.jsx`에서 메뉴 틀 밖에 연결한다.
 
 ## 모양(CSS)
 

@@ -11,7 +11,7 @@ import { api, isMocked, mockResponse, toQueryString } from './client.js'
 /*
  * 콘텐츠 영역 API (사이트 설정·약관·공지·FAQ·회사 연혁). 명세: docs/api/content.md — 칸을 바꾸려면 명세부터 고친다.
  * 사이트 설정은 실제 서버를 부른다. 약관도 서버에 있지만 가짜 예약 신청이 가짜 약관 번호를 검사하므로 예약과 함께 전환한다.
- * 공지·FAQ·회사 연혁은 서버 API가 아직 없다. 준비되면 화면 공통에 전환을 요청한다.
+ * 공지·FAQ·회사 연혁은 서버 API가 아직 없다. 각 묶음의 호출이 모두 준비되면 API 담당자가 그 PR에서 해당 묶음을 전환한다.
  * client.js 의 MOCK_API_GROUPS 에는 콘텐츠 묶음(terms·notices·faqs·company-histories)이 있다.
  * 응답 칸 이름은 명세의 이름 그대로다.
  */

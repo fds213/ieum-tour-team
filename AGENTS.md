@@ -17,7 +17,7 @@
 - 문서에 없는 기능·표·칸·화면·API를 임의로 만들지 않는다. 요구가 불분명하거나 문서와 다르면 추측하지 말고 사람에게 묻는다. 모양을 바꿔야 하면 문서부터 고친다.
 - `requirements.md`에 문장이 있어도 `mvp-scope.md`에서 이번 범위에 넣지 않은 기능은 만들지 않는다. 먼저 1장 MVP를 만들고, 그 밖으로 넓히는 것은 회의에서 정한다(0장).
 - 개발과 시험은 가짜 데이터로 한다. 실제 고객 정보·실제 사업자 정보는 코드·데이터·문서에 넣지 않는다.
-- 만드는 순서: 세로 한 줄(상품 등록 → 목록·상세 → 예약 신청 → 관리자 확인)을 먼저 끝까지 돌게 만들고, 그다음 영역별로 넓힌다. 일정: 마지막 날은 2026-12-24이고, 12-22까지 마무리한다. 발표일·제출 기한과 중간 점검일(세로 한 줄 완성)·기능 마감일은 [미확정]이다.
+- 만드는 순서: 세로 한 줄(상품 등록 → 목록·상세 → 예약 신청 → 관리자 확인)을 먼저 끝까지 돌게 만들고, 그다음 영역별로 넓힌다. 일정: 마지막 날은 2026-12-24이고, 12-22까지 마무리한다. 중간 점검(세로 한 줄 완성)은 2026-12-15(화)이다. 발표일·제출 기한·기능 마감일은 [미확정]이다.
 
 ## 기술 스택
 
@@ -51,7 +51,7 @@
   - 계층: 수업과 같은 `controller`·`service`·`repository`·`entity`·`dto`.
 - 클래스 이름: 영역(`product`·`reservation`·`member`·`content`)의 Controller·Service는 영역 이름으로 시작하고, 관리자 화면용은 앞에 `Admin`을 붙인다(`ProductController`, `AdminProductController`, `AdminProductService`). 관리자 계정·로그인은 `Admin`으로 시작한다(`AdminAuthService`, `AdminMeController`). 엔티티와 Repository는 엔티티 이름으로 짓고(`Departure`, `DepartureRepository`, `AdminUser`), 코드 값 enum은 그 값이 나타내는 것으로 짓는다(`DepartureStatus`, `AgeType`, `AdminRole`). DTO는 용도를 붙인다(`CategoryResponse`, `AdminProductListItem`, `AdminProductSearchCondition`).
 - 표·칸 이름은 `docs/erd.md` 그대로 쓰고, 엔티티에 `@Table`·`@Column(name = …)`으로 적는다. 표·칸 이름은 소문자 snake_case, Java 필드는 카멜 케이스다. SQL 예약어(`user`·`order`·`group`·`date`·`comment` 등)는 이름으로 쓰지 않는다.
-- 화면 폴더: 고객은 `src/pages/<영역>/`, 관리자는 `src/pages/admin/<영역>/`, 함께 쓰는 부품은 `src/components/`.
+- 화면 폴더: 고객은 `src/pages/<영역>/`, 관리자는 `src/pages/admin/<영역>/`, 함께 쓰는 부품은 `src/components/`. 관리자 틀에서 열 화면(목록·등록·수정·상세 등)은 화면 담당자가 자기 영역의 `src/pages/admin/<영역>/routes.jsx`에 주소와 화면을 등록한다. 이미 메뉴에 있는 주소는 등록하면 준비 중 안내가 실제 화면으로 바뀐다. 하위 화면의 주소는 해당 메뉴 주소 아래에 둔다. 새 메뉴 항목은 화면 공통 담당에게 요청한다.
 - 서버 호출은 `src/api/<영역>.js`의 함수로만 한다. 서버가 아직 없을 때는 같은 함수가 `src/mocks/<영역>.js`의 가짜 데이터를 돌려준다. 화면은 함수만 부르므로 서버가 붙어도 고치지 않는다.
 - 화면 파일 맨 위 주석에 화면 ID(`C-02` 등)를 적는다. 상태 코드·표·화면 ID는 설계 문서의 이름을 그대로 쓴다. 바꿔야 하면 문서부터 고친다.
 - 코드 값(상태 등)에 붙이는 한글 이름은 화면의 `src/utils/labels.js` 한 곳에 모은다. 영역마다 자기 코드의 이름을 이 파일에 더하고, 화면마다 따로 적지 않는다.
@@ -65,9 +65,11 @@
 
 - 자기 영역 안에서만 고친다. 다른 영역의 기능이 필요하면 그 영역 Service의 public 메서드를 부른다. Controller끼리 부르지 않는다. 필요한 메서드가 없으면 직접 만들지 말고 담당자에게 메서드 이름·입력·반환값을 정리해 요청한다.
 - 다른 영역의 표를 조회에서 읽는 것(JOIN·연관)은 된다. 화면에 필요한 칸만 가져온다. 다른 영역의 표를 바꾸는 코드(저장·수정·삭제)는 두지 않고 그 영역 Service를 부른다.
-- 아래 공통 파일은 담당자만 고친다. 에이전트는 고치지 않고 필요한 변경만 제안한다.
+- 아래 공통 파일은 담당자만 고친다. 에이전트는 고치지 않고 필요한 변경만 제안한다. 단, 서버 API 담당자는 아래 화면 공통 항목에 적힌 자기 묶음 전환을 직접 하거나 에이전트에 맡길 수 있다.
   - `build.gradle`·`settings.gradle`·`application*.yml`·`common` 패키지(보안·공통 응답·예외 처리) → 서버 공통 담당
   - `package.json`·`vite.config.js`·`src/App.jsx`·`src/components/`·`src/api/client.js`·`src/utils/`·레이아웃·전역 CSS → 화면 공통 담당(영역은 `src/utils/labels.js`에 자기 코드의 한글 이름만 더한다. 예상 금액 `src/utils/estimate.js`의 금액 규칙은 예약 금액 계산의 주인, 인원 규칙은 C-04의 주인이 정한다)
+    - 서버 API 담당자는 자기 묶음의 호출이 모두 준비되면 그 API PR에 `src/api/client.js`의 `MOCK_API_GROUPS`에서 자기 묶음 줄을 지우는 변경을 함께 넣는다. `npm run dev`에서 실제 서버 응답으로 화면을 확인하고, 작성자가 아닌 화면 공통 담당 한 명이 승인한다.
+    - 서로의 데이터를 쓰는 묶음은 담당자끼리 시점을 맞춰 한 PR에서 함께 전환한다. 첫 시연의 신청서용 출발건·고객 예약·약관은 화면 공통 담당이 [전환 이슈 #219](https://github.com/fds213/ieum-tour-team/issues/219)에서 함께 바꾼다. 선행 API와 취소 요청 화면의 처리 순서는 [첫 시연 이슈 #251](https://github.com/fds213/ieum-tour-team/issues/251)을 따른다. `src/mocks/`는 `npm run dev:mock`에서 계속 쓴다.
   - `db/`·`docs/erd.md` → DB 담당
   - `docker-compose.yml`·`.github/` → 팀장
   - `AGENTS.md`·`docs/`의 기준 문서 → 팀 합의
