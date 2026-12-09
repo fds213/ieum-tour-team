@@ -2,6 +2,7 @@ package com.ieumtour.product;
 
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -104,7 +105,9 @@ class AdminDepartureStatusApiTest {
     @DisplayName("바꿀 상태가 모객중·출발확정·예약마감이 아니거나 fromStatus가 비면 400, 없는 출발건은 404")
     void badRequest() throws Exception {
         change(1011, "OPEN", "CANCELLED").andExpect(status().isBadRequest())       // 행사취소는 A-24로만
-                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("status")));
+        change(9999, "OPEN", "READY").andExpect(status().isBadRequest());         // 잠그기 전에 본다 — 없는 출발건이어도 400
         change(1011, "OPEN", "HELLO").andExpect(status().isBadRequest());
         mockMvc.perform(withCsrf(mockMvc, patch("/api/admin/departures/1011/status")
                         .contentType(MediaType.APPLICATION_JSON)

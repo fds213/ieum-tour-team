@@ -234,6 +234,17 @@ class AdminDepartureSaveApiTest {
     }
 
     @Test
+    @DisplayName("수정의 본문 칸 오류도 본문 칸 이름으로 나간다 — 주소 번호에 @Positive가 있어도 request가 아니다(#188)")
+    void updateFieldName() throws Exception {
+        update(1011, JsonPath.parse(edit("$.maxPax", 18)).delete("$.minPax").jsonString())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("minPax")));
+        update(1011, edit("$.prices[0].price", -1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("prices[0].price")));
+    }
+
+    @Test
     @DisplayName("최대 인원을 비워 등록하면 인원 제한 없는 출발건이고, 최소 인원과 견주지 않는다")
     void createWithoutMaxPax() throws Exception {
         String response = create(with("$.maxPax", null)).andExpect(status().isOk())

@@ -43,6 +43,10 @@ public class AdminDepartureService {
     private final DeparturePriceRepository departurePriceRepository;
     private final Clock clock;
 
+    /** A-20에서 바꿀 수 있는 상태. 행사취소는 A-24로만 한다. */
+    private static final Set<DepartureStatus> CHANGEABLE_TARGETS =
+            EnumSet.of(DepartureStatus.OPEN, DepartureStatus.GUARANTEED, DepartureStatus.CLOSED);
+
     /**
      * 한 상품의 한 달 치 출발건(A-20 목록·달력). statuses가 비면 모두, 있으면 그 상태만(지난 모객중·출발확정·예약마감은 DEPARTED로 보고 거른다).
      * 쿼리는 상품 확인·출발건·예약 가능 번호·성인 가격 네 번만 나간다.
@@ -130,9 +134,14 @@ public class AdminDepartureService {
     /**
      * 출발건 상태 바꾸기(A-20). 잠가 읽은 뒤 확인하고 바꾼다 — 두 관리자가 동시에 눌러도 한 사람만 바꾼다.
      * 출발일이 지났거나, 지금 상태가 fromStatus와 다르거나, 그 방향으로 갈 수 없으면 DEPARTURE_INVALID_STATUS.
+     * 이 API로 바꿀 수 없는 상태(준비중·행사취소·출발완료)를 보내면 잠그기 전에 400과 칸 이름 status(#188 후속).
      */
     @Transactional
     public void changeStatus(long id, AdminDepartureStatusRequest request) {
+        if (!CHANGEABLE_TARGETS.contains(request.status())) {
+            throw BusinessException.invalidField("status", "모객중·출발확정·예약마감으로만 바꿀 수 있습니다.");
+        }
+
         // ① 잠가 읽기 — 같은 출발건을 바꾸려는 다른 트랜잭션은 여기서 기다린다
         Departure departure = departureRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND));
