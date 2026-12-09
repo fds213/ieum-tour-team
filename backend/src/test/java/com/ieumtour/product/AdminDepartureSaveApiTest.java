@@ -3,6 +3,7 @@ package com.ieumtour.product;
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -66,7 +67,7 @@ class AdminDepartureSaveApiTest {
     @Autowired
     JsonMapper jsonMapper;
 
-    /** 올바른 등록 요청: 상품 101, 12-20 출발, 네이버 몫 4, 성인은 정가 있음(할인), 아동은 정가 없음. */
+    /** 올바른 등록 요청: 상품 101, 12-20 출발, 최소 6·최대 20, 성인은 정가 있음(할인), 아동은 정가 없음. */
     static final String VALID = """
             {
               "productId": 101,
@@ -78,7 +79,6 @@ class AdminDepartureSaveApiTest {
               "flightInfo": null,
               "minPax": 6,
               "maxPax": 20,
-              "naverQuota": 4,
               "bookingDeadline": "2026-12-18T18:00:00+09:00",
               "adminNote": null,
               "prices": [
@@ -106,7 +106,7 @@ class AdminDepartureSaveApiTest {
     }
 
     @Test
-    @DisplayName("등록하면 준비중·예약 0으로 만들고, 네이버 몫·정가·등록한 관리자를 저장한다")
+    @DisplayName("등록하면 준비중·예약 0으로 만들고, 정가·등록한 관리자를 저장한다")
     void create() throws Exception {
         String response = create(VALID)
                 .andExpect(status().isOk())
@@ -117,7 +117,6 @@ class AdminDepartureSaveApiTest {
         mockMvc.perform(get("/api/admin/departures/" + id))
                 .andExpect(jsonPath("$.data.status").value("READY"))
                 .andExpect(jsonPath("$.data.reservedPax").value(0))
-                .andExpect(jsonPath("$.data.naverQuota").value(4))
                 .andExpect(jsonPath("$.data.bookingDeadline").value("2026-12-18T18:00:00+09:00"))
                 .andExpect(jsonPath("$.data.prices[*].ageType", contains("ADULT", "CHILD")))
                 .andExpect(jsonPath("$.data.prices[0].listPrice").value(529000))
@@ -129,19 +128,15 @@ class AdminDepartureSaveApiTest {
     }
 
     @Test
-    @DisplayName("마감일시·네이버 몫을 비우면 출발 3일 전 23:59:59(한국 시간)와 0으로 채운다")
+    @DisplayName("마감일시를 비우면 출발 3일 전 23:59:59(한국 시간)로 채운다")
     void defaults() throws Exception {
-        String body = JsonPath.parse(VALID)
-                .set("$.bookingDeadline", null)
-                .delete("$.naverQuota")
-                .jsonString();
+        String body = with("$.bookingDeadline", null);
         String response = create(body).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(response, "$.data.id")).longValue();
 
         mockMvc.perform(get("/api/admin/departures/" + id))
-                .andExpect(jsonPath("$.data.bookingDeadline").value("2026-12-17T23:59:59+09:00"))
-                .andExpect(jsonPath("$.data.naverQuota").value(0));
+                .andExpect(jsonPath("$.data.bookingDeadline").value("2026-12-17T23:59:59+09:00"));
     }
 
     @Test
@@ -153,7 +148,6 @@ class AdminDepartureSaveApiTest {
                 {"$.returnDate", "2026-12-19", "returnDate"},       // 귀국일 < 출발일
                 {"$.departureDate", "2026-11-30", "departureDate"}, // 지난 날짜(시계 12-01)
                 {"$.maxPax", 5, "maxPax"},                          // 최소 6 > 최대 5
-                {"$.naverQuota", 21, "naverQuota"},                 // 정원 20보다 큼
                 {"$.bookingDeadline", "2026-12-20T00:00:00+09:00", "bookingDeadline"}, // 출발일 0시와 같음
                 {"$.prices[0].ageType", "INFANT", "prices"},        // 성인 없음
                 {"$.prices[1].ageType", "ADULT", "prices"},         // 성인 둘
@@ -233,10 +227,65 @@ class AdminDepartureSaveApiTest {
 
         // 1010: 정원 10, 예약 12 (관리자가 넘겨 받음). 날짜만 12-12로 맞춰 보낸다
         String same = JsonPath.parse(edit("$.maxPax", 10)).set("$.departureDate", "2026-12-12")
-                .set("$.returnDate", "2026-12-14").set("$.naverQuota", 0).jsonString();
+                .set("$.returnDate", "2026-12-14").jsonString();
         update(1010, same).andExpect(status().isOk());
         String more = JsonPath.parse(same).set("$.maxPax", 11).jsonString();
         update(1010, more).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("최대 인원을 비워 등록하면 인원 제한 없는 출발건이고, 최소 인원과 견주지 않는다")
+    void createWithoutMaxPax() throws Exception {
+        String response = create(with("$.maxPax", null)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long id = ((Number) JsonPath.read(response, "$.data.id")).longValue();
+
+        mockMvc.perform(get("/api/admin/departures/" + id))
+                .andExpect(jsonPath("$.data.maxPax").doesNotExist())
+                .andExpect(jsonPath("$.data.remainingPax").doesNotExist());
+        assertThat(jdbcTemplate.queryForObject(
+                "select max_pax from travel_departure where id = ?", Integer.class, id)).isNull();
+    }
+
+    @Test
+    @DisplayName("최대 인원 비우기 → 빈 채로 다른 칸만 수정 → 빈 값에 예약보다 작은 수는 409, 큰 수는 저장(#110)")
+    void clearMaxPax() throws Exception {
+        // 1011: 최대 20, 예약 5. 비우기
+        update(1011, edit("$.maxPax", null)).andExpect(status().isOk());
+        assertThat(maxPax(1011)).isNull();
+
+        // 빈 채로 다른 칸만
+        update(1011, JsonPath.parse(edit("$.maxPax", null)).set("$.departurePlace", "청주공항").jsonString())
+                .andExpect(status().isOk());
+        assertThat(maxPax(1011)).isNull();
+
+        // 빈 값(제한 없음)에 숫자를 넣는 것도 줄이기 — 예약 5보다 작으면 409이고 그대로 빈 값
+        update(1011, JsonPath.parse(edit("$.maxPax", 4)).set("$.minPax", 1).jsonString())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_MAX_PAX_TOO_SMALL"));
+        assertThat(maxPax(1011)).isNull();
+
+        update(1011, edit("$.maxPax", 8)).andExpect(status().isOk());
+        assertThat(maxPax(1011)).isEqualTo(8);
+    }
+
+    @Test
+    @DisplayName("최대 인원이 빈 출발건은 예약이 많아도 고객 달력·관리자 목록에서 예약 가능이고 남은 자리는 null")
+    void unlimitedIsBookable() throws Exception {
+        // 1014: 12-08 출발, 정원 10·예약 10(꽉 참) → 최대 인원을 비운다
+        jdbcTemplate.update("update travel_departure set max_pax = null where id = 1014");
+
+        mockMvc.perform(get("/api/products/101/departures?month=2026-12"))
+                .andExpect(jsonPath("$.data[?(@.id == 1014)].bookable", contains(true)))
+                .andExpect(jsonPath("$.data[?(@.id == 1014)].remainingPax", contains(nullValue())));
+        mockMvc.perform(get("/api/admin/departures?productId=101&month=2026-12"))
+                .andExpect(jsonPath("$.data[?(@.id == 1014)].bookable", contains(true)))
+                .andExpect(jsonPath("$.data[?(@.id == 1014)].maxPax", contains(nullValue())));
+    }
+
+    /** DB에 저장된 최대 인원(비었으면 null). */
+    Integer maxPax(long id) {
+        return jdbcTemplate.queryForObject("select max_pax from travel_departure where id = ?", Integer.class, id);
     }
 
     @Test

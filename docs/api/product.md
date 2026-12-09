@@ -37,8 +37,8 @@
 |---|---|
 | 보이는 상품 | `status`가 `ON_SALE`이고 `visible`이 참인 상품. 그 밖의 상품은 목록에 나오지 않고, 상세를 부르면 `404`다 |
 | 보이는 출발건 | 보이는 상품의 출발건 중 `status`가 `OPEN`·`GUARANTEED`·`CLOSED`이고 출발일이 오늘 이후(오늘 포함)인 것. `READY`·`CANCELLED`·`DEPARTED`는 보내지 않는다 [가정: 행사취소된 출발건은 고객에게 알리지 않는다] |
-| 예약할 수 있는 출발건 | 보이는 출발건 중 `status`가 `OPEN`·`GUARANTEED`이고, 남은 자리가 1 이상이고, 마감일시(`bookingDeadline`)가 지나지 않은 것. 마감일시가 비어 있으면 출발일 전날까지(한국 날짜 — 출발일 0시 전) [가정] |
-| 남은 자리 | `maxPax − reservedPax`. 0보다 작으면 0. `reservedPax`를 세는 기준은 [erd.md](../erd.md) 5.2 [가정 P8] |
+| 예약할 수 있는 출발건 | 보이는 출발건 중 `status`가 `OPEN`·`GUARANTEED`이고, 남은 자리가 1 이상이고(최대 인원이 비면 인원 제한 없음 — #110), 마감일시(`bookingDeadline`)가 지나지 않은 것. 마감일시가 비어 있으면 출발일 전날까지(한국 날짜 — 출발일 0시 전) [가정] |
+| 남은 자리 | `maxPax − reservedPax`. 0보다 작으면 0. `maxPax`가 비어 있으면(인원 제한 없음) `null`이다(#110). `reservedPax`를 세는 기준은 [erd.md](../erd.md) 5.2 [가정 P8] |
 | 최저가 | 예약할 수 있는 출발건들의 성인(`ADULT`) 1인 가격 중 가장 낮은 값. 그런 출발건이 없으면 `null` |
 
 - 출발건마다 가격이 다르다. 성수기·비수기는 기간을 나눠 출발건을 등록하므로 출발건 가격이 곧 그 날의 가격이다(A-22).
@@ -77,7 +77,7 @@
 | `upcomingDepartures[].departureDate` | 날짜 | |
 | `upcomingDepartures[].startTime` | 시각? | 체험 상품의 회차 시작 시각 |
 | `upcomingDepartures[].status` | 코드(`OPEN`·`GUARANTEED`) | |
-| `upcomingDepartures[].remainingPax` | 정수 | 남은 자리 |
+| `upcomingDepartures[].remainingPax` | 정수? | 남은 자리. 인원 제한 없음이면 `null`(1장) |
 | `upcomingDepartures[].adultPrice` | 금액 | 그 출발건의 성인 1인 가격 |
 | `notices` | 목록 | `MainNotice` |
 | `notices[].id` | 정수 | 공지 상세(C-30) 주소에 쓴다 |
@@ -364,7 +364,7 @@
 - 서버가 `remainingPax`·`bookable`을 계산해 보낸다. 화면은 다시 계산하지 않는다.
 - **달력**: 날짜마다 그날 예약할 수 있는 출발건의 성인 가격 중 가장 낮은 값을 보인다. 출발건은 있지만 모두 예약할 수 없으면 "마감". 처음 여는 달은 상세의 `departureMonths` 첫 달이고, 비어 있으면 이번 달에 "예정된 출발일이 없습니다".
 - **출발건 목록**: 날짜를 고르면 그날의 출발건을, 고르지 않으면 그 달 전체를 보인다. 줄마다 출발·귀국일, 시작 시각, 항공, 출발지, 남은 자리, 상태 배지(모객중·출발확정·마감)와 성인 가격.
-- **인원 선택**: 출발건을 고르면 연령별 인원을 고른다. `prices`에 있는 연령만 고를 수 있다. 성인 1명 이상 [가정], 합계는 `remainingPax` 이하. 유아도 자리를 차지하는지는 사이트 설정(A-49 `infant_occupies_seat`)이고 기본은 차지한다 [가정: [erd.md](../erd.md) 5.2].
+- **인원 선택**: 출발건을 고르면 연령별 인원을 고른다. `prices`에 있는 연령만 고를 수 있다. 성인 1명 이상 [가정], 합계는 `remainingPax` 이하(`null`이면 인원 제한 없음). 유아도 자리를 차지하는지는 사이트 설정(A-49 `infant_occupies_seat`)이고 기본은 차지한다 [가정: [erd.md](../erd.md) 5.2].
 - **예상 금액**: 총액 = 연령별 1인 가격 × 인원의 합. 예약금은 [상세](#c-04-상품-상세--get-apiproductsid)의 예약금 규칙.
 - **예약하기**: 고른 출발건 `id`와 인원을 예약 신청서(C-10)로 넘긴다. 주소는 `/reservations/new?departureId=&adult=&child=&infant=`다. 신청서는 출발건을 [`GET /api/departures/{id}`](reservation.md#c-10-신청서용-출발건--get-apideparturesid)로 불러온다.
 
@@ -386,7 +386,7 @@
 | `departurePlace` | 문자열? | 출발지 [미확정: erd 3.5] |
 | `flightInfo` | 문자열? | 항공편(자유 글) |
 | `status` | 코드(`OPEN`·`GUARANTEED`·`CLOSED`) | 모객중·출발확정·예약마감 |
-| `remainingPax` | 정수 | 남은 자리 |
+| `remainingPax` | 정수? | 남은 자리. 인원 제한 없음이면 `null`(1장) |
 | `bookable` | 참/거짓 | 예약할 수 있는 출발건인지(1장) |
 | `bookingDeadline` | 날짜+시각? | 예약 마감 일시 |
 | `prices` | 목록 | `DeparturePriceResponse`. `ADULT`·`CHILD`·`INFANT` 순. `ADULT`는 언제나 있다(출발일 등록 A-21에서 성인 가격은 필수). 연령 구분이 없으면 `ADULT` 하나 |
@@ -1086,8 +1086,8 @@
 | `status` | 코드(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`·`CANCELLED`·`DEPARTED`) | 출발건상태. 출발일이 지난 `OPEN`·`GUARANTEED`·`CLOSED`는 `DEPARTED` |
 | `reservedPax` | 정수 | 예약 인원 |
 | `minPax` | 정수 | 최소 출발 인원 |
-| `maxPax` | 정수 | 정원 |
-| `remainingPax` | 정수 | 남은 자리(1장) |
+| `maxPax` | 정수? | 정원. 비면 인원 제한 없음 |
+| `remainingPax` | 정수? | 남은 자리(1장). 인원 제한 없음이면 `null` |
 | `bookable` | 참/거짓 | 예약할 수 있는 출발건인지(1장). 상품의 판매상태·노출은 따지지 않는다 |
 | `adultPrice` | 금액 | 성인 1인 가격(언제나 있다 — A-21) |
 | `bookingDeadline` | 날짜+시각? | 예약 마감 일시. 비면 출발일 전날까지 [가정] |
@@ -1213,10 +1213,9 @@
 | `departurePlace` | 문자열? | |
 | `flightInfo` | 문자열? | |
 | `minPax` | 정수 | |
-| `maxPax` | 정수 | |
-| `naverQuota` | 정수 | 네이버에 따로 파는 몫([erd.md](../erd.md) 3.5) |
+| `maxPax` | 정수? | 비면 인원 제한 없음 |
 | `reservedPax` | 정수 | 바꿀 수 없다. 정원을 줄일 때 이보다 작게 고칠 수 없음을 화면이 미리 알린다 |
-| `remainingPax` | 정수 | |
+| `remainingPax` | 정수? | 인원 제한 없음이면 `null` |
 | `bookable` | 참/거짓 | |
 | `bookingDeadline` | 날짜+시각? | |
 | `status` | 코드 | 수정 양식에서는 보이기만 한다. 바꾸는 것은 [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus) |
@@ -1239,7 +1238,6 @@
   "flightInfo": "김포 07:30 → 제주 08:40 (OZ8901) · 제주 19:40 → 김포 20:50",
   "minPax": 8,
   "maxPax": 20,
-  "naverQuota": 4,
   "reservedPax": 6,
   "remainingPax": 14,
   "bookable": true,
@@ -1279,8 +1277,7 @@
 - **입력 검사** (어기면 `400 INVALID_INPUT`, 칸별 이유는 `fieldErrors`)
   - `returnDate`는 `departureDate`와 같거나 뒤다.
   - `departureDate`는 오늘(한국 날짜)이거나 뒤다. [가정]
-  - `minPax` ≥ 1, `maxPax` ≥ `minPax`.
-  - `naverQuota`는 0 이상이고 `maxPax` 이하다(칸 이름 `naverQuota`).
+  - `minPax` ≥ 1. `maxPax`는 비울 수 있고(인원 제한 없음), 값이 있으면 `maxPax` ≥ `minPax`.
   - `bookingDeadline`은 출발일 0시(한국 시간)보다 앞이다. [가정]
   - `prices`에 `ADULT`가 꼭 하나 있다. 같은 `ageType`이 두 번 나오지 않는다. `price`는 0 이상의 정수.
   - `listPrice`를 넣었으면 `price`보다 크다(칸 이름 `prices[0].listPrice` 모양). 같으면 할인이 아니므로 비운다.
@@ -1298,8 +1295,7 @@
 | `departurePlace` | 문자열? | | 출발지. 100자까지 |
 | `flightInfo` | 문자열? | | 항공편 자유 글. 300자까지 |
 | `minPax` | 정수 | ✓ | |
-| `maxPax` | 정수 | ✓ | |
-| `naverQuota` | 정수? | | 네이버에 따로 파는 몫. 비우면 0. 0 이상, `maxPax` 이하 |
+| `maxPax` | 정수? | | 비우면(`null`) 인원 제한 없음 — 마감일시까지 계속 받는다(#110). 값이 있으면 1 이상 |
 | `bookingDeadline` | 날짜+시각? | | 비우면 서버가 출발일 3일 전 23:59:59(한국 시간)로 채운다 |
 | `adminNote` | 문자열? | | 내부 메모 |
 | `prices` | 목록 | ✓ | 연령별 1인 가격 |
@@ -1319,7 +1315,6 @@
   "flightInfo": "김포 07:30 → 제주 08:40 (OZ8901) · 제주 19:40 → 김포 20:50",
   "minPax": 8,
   "maxPax": 20,
-  "naverQuota": 4,
   "bookingDeadline": null,
   "adminNote": null,
   "prices": [
@@ -1353,7 +1348,7 @@
 - 등록 양식 전체를 통째로 고친다. 연령별 가격도 보낸 목록으로 통째로 바꾼다(빠진 연령의 가격은 지운다).
 - 본문은 등록과 같은 `AdminDepartureSaveRequest`이되, **`productId`는 받지 않는다**(보내면 무시한다). 출발건을 다른 상품으로 옮기지 않는다 [가정]. 상태는 수정 양식에서 보이기만 하고, [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)로만 바꾼다.
 - 입력 검사는 등록과 같다.
-- 정원은 **줄일 때만** 예약 인원과 견준다: 새 `maxPax`가 지금 `maxPax`보다 작고 `reservedPax`보다도 작으면 `409 DEPARTURE_MAX_PAX_TOO_SMALL`. 관리자가 정원을 넘겨 받은 출발건(#91)도 정원을 그대로 두거나 늘리는 수정은 된다. 정원이 찬 출발건을 다시 열려면 정원을 늘린다([user-flow.md](../user-flow.md) 4.3).
+- 정원은 **줄일 때만** 예약 인원과 견준다: 새 `maxPax`가 지금 `maxPax`보다 작고 `reservedPax`보다도 작으면 `409 DEPARTURE_MAX_PAX_TOO_SMALL`. 비어 있던(인원 제한 없음) `maxPax`에 숫자를 넣는 것도 줄이는 것으로 보고, `maxPax`를 비우는 것은 줄이는 것이 아니다(#110). 관리자가 정원을 넘겨 받은 출발건(#91)도 정원을 그대로 두거나 늘리는 수정은 된다. 정원이 찬 출발건을 다시 열려면 정원을 늘린다([user-flow.md](../user-flow.md) 4.3).
 - 마감일시를 비워 보내면 등록과 같은 기본값(출발일 3일 전 23:59:59)으로 채운다 [가정].
 - 출발건을 잠금 조회(`@Lock(PESSIMISTIC_WRITE)`, 좌석 잡기와 같은 조회)로 읽은 뒤 검사하고 저장한다. 정원을 줄이는 수정과 고객 신청이 겹쳐도 늦게 온 쪽이 앞의 결과를 보고 판단한다([AGENTS.md](../../AGENTS.md) 「핵심 로직」).
 - 행사취소(`CANCELLED`)했거나 출발일이 지난 출발건은 고치지 않는다 [가정].
