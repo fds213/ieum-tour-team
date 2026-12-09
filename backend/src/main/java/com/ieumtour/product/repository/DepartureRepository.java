@@ -106,6 +106,14 @@ public interface DepartureRepository extends JpaRepository<Departure, Long> {
             @Param("to") LocalDate to,
             @Param("today") LocalDate today);
 
+    /** 보이는 출발건 하나와 그 상품(C-10). 상품도 판매중·노출이어야 한다. 상품을 같은 쿼리로 함께 읽는다. */
+    @Query("""
+            select d from Departure d join fetch d.product p
+            where d.id = :id
+              and p.status = ON_SALE and p.visible = true
+              and""" + VISIBLE)
+    Optional<Departure> findVisibleWithProduct(@Param("id") long id, @Param("today") LocalDate today);
+
     /** 한 상품의 출발일 범위 안 출발건을 상태와 상관없이 모두(A-20). 출발일 → 시작 시각(없는 것 먼저) → 번호 순. */
     @Query("""
             select d from Departure d
