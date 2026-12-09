@@ -55,7 +55,6 @@ const MOCK_API_GROUPS = [
   // 예약(docs/api/reservation.md)
   'departures', // GET /api/departures/{id} — 신청서용 출발건
   'reservations', // 예약 신청·조회 확인·예약 상세·취소 요청. 조회 확인 토큰을 주고받아 넷을 함께 바꾼다. 지울 때 terms도 함께 지운다
-  'admin/reservations', // A-30 관리자 예약 목록. 조회 API가 생기면 목록에서 지운다
 ]
 
 /**
