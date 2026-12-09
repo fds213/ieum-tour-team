@@ -45,9 +45,8 @@ export class ApiError extends Error {
  * 가짜 데이터(src/mocks/)는 지우지 않는다 — 서버 없이 화면을 볼 때(npm run dev:mock) 쓴다.
  */
 const MOCK_API_GROUPS = [
-  // 콘텐츠(docs/api/content.md)
-  'site-settings', // GET /api/site-settings — 머리글·바닥글·상담 안내
-  'terms', // GET /api/terms
+  // 콘텐츠(docs/api/content.md) — 사이트 설정만 실제 서버를 부른다
+  'terms', // GET /api/terms — 서버에 있지만 가짜 예약 신청이 동의한 약관 번호를 가짜 약관으로 검사하므로 reservations와 함께 지운다
   'notices', // GET /api/notices, GET /api/notices/{id}
   'faqs', // GET /api/faqs
   'company-histories', // GET /api/company-histories
@@ -55,7 +54,7 @@ const MOCK_API_GROUPS = [
   'main', // GET /api/main — 메인(C-01) 묶음
   // 예약(docs/api/reservation.md)
   'departures', // GET /api/departures/{id} — 신청서용 출발건
-  'reservations', // 예약 신청·조회 확인·예약 상세·취소 요청. 조회 확인 토큰을 주고받아 넷을 함께 바꾼다
+  'reservations', // 예약 신청·조회 확인·예약 상세·취소 요청. 조회 확인 토큰을 주고받아 넷을 함께 바꾼다. 지울 때 terms도 함께 지운다
   'admin/reservations', // A-30 관리자 예약 목록. 조회 API가 생기면 목록에서 지운다
 ]
 

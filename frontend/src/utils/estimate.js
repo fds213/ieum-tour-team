@@ -44,10 +44,11 @@ export function estimateAmount(prices, pax, rule) {
  * 인원을 하나 더할 수 있는지. 규칙: docs/api/product.md 「C-04 출발일」 인원 선택
  * - 가격이 있는 연령만 고를 수 있다
  * - 합계는 남은 자리 이하 [미확정: 유아도 자리를 차지하는지 — 지금은 차지한다]
+ * - 남은 자리가 null이면(최대 인원을 비운 출발건 — 인원 제한 없음, #110) 합계를 묶지 않는다
  */
 export function canAddPax(prices, pax, ageType, remainingPax) {
   if (!prices.some((p) => p.ageType === ageType)) return false
-  return totalPax(pax) < remainingPax
+  return remainingPax == null || totalPax(pax) < remainingPax
 }
 
 /** 인원을 하나 뺄 수 있는지. 성인은 1명 이상 [가정] */
