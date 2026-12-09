@@ -229,7 +229,7 @@ a.rowSelected:hover {
   margin-top: 1.25rem;
   padding-top: 1rem;
   border-top: 1px solid var(--gray-100);
-  scroll-margin-top: 5rem;
+  scroll-margin-top: calc(var(--customer-header-height, 4rem) + 1rem);
 }
 .hint {
   padding: 1rem;

@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서 비울 수 있게 했다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -172,7 +172,7 @@ erDiagram
         date birth_date
         string gender
         string phone
-        string email
+        string email "nullable"
         money price "snapshot"
     }
     PAYMENT {
@@ -391,10 +391,10 @@ erDiagram
 | birth_date | 날짜 | ✓ | |
 | gender | 코드 | ✓ | `MALE` / `FEMALE` |
 | phone | 문자열 | ✓ [가정] | 숫자만 저장(`01`로 시작하는 10–11자리) |
-| email | 문자열 | ✓ [가정] | |
+| email | 문자열 | | 입력하지 않으면 `null` ([db/10_reservation_traveler_email_nullable.sql](../db/10_reservation_traveler_email_nullable.sql)) |
 | price | 금액 | ✓ | 신청한 순간의 1인 가격 — 스냅샷(5.1). API `travelers[].price` |
 
-- 여행자 다섯 항목(이름·생년월일·성별·휴대폰·이메일)을 모두 필수로 받는다 [가정].
+- 여행자 이름·생년월일·성별·휴대폰은 필수이고 이메일은 선택이다(#97).
 - **여권 정보와 영문 이름은 사이트에서 받지 않는다.** 예약 확정 뒤 담당자가 따로 받는다(screens.md C-10). 그래서 `name_en`·`passport_no`·`passport_expiry` 칸을 두지 않는다.
 
 ### 3.9 PAYMENT (MVP) — 입금 기록

@@ -1,5 +1,5 @@
-// A-11 관리자 상품 등록·수정 — 기본정보
-import { useEffect, useState } from 'react'
+// A-11 관리자 상품 등록·수정 — 기본정보(A-12 상세내용은 같은 화면의 탭)
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { createAdminProduct, getAdminCategories, getAdminProductForEdit, updateAdminProduct } from '../../../api/product.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
@@ -16,6 +16,16 @@ const EMPTY_PRODUCT = {
   visible: true,
   depositType: 'FIXED',
 }
+// 편집 화면의 탭(UI설계서 A-11–A-15). 이미지(A-13)·일정(A-14)은 아직 없다
+const TABS = [
+  { key: 'basic', label: '기본정보' },
+  { key: 'detail', label: '상세내용' },
+  { key: 'images', label: '이미지', later: true },
+  { key: 'itineraries', label: '일정', later: true },
+]
+// A-12 폼은 처음 열 때 따로 받는다 — 리치텍스트 편집기(TipTap)가 커서, 함께 묶으면 고객 화면까지 그만큼 무거워진다
+const AdminProductDetailForm = lazy(() =>
+  import('./AdminProductDetailForm.jsx').then((module) => ({ default: module.AdminProductDetailForm })))
 
 /** 카테고리와 수정할 상품을 불러와 A-11 폼을 연다. */
 function AdminProductForm({ productId, onBack, onSaved }) {
@@ -63,6 +73,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   const [fieldErrors, setFieldErrors] = useState({})
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
+  const [tab, setTab] = useState('basic')
+  const [detailOpened, setDetailOpened] = useState(false)
 
   const productId = saved?.id ?? product.id
   const visibleProduct = saved ?? product
@@ -99,11 +111,12 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     }
   }
 
-  /** 기존 값 또는 입력한 값을 이름표가 있는 입력 칸에 표시한다. */
-  function inputField(name, label, props = {}, wide) {
+  /** 기존 값 또는 입력한 값을 이름표가 있는 입력 칸에 표시한다(hint는 칸 아래 도움말). */
+  function inputField(name, label, { hint, ...props } = {}, wide) {
     const id = `product-${name}`
     return (
-      <Field key={name} id={id} label={label} required={props.required} error={fieldErrors[name]} className={wide}>
+      <Field key={name} id={id} label={label} required={props.required} hint={hint} error={fieldErrors[name]}
+        className={wide}>
         <TextInput id={id} name={name} error={fieldErrors[name]}
           {...('value' in props ? {} : { defaultValue: product[name] ?? '' })} {...props} />
       </Field>
@@ -131,6 +144,31 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     )
   }
 
+  /** 열 수 있는 탭인지 — 등록 중에는 기본정보를 먼저 저장해야 나머지 탭이 열린다. */
+  const isOpen = ({ key, later }) => !later && (key === 'basic' || isEditing)
+
+  /** 탭을 바꾼다. 상세내용은 한 번 열면 계속 그려 두어, 탭을 오가도 저장하지 않은 글이 남는다. */
+  function openTab(key) {
+    setTab(key)
+    if (key === 'detail') setDetailOpened(true)
+  }
+
+  /** 왼쪽·오른쪽 화살표, Home·End로 열린 탭 사이를 옮긴다(탭 목록 키보드 규칙). */
+  function handleTabKey(event) {
+    const keys = TABS.filter(isOpen).map(({ key }) => key)
+    const at = keys.indexOf(tab)
+    const next = {
+      ArrowLeft: keys[(at - 1 + keys.length) % keys.length],
+      ArrowRight: keys[(at + 1) % keys.length],
+      Home: keys[0],
+      End: keys[keys.length - 1],
+    }[event.key]
+    if (!next) return
+    event.preventDefault()
+    openTab(next)
+    document.getElementById(`product-tab-${next}`)?.focus()
+  }
+
   /** 정수 칸의 최솟값과 최댓값을 붙인다. */
   const integer = (min, max = INTEGER_MAX) => ({ type: 'number', min, max, step: 1, required: true })
 
@@ -145,90 +183,117 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           <Link to={`/products/${productId}`} className={listStyles.secondary}>사이트에서 보기</Link>
         )}
       </header>
-      <div className={styles.tabs} aria-label="상품 편집 항목">
-        <span className={styles.current} aria-current="page">기본정보</span>
-        <button type="button" disabled>상세내용</button>
-        <button type="button" disabled>이미지</button>
-        <button type="button" disabled>일정</button>
+      <div className={styles.tabs} role="tablist" aria-label="상품 편집 항목" onKeyDown={handleTabKey}>
+        {TABS.map((item) => (
+          <button
+            key={item.key}
+            id={`product-tab-${item.key}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.key}
+            aria-controls={item.later ? undefined : `product-panel-${item.key}`}
+            tabIndex={tab === item.key ? 0 : -1}
+            disabled={!isOpen(item)}
+            onClick={() => openTab(item.key)}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
-      {saved?.confirmed && <Notice tone="info">상품을 저장했습니다.</Notice>}
-      {message && <Notice>{message}</Notice>}
+      {!isEditing && <p className={styles.tabHint}>상세내용은 기본정보를 저장한 뒤에 쓸 수 있습니다.</p>}
 
-      <form className={styles.form} onSubmit={handleSave}>
-        <fieldset className={styles.fields} disabled={saving}>
-          <section className={styles.card} aria-labelledby="product-basic">
-            <h2 id="product-basic">기본정보</h2>
-            <div className={styles.identity}>
-              {inputField('productCode', '상품코드', { required: true, maxLength: 30, placeholder: '예: JJ-001' })}
-              {inputField('name', '상품명', { required: true, maxLength: 200 }, styles.double)}
-              {inputField('summary', '한 줄 소개', { maxLength: 300 }, styles.double)}
-            </div>
-            <div className={styles.details}>
-              {selectField('categoryId', '카테고리', categoryOptions(categories))}
-              {selectField('productType', '상품 유형', options(PRODUCT_TYPE_LABEL))}
-              {selectField('regionType', '국내·해외', options(REGION_TYPE_LABEL))}
-              {inputField('countryRegion', '지역', { maxLength: 100 })}
-            </div>
-            <div className={styles.details}>
-              {inputField('nights', '숙박(박)', integer(0))}
-              {inputField('days', '여행 기간(일)', integer(1))}
-              {inputField('defaultMinPax', '기본 최소 인원', integer(1))}
-              {inputField('defaultMaxPax', '기본 최대 인원', integer(1))}
-            </div>
-          </section>
+      <div id="product-panel-basic" role="tabpanel" aria-labelledby="product-tab-basic" className={styles.panel}
+        hidden={tab !== 'basic'}>
+        {saved?.confirmed && <Notice tone="info">상품을 저장했습니다.</Notice>}
+        {message && <Notice>{message}</Notice>}
 
-          <div className={styles.cards}>
-            <section className={styles.card} aria-labelledby="product-deposit">
-              <h2 id="product-deposit">예약금 <span className={styles.assumption}>[가정]</span></h2>
-              <fieldset className={styles.deposit}>
-                <legend>예약금 방식</legend>
-                <div className={styles.radios}>
-                  {Object.entries(DEPOSIT_TYPE_LABEL).map(([value, label]) => (
-                    <label key={value}>
-                      <input type="radio" name="depositType" value={value} checked={depositType === value}
-                        onChange={() => setDepositType(value)} />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              {fixed
-                ? inputField('depositAmount', '1인 예약금(원)', integer(0, Number.MAX_SAFE_INTEGER))
-                : inputField('depositRate', '예약금 비율(%)', integer(1, 100))}
+        <form className={styles.form} onSubmit={handleSave}>
+          <fieldset className={styles.fields} disabled={saving}>
+            <section className={styles.card} aria-labelledby="product-basic">
+              <h2 id="product-basic">기본정보</h2>
+              <div className={styles.identity}>
+                {inputField('productCode', '상품코드', { required: true, maxLength: 30, placeholder: '예: JJ-001' })}
+                {inputField('name', '상품명', { required: true, maxLength: 200 }, styles.double)}
+                {inputField('summary', '한 줄 소개', { maxLength: 300 }, styles.double)}
+              </div>
+              <div className={styles.details}>
+                {selectField('categoryId', '카테고리', categoryOptions(categories))}
+                {selectField('productType', '상품 유형', options(PRODUCT_TYPE_LABEL))}
+                {selectField('regionType', '국내·해외', options(REGION_TYPE_LABEL))}
+                {inputField('countryRegion', '지역', { maxLength: 100 })}
+              </div>
+              <div className={styles.details}>
+                {inputField('nights', '숙박(박)', integer(0))}
+                {inputField('days', '여행 기간(일)', integer(1))}
+                {inputField('defaultMinPax', '기본 최소 인원', integer(1))}
+                {inputField('defaultMaxPax', '기본 최대 인원', { ...integer(1), required: false, hint: '비우면 인원 제한 없음' })}
+              </div>
             </section>
-            <section className={styles.card} aria-labelledby="product-balance">
-              <h2 id="product-balance">잔금 기한 <span className={styles.assumption}>[가정]</span></h2>
-              {inputField('balanceDueDays', '출발 며칠 전까지', integer(0))}
-            </section>
-            <section className={styles.card} aria-labelledby="product-sale">
-              <h2 id="product-sale">판매·노출</h2>
-              {isEditing ? (
-                <Field id="product-status" label="판매상태" error={fieldErrors.status}>
-                  <TextInput
-                    id="product-status"
-                    value={PRODUCT_STATUS_LABEL[visibleProduct.status]}
-                    error={fieldErrors.status}
-                    readOnly
-                  />
-                </Field>
-              ) : selectField('status', '판매상태', options(PRODUCT_STATUS_LABEL, INITIAL_STATUSES))}
-              <label className={styles.checkbox}>
-                <input type="checkbox" name="visible" defaultChecked={product.visible} /> 고객 화면에 노출
-              </label>
-              {inputField('displayOrder', '노출순서', {
-                type: 'number', step: 1, min: -2_147_483_648, max: INTEGER_MAX,
-                required: productId != null, placeholder: '0', value: displayOrder,
-                onChange: (event) => setDisplayOrder(event.target.value),
-              })}
-            </section>
+
+            <div className={styles.cards}>
+              <section className={styles.card} aria-labelledby="product-deposit">
+                <h2 id="product-deposit">예약금 <span className={styles.assumption}>[가정]</span></h2>
+                <fieldset className={styles.deposit}>
+                  <legend>예약금 방식</legend>
+                  <div className={styles.radios}>
+                    {Object.entries(DEPOSIT_TYPE_LABEL).map(([value, label]) => (
+                      <label key={value}>
+                        <input type="radio" name="depositType" value={value} checked={depositType === value}
+                          onChange={() => setDepositType(value)} />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                {fixed
+                  ? inputField('depositAmount', '1인 예약금(원)', integer(0, Number.MAX_SAFE_INTEGER))
+                  : inputField('depositRate', '예약금 비율(%)', integer(1, 100))}
+              </section>
+              <section className={styles.card} aria-labelledby="product-balance">
+                <h2 id="product-balance">잔금 기한 <span className={styles.assumption}>[가정]</span></h2>
+                {inputField('balanceDueDays', '출발 며칠 전까지', integer(0))}
+              </section>
+              <section className={styles.card} aria-labelledby="product-sale">
+                <h2 id="product-sale">판매·노출</h2>
+                {isEditing ? (
+                  <Field id="product-status" label="판매상태" error={fieldErrors.status}>
+                    <TextInput
+                      id="product-status"
+                      value={PRODUCT_STATUS_LABEL[visibleProduct.status]}
+                      error={fieldErrors.status}
+                      readOnly
+                    />
+                  </Field>
+                ) : selectField('status', '판매상태', options(PRODUCT_STATUS_LABEL, INITIAL_STATUSES))}
+                <label className={styles.checkbox}>
+                  <input type="checkbox" name="visible" defaultChecked={product.visible} /> 고객 화면에 노출
+                </label>
+                {inputField('displayOrder', '노출순서', {
+                  type: 'number', step: 1, min: -2_147_483_648, max: INTEGER_MAX,
+                  required: productId != null, placeholder: '0', value: displayOrder,
+                  onChange: (event) => setDisplayOrder(event.target.value),
+                })}
+              </section>
+            </div>
+          </fieldset>
+
+          <div className={styles.footer}>
+            <button type="button" className={listStyles.secondary} onClick={onBack} disabled={saving}>목록으로</button>
+            <button type="submit" className={listStyles.primary} disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
           </div>
-        </fieldset>
+        </form>
+      </div>
 
-        <div className={styles.footer}>
-          <button type="button" className={listStyles.secondary} onClick={onBack} disabled={saving}>목록으로</button>
-          <button type="submit" className={listStyles.primary} disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
+      {isEditing && (
+        <div id="product-panel-detail" role="tabpanel" aria-labelledby="product-tab-detail" className={styles.panel}
+          hidden={tab !== 'detail'}>
+          {detailOpened && (
+            <Suspense fallback={<Loading />}>
+              <AdminProductDetailForm productId={productId} product={product} onBack={onBack} />
+            </Suspense>
+          )}
         </div>
-      </form>
+      )}
     </section>
   )
 }
@@ -288,7 +353,8 @@ function checkForm(request) {
   const errors = {}
   if (!request.productCode) errors.productCode = '상품코드를 입력해 주세요.'
   if (!request.name) errors.name = '상품명을 입력해 주세요.'
-  if (request.defaultMaxPax < request.defaultMinPax) {
+  // 기본 최대 인원은 비울 수 있다(인원 제한 없음). 값이 있을 때만 최소 인원과 견준다
+  if (request.defaultMaxPax != null && request.defaultMaxPax < request.defaultMinPax) {
     errors.defaultMaxPax = '최대 인원은 최소 인원 이상이어야 합니다.'
   }
   return errors

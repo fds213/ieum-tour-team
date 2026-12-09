@@ -2,6 +2,7 @@ package com.ieumtour.product.service;
 
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.exception.CommonErrorCode;
+import com.ieumtour.common.util.HtmlSanitizer;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.product.dto.AdminProductEditResponse;
 import com.ieumtour.product.dto.AdminProductListItem;
@@ -9,6 +10,7 @@ import com.ieumtour.product.dto.AdminProductSearchCondition;
 import com.ieumtour.product.dto.AdminProductSaveResponse;
 import com.ieumtour.product.dto.BookableSummary;
 import com.ieumtour.product.dto.ProductBasicInfoRequest;
+import com.ieumtour.product.dto.ProductDetailUpdateRequest;
 import com.ieumtour.product.entity.Category;
 import com.ieumtour.product.entity.DepositType;
 import com.ieumtour.product.entity.Product;
@@ -37,7 +39,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
-/** 관리자 화면의 상품 기본정보 저장과 상품 조회 (docs/api/product.md 3장). 카테고리는 {@link AdminCategoryService}. */
+/** 관리자 화면의 상품 기본정보·상세내용 저장과 상품 조회 (docs/api/product.md 3장). 카테고리는 {@link AdminCategoryService}. */
 @Service
 @RequiredArgsConstructor
 @Validated
@@ -132,6 +134,36 @@ public class AdminProductService {
         return saveBasicInfo(product);
     }
 
+    /**
+     * 상세내용 여섯 칸을 저장한다(A-12). 칸마다 HTML을 걸러 앞뒤 빈칸을 지우고, 남는 것이 없으면 비운다. 기본정보·판매상태와
+     * 이미지·일정·출발건은 그대로 두고, 바뀐 칸만 UPDATE한다({@code Product}의 {@code @DynamicUpdate}).
+     */
+    @Transactional
+    public AdminProductSaveResponse updateDetail(
+            @Positive long id, @NotNull ProductDetailUpdateRequest request, @NotNull @Positive Long adminId) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND, "상품이 없습니다."));
+        product.updateDetail(new Product.Detail(
+                cleanHtml(request.highlightsHtml()),
+                cleanHtml(request.detailHtml()),
+                cleanHtml(request.includedHtml()),
+                cleanHtml(request.excludedHtml()),
+                cleanHtml(request.noticeHtml()),
+                cleanHtml(request.cancelPolicyHtml())), adminId);
+        return new AdminProductSaveResponse(
+                product.getId(), product.getProductCode(), product.getName(), product.getStatus(), product.isVisible());
+    }
+
+    /** 관리자가 쓴 HTML을 거르고 앞뒤 빈칸을 지운다. 남는 것이 없으면 {@code null}(빈 편집기는 {@code ''}를 보낸다). */
+    private static String cleanHtml(String html) {
+        String clean = HtmlSanitizer.sanitize(html);
+        if (clean == null) {
+            return null;
+        }
+        String stripped = clean.strip();
+        return stripped.isEmpty() ? null : stripped;
+    }
+
     /** 카테고리를 확인한 뒤 등록과 수정에서 함께 쓰는 기본정보로 바꾼다. */
     private Product.BasicInfo toBasicInfo(ProductBasicInfoRequest request, int displayOrder) {
         Category category = categoryRepository.findById(request.categoryId())
@@ -174,7 +206,7 @@ public class AdminProductService {
 
     /** 등록과 수정의 인원·예약금 조합을 확인한다. */
     private static void validateBasicInfo(ProductBasicInfoRequest request) {
-        if (request.defaultMinPax() > request.defaultMaxPax()) {
+        if (request.defaultMaxPax() != null && request.defaultMinPax() > request.defaultMaxPax()) {
             throw BusinessException.invalidField("defaultMaxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
         }
         boolean fixed = request.depositType() == DepositType.FIXED;
