@@ -10,6 +10,8 @@
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 명세 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
 | [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 명세 |
+| [`GET /api/admin/reservations/{id}`](#a-31-관리자-예약-상세--get-apiadminreservationsid) | A-31 | 명세 [제안] |
+| [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 명세 [제안] |
 
 약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API는 3장에 적는다.
 
@@ -611,3 +613,58 @@
 | 400 | `INVALID_INPUT` | 필터 형식이나 값이 틀리거나, 날짜 시작값이 종료값보다 늦거나, `sort`를 보냈다. `fieldErrors`에 있는 이유를 해당 입력에 표시한다 |
 
 로그인·권한 오류는 [공통 규칙 3.3](README.md#33-응답)을 따른다.
+
+### A-31 관리자 예약 상세 — `GET /api/admin/reservations/{id}`
+
+**명세 [제안]** · 관리자 세션. 목록(A-30)의 예약 `id`를 쓴다. 쓰기 요청에는 공통 CSRF 머리글을 붙인다. 상세 조회와 변경 결과는 공통 응답의 `data`에 담는다.
+
+**응답 `data` — `AdminReservationDetailResponse`**
+
+`GET /api/admin/reservations/{id}`. 본문 없이 호출한다. 성공은 200, 없는 예약은 `404 RESERVATION_NOT_FOUND` [제안]이다.
+
+| 응답 칸 | 값과 쓰임 |
+|---|---|
+| `id`, `reservationNo`, `channel`, `requestedAt`, `confirmedAt` | 내부 ID·예약번호·신청 경로·시각. 확정 전 `confirmedAt`은 null |
+| `status`, `paymentStatus`, `paymentPlan` | 1.4·1.5의 예약상태·결제상태·결제 방식 |
+| `departure` | `id`, `productId`, `productName`, `departureDate`, `returnDate`, `status`, `maxPax`, `reservedPax`. 최대 인원 미지정은 null, 확보한 좌석은 대리 등록 포함. 최대 20석에 18석을 잡고 있으면 두 값은 20과 18 |
+| `paxAdult`, `paxChild`, `paxInfant`, `travelers[]` | 인원과 여행자별 `ageType`, `name`, `birthDate`, `gender`, `phone`, `email`(선택, null 가능), `price` |
+| `bookerName`, `bookerPhone`, `bookerEmail`, `customerRequest`, `cashReceiptRequested` | 담당자가 업무에 쓰는 상세 화면에서만 연락처 전체를 보낸다(1.3). 현금영수증은 신청 여부만 표시한다. 기존 예약의 미기록값 표시는 [미확정: #97] |
+| `totalAmount`, `depositAmount`, `depositDueAt`, `balanceDueAt`, `options[]` | 금액·기한과 신청 시점 옵션. `FULL`의 잔금 기한은 null. 1인실 옵션은 저장한 `name`, `qty`, `price`, `amount`를 반환한다. 이미 총액에 포함돼 있다 |
+| `paidAmount`, `balanceAmount`, `payments[]` | 실제 받은 돈(정정분 제외, 추가요금 포함), 남은 잔금(0원 이상, 추가요금 제외), 입금 이력. 각 행에는 `id`, `paymentType`, `amount`, `depositorName`, `paidAt`, `voidedAt`, `voidReason`을 담는다. 정정한 행도 이력에 표시한다 |
+| `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
+| `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
+
+목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. [미확정] 현금영수증·옵션·입금·메모의 저장 준비와 이전 예약의 표시 방법은 각 표 담당자와 확인한다.
+
+[가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모에만 포함한다.
+
+```json
+{
+  "id": 42, "reservationNo": "IE-261208-K7M3Q9", "channel": "WEB", "requestedAt": "2026-12-08T10:00:00+09:00", "confirmedAt": null,
+  "status": "REQUESTED", "paymentStatus": "UNPAID", "paymentPlan": "FULL",
+  "departure": { "id": 302, "productId": 3, "productName": "예시 여행", "departureDate": "2026-12-22", "returnDate": "2026-12-22", "status": "OPEN", "maxPax": 20, "reservedPax": 18 },
+  "paxAdult": 1, "paxChild": 0, "paxInfant": 0,
+  "travelers": [{ "name": "김이음", "ageType": "ADULT", "birthDate": "1990-01-01", "gender": "FEMALE", "phone": "01000000000", "email": null, "price": 100000 }],
+  "bookerName": "김이음", "bookerPhone": "01000000000", "bookerEmail": "sample@example.com", "customerRequest": null, "cashReceiptRequested": false,
+  "totalAmount": 100000, "depositAmount": 30000, "depositDueAt": "2026-12-10T23:59:59+09:00", "balanceDueAt": null, "options": [],
+  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "memos": [], "cancelPolicyHtml": null,
+  "statusHistory": [{ "field": "STATUS", "fromValue": null, "toValue": "REQUESTED", "changedByType": "CUSTOMER", "changedById": null, "changedByName": null, "reason": null, "createdAt": "2026-12-08T10:00:00+09:00" }]
+}
+```
+
+### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
+
+**명세 [제안]** · 관리자 세션과 CSRF 머리글. 성공 응답 이름은 `AdminReservationStatusResponse`다.
+
+`PATCH /api/admin/reservations/{id}/status`. 본문의 `fromStatus`는 화면이 읽은 상태, `status`는 목표 상태다. `reason`은 공백을 지운 뒤 1–500자 [제안]이다. 처리자와 변경 시각은 서버가 기록한다.
+
+```json
+{ "fromStatus": "REQUESTED", "status": "CONFIRMED", "reason": "단체 담당자와 입금 일정을 확인했습니다." }
+```
+
+- `REQUESTED → CONFIRMED`는 입금 전에도 허용한다. 상세의 유효 입금이 0원이면 화면에서 한 번 더 확인한다. 예약확정만으로 결제상태가 바뀌지 않는다.
+- 직접 거절은 `REQUESTED → REJECTED`, 직접 취소는 `REQUESTED/CONFIRMED → CANCELLED`다. [제안] 받은 돈(추가요금 포함)이 있으면 A-31은 환불 금액을 입력하는 A-35 양식을 열고, 그 양식에서 예약 상태 변경과 환불을 한 번에 제출한다. 이 PATCH에 유입되면 `409 RESERVATION_REFUND_REQUIRED`로 안내한다. 상태를 먼저 바꿔 환불 대상이 사라지는 일을 막는다. 받은 돈이 없으면 이 PATCH 안에서 마친다.
+- [제안] 좌석을 풀 때는 출발건 → 예약 순서로 잠근 뒤 상태와 유효 입금을 확인한다. 화면의 사유는 관리자 이력에 남기고 고객에게 보이는 취소 사유와 구분한다. 거절·취소가 성공하면 한 트랜잭션에서 상품의 좌석 풀기 메서드를 한 번 부르고 상태 이력을 남긴다. 취소요청 처리·철회와 여행완료는 [상태 전이표](../user-flow.md)의 별도 동작이다. 이 세 단추가 허용하는 대상은 확정·거절·직접 취소다.
+- 성공은 200. 예를 들어 확정 뒤 `data`는 `{"id":42,"status":"CONFIRMED","paymentStatus":"UNPAID"}`다. 화면은 상세를 다시 읽는다. 입력 오류는 `400 INVALID_INPUT`, 없는 예약은 `404 RESERVATION_NOT_FOUND`, 이미 상태가 바뀌었거나 허용되지 않은 전이는 `409 RESERVATION_INVALID_STATUS`다. 충돌 시 상세를 다시 보여 준다.
+
+[미확정] 직접 취소·입금 뒤 거절을 A-35에 넘기는 방식은 관리자 예약 담당과 환불 담당이 확정한다. [관리자 화면 설계](../ui/admin.md) · [예약·결제 상태 전이](../user-flow.md) · [표 설계](../erd.md)
