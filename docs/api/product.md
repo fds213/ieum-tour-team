@@ -20,7 +20,7 @@
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 서버 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 서버 |
 | [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 서버 |
-| [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 명세 |
+| [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 서버 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
 | [`POST /api/admin/categories`](#a-16-카테고리-등록--post-apiadmincategories) | A-16 | 서버 |
 | [`PUT /api/admin/categories/{id}`](#a-16-카테고리-수정--put-apiadmincategoriesid) | A-16 | 서버 |
@@ -1071,7 +1071,7 @@
 |---|---|
 | 화면 | A-14 일정 |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -1081,7 +1081,9 @@
 - 기존 일차 지우기, 새 일차 넣기, 상품 수정자·수정 시각 갱신을 한 트랜잭션으로 한다. 중간에 실패하면 모두 되돌려 이전 일정이 그대로 남는다.
 - 일차 수가 상품의 박/일과 달라도 막지 않는다 [가정].
 - A-11 기본정보, A-12 상세내용, 이미지, 출발건은 유지한다. 상품의 수정자·수정 시각을 갱신한다 [가정: A-10 목록의 수정 시각에 일정 수정도 보인다].
-- `contentHtml`은 1장의 공통 규칙에 따라 걸러 저장한다(거르는 방법은 #144). 화면의 내용 칸은 리치텍스트 편집기로 쓴다(#145).
+- `contentHtml`은 1장의 공통 규칙에 따라 걸러 저장한다. 화면의 내용 칸은 리치텍스트 편집기로 쓴다(#145).
+- `title` 말고 다른 칸(`contentHtml`·`hotel`·`meal…`)은 앞뒤 빈칸을 지우고, 지운 뒤 비면 `null`로 저장한다(거른 뒤 빈 `contentHtml`도).
+- 0 이하의 `id`는 없는 상품으로 보아 `404`다.
 
 **요청**
 
