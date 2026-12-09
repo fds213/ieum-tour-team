@@ -16,16 +16,18 @@ const EMPTY_PRODUCT = {
   visible: true,
   depositType: 'FIXED',
 }
-// 편집 화면의 탭(UI설계서 A-11–A-15). 이미지(A-13)·일정(A-14)은 아직 없다
+// 편집 화면의 탭(UI설계서 A-11–A-15). 이미지(A-13)는 아직 없다
 const TABS = [
   { key: 'basic', label: '기본정보' },
   { key: 'detail', label: '상세내용' },
   { key: 'images', label: '이미지', later: true },
-  { key: 'itineraries', label: '일정', later: true },
+  { key: 'itineraries', label: '일정' },
 ]
-// A-12 폼은 처음 열 때 따로 받는다 — 리치텍스트 편집기(TipTap)가 커서, 함께 묶으면 고객 화면까지 그만큼 무거워진다
+// A-12·A-14 폼은 처음 열 때 따로 받는다 — 리치텍스트 편집기(TipTap)가 커서, 함께 묶으면 고객 화면까지 그만큼 무거워진다
 const AdminProductDetailForm = lazy(() =>
   import('./AdminProductDetailForm.jsx').then((module) => ({ default: module.AdminProductDetailForm })))
+const AdminProductItineraryForm = lazy(() =>
+  import('./AdminProductItineraryForm.jsx').then((module) => ({ default: module.AdminProductItineraryForm })))
 
 /** 카테고리와 수정할 상품을 불러와 A-11 폼을 연다. */
 function AdminProductForm({ productId, onBack, onSaved }) {
@@ -74,7 +76,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [tab, setTab] = useState('basic')
-  const [detailOpened, setDetailOpened] = useState(false)
+  // 한 번이라도 연 탭 — 기본정보 말고는 처음 열 때 그린다
+  const [opened, setOpened] = useState({ basic: true })
 
   const productId = saved?.id ?? product.id
   const visibleProduct = saved ?? product
@@ -147,10 +150,10 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   /** 열 수 있는 탭인지 — 등록 중에는 기본정보를 먼저 저장해야 나머지 탭이 열린다. */
   const isOpen = ({ key, later }) => !later && (key === 'basic' || isEditing)
 
-  /** 탭을 바꾼다. 상세내용은 한 번 열면 계속 그려 두어, 탭을 오가도 저장하지 않은 글이 남는다. */
+  /** 탭을 바꾼다. 한 번 연 탭은 계속 그려 두어, 탭을 오가도 저장하지 않은 글이 남는다. */
   function openTab(key) {
     setTab(key)
-    if (key === 'detail') setDetailOpened(true)
+    setOpened((current) => (current[key] ? current : { ...current, [key]: true }))
   }
 
   /** 왼쪽·오른쪽 화살표, Home·End로 열린 탭 사이를 옮긴다(탭 목록 키보드 규칙). */
@@ -200,7 +203,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           </button>
         ))}
       </div>
-      {!isEditing && <p className={styles.tabHint}>상세내용은 기본정보를 저장한 뒤에 쓸 수 있습니다.</p>}
+      {!isEditing && <p className={styles.tabHint}>상세내용·일정은 기본정보를 저장한 뒤에 쓸 수 있습니다.</p>}
 
       <div id="product-panel-basic" role="tabpanel" aria-labelledby="product-tab-basic" className={styles.panel}
         hidden={tab !== 'basic'}>
@@ -287,9 +290,19 @@ function ProductFields({ product, categories, onBack, onSaved }) {
       {isEditing && (
         <div id="product-panel-detail" role="tabpanel" aria-labelledby="product-tab-detail" className={styles.panel}
           hidden={tab !== 'detail'}>
-          {detailOpened && (
+          {opened.detail && (
             <Suspense fallback={<Loading />}>
               <AdminProductDetailForm productId={productId} product={product} onBack={onBack} />
+            </Suspense>
+          )}
+        </div>
+      )}
+      {isEditing && (
+        <div id="product-panel-itineraries" role="tabpanel" aria-labelledby="product-tab-itineraries"
+          className={styles.panel} hidden={tab !== 'itineraries'}>
+          {opened.itineraries && (
+            <Suspense fallback={<Loading />}>
+              <AdminProductItineraryForm productId={productId} onBack={onBack} />
             </Suspense>
           )}
         </div>

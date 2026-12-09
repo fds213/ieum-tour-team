@@ -1,5 +1,6 @@
 import {
   adminCategoriesMock,
+  adminItinerariesMock,
   adminProductListMock,
   categoriesMock,
   createAdminProductMock,
@@ -8,6 +9,7 @@ import {
   mainMock,
   productDetailMock,
   productListMock,
+  saveAdminItinerariesMock,
   updateAdminProductDetailMock,
   updateAdminProductMock,
 } from '../mocks/product.js'
@@ -132,6 +134,27 @@ export function updateAdminProduct(id, request) {
 export function updateAdminProductDetail(id, request) {
   if (isMocked('admin/products')) return mockResponse(() => updateAdminProductDetailMock(id, request))
   return api.put(`/api/admin/products/${id}/detail`, request)
+}
+
+/**
+ * A-14 상품의 일정을 1일차부터 모두 읽는다(판매상태·노출과 상관없이). 명세: docs/api/product.md 「A-14 일정 조회」.
+ * 응답(AdminItineraryResponse[]): [{ dayNo, title, contentHtml, hotel, mealBreakfast, mealLunch, mealDinner }] — 일정이 없으면 [].
+ * 없는 상품이면 ApiError(404, PRODUCT_NOT_FOUND).
+ */
+export function getAdminItineraries(id) {
+  if (isMocked('admin/products')) return mockResponse(() => adminItinerariesMock(id))
+  return api.get(`/api/admin/products/${id}/itineraries`)
+}
+
+/**
+ * A-14 일정을 통째로 저장한다. 명세: docs/api/product.md 「A-14 일정 저장」.
+ * request: { days: [{ title, contentHtml, hotel, mealBreakfast, mealLunch, mealDinner }] } — 1일차부터 차례대로, dayNo 는 보내지 않는다.
+ *   보낸 순서대로 서버가 dayNo 를 1부터 다시 매기고, 보내지 않은 일차는 지운다. 빈 목록이면 일정을 모두 지운다.
+ * 응답: 저장한 뒤의 일정(조회와 같은 모양). 칸 오류는 ApiError(400, INVALID_INPUT)의 fieldErrors — 칸 이름 `days[0].title`(0부터).
+ */
+export function saveAdminItineraries(id, request) {
+  if (isMocked('admin/products')) return mockResponse(() => saveAdminItinerariesMock(id, request))
+  return api.put(`/api/admin/products/${id}/itineraries`, request)
 }
 
 /**
