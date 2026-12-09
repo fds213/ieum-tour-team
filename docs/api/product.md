@@ -181,14 +181,16 @@
 **하는 일·업무 규칙**
 - 보이는 상품을 조건에 맞춰 쪽을 나눠 돌려준다. 조건을 여러 개 보내면 모두 맞는 상품만.
 - 지역 필터는 하위 카테고리로 한다(국내여행 › 제주). 카테고리가 지역 역할을 한다. [가정]
-- `month`·`departureStatus`를 보내면 `minPrice`·`nextDepartureDate`·`guaranteed`도 **그 조건에 맞는 출발건으로** 계산한다. 예: `month=2027-01`이면 카드의 최저가와 출발일이 1월 출발건 기준이다.
-- `month`·`departureStatus`를 보내지 않으면 예약할 수 있는 출발건이 하나도 없는 상품도 목록에 나온다. 화면은 "출발일 준비 중"으로 보인다. 두 조건 중 하나라도 보내면 그 조건에 맞는 출발건이 있는 상품만 나온다.
+- `month`·`departureStatus`·`soon=true`를 보내면 `minPrice`·`nextDepartureDate`·`guaranteed`도 **그 조건에 맞는 출발건으로** 계산한다. 예: `month=2027-01`이면 카드의 최저가와 출발일이 1월 출발건 기준이다.
+- `month`·`departureStatus`·`soon=true` 조건이 없으면 예약할 수 있는 출발건이 하나도 없는 상품도 목록에 나온다. 화면은 "출발일 준비 중"으로 보인다. 두 조건 중 하나라도 보내면 그 조건에 맞는 출발건이 있는 상품만 나온다.
 
 **요청** (주소 뒤 값)
 
 | 이름 | 형식 | 필수 | 설명 |
 |---|---|---|---|
 | `categoryId` | 정수 | | 이 카테고리와 그 하위 카테고리의 상품 |
+| `productType` | 코드(`PACKAGE`·`FREE`·`ACTIVITY`) | | 기존 상품 유형으로 거른다. |
+| `soon` | 불린 | | `true`이면 한국 오늘부터 30일 뒤까지(양 끝 포함) 예약 가능한 출발건으로 거른다. |
 | `q` | 문자열 | | 상품명·지역(`countryRegion`)·상품코드에 이 글자가 들어간 상품. 대소문자를 가리지 않는다. 앞뒤 빈칸은 지우고, 지운 뒤 비면 조건 없음 |
 | `daysFrom`, `daysTo` | 정수 | | 여행 일수(`days`) 범위. 양 끝 포함 |
 | `month` | 달 | | 이 달에 예약할 수 있는 출발건이 있는 상품 |
@@ -214,6 +216,7 @@
 | `name` | 문자열 | |
 | `summary` | 문자열? | 한 줄 소개 |
 | `thumbnailUrl` | URL? | 대표 이미지(`THUMBNAIL`)의 첫 장. 없으면 `null` — 화면이 빈 그림을 보인다 |
+| `productType` | 코드(`PACKAGE`·`FREE`·`ACTIVITY`) | 상품 유형. |
 | `regionType` | 코드(`DOMESTIC`·`OVERSEAS`) | 국내·해외. 둘 다 판다([requirements.md](../requirements.md) 7장 P1) |
 | `countryRegion` | 문자열? | 지역(자유 글) |
 | `nights` | 정수 | 박. 당일이면 `0` |
@@ -231,7 +234,8 @@
       "name": "제주 동쪽 오름과 우도 3일",
       "summary": "다랑쉬오름 일출, 우도 자전거, 성산 해녀의 집까지",
       "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
-      "regionType": "DOMESTIC",
+      "productType": "PACKAGE",
+        "regionType": "DOMESTIC",
       "countryRegion": "제주 동부",
       "nights": 2,
       "days": 3,

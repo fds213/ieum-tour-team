@@ -81,6 +81,19 @@ class ProductApiTest {
     }
 
     @Test
+    @DisplayName("상품 유형과 30일 이내 예약 가능한 출발 조건을 함께 적용한다")
+    void routeFilters() throws Exception {
+        getOk("/api/products?productType=ACTIVITY")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 103)))
+                .andExpect(jsonPath("$.data.content[*].productType", contains("ACTIVITY", "ACTIVITY")));
+        getOk("/api/products?productType=PACKAGE&soon=true")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)))
+                .andExpect(jsonPath("$.data.content[0].minPrice").value(450000));
+        getOk("/api/products?soon=true&month=2027-01")
+                .andExpect(jsonPath("$.data.content", empty()));
+    }
+
+    @Test
     @DisplayName("month 를 보내면 그 달의 출발건으로 다시 계산하고, 그런 출발건이 없는 상품은 뺀다")
     void listByMonth() throws Exception {
         getOk("/api/products?month=2027-01")

@@ -1,6 +1,7 @@
 import { ApiError } from '../api/client.js'
 import { addDays, dayOfWeek, koreaIso, koreaToday } from '../utils/dates.js'
 import { noticeListMock } from './content.js'
+import { homeMockProducts, sampleProductImage, HOME_MOCK_CATEGORIES } from './homepageProducts.js'
 
 /*
  * 상품 영역의 가짜 데이터. 서버가 없을 때 src/api/product.js 의 함수가 이 값을 돌려준다.
@@ -27,6 +28,7 @@ const CATEGORIES = [
   { id: 21, parentId: 2, name: '일본', displayOrder: 1, visible: true },
   { id: 22, parentId: 2, name: '동남아', displayOrder: 2, visible: true },
   { id: 23, parentId: 2, name: '몽골', displayOrder: 3, visible: true },
+  ...HOME_MOCK_CATEGORIES,
 ]
 
 // ── 상품 (erd.md TRAVEL_PRODUCT·PRODUCT_IMAGE·PRODUCT_ITINERARY) ──
@@ -556,17 +558,31 @@ const SAMPLE_PRODUCTS = [
 ]
 
 const PRODUCT_STORE_KEY = 'ieum-admin-product-mock-v1'
+const HOME_PRODUCTS = homeMockProducts()
 const PRODUCTS = loadMockProducts()
+
+// 기존 상품 번호와 저장한 변경을 살리고, 없는 A안 샘플과 대표 사진을 채운다.
+function addHomeSamples(products) {
+  const ids = new Set(products.map(({ id }) => id))
+  return [
+    ...products.map((product) => {
+      return { ...product, displayOrder: product.id === 2 && product.displayOrder === 5 ? 125 : product.displayOrder,
+        images: product.images.map((item) => item.imageType === 'THUMBNAIL'
+          ? { ...item, fileUrl: sampleProductImage(product.id, item.fileUrl) } : item) }
+    }),
+    ...HOME_PRODUCTS.filter(({ id, productCode }) => !ids.has(id) && !products.some((product) => product.productCode === productCode)),
+  ]
+}
 
 /** 이번 브라우저 탭에서 가짜로 저장한 상품을 읽는다. */
 function loadMockProducts() {
   try {
     const stored = JSON.parse(sessionStorage.getItem(PRODUCT_STORE_KEY))
-    if (Array.isArray(stored) && stored.every((product) => Number.isSafeInteger(product?.id))) return stored
+    if (Array.isArray(stored) && stored.every((product) => Number.isSafeInteger(product?.id))) return addHomeSamples(stored)
   } catch {
     // sessionStorage를 쓸 수 없으면 이 실행에서만 값을 유지한다.
   }
-  return structuredClone(SAMPLE_PRODUCTS)
+  return addHomeSamples(structuredClone(SAMPLE_PRODUCTS))
 }
 
 // ── 출발건 만들기 (erd.md TRAVEL_DEPARTURE·DEPARTURE_PRICE) ──────
@@ -634,7 +650,7 @@ function departuresOf(product, now) {
   if (!product.plan) return []
   const today = koreaToday(now)
   const departures = []
-  for (let offset = 0; offset <= WINDOW_DAYS; offset++) {
+  for (let offset = product.plan.startOffset ?? 0; offset <= WINDOW_DAYS; offset++) {
     const date = addDays(today, offset)
     if (!product.plan.weekdays.includes(dayOfWeek(date))) continue
     product.plan.startTimes.forEach((startTime, slot) => {
@@ -714,6 +730,7 @@ function toListItem(product, summary) {
     name: product.name,
     summary: product.summary,
     thumbnailUrl: thumbnailOf(product),
+    productType: product.productType,
     regionType: product.regionType,
     countryRegion: product.countryRegion,
     nights: product.nights,
@@ -804,10 +821,16 @@ export function productListMock(params = {}, now = new Date()) {
   if (params.departureStatus && params.departureStatus !== 'GUARANTEED') {
     throw new ApiError(400, 'INVALID_INPUT', '출발 상태는 출발확정(GUARANTEED)만 고를 수 있습니다.')
   }
-  const departureFiltered = Boolean(params.month || params.departureStatus)
+  const departureFiltered = Boolean(params.month || params.departureStatus || params.soon ||
+    params.origin || params.departure || params.arrival || params.pax || params.seat)
+  const cutoff = params.soon ? addDays(koreaToday(now), UPCOMING_DAYS) : undefined
 
   const rows = PRODUCTS.filter(isVisible)
     .filter((p) => !categoryIds || categoryIds.includes(p.categoryId))
+    .filter((p) => !params.productType || params.productType === p.productType)
+    .filter((p) => !params.trip || p.productType === 'ACTIVITY' || params.trip === (p.plan?.trip ?? 'round'))
+    .filter((p) => !params.arrival || p.productType !== 'ACTIVITY')
+    .filter((p) => !params.seat || p.plan?.seatClasses?.includes(params.seat))
     .filter((p) => !q || [p.name, p.countryRegion ?? '', p.productCode].some((t) => t.toLowerCase().includes(q)))
     .filter((p) => params.daysFrom === undefined || p.days >= params.daysFrom)
     .filter((p) => params.daysTo === undefined || p.days <= params.daysTo)
@@ -817,7 +840,12 @@ export function productListMock(params = {}, now = new Date()) {
       const departures = departuresOf(product, now).filter(
         (d) =>
           (!params.month || d.departureDate.startsWith(params.month)) &&
-          (!params.departureStatus || d.status === params.departureStatus),
+          (!params.departureStatus || d.status === params.departureStatus) &&
+          (!cutoff || d.departureDate <= cutoff) &&
+          (!params.origin || d.departurePlace?.includes(params.origin)) &&
+          (!params.departure || d.departureDate === params.departure) &&
+          (!params.arrival || d.returnDate === params.arrival) &&
+          (!params.pax || d.remainingPax >= params.pax),
       )
       return toListItem(product, summarize(departures))
     })

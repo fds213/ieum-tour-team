@@ -1,90 +1,179 @@
-// C-01 메인의 첫 화면(히어로)과 여행 상품 검색 칸 — Home.jsx 가 그린다
+// C-01 첫 화면과 여행 검색.
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { usesProductMock } from '../../api/product.js'
+import { CustomerDialog } from '../../components/CustomerDialog.jsx'
 import { ChevronIcon, SearchIcon } from '../../components/Icons.jsx'
-import { addMonths, koreaThisMonth } from '../../utils/dates.js'
-import { formatMonth } from '../../utils/format.js'
+import { addDays, addMonths, dayOfWeek, daysInMonth, koreaToday } from '../../utils/dates.js'
+import { formatMonth, formatShortDate } from '../../utils/format.js'
 import { linkWith } from '../../utils/query.js'
 import styles from './Home.module.css'
 
-// 첫 화면: 명조 제목·소개 글·「여행 찾아보기」(아래 검색 칸으로 내려간다) + 검색 칸
-function HomeHero() {
-  return (
-    <>
-      <section className={styles.hero} aria-labelledby="home-title">
-        <div className={styles.heroPhoto} aria-hidden="true" />
-        <div className={`${styles.frame} ${styles.heroContent}`}>
-          <p className={styles.heroBrand} lang="en">
-            IEUMTRAVEL
-          </p>
-          <h1 id="home-title" className={styles.heroTitle}>
-            세상을 더 가깝게,
-            <br />
-            <span>여행으로 잇다</span>
-          </h1>
-          <p className={styles.heroDescription}>
-            사람과 사람, 도시와 도시.
-            <br />
-            이음여행과 함께 특별한 순간을 만나보세요.
-          </p>
-          <a href="#travel-search" className={styles.primaryAction}>
-            여행 찾아보기 <ChevronIcon />
-          </a>
-        </div>
-      </section>
-      <div className={`${styles.frame} ${styles.searchWidget}`}>
-        <HomeSearch />
-      </div>
-    </>
-  )
+const CATEGORY_NAMES = ['국내여행', '해외여행', '체험']
+const POPULAR = {
+  전체: ['제주', '오사카', '부산', '다낭'],
+  국내여행: ['제주', '부산', '서울', '강릉'],
+  해외여행: ['후쿠오카', '오사카', '타이베이', '다낭'],
+  체험: ['화성', '제주', '서울', '강원'],
 }
+const PARTY = [['adult', '성인'], ['child', '소아'], ['infant', '유아']]
+const SEATS = [['', '전체 좌석'], ['economy', '일반석'], ['premium', '프리미엄 일반석'], ['business', '비즈니스석']]
+const DEPART_FROM = ['서울·수도권', '부산', '제주', '현지 집결']
 
-/**
- * 여행 상품 검색(C-03): 여행지·상품명과 출발 월을 골라 상품 목록(/products?q=…&month=…)으로 간다.
- * 출발 월은 이번 달(한국 날짜)부터 6달 — 상품 목록의 출발월 칸과 같은 범위·같은 값(month)이다.
- */
-function HomeSearch() {
+// 메인의 여행 사진과 검색 조건을 표시한다.
+function HomeHero({ categories }) {
   const navigate = useNavigate()
-  const thisMonth = koreaThisMonth()
-  const months = Array.from({ length: 6 }, (_, i) => addMonths(thisMonth, i))
+  const mock = usesProductMock()
+  const [group, setGroup] = useState('전체')
+  const [trip, setTrip] = useState('round')
+  const [from, setFrom] = useState('')
+  const [destination, setDestination] = useState('')
+  const [departure, setDeparture] = useState('')
+  const [arrival, setArrival] = useState('')
+  const [party, setParty] = useState({ adult: 1, child: 0, infant: 0, seat: '' })
+  const [picker, setPicker] = useState(null)
+  const [anchor, setAnchor] = useState(null)
+  const activity = group === '체험'
+  const selected = categories.find((category) => category.name === group)
+  const regions = selected ? selected.children : categories.flatMap((category) => category.children)
+  const count = party.adult + party.child + party.infant
+  const hasCabin = !activity && from !== '현지 집결'
 
-  // 「여행 검색」을 누르면 고른 조건으로 상품 목록 화면에 간다. 비운 조건은 주소에 넣지 않는다.
-  function handleSubmit(event) {
+  // 지금 API가 해석할 수 있는 조건만 주소에 넣는다.
+  function submit(event) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    navigate(linkWith('/products', new URLSearchParams(), { q: form.get('q').trim(), month: form.get('month') }))
+    const category = regions.find((item) => item.name === destination.trim())
+    navigate(linkWith('/products', new URLSearchParams(), {
+      categoryId: category?.id ?? selected?.id,
+      q: category ? undefined : destination.trim(),
+      month: departure.slice(0, 7),
+      ...(mock ? {
+        trip: activity ? undefined : trip,
+        origin: from,
+        departure,
+        arrival: activity || trip === 'oneway' ? undefined : arrival,
+        pax: count,
+        seat: hasCabin ? party.seat : '',
+      } : {}),
+    }))
+  }
+
+  // 여행 종류를 바꾸면 이전 종류의 도착지 조건을 지운다.
+  function changeGroup(value) {
+    setGroup(value)
+    setDestination('')
+    if (value === '체험') { setFrom(''); setArrival('') }
+  }
+
+  // 모달을 열기 전 눌렀던 입력으로 초점을 돌려준다.
+  function closePicker() {
+    setPicker(null)
+    requestAnimationFrame(() => anchor?.focus({ preventScroll: true }))
   }
 
   return (
-    <form
-      role="search"
-      aria-label="메인 여행 상품 검색"
-      id="travel-search"
-      tabIndex={-1}
-      className={styles.searchForm}
-      onSubmit={handleSubmit}
-    >
-      <p className={styles.searchTitle}>여행 상품 검색</p>
-      <div className={styles.searchFields}>
-        <div className={styles.searchField}>
-          <label htmlFor="q-home">여행지 또는 상품명</label>
-          <input id="q-home" name="q" type="search" placeholder="제주, 일본 등" />
+    <div className={styles.frame}>
+      <section className={styles.hero} aria-labelledby="home-title">
+        <img src="/home/a/jeju-hero.webp" alt="" fetchPriority="high" />
+        <div className={styles.heroContent}>
+          <h1 id="home-title">가고 싶은 때,<br />내 방식대로.</h1>
+          <p>가벼운 주말부터 길게 머무는 여행까지.<br />내 일정에 맞는 자유여행을 찾아보세요.</p>
         </div>
-        <div className={styles.searchField}>
-          <label htmlFor="month-home">출발 월</label>
-          <select id="month-home" name="month" defaultValue="">
-            <option value="">전체</option>
-            {months.map((month) => (
-              <option key={month} value={month}>
-                {formatMonth(month)}
-              </option>
-            ))}
-          </select>
+        <span className={styles.location}>제주 성산</span>
+      </section>
+      <form id="travel-search" aria-label="여행 상품 검색" className={styles.searchForm} onSubmit={submit}>
+        <div className={styles.searchBar}>
+          <div className={styles.categoryTabs} aria-label="여행 종류">
+            {['전체', ...CATEGORY_NAMES].map((name) => <button key={name} type="button" aria-pressed={group === name} onClick={() => changeGroup(name)}>{name}</button>)}
+          </div>
+          {mock && !activity && <div className={styles.trip} aria-label="왕복 또는 편도">
+            <button type="button" aria-pressed={trip === 'round'} onClick={() => setTrip('round')}>왕복</button>
+            <button type="button" aria-pressed={trip === 'oneway'} onClick={() => { setTrip('oneway'); setArrival('') }}>편도</button>
+          </div>}
         </div>
-        <button type="submit" className={styles.searchButton}>
-          <SearchIcon /> 여행 검색
-        </button>
+        <div className={`${styles.fields} ${mock ? '' : styles.liveFields}`}>
+          {mock && <label className={styles.field}><span>출발지</span><select value={from} onChange={(event) => setFrom(event.target.value)}>
+            <option value="">어디서든</option>{(activity ? ['현지 집결'] : DEPART_FROM).map((place) => <option key={place}>{place}</option>)}
+          </select></label>}
+          <label className={styles.field}><span>도착지</span><input type="search" list="home-destinations" placeholder="어디든지" value={destination} onChange={(event) => setDestination(event.target.value)} />
+            <datalist id="home-destinations">{[...new Set([...regions.map((region) => region.name), ...POPULAR[group]])].map((name) => <option key={name} value={name} />)}</datalist>
+          </label>
+          <button type="button" className={styles.field} aria-haspopup="dialog" onClick={(event) => { setAnchor(event.currentTarget); setPicker('departure') }}>
+            <span>{!mock ? '출발월' : activity ? '체험 날짜' : '가는 편'}</span><strong>{departure ? (mock ? formatShortDate(departure) : formatMonth(departure.slice(0, 7))) : '날짜 선택'}</strong>
+          </button>
+          {mock && <>
+            <button type="button" className={styles.field} disabled={activity || trip === 'oneway'} aria-haspopup="dialog" onClick={(event) => { setAnchor(event.currentTarget); setPicker('arrival') }}>
+              <span>오는 편</span><strong>{activity || trip === 'oneway' ? '선택 없음' : arrival ? formatShortDate(arrival) : '날짜 선택'}</strong>
+            </button>
+            <button type="button" className={styles.field} aria-haspopup="dialog" onClick={(event) => { setAnchor(event.currentTarget); setPicker('party') }}>
+              <span>{hasCabin ? '여행자·좌석' : '여행자'}</span><strong>여행자 {count}명{hasCabin && ` · ${SEATS.find(([key]) => key === party.seat)?.[1]}`}</strong>
+            </button>
+          </>}
+          <button type="submit" className={styles.primary}><SearchIcon size={17} />여행 검색</button>
+        </div>
+        <div className={styles.popular}><span>추천 여행지</span>{POPULAR[group].map((name) => <button type="button" key={name} aria-pressed={destination === name} onClick={() => setDestination(name)}>{name}</button>)}</div>
+      </form>
+      {(picker === 'departure' || picker === 'arrival') && <DatePicker key={picker} monthOnly={!mock}
+        title={picker === 'arrival' ? '오는 편 날짜 선택' : !mock ? '출발월 선택' : activity ? '체험 날짜 선택' : '가는 편 날짜 선택'}
+        minimum={picker === 'arrival' && departure ? departure : koreaToday()}
+        value={picker === 'arrival' ? arrival : departure} onDismiss={closePicker} onSelect={(date) => {
+          if (picker === 'arrival') setArrival(date)
+          else { setDeparture(date); if (arrival && date > arrival) setArrival('') }
+          closePicker()
+        }} />}
+      {picker === 'party' && <PartyPicker initial={party} hasCabin={hasCabin} onDismiss={closePicker} onApply={(value) => { setParty(value); closePicker() }} />}
+    </div>
+  )
+}
+
+// 달력은 날짜를 표시하고 일반 모드에서는 선택한 달을 목록 조건에 연결한다.
+function DatePicker({ title, minimum, monthOnly, value, onDismiss, onSelect }) {
+  const [month, setMonth] = useState((value || minimum).slice(0, 7))
+  const minimumMonth = minimum.slice(0, 7)
+  const first = `${month}-01`
+  const lastMonth = addMonths(koreaToday().slice(0, 7), 5)
+  return (
+    <CustomerDialog title={title} onDismiss={onDismiss}>
+      <div className={styles.monthNav}>
+        <button type="button" aria-label="이전 달" disabled={month <= minimumMonth} onClick={() => setMonth(addMonths(month, -1))}><ChevronIcon direction="left" /></button>
+        <strong aria-live="polite">{formatMonth(month)}</strong>
+        <button type="button" aria-label="다음 달" disabled={month >= lastMonth} onClick={() => setMonth(addMonths(month, 1))}><ChevronIcon /></button>
       </div>
-    </form>
+      <div className={styles.days}>
+        {[...'일월화수목금토'].map((day) => <span key={day}>{day}</span>)}
+        {Array.from({ length: dayOfWeek(first) }, (_, i) => <span key={`pad-${i}`} aria-hidden="true" />)}
+        {Array.from({ length: daysInMonth(month) }, (_, i) => {
+          const date = addDays(first, i)
+          return <button key={date} type="button" aria-label={date} aria-pressed={!monthOnly && date === value} disabled={monthOnly || date < minimum} onClick={() => onSelect(date)}>{i + 1}</button>
+        })}
+      </div>
+      <div className={styles.actions}>
+        <button type="button" onClick={() => onSelect('')}>날짜 미정</button>
+        {monthOnly && <button type="button" className={styles.primary} onClick={() => onSelect(first)}>이 달 선택</button>}
+      </div>
+    </CustomerDialog>
+  )
+}
+
+// 변경했던 인원과 항공 좌석을 적용하기 전까지 모달 안에 둔다.
+function PartyPicker({ initial, hasCabin, onDismiss, onApply }) {
+  const [value, setValue] = useState(initial)
+  const total = value.adult + value.child + value.infant
+  function step(key, delta) { setValue((previous) => ({ ...previous, [key]: previous[key] + delta })) }
+  return (
+    <CustomerDialog title="여행자와 좌석" onDismiss={onDismiss}>
+      {PARTY.map(([key, label]) => <div className={styles.partyRow} key={key}>
+        <strong>{label}</strong><div>
+          <button type="button" aria-label={`${label} 한 명 빼기`} disabled={value[key] <= (key === 'adult' ? Math.max(1, value.infant) : 0)} onClick={() => step(key, -1)}>−</button>
+          <output>{value[key]}</output>
+          <button type="button" aria-label={`${label} 한 명 더하기`} disabled={total >= 9 || (key === 'infant' && value.infant >= value.adult)} onClick={() => step(key, 1)}>+</button>
+        </div>
+      </div>)}
+      {hasCabin && <label className={styles.partyRow}>항공 좌석 등급<select value={value.seat} onChange={(event) => setValue({ ...value, seat: event.target.value })}>
+        {SEATS.map(([seat, label]) => <option value={seat} key={seat}>{label}</option>)}
+      </select></label>}
+      <div className={styles.actions}><button type="button" className={styles.primary} onClick={() => onApply(value)}>적용</button></div>
+    </CustomerDialog>
   )
 }
 
