@@ -183,6 +183,7 @@ stateDiagram-v2
     UNPAID --> DEPOSIT_PAID: 일부 입금 (보통 예약금)
     UNPAID --> PAID: 전액 입금
     DEPOSIT_PAID --> PAID: 잔금 입금
+    UNPAID --> REFUND_PENDING: [제안] 추가요금만 받은 예약 취소·거절 및 환불액 > 0
     DEPOSIT_PAID --> REFUND_PENDING: 취소완료·예약불가 & 환불액 > 0
     PAID --> REFUND_PENDING: 취소완료·예약불가 & 환불액 > 0
     PAID --> DEPOSIT_PAID: 입금 정정 · 총액 증액
