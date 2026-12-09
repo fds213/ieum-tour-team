@@ -12,6 +12,8 @@
 | [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 명세 |
 | [`GET /api/admin/reservations/{id}`](#a-31-관리자-예약-상세--get-apiadminreservationsid) | A-31 | 명세 [제안] |
 | [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 명세 [제안] |
+| [`POST /api/admin/reservations/{id}/payments`](#a-32-입금-등록--post-apiadminreservationsidpayments) | A-32 | 명세 [제안] |
+| [`PATCH /api/admin/reservations/{id}/payments/{paymentId}/void`](#a-32-입금-정정--patch-apiadminreservationsidpaymentspaymentidvoid) | A-32 | 명세 [제안] |
 
 약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API는 3장에 적는다.
 
@@ -668,3 +670,43 @@
 - 성공은 200. 예를 들어 확정 뒤 `data`는 `{"id":42,"status":"CONFIRMED","paymentStatus":"UNPAID"}`다. 화면은 상세를 다시 읽는다. 입력 오류는 `400 INVALID_INPUT`, 없는 예약은 `404 RESERVATION_NOT_FOUND`, 이미 상태가 바뀌었거나 허용되지 않은 전이는 `409 RESERVATION_INVALID_STATUS`다. 충돌 시 상세를 다시 보여 준다.
 
 [미확정] 직접 취소·입금 뒤 거절을 A-35에 넘기는 방식은 관리자 예약 담당과 환불 담당이 확정한다. [관리자 화면 설계](../ui/admin.md) · [예약·결제 상태 전이](../user-flow.md) · [표 설계](../erd.md)
+
+### A-32 입금 등록 — `POST /api/admin/reservations/{id}/payments`
+
+**명세 [제안]** · 관리자 예약 상세의 입금 패널. 두 요청 모두 관리자 세션과 공통 CSRF 머리글이 필요하다. 입금일시는 실제 입금 시각이며 등록·정정한 관리자는 서버가 세션에서 가져온다.
+
+| 동작 | 주소 | 필수 본문 |
+|---|---|---|
+| 입금 등록 | `POST /api/admin/reservations/{id}/payments` | `paymentType`(화면은 `DEPOSIT`·`BALANCE`·`FULL`), `amount`(양의 정수, 원), `depositorName`(공백이 아닌 입금자명 [제안]), `paidAt`(시간대 포함 일시), `requestId`(아래) |
+| 잘못 등록한 입금 정정 [제안] | `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void` | `reason`(정정 사유, 공백 제거 후 1–500자 [제안]) |
+
+```json
+{ "paymentType": "DEPOSIT", "amount": 30000, "depositorName": "김이음", "paidAt": "2026-12-08T14:10:00+09:00", "requestId": "b90281ff-4732-47c9-9c30-59ad36c060ba" }
+```
+
+[제안] 등록 단추를 한 번 누를 때 화면이 UUID 하나를 만든다. 응답을 못 받아 다시 보내도 같은 예약·같은 키·같은 입력이면 기존 입금 ID를 반환한다. 같은 키로 다른 입력을 보내면 `409 PAYMENT_REQUEST_CONFLICT`다. 별개로 받은 같은 금액은 서로 다른 키로 기록할 수 있다. 동시 재시도까지 구별할 저장 방식은 입금 표 담당자가 확정한다.
+
+**금액과 상태**
+
+- 실제 받은 돈 `paidAmount`는 정정되지 않은 모든 입금 합계다. 잔금과 결제상태에는 그중 `EXTRA`를 제외한 금액을 쓴다. 잔금 `balanceAmount`는 총액에서 그 금액을 뺀 값과 0 중 큰 값이다. 기존 추가요금은 상세와 정정 이력에서 구분한다. [제안] 이 POST는 위 세 유형만 받는다. `EXTRA`를 보내면 `400 INVALID_INPUT`이다. 추가요금을 새로 받는 화면과 절차는 [미확정]이다.
+- 유효한 일반 입금이 0원이면 `UNPAID`, 0원보다 많고 총액 미만이면 `DEPOSIT_PAID`, 총액 이상이면 `PAID`다. 일부 입금도 받은 금액대로 기록한다. 환불이 걸린 예약에는 환불 상태가 우선한다([결제상태](../user-flow.md)).
+- [제안] 접수·확정 상태에서 입금을 받거나 정정한다. 취소·거절 또는 환불 진행 뒤 금액이 소급해 달라지는 경우는 `409 PAYMENT_NOT_EDITABLE`로 돌려주고 환불 담당자와 처리 순서를 확인한다. 예약을 잠근 뒤 입금 가능 상태를 확인한다. A-24도 같은 예약을 잠근 뒤 실제 입금을 읽으므로 먼저 처리된 입금까지 환불에 포함된다. 저장·합계 재계산·결제상태 변경 이력을 같은 트랜잭션에 넣어 동시에 두 건이 들어와도 마지막 합계가 맞게 한다.
+- 등록 성공 시 `AdminPaymentResult`를 반환한다. 아래 예시와 응답 형식은 정정과 같다. [제안] 같은 요청 키 재시도는 새 입금 가능 상태를 검사하기 전에 기존 기록을 찾아, 지금 상태로 재계산한 합계와 기존 ID를 돌려준다. 입금 시각은 시간대 표기가 달라도 같은 순간이면 같은 입력이다.
+
+### A-32 입금 정정 — `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void`
+
+**명세 [제안]** · 관리자 세션과 공통 CSRF 머리글. 성공 응답은 `AdminPaymentResult`다.
+
+- 정정은 원본에 `voidedAt`, `voidedBy`, `voidReason`을 기록한다. 예약 상세의 관리자 이력에는 남기고 합계와 고객 응답에서 제외한다. 정정 요청 예시는 `{"reason":"입금 내역 중복 입력"}`이다. 같은 입금을 다시 정정하면 `409 PAYMENT_ALREADY_VOIDED`로 상세를 다시 읽는다.
+
+**등록·정정 응답과 확인 예시**
+
+두 요청 모두 성공은 200이다. 총액 100,000원인 예약에 30,000원을 처음 등록하면 `data`는 다음과 같다.
+
+```json
+{ "id": 81, "reservationId": 42, "voidedAt": null, "paidAmount": 30000, "balanceAmount": 70000, "paymentStatus": "DEPOSIT_PAID" }
+```
+
+여기에 기존 추가요금 5,000원이 있으면 받은 돈만 35,000원이 된다. 첫 30,000원을 정정하면 받은 돈 5,000원, 잔금 100,000원, 결제상태 `UNPAID`다. 응답의 `id`는 처리한 입금 ID이고, 정정한 응답에는 서버의 정정 시각이 들어간다.
+
+잘못된 유형·0원 이하·필수값 누락은 `400 INVALID_INPUT`이다. 예약이 없으면 `404 RESERVATION_NOT_FOUND`, 입금이 없거나 다른 예약에 속하면 `404 PAYMENT_NOT_FOUND`다. 세부 오류 코드와 정정 경로는 [제안]이다. 입금 표·재시도 키 저장은 구현 전에 입금 담당과 맞춘다. [입금 패널](../ui/admin.md) · [입금 표 설계](../erd.md)
