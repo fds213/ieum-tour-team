@@ -57,11 +57,11 @@ public class ReservationApplyService {
     /** 고객 예약 신청(C-10): 출발건 공개 확인부터 첫 상태 이력까지 한 트랜잭션으로 처리한다 */
     @Transactional
     public Applied apply(ReservationCreateRequest request) {
-        // 공개된 미래 출발건만 좌석 검사로 넘긴다. 예약마감 여부는 좌석 서비스가 확인한다.
+        // 오늘부터 보이는 출발건만 좌석 검사로 넘긴다. 마감 여부는 좌석 서비스가 확인한다.
         LocalDate today = LocalDate.now(clock);
         Departure departure = reservationRepository.findDeparture(request.departureId());
         if (departure == null || !VISIBLE_DEPARTURE_STATUSES.contains(departure.getStatus())
-                || !departure.getDepartureDate().isAfter(today)) {
+                || departure.getDepartureDate().isBefore(today)) {
             throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
         }
         Product product = departure.getProduct();
@@ -71,11 +71,14 @@ public class ReservationApplyService {
 
         departureSeatService.occupySeats(departure.getId(), request.travelers().size());
 
-        //출발건 가격표를 읽고, 여행자 연령이 모두 가격표에 있는지 여행자 순서대로 확인
+        // 성인이 포함됐는지 확인하고, 여행자 연령을 출발건 가격표와 대조한다.
         Map<AgeType, Long> unitPrices = departureSeatService.getUnitPrices(departure.getId());
         List<AgeType> ageTypes = request.travelers().stream()
                 .map(ReservationCreateRequest.TravelerInput::ageType)
                 .toList();
+        if (!ageTypes.contains(AgeType.ADULT)) {
+            throw BusinessException.invalidField("travelers", "성인이 1명 이상 있어야 합니다.");
+        }
         ReservationApplyRule.checkAgeTypes(ageTypes, unitPrices.keySet());
 
         // 3. 연령별 인원을 세고 서버가 금액을 계산한다

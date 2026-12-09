@@ -80,6 +80,20 @@ class ReservationApplyApiTest {
                 .andExpect(jsonPath("$.error.code").value("RESERVATION_PRICE_CHANGED"));
     }
 
+    @Test
+    @DisplayName("아동만 신청하면 travelers 칸 오류를 반환하고 예약과 좌석을 남기지 않는다")
+    void rejectsChildOnlyReservation() throws Exception {
+        String request = VALID.replace("\"ADULT\"", "\"CHILD\"").replace("500000", "450000");
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("travelers"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].reason").value("성인이 1명 이상 있어야 합니다."));
+
+        assertNoReservationOrSeatChange();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", ", \"email\": \"\""})
     @DisplayName("여행자 이메일을 생략하거나 빈 문자열로 보내면 신청되고 이메일은 NULL로 저장된다")
@@ -122,11 +136,10 @@ class ReservationApplyApiTest {
             "READY, 2026-12-20",
             "CANCELLED, 2026-12-20",
             "DEPARTED, 2026-12-20",
-            "OPEN, 2026-11-30",
-            "OPEN, 2026-12-01"
+            "OPEN, 2026-11-30"
     })
-    @DisplayName("고객에게 보이지 않거나 출발일이 한국 날짜 기준 오늘 이하이면 404다")
-    void rejectsHiddenOrSameDayAndPastDeparture(String departureStatus, LocalDate departureDate) throws Exception {
+    @DisplayName("고객에게 보이지 않거나 출발일이 한국 날짜 기준 오늘보다 앞이면 404다")
+    void rejectsHiddenOrPastDeparture(String departureStatus, LocalDate departureDate) throws Exception {
         jdbc.update("""
                 update travel_departure set status = ?, departure_date = ?,
                        booking_deadline = '2026-12-02T00:00:00+09:00' where id = 4001
@@ -140,18 +153,35 @@ class ReservationApplyApiTest {
 
     @ParameterizedTest
     @CsvSource({
-            "CLOSED, 2026-12-02T00:00:00+09:00",
-            "OPEN, 2026-12-01T11:59:59+09:00"
+            "CLOSED, 2026-12-20, 2026-12-02T00:00:00+09:00",
+            "OPEN, 2026-12-20, 2026-12-01T11:59:59+09:00",
+            "OPEN, 2026-12-01, 2026-12-01T11:59:59+09:00",
+            "OPEN, 2026-12-01,"
     })
-    @DisplayName("공개된 미래 출발건이 예약마감이거나 마감일시가 지났으면 기존 409를 반환한다")
-    void keepsClosedOrExpiredDepartureConflict(String departureStatus, OffsetDateTime bookingDeadline) throws Exception {
-        jdbc.update("update travel_departure set status = ?, booking_deadline = ? where id = 4001",
-                departureStatus, bookingDeadline);
+    @DisplayName("공개 출발건이 마감됐거나 당일인데 마감일시가 비어 있으면 409를 반환한다")
+    void keepsClosedOrExpiredDepartureConflict(String departureStatus, LocalDate departureDate,
+                                                OffsetDateTime bookingDeadline) throws Exception {
+        jdbc.update("update travel_departure set status = ?, departure_date = ?, booking_deadline = ? where id = 4001",
+                departureStatus, departureDate, bookingDeadline);
 
         mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
                         .contentType(MediaType.APPLICATION_JSON).content(VALID)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_BOOKABLE"));
+    }
+
+    @Test
+    @DisplayName("당일 출발건도 마감일시가 남아 있으면 예약 신청을 받는다")
+    void appliesOnDepartureDayBeforeDeadline() throws Exception {
+        jdbc.update("""
+                update travel_departure set departure_date = '2026-12-01',
+                       booking_deadline = '2026-12-01T18:00:00+09:00' where id = 4001
+                """);
+
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reservationNo").isNotEmpty());
     }
 
     @ParameterizedTest
@@ -165,8 +195,14 @@ class ReservationApplyApiTest {
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("agreedTermIds"));
 
+        assertNoReservationOrSeatChange();
+    }
+
+    /** 예약·여행자가 남지 않고 출발건의 좌석 수가 그대로인지 확인한다. */
+    private void assertNoReservationOrSeatChange() {
         assertThat(jdbc.queryForObject("select count(*) from reservation where departure_id = 4001", Integer.class))
                 .isZero();
+        assertThat(jdbc.queryForObject("select count(*) from reservation_traveler", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class))
                 .isEqualTo(5);
     }
