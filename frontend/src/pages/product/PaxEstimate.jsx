@@ -58,7 +58,12 @@ function PaxEstimate({ departure, depositRule, balanceDueDays }) {
           )
         })}
       </ul>
-      <p className={styles.seatNote}>남은 자리 {departure.remainingPax}석 — 인원 합계는 남은 자리까지 고를 수 있습니다.</p>
+      <p className={styles.seatNote}>
+        {/* 남은 자리가 null이면 최대 인원을 비운 출발건(인원 제한 없음, #110) */}
+        {departure.remainingPax == null
+          ? '인원 제한이 없는 출발일입니다.'
+          : `남은 자리 ${departure.remainingPax}석 — 인원 합계는 남은 자리까지 고를 수 있습니다.`}
+      </p>
 
       <dl className={styles.estimate}>
         <div>
