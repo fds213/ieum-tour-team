@@ -34,12 +34,14 @@ public record ReservationCreateRequest(
             @NotNull @Past LocalDate birthDate,
             @NotNull ReservationTraveler.Gender gender,
             @NotBlank @Pattern(regexp = "010\\d{8}", message = "010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.") String phone,
-            // shortcut: 여행자 이메일은 #121로 선택이 됐지만 표(db/05)가 아직 not null이라 필수로 둔다. #97 반영 뒤 @NotBlank를 뺀다
-            @NotBlank @Email @Size(max = 100) String email
+            @Email @Size(max = 100) String email
             ) {
-        /** 휴대폰의 하이픈·빈칸을 지운다. 검사·저장은 숫자만으로 한다(reservation.md 1.3) */
+        /** 휴대폰의 하이픈·빈칸을 지우고, 빈 이메일은 미입력으로 처리한다. */
         public TravelerInput {
             phone = phone == null ? null : phone.replaceAll("[\\s-]", "");
+            if ("".equals(email)) {
+                email = null;
+            }
         }
     }
 }

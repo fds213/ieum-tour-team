@@ -139,11 +139,13 @@ function findDeparture(id, now) {
  */
 export function bookingDepartureMock(id, now = new Date()) {
   const { departure, product } = findDeparture(id, now)
-  const remainingPax = Math.max(0, departure.remainingPax - (mockStore().extraReserved.get(departure.id) ?? 0))
+  const remainingPax = typeof departure.remainingPax === 'number'
+    ? Math.max(0, departure.remainingPax - (mockStore().extraReserved.get(departure.id) ?? 0))
+    : null
   return {
     ...departure,
     remainingPax,
-    bookable: departure.bookable && remainingPax > 0,
+    bookable: departure.bookable && (remainingPax === null || remainingPax > 0),
     productId: product.id,
     productName: product.name,
     thumbnailUrl: product.thumbnailUrl,
@@ -240,7 +242,7 @@ function validateCreate(input, departure, today) {
       }
       if (t.gender !== 'MALE' && t.gender !== 'FEMALE') add(key('gender'), '성별을 골라 주세요.')
       if (!isValidPhone(text(t.phone))) add(key('phone'), PHONE_REASON)
-      if (!isValidEmail(text(t.email))) add(key('email'), EMAIL_REASON)
+      if (t.email != null && t.email !== '' && !isValidEmail(text(t.email))) add(key('email'), EMAIL_REASON)
     })
     if (adults === 0) add('travelers', '성인이 1명 이상 있어야 합니다.')
   }
@@ -368,7 +370,7 @@ export function createReservationMock(body, now = new Date()) {
     throw new ApiError(409, 'DEPARTURE_NOT_BOOKABLE', '마감되었거나 신청할 수 없는 출발일입니다. 다른 출발일을 골라 주세요.')
   }
   const pax = countPax(input.travelers)
-  if (totalPax(pax) > departure.remainingPax) {
+  if (typeof departure.remainingPax === 'number' && totalPax(pax) > departure.remainingPax) {
     throw new ApiError(
       409,
       'DEPARTURE_FULL',

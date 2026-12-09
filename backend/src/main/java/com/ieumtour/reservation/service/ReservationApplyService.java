@@ -5,6 +5,7 @@ import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.content.service.TermService;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.entity.Departure;
+import com.ieumtour.product.entity.DepartureStatus;
 import com.ieumtour.product.entity.Product;
 import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.service.DepartureSeatService;
@@ -26,6 +27,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +37,8 @@ public class ReservationApplyService {
     private static final String NO_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     private static final DateTimeFormatter NO_DATE = DateTimeFormatter.ofPattern("yyMMdd");
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Set<DepartureStatus> VISIBLE_DEPARTURE_STATUSES =
+            Set.of(DepartureStatus.OPEN, DepartureStatus.GUARANTEED, DepartureStatus.CLOSED);
 
     // shortcut: 사이트 설정(A-49)의 미입금 자리 해제 기간이 아직 없어 기본값 2일(erd.md 5.7)로 둔다. 설정 Service가 생기면 그 값을 읽는다
     private static final int UNPAID_RELEASE_DAYS = 2;
@@ -50,12 +54,14 @@ public class ReservationApplyService {
     /** 신청 결과. Controller가 커밋 뒤 이 id로 조회 토큰을 발급하고, 예약번호를 응답에 담는다 */
     public record Applied(long reservationId, String reservationNo) { }
 
-    /** 고객 예약 신청(C-10): 상품 공개 확인부터 첫 상태 이력까지 한 트랜잭션으로 처리한다 */
+    /** 고객 예약 신청(C-10): 출발건 공개 확인부터 첫 상태 이력까지 한 트랜잭션으로 처리한다 */
     @Transactional
     public Applied apply(ReservationCreateRequest request) {
-        // 비공개 상품의 좌석 상태를 알리지 않도록 상품 공개 여부부터 확인한다.
+        // 공개된 미래 출발건만 좌석 검사로 넘긴다. 예약마감 여부는 좌석 서비스가 확인한다.
+        LocalDate today = LocalDate.now(clock);
         Departure departure = reservationRepository.findDeparture(request.departureId());
-        if (departure == null) {
+        if (departure == null || !VISIBLE_DEPARTURE_STATUSES.contains(departure.getStatus())
+                || !departure.getDepartureDate().isAfter(today)) {
             throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
         }
         Product product = departure.getProduct();
@@ -93,7 +99,7 @@ public class ReservationApplyService {
                 throw BusinessException.invalidField("expectedDepositAmount", "예약금을 확인해 주세요.");
             }
             // 잔금 기한이 첫 입금 기한보다 늦지 않으면 예약금 방식을 고를 수 없다
-            if (!ReservationPaymentRule.canPayByDeposit(LocalDate.now(clock), departure.getDepartureDate(),
+            if (!ReservationPaymentRule.canPayByDeposit(today, departure.getDepartureDate(),
                     product.getBalanceDueDays(), UNPAID_RELEASE_DAYS)) {
                 throw BusinessException.invalidField("paymentPlan", "이 출발일은 전액 결제만 할 수 있습니다.");
             }
@@ -106,7 +112,6 @@ public class ReservationApplyService {
 
 
         // 4. 입금 기한을 정하고 예약·여행자를 저장한다
-        LocalDate today = LocalDate.now(clock);
         LocalDate departureDate = departure.getDepartureDate();
         Instant depositDueAt = endOfDay(ReservationPaymentRule.depositDueDate(today, departureDate, UNPAID_RELEASE_DAYS));
         Instant balanceDueAt = request.paymentPlan() == PaymentPlan.DEPOSIT

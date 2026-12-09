@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -79,6 +81,20 @@ class ReservationApplyApiTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"", ", \"email\": \"\""})
+    @DisplayName("여행자 이메일을 생략하거나 빈 문자열로 보내면 신청되고 이메일은 NULL로 저장된다")
+    void appliesWithoutTravelerEmail(String emailField) throws Exception {
+        String request = VALID.replace(", \"email\": \"ieum@example.com\"", emailField);
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reservationNo").isNotEmpty());
+
+        assertThat(jdbc.queryForList("select email from reservation_traveler", String.class))
+                .containsExactly((String) null);
+    }
+
+    @ParameterizedTest
     @CsvSource({"20, OPEN", "5, CLOSED"})
     @DisplayName("숨긴 상품의 출발건은 만석이거나 마감이어도 404 DEPARTURE_NOT_FOUND다")
     void rejectsHiddenProductBeforeSeatCheck(int reservedPax, String departureStatus) throws Exception {
@@ -99,6 +115,43 @@ class ReservationApplyApiTest {
                         .contentType(MediaType.APPLICATION_JSON).content(request)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_FOUND"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "READY, 2026-12-20",
+            "CANCELLED, 2026-12-20",
+            "DEPARTED, 2026-12-20",
+            "OPEN, 2026-11-30",
+            "OPEN, 2026-12-01"
+    })
+    @DisplayName("고객에게 보이지 않거나 출발일이 한국 날짜 기준 오늘 이하이면 404다")
+    void rejectsHiddenOrSameDayAndPastDeparture(String departureStatus, LocalDate departureDate) throws Exception {
+        jdbc.update("""
+                update travel_departure set status = ?, departure_date = ?,
+                       booking_deadline = '2026-12-02T00:00:00+09:00' where id = 4001
+                """, departureStatus, departureDate);
+
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_FOUND"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "CLOSED, 2026-12-02T00:00:00+09:00",
+            "OPEN, 2026-12-01T11:59:59+09:00"
+    })
+    @DisplayName("공개된 미래 출발건이 예약마감이거나 마감일시가 지났으면 기존 409를 반환한다")
+    void keepsClosedOrExpiredDepartureConflict(String departureStatus, OffsetDateTime bookingDeadline) throws Exception {
+        jdbc.update("update travel_departure set status = ?, booking_deadline = ? where id = 4001",
+                departureStatus, bookingDeadline);
+
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_BOOKABLE"));
     }
 
     @ParameterizedTest

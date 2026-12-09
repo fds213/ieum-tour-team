@@ -36,7 +36,10 @@ public class DepartureSeatService {
     private final Clock clock;
     private final EntityManager entityManager;
 
-    /** 예약 금액 계산용으로 출발건의 연령별 1인 판매가를 돌려준다. 할인 이벤트가 정해지면 여기서 할인가를 돌려준다 */
+    /**
+     * 예약 금액 계산용으로 출발건의 연령별 1인 판매가를 돌려준다. 할인 이벤트가 정해지면 여기서 할인가를 돌려준다.
+     * 출발건 행을 잠근 상태에서 가격을 읽도록 {@code occupySeats}로 좌석을 확보한 뒤 호출한다.
+     */
     public Map<AgeType, Long> getUnitPrices(long departureId) {
         Map<AgeType, Long> prices = new EnumMap<>(AgeType.class);
         for (DeparturePrice price : departurePriceRepository.findByDepartureIdIn(List.of(departureId))) {

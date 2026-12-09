@@ -120,7 +120,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
       }
       if (!person.gender) found[key('gender')] = '성별을 골라 주세요.'
       if (!isValidPhone(person.phone)) found[key('phone')] = PHONE_MESSAGE
-      if (!isValidEmail(person.email)) found[key('email')] = EMAIL_MESSAGE
+      if (person.email.trim() && !isValidEmail(person.email)) found[key('email')] = EMAIL_MESSAGE
     })
     return found
   }
@@ -349,6 +349,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
                       id={key('email')}
                       label="이메일"
                       type="email"
+                      required={false}
                       value={person.email}
                       error={err(key('email'))}
                       readOnly={linked}
@@ -573,10 +574,10 @@ function paxSummary(pax) {
 }
 
 // 이름표 + 글자 입력 칸. id 는 서버 오류의 칸 이름(예: travelers[0].name)과 같고, 입력 칸 id 는 "field-" 를 붙인다
-function TextField({ id, label, value, error, onChange, className, ...input }) {
+function TextField({ id, label, value, error, onChange, className, required = true, ...input }) {
   const fieldId = `field-${id}`
   return (
-    <Field id={fieldId} label={label} required error={error} className={className}>
+    <Field id={fieldId} label={label} required={required} error={error} className={className}>
       <TextInput {...input} id={fieldId} error={error} value={value} onChange={(event) => onChange(event.target.value)} />
     </Field>
   )
