@@ -3,6 +3,7 @@ import {
   adminItinerariesMock,
   adminProductListMock,
   categoriesMock,
+  reorderAdminCategoriesMock,
   createAdminProductMock,
   adminProductEditMock,
   departuresMock,
@@ -164,4 +165,17 @@ export function saveAdminItineraries(id, request) {
 export function getAdminCategories() {
   if (isMocked('admin/categories')) return mockResponse(() => adminCategoriesMock())
   return api.get('/api/admin/categories')
+}
+
+/** A-16 없는 카테고리 오류 코드(404). */
+export const CATEGORY_NOT_FOUND = 'CATEGORY_NOT_FOUND'
+
+/**
+ * A-16 한 단계(같은 상위 아래, 또는 최상위끼리) 안의 순서 바꾸기. 명세: 「A-16 카테고리 순서 바꾸기」.
+ * request: { parentId(최상위끼리면 null), categoryIds: 그 단계의 번호를 새 순서대로 모두 }
+ * 응답(AdminCategory[]): 바뀐 뒤의 전체 나무. 번호가 그 단계와 맞지 않으면 ApiError(400, INVALID_INPUT) — 나무를 다시 불러온다.
+ */
+export function reorderAdminCategories(request) {
+  if (isMocked('admin/categories')) return mockResponse(() => reorderAdminCategoriesMock(request))
+  return api.patch('/api/admin/categories/order', request)
 }
