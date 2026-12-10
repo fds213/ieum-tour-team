@@ -88,7 +88,7 @@ function DepartureFields({ departure, editing }) {
   async function handleSave(event) {
     event.preventDefault()
     if (saving) return
-    const request = toRequest(new FormData(event.currentTarget), departure.productId)
+    const request = toRequest(new FormData(event.currentTarget), departure.productId, departure.bookingDeadline)
     setSentAges(request.prices.map((p) => p.ageType))
     setFieldErrors({})
     setMessage('')
@@ -243,8 +243,8 @@ function PriceInput({ ageType, field, label, required = false, hint, value, erro
   )
 }
 
-/** 양식 값 → AdminDepartureSaveRequest. 빈 글은 null, 판매가를 비운 연령은 가격 목록에서 뺀다 */
-function toRequest(form, productId) {
+/** 양식 값 → AdminDepartureSaveRequest. 빈 글은 null, 판매가를 비운 연령은 가격 목록에서 뺀다. 마감 칸을 고치지 않았으면 처음 받은 마감(초까지)을 그대로 보낸다 */
+function toRequest(form, productId, originalDeadline) {
   const text = (name) => form.get(name)?.trim() || null
   const number = (name) => (form.get(name) === '' ? null : Number(form.get(name)))
   const deadline = text('bookingDeadline')
@@ -258,8 +258,8 @@ function toRequest(form, productId) {
     flightInfo: text('flightInfo'),
     minPax: number('minPax'),
     maxPax: number('maxPax'),
-    // datetime-local 은 시각대가 없다 — 한국 시간으로 붙여 보낸다
-    bookingDeadline: deadline ? `${deadline}:00+09:00` : null,
+    // datetime-local 은 분까지·시각대 없음 — 고친 값만 한국 시간 0초로 붙이고, 그대로면 원래 값(23:59:59 등)을 지킨다
+    bookingDeadline: !deadline ? null : deadline === originalDeadline?.slice(0, 16) ? originalDeadline : `${deadline}:00+09:00`,
     adminNote: text('adminNote'),
     prices: AGE_TYPES.filter((ageType) => form.get(`${ageType}.price`) !== '').map((ageType) => ({
       ageType,
