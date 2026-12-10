@@ -9,6 +9,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -236,6 +237,72 @@ class DepartureSeatServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> inTx(() -> seatService.releaseSeats(3002L, -1)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // ── 예약보다 먼저 잠그기 lockDeparture ──
+
+    @Test
+    @DisplayName("한 트랜잭션이 출발건을 잠그고 있으면 다른 신청은 그 트랜잭션이 끝날 때까지 기다렸다가 잡는다")
+    void lockDepartureBlocksOthers() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch locked = new CountDownLatch(1);
+        AtomicBoolean firstDone = new AtomicBoolean();
+        AtomicBoolean secondSawFirstDone = new AtomicBoolean();
+
+        pool.submit(() -> {
+            inTx(() -> {
+                seatService.lockDeparture(3002L);
+                locked.countDown();
+                sleep(500);                 // 그동안 다른 신청이 잠금에서 기다린다
+                firstDone.set(true);        // 이 트랜잭션이 커밋되기 직전
+            });
+            return null;
+        });
+        pool.submit(() -> {
+            locked.await();
+            inTx(() -> seatService.occupySeats(3002L, 1));
+            secondSawFirstDone.set(firstDone.get());
+            return null;
+        });
+        pool.shutdown();
+        assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(secondSawFirstDone).isTrue();
+        assertThat(reservedPax(3002L)).isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("출발건을 잠근 같은 트랜잭션에서 좌석을 풀면 기다리지 않고 풀린다")
+    void lockDepartureThenRelease() {
+        inTx(() -> {
+            seatService.lockDeparture(3002L);
+            seatService.releaseSeats(3002L, 19);
+        });
+        assertThat(reservedPax(3002L)).isZero();
+    }
+
+    @Test
+    @DisplayName("lockDeparture는 상태를 보지 않아 행사취소 출발건도 잠그고, 없는 출발건은 DEPARTURE_NOT_FOUND")
+    void lockDepartureAnyStatus() {
+        inTx(() -> seatService.lockDeparture(3006L));
+        assertError(() -> inTx(() -> seatService.lockDeparture(9999L)), ProductErrorCode.DEPARTURE_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("lockDeparture를 트랜잭션 없이 부르면 IllegalTransactionStateException")
+    void lockDepartureWithoutTransaction() {
+        assertThatThrownBy(() -> seatService.lockDeparture(3002L))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    /** 시험 스레드를 잠깐 멈춘다. */
+    static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
