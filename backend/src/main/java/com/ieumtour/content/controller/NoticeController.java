@@ -1,9 +1,11 @@
 package com.ieumtour.content.controller;
 
+import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.content.dto.NoticeDetail;
 import com.ieumtour.content.dto.NoticeListItem;
 import com.ieumtour.content.service.NoticeService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -20,7 +22,11 @@ public class NoticeController {
     private final NoticeService service;
 
     @GetMapping("/api/notices")
-    public ApiResponse<PagedModel<NoticeListItem>> list(@PageableDefault(size = 10) Pageable pageable) {
+    public ApiResponse<PagedModel<NoticeListItem>> list(
+            @PageableDefault(size = 10) Pageable pageable, HttpServletRequest request) {
+        if (request.getParameterMap().containsKey("sort")) {
+            throw BusinessException.invalidField("sort", "공지 목록은 상단고정 공지부터 최신 등록순으로 표시합니다.");
+        }
         return ApiResponse.ok(new PagedModel<>(service.getNotices(pageable)));
     }
 

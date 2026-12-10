@@ -38,7 +38,7 @@ class NoticeApiTest {
     @Test
     @DisplayName("공개 공지만 서버 정렬과 기본 페이지 크기 10으로 조회한다")
     void listsOnlyPublicNoticesInFixedOrder() throws Exception {
-        mvc.perform(get("/api/notices").param("sort", "id,asc", "unknownField,asc"))
+        mvc.perform(get("/api/notices"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.content[*].id", contains(102, 101, 103, 104, 106, 105, 107)))
@@ -49,6 +49,17 @@ class NoticeApiTest {
                 .andExpect(jsonPath("$.data.page.number").value(0))
                 .andExpect(jsonPath("$.data.page.totalElements").value(7))
                 .andExpect(jsonPath("$.data.page.totalPages").value(1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unknownField,asc", "id,asc", ""})
+    @DisplayName("공개 공지 목록은 sort 요청값이 있으면 400을 반환한다")
+    void rejectsClientSorting(String sort) throws Exception {
+        mvc.perform(get("/api/notices").param("sort", sort))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("sort"));
     }
 
     @Test
