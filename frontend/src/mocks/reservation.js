@@ -1,4 +1,4 @@
-import { ApiError } from '../api/client.js'
+import { ApiError, isMocked } from '../api/client.js'
 import { addDays, addMonths, endOfKoreaDay, isDate, koreaIso, koreaToday } from '../utils/dates.js'
 import { AGE_TYPES, estimateAmount, totalPax } from '../utils/estimate.js'
 import {
@@ -128,7 +128,7 @@ export function paymentPlansOf(departureDate, balanceDueDays, today) {
 
 /** 출발건과 상품을 찾는다. 없거나 보이지 않으면 404 DEPARTURE_NOT_FOUND */
 function findDeparture(id, now) {
-  const found = departureWithProductMock(id, now)
+  const found = departureWithProductMock(id, now, !isMocked('products'))
   if (!found) throw new ApiError(404, 'DEPARTURE_NOT_FOUND', '신청할 수 없는 출발일입니다.')
   return found
 }

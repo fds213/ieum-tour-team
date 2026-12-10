@@ -39,7 +39,7 @@ function HomeHero({ categories, activityCategory }) {
   const selected = activity ? activityCategory : roots.find(({ id }) => id === categoryId)
   const regions = selected?.children.filter(({ id }) => id !== activityCategory?.id) ?? []
   const popular = POPULAR[categoryId ?? 'all'] ?? []
-  const canSearch = Boolean(categories) && (categoryId === null || Boolean(selected))
+  const canSearch = categoryId === null || Boolean(selected)
   const count = party.adult + party.child + party.infant
   const hasCabin = !activity && from !== '현지 집결'
 

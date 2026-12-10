@@ -592,14 +592,12 @@ function migrateSavedProduct(product) {
     if (saved.depositType === 'RATE') saved.depositRate ??= homeFixture.depositRate
     saved.balanceDueDays ??= homeFixture.balanceDueDays
   }
-  if (product.id === 2 && product.productCode === 'HS-002' && product.displayOrder === 5) {
-    saved.displayOrder = SAMPLE_PRODUCTS[1].displayOrder
-  }
   const startTimes = product.plan?.startTimes
   if (product.id === 2 && product.productCode === 'HS-002' &&
       startTimes?.length === LEGACY_YACHT_TIMES.length &&
       startTimes.every((time, index) => time === LEGACY_YACHT_TIMES[index])) {
     const yacht = SAMPLE_PRODUCTS[1]
+    if (!product.updatedAt && product.displayOrder === 5) saved.displayOrder = yacht.displayOrder
     saved.plan = { ...product.plan, startTimes: [...yacht.plan.startTimes] }
     for (const [field, legacy] of Object.entries(LEGACY_YACHT_COPY)) {
       if (product[field] === legacy) saved[field] = yacht[field]
@@ -625,8 +623,9 @@ function migrateSavedProduct(product) {
     }
   }
   if (product.id >= 1001 && saved.nights === fixture.nights && saved.days === fixture.days) {
-    if (fixture.productType === 'FREE' && product.name === '제부도 바닷길과 궁평항 노을') saved.name = fixture.name
-    if (product.itineraries?.length === 0 && saved.name === fixture.name) {
+    const oldFreeExample = fixture.productType === 'FREE' && product.name === '제부도 바닷길과 궁평항 노을'
+    if (oldFreeExample) saved.name = fixture.name
+    if (!product.updatedAt && product.itineraries?.length === 0 && (oldFreeExample || product.name === LEGACY_HWASEONG_NAMES[product.productCode])) {
       saved.itineraries = structuredClone(fixture.itineraries)
     }
   }
@@ -980,8 +979,9 @@ export function departuresMock(id, month, now = new Date()) {
  * 출발건 번호에서 상품 번호를 거꾸로 찾는다(makeDeparture 의 번호 규칙 — 서버 예시 데이터와 같다).
  * 돌려주는 값: { departure(ProductDeparture), product: 신청서·예약 상세에 필요한 상품 칸 }
  */
-export function departureWithProductMock(id, now = new Date()) {
-  const product = PRODUCTS.find((p) => p.id === Math.floor(Number(id) / 10_000_000))
+export function departureWithProductMock(id, now = new Date(), useDatabaseSamples = false) {
+  const productId = Math.floor(Number(id) / 10_000_000)
+  const product = useDatabaseSamples ? databaseBookingSample(productId) : PRODUCTS.find((p) => p.id === productId)
   if (!product || !isVisible(product)) return null
   const departure = departuresOf(product, now).find((d) => d.id === Number(id))
   if (!departure) return null
@@ -1001,6 +1001,18 @@ export function departureWithProductMock(id, now = new Date()) {
       cancelPolicyHtml: product.cancelPolicyHtml,
     },
   }
+}
+
+// 일반 실행의 예약 목은 DB 예시 출발건과 번호·일정이 일치해야 한다(#219 전환 전).
+function databaseBookingSample(productId) {
+  const sample = SAMPLE_PRODUCTS.find(({ id }) => id === productId)
+  if (sample?.productCode === 'HS-001') {
+    return { ...sample, name: LEGACY_HWASEONG_NAMES['HS-001'], nights: 0, days: 1 }
+  }
+  if (sample?.productCode === 'HS-002') {
+    return { ...sample, plan: { ...sample.plan, startTimes: LEGACY_YACHT_TIMES } }
+  }
+  return sample
 }
 
 /** GET /api/admin/products — 관리자 상품 목록(PagedModel<AdminProductListItem>). 판매상태·노출과 상관없이 모두 */
