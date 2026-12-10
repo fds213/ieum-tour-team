@@ -982,6 +982,82 @@ function storeCategories() {
   }
 }
 
+/** 고칠 카테고리 하나를 찾는다. 없으면 서버처럼 404. */
+function findCategory(id) {
+  const category = CATEGORIES.find((c) => c.id === Number(id))
+  if (!category) throw new ApiError(404, 'CATEGORY_NOT_FOUND', '카테고리가 없습니다. 나무를 다시 불러와 주세요.')
+  return category
+}
+
+/** 카테고리 하나를 AdminCategory 모양으로(하위가 있으면 노출순서대로 함께). */
+function toAdminCategory(category) {
+  const children = CATEGORIES.filter((c) => c.parentId === category.id).sort(byDisplayOrder)
+  return {
+    id: category.id,
+    name: category.name,
+    visible: category.visible,
+    displayOrder: category.displayOrder,
+    children: children.map((child) => ({ ...toAdminCategory(child), children: [] })),
+  }
+}
+
+/** 그 단계(parentId 아래, null 이면 최상위)의 맨 뒤 노출순서. */
+function nextCategoryOrder(parentId) {
+  return Math.max(0, ...CATEGORIES.filter((c) => c.parentId === parentId).map((c) => c.displayOrder)) + 1
+}
+
+/**
+ * 등록·수정 요청을 서버(AdminCategoryService)처럼 검사한다. self 는 수정할 카테고리(등록이면 없음).
+ * parentId 칸이 빠지면 400(값이 null 인 것과 다르다 — 명세 「A-16 카테고리 수정」). 이름은 앞뒤 빈칸을 지운다.
+ */
+function checkCategoryRequest(request, self) {
+  if (!Object.hasOwn(request ?? {}, 'parentId')) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
+  const errors = []
+  const name = request.name?.trim() ?? ''
+  if (!name) errors.push({ field: 'name', reason: '이름을 입력해 주세요.' })
+  else if (request.name.length > 50) errors.push({ field: 'name', reason: '50자까지 입력할 수 있습니다.' })
+  const parentId = request.parentId ?? null
+  if (parentId !== null) {
+    const parent = CATEGORIES.find((c) => c.id === parentId)
+    if (self && parentId === self.id) {
+      errors.push({ field: 'parentId', reason: '자기 자신을 상위 카테고리로 둘 수 없습니다.' })
+    } else if (!parent) {
+      errors.push({ field: 'parentId', reason: '존재하지 않는 카테고리입니다.' })
+    } else if (parent.parentId !== null) {
+      errors.push({ field: 'parentId', reason: '하위 카테고리 아래에는 둘 수 없습니다(2단계까지).' })
+    } else if (self && CATEGORIES.some((c) => c.parentId === self.id)) {
+      errors.push({ field: 'parentId', reason: '하위 카테고리가 있는 카테고리는 다른 카테고리 아래로 옮길 수 없습니다(3단계가 됩니다).' })
+    }
+  }
+  if (typeof request.visible !== 'boolean') errors.push({ field: 'visible', reason: '노출 여부를 골라 주세요.' })
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+  return { name, parentId, visible: request.visible }
+}
+
+/** POST /api/admin/categories — 같은 단계의 맨 뒤에 새 카테고리를 붙인다. */
+export function createAdminCategoryMock(request) {
+  const { name, parentId, visible } = checkCategoryRequest(request)
+  // 홈 화면 예시에서 쓰는 27번까지는 새 번호로 발급하지 않는다.
+  const id = Math.max(27, ...CATEGORIES.map((c) => c.id)) + 1
+  const category = { id, parentId, name, displayOrder: nextCategoryOrder(parentId), visible }
+  CATEGORIES.push(category)
+  storeCategories()
+  return toAdminCategory(category)
+}
+
+/** PUT /api/admin/categories/{id} — 이름·상위·노출을 바꾼다. 상위를 바꾸면 새 단계의 맨 뒤로 간다. */
+export function updateAdminCategoryMock(id, request) {
+  const category = findCategory(id)
+  const { name, parentId, visible } = checkCategoryRequest(request, category)
+  if (category.parentId !== parentId) {
+    category.displayOrder = nextCategoryOrder(parentId)
+    category.parentId = parentId
+  }
+  Object.assign(category, { name, visible })
+  storeCategories()
+  return toAdminCategory(category)
+}
+
 /** PATCH /api/admin/categories/order — 한 단계의 번호를 모두 받아 노출순서를 1부터 다시 매기고 전체 나무를 돌려준다. */
 export function reorderAdminCategoriesMock(request) {
   const parentId = request?.parentId ?? null
