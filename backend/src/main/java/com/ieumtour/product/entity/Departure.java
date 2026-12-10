@@ -49,7 +49,7 @@ public class Departure extends BaseTimeEntity {
     @Column(name = "return_date")
     private LocalDate returnDate;
 
-    /** 그 장소의 시각(시간대 없음). 하루에 여러 회차가 있는 체험 상품에 쓴다 */
+    /** 시작 시각(선택, 그 장소의 시각 — 시간대 없음). 체험은 시간 회차 없이 날짜로 예약한다(requirements.md 4.3) */
     @Column(name = "start_time")
     private LocalTime startTime;
 

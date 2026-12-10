@@ -80,7 +80,7 @@
 | `upcomingDepartures[].nights` | 정수 | 박. 당일이면 `0` |
 | `upcomingDepartures[].days` | 정수 | 일 |
 | `upcomingDepartures[].departureDate` | 날짜 | |
-| `upcomingDepartures[].startTime` | 시각? | 체험 상품의 회차 시작 시각 |
+| `upcomingDepartures[].startTime` | 시각? | 출발건의 시작 시각(선택) |
 | `upcomingDepartures[].status` | 코드(`OPEN`·`GUARANTEED`) | |
 | `upcomingDepartures[].remainingPax` | 정수? | 남은 자리. 인원 제한 없음이면 `null`(1장) |
 | `upcomingDepartures[].adultPrice` | 금액 | 그 출발건의 성인 1인 가격 |
@@ -387,7 +387,7 @@
 | `id` | 정수 | 출발건 `id`. 예약 신청에 넘긴다 |
 | `departureDate` | 날짜 | |
 | `returnDate` | 날짜 | 당일 상품이면 출발일과 같다 |
-| `startTime` | 시각? | 체험 상품의 회차 시작 시각 [가정] |
+| `startTime` | 시각? | 출발건의 시작 시각(선택) [가정] |
 | `departurePlace` | 문자열? | 출발지 [미확정: erd 3.5] |
 | `flightInfo` | 문자열? | 항공편(자유 글) |
 | `status` | 코드(`OPEN`·`GUARANTEED`·`CLOSED`) | 모객중·출발확정·예약마감 |
@@ -1339,7 +1339,7 @@
 | `departureCode` | 문자열? | 표시용 행사코드 |
 | `departureDate` | 날짜 | |
 | `returnDate` | 날짜 | |
-| `startTime` | 시각? | 체험 상품의 회차 시작 시각 [가정] |
+| `startTime` | 시각? | 출발건의 시작 시각(선택) [가정] |
 | `flightInfo` | 문자열? | 항공편(자유 글). 표의 「가는 편」 칸에 보인다 |
 | `status` | 코드(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`·`CANCELLED`·`DEPARTED`) | 출발건상태. 출발일이 지난 `OPEN`·`GUARANTEED`·`CLOSED`는 `DEPARTED` |
 | `reservedPax` | 정수 | 예약 인원 |
@@ -1549,7 +1549,7 @@
 | `departureCode` | 문자열? | | 표시용 행사코드. 50자까지 |
 | `departureDate` | 날짜 | ✓ | |
 | `returnDate` | 날짜 | ✓ | 당일 상품이면 출발일과 같다 |
-| `startTime` | 시각? | | 체험 상품의 회차 시작 시각 [가정] |
+| `startTime` | 시각? | | 출발건의 시작 시각(선택) [가정]. 체험은 시간 회차 없이 날짜로 예약한다([requirements.md](../requirements.md) 4.3) |
 | `departurePlace` | 문자열? | | 출발지. 100자까지 |
 | `flightInfo` | 문자열? | | 항공편 자유 글. 300자까지 |
 | `minPax` | 정수 | ✓ | |
