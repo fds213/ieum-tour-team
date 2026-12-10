@@ -13,9 +13,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,5 +47,21 @@ public class AdminProductDraftController {
     public ApiResponse<AdminProductDraftSaveResponse> create(
             @AuthenticationPrincipal LoginAdmin admin, @Valid @RequestBody AdminProductDraftSaveRequest request) {
         return ApiResponse.ok(draftService.create(request, admin.getId()));
+    }
+
+    /** 등록 전 임시저장을 로그인한 관리자가 덮어쓴다. */
+    @PutMapping("/{id}")
+    public ApiResponse<AdminProductDraftSaveResponse> update(
+            @PathVariable @Positive long id,
+            @AuthenticationPrincipal LoginAdmin admin,
+            @Valid @RequestBody AdminProductDraftSaveRequest request) {
+        return ApiResponse.ok(draftService.update(id, request, admin.getId()));
+    }
+
+    /** 등록 전 임시저장을 버린다. */
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable @Positive long id) {
+        draftService.delete(id);
+        return ApiResponse.ok(null);
     }
 }

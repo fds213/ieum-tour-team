@@ -120,6 +120,6 @@ class AdminProductCreateTest {
             String code, Long categoryId, int maxPax, Long depositAmount, Integer depositRate) {
         return new ProductBasicInfoRequest(code, "제주 오름 3일", null, categoryId, ProductType.PACKAGE,
                 RegionType.DOMESTIC, "제주 동부", 2, 3, 6, maxPax, DepositType.FIXED, depositAmount, depositRate,
-                14, ProductStatus.ON_SALE, true, null);
+                14, ProductStatus.ON_SALE, true, null, null);
     }
 }

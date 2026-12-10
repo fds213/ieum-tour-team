@@ -34,4 +34,5 @@ public record ProductBasicInfoRequest(
         @NotNull @PositiveOrZero Integer balanceDueDays,
         @NotNull ProductStatus status,
         @NotNull Boolean visible,
-        Integer displayOrder) {}
+        Integer displayOrder,
+        Long draftId) {}
