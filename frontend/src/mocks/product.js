@@ -151,7 +151,7 @@ const SAMPLE_PRODUCTS = [
     cancelPolicyHtml: CANCEL_DOMESTIC,
     status: 'ON_SALE',
     visible: true,
-    displayOrder: 5,
+    displayOrder: 125,
     images: images(2, ['전곡항 요트', '누에섬 앞바다']),
     itineraries: [
       day(
@@ -561,7 +561,9 @@ const SAMPLE_PRODUCTS = [
 ]
 
 const PRODUCT_STORE_KEY = 'ieum-admin-product-mock-v1'
+const PRODUCT_STORE_VERSION = 2
 const HOME_PRODUCTS = homeMockProducts()
+const HOME_FIXTURES_BY_ID = new Map(HOME_PRODUCTS.map((product) => [product.id, product]))
 const LEGACY_CATEGORY_IDS = new Map([[16, 15], [17, 15], [18, 15], [19, 13], [24, 15], [25, 15]])
 const LEGACY_YACHT_TIMES = ['10:00', '14:00', '16:30']
 const LEGACY_YACHT_COPY = {
@@ -584,6 +586,15 @@ const PRODUCTS = loadMockProducts()
 function migrateSavedProduct(product) {
   const categoryId = LEGACY_CATEGORY_IDS.get(product.categoryId) ?? product.categoryId
   const saved = { ...product, categoryId }
+  const homeFixture = HOME_FIXTURES_BY_ID.get(product.id)
+  if (homeFixture?.productCode === product.productCode) {
+    saved.depositType ??= homeFixture.depositType
+    if (saved.depositType === 'RATE') saved.depositRate ??= homeFixture.depositRate
+    saved.balanceDueDays ??= homeFixture.balanceDueDays
+  }
+  if (product.id === 2 && product.productCode === 'HS-002' && product.displayOrder === 5) {
+    saved.displayOrder = SAMPLE_PRODUCTS[1].displayOrder
+  }
   const startTimes = product.plan?.startTimes
   if (product.id === 2 && product.productCode === 'HS-002' &&
       startTimes?.length === LEGACY_YACHT_TIMES.length &&
@@ -627,7 +638,7 @@ function addHomeSamples(products) {
   const ids = new Set(products.map(({ id }) => id))
   return [
     ...products.map((product) => {
-      return { ...product, displayOrder: product.id === 2 && product.displayOrder === 5 ? 125 : product.displayOrder,
+      return { ...product,
         images: product.images.map((item) => item.imageType === 'THUMBNAIL'
           ? { ...item, fileUrl: sampleProductImage(product.id, item.fileUrl) } : item) }
     }),
@@ -639,7 +650,12 @@ function addHomeSamples(products) {
 function loadMockProducts() {
   try {
     const stored = JSON.parse(sessionStorage.getItem(PRODUCT_STORE_KEY))
-    if (Array.isArray(stored) && stored.every((product) => Number.isSafeInteger(product?.id))) return addHomeSamples(stored.map(migrateSavedProduct))
+    if (stored?.version === PRODUCT_STORE_VERSION && Array.isArray(stored.products)) return stored.products
+    if (Array.isArray(stored) && stored.every((product) => Number.isSafeInteger(product?.id))) {
+      const products = addHomeSamples(stored.map(migrateSavedProduct))
+      persistMockProducts(products)
+      return products
+    }
   } catch {
     // sessionStorage를 쓸 수 없으면 이 실행에서만 값을 유지한다.
   }
@@ -1149,13 +1165,17 @@ export function saveAdminItinerariesMock(id, request) {
   return adminItinerariesMock(id)
 }
 
-/** 가짜 서버의 상품을 이번 탭에 보관하고 저장 응답(AdminProductSaveResponse)을 만든다. */
-function storeAndRespond(product) {
+function persistMockProducts(products) {
   try {
-    sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify(PRODUCTS))
+    sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify({ version: PRODUCT_STORE_VERSION, products }))
   } catch {
     // sessionStorage가 없는 실행에서는 메모리에만 보관한다.
   }
+}
+
+/** 가짜 서버의 상품을 이번 탭에 보관하고 저장 응답(AdminProductSaveResponse)을 만든다. */
+function storeAndRespond(product) {
+  persistMockProducts(PRODUCTS)
   const { id, productCode, name, status, visible } = product
   return { id, productCode, name, status, visible }
 }
