@@ -5,7 +5,7 @@ import { changeAdminDepartureStatus, getAdminDepartures, getAdminProducts } from
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Notice } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
-import { addMonths, isMonth, koreaThisMonth } from '../../../utils/dates.js'
+import { addMonths, isMonth, koreaThisMonth, koreaToday } from '../../../utils/dates.js'
 import { formatDate, formatDateTime, formatMonth, formatPrice } from '../../../utils/format.js'
 import { ADMIN_DEPARTURE_STATUS_LABEL } from '../../../utils/labels.js'
 import { intParam, linkWith } from '../../../utils/query.js'
@@ -44,7 +44,8 @@ function AdminDepartureList() {
 
   const productId = intParam(searchParams, 'productId')
   const month = isMonth(searchParams.get('month')) ? searchParams.get('month') : koreaThisMonth()
-  const requestKey = [productId, month, retry].join('|')
+  const status = ADMIN_DEPARTURE_STATUS_LABEL[searchParams.get('status')] ? searchParams.get('status') : ''
+  const requestKey = [productId, month, status, retry].join('|')
   const departures = loaded.key === requestKey ? loaded.data : null
   const error = loaded.key === requestKey ? loaded.error : null
 
@@ -63,11 +64,11 @@ function AdminDepartureList() {
     }
   }, [])
 
-  // 상품·달이 바뀌면 그 달의 출발건을 부른다
+  // 상품·달·상태가 바뀌면 그 달의 출발건을 부른다
   useEffect(() => {
     if (productId == null) return undefined
     let ignore = false
-    getAdminDepartures({ productId, month })
+    getAdminDepartures({ productId, month, status })
       .then((data) => {
         if (!ignore) setLoaded({ key: requestKey, data, error: null })
       })
@@ -77,7 +78,7 @@ function AdminDepartureList() {
     return () => {
       ignore = true
     }
-  }, [requestKey, productId, month])
+  }, [requestKey, productId, month, status])
 
   // 상태 바꾸기 단추: 화면이 본 상태를 함께 보내고, 끝나면(실패해도) 목록을 다시 부른다
   async function handleStatus(departure, status) {
@@ -94,6 +95,8 @@ function AdminDepartureList() {
   }
 
   const monthLink = (months) => linkWith(PATH, searchParams, { month: addMonths(month, months) })
+  // 서버는 출발일이 지난 출발건의 상태 바꾸기·수정을 막는다(409) — 한국 날짜로 어제까지는 단추를 숨긴다
+  const today = koreaToday()
 
   return (
     <div>
@@ -109,13 +112,32 @@ function AdminDepartureList() {
           <span>상품</span>
           <select
             value={productId ?? ''}
-            onChange={(e) => setSearchParams(e.target.value ? { productId: e.target.value, month } : {})}
+            onChange={(e) => setSearchParams(e.target.value ? { productId: e.target.value, month, ...(status && { status }) } : {})}
             disabled={!products}
           >
             <option value="">{products ? '상품을 고르세요' : '불러오는 중…'}</option>
             {products?.map((p) => (
               <option key={p.id} value={p.id}>
                 {`${p.productCode} · ${p.name}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>상태</span>
+          <select
+            value={status}
+            onChange={(e) => {
+              const next = new URLSearchParams(searchParams)
+              if (e.target.value) next.set('status', e.target.value)
+              else next.delete('status')
+              setSearchParams(next)
+            }}
+          >
+            <option value="">모두</option>
+            {Object.entries(ADMIN_DEPARTURE_STATUS_LABEL).map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
               </option>
             ))}
           </select>
@@ -187,7 +209,7 @@ function AdminDepartureList() {
                   <td className="num">{d.bookingDeadline ? formatDateTime(d.bookingDeadline) : '출발 전날까지'}</td>
                   <td>
                     <div className={styles.buttons}>
-                      {(STATUS_ACTIONS[d.status] ?? []).map(({ status, label }) => (
+                      {(d.departureDate < today ? [] : (STATUS_ACTIONS[d.status] ?? [])).map(({ status, label }) => (
                         <button
                           key={status}
                           type="button"

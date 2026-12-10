@@ -1121,8 +1121,8 @@ function departureNotFound() {
   return new ApiError(404, 'DEPARTURE_NOT_FOUND', '출발건이 없습니다.')
 }
 
-/** GET /api/admin/departures?productId=&month= — 상태와 상관없이 그 달의 출발건 */
-export function adminDeparturesMock({ productId, month }, now = new Date()) {
+/** GET /api/admin/departures?productId=&month=&status= — 그 달의 출발건. status를 주면 거른 상태(출발완료 포함)로 고른다 */
+export function adminDeparturesMock({ productId, month, status }, now = new Date()) {
   const product = PRODUCTS.find((p) => p.id === Number(productId))
   if (!product) throw productNotFound()
   seedAdminDepartures(product, now)
@@ -1130,6 +1130,7 @@ export function adminDeparturesMock({ productId, month }, now = new Date()) {
     .filter((d) => d.productId === product.id && d.departureDate.startsWith(month))
     .sort((a, b) => a.departureDate.localeCompare(b.departureDate) || (a.startTime ?? '').localeCompare(b.startTime ?? '') || a.id - b.id)
     .map((d) => toAdminDeparture(d, now))
+    .filter((d) => !status || d.status === status)
 }
 
 /** user-flow.md 4.3 — 상태 바꾸기 API로 갈 수 있는 방향 */
@@ -1140,7 +1141,8 @@ export function changeAdminDepartureStatusMock(id, { fromStatus, status }, now =
   const d = ADMIN_DEPARTURES.get(Number(id))
   if (!d) throw departureNotFound()
   const shown = toAdminDeparture(d, now).status
-  if (shown !== fromStatus || !(STATUS_MOVES[shown] ?? []).includes(status)) {
+  // 서버처럼 출발일이 지난 출발건(준비중 포함)은 바꾸지 않는다
+  if (d.departureDate < koreaToday(now) || shown !== fromStatus || !(STATUS_MOVES[shown] ?? []).includes(status)) {
     throw new ApiError(409, 'DEPARTURE_INVALID_STATUS', '다른 관리자가 먼저 바꿨거나 바꿀 수 없는 상태입니다.')
   }
   d.status = status
