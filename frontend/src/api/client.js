@@ -62,7 +62,7 @@ const MOCK_API_GROUPS = [
  * `npm run dev:mock`(Vite 모드 mock)으로 켜면 모든 묶음이 가짜 데이터다. 그 밖에는 MOCK_API_GROUPS 에 있는 묶음만 가짜 데이터다.
  */
 export function isMocked(group) {
-  if (import.meta.env.MODE === 'mock') return true
+  if (import.meta.env?.MODE === 'mock') return true
   return MOCK_API_GROUPS.includes(group)
 }
 
