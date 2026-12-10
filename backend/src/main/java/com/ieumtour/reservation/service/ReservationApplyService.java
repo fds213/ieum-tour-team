@@ -1,5 +1,7 @@
 package com.ieumtour.reservation.service;
 
+import static com.ieumtour.reservation.service.ReservationPaymentRule.UNPAID_RELEASE_DAYS;
+
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.content.service.TermService;
@@ -39,9 +41,6 @@ public class ReservationApplyService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Set<DepartureStatus> VISIBLE_DEPARTURE_STATUSES =
             Set.of(DepartureStatus.OPEN, DepartureStatus.GUARANTEED, DepartureStatus.CLOSED);
-
-    // shortcut: 사이트 설정(A-49)의 미입금 자리 해제 기간이 아직 없어 기본값 2일(erd.md 5.7)로 둔다. 설정 Service가 생기면 그 값을 읽는다
-    private static final int UNPAID_RELEASE_DAYS = 2;
 
     private final DepartureSeatService departureSeatService;
     private final ReservationPriceCalculator priceCalculator;
