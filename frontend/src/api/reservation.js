@@ -16,8 +16,9 @@ export { ApiError } from './client.js'
 /*
  * 예약 영역 API (신청서용 출발건·예약 신청·비회원 조회·예약 상세·취소 요청). 명세: docs/api/reservation.md
  * — 칸을 바꾸려면 명세부터 고친다. 응답 칸 이름은 명세의 이름 그대로다.
- * 가짜 데이터는 client.js의 MOCK_API_GROUPS에 있는 API 묶음별로 사용한다.
- * 고객 예약(departures·reservations)과 관리자 목록(admin/reservations)은 따로 전환한다.
+ * 고객 예약(departures·reservations)은 client.js의 MOCK_API_GROUPS에 있어 가짜 데이터를 쓴다.
+ * 관리자 예약 목록(admin/reservations)은 실제 서버를 부른다. npm run dev:mock에서는 모든 묶음이 가짜 데이터를 쓴다.
+ * 그래서 고객 예약을 바꾸기 전까지 npm run dev에서는 고객 화면에서 낸 가짜 신청이 관리자 목록에 보이지 않는다(둘을 이어 보려면 npm run dev:mock).
  *
  * 조회 확인(accessToken)을 브라우저 어디에 두는지는 pages/reservation/reservationAccess.js 가 정한다.
  * 이 파일의 함수는 받은 토큰을 머리글(X-Reservation-Token)로 보낼 뿐이다.
