@@ -125,7 +125,7 @@ function ProductList() {
     <div className={styles.container}>
       <div className={styles.heading}>
         {parent && (
-          <Link to={`/products?categoryId=${parent.id}`} className={styles.parentLink}>
+          <Link to={filterLink({ categoryId: parent.id })} className={styles.parentLink}>
             {parent.name}
           </Link>
         )}
@@ -140,6 +140,7 @@ function ProductList() {
       />
 
       <div className={styles.filters}>
+        {categoryId !== undefined && <Link to={filterLink({ categoryId: undefined })}>지역 조건 지우기</Link>}
         <FilterRow label="상품 유형">
           <Chip to={filterLink({ productType: undefined })} active={!productType}>전체</Chip>
           {Object.entries(PRODUCT_TYPE_LABEL).map(([type, label]) => (

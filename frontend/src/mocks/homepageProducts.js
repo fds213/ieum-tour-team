@@ -85,8 +85,8 @@ const photoByPlace = {
   홍콩: 13, 하노이: 14, 삿포로: 15, 도쿄: 9, 방콕: 14, 싱가포르: 13, 양양: 20, 강원: 22,
 }
 const regionIds = {
-  화성: 11, 제주: 12, 서울: 13, 강릉: 14, 속초: 14, 부산: 15, 전주: 16, 여수: 17,
-  경주: 18, 인천: 19, 대전: 24, 광주: 25, 후쿠오카: 21, 오사카: 21, 오키나와: 21,
+  화성: 11, 제주: 12, 서울: 13, 강릉: 14, 속초: 14, 부산: 15, 전주: 15, 여수: 15,
+  경주: 15, 인천: 13, 대전: 15, 광주: 15, 후쿠오카: 21, 오사카: 21, 오키나와: 21,
   삿포로: 21, 도쿄: 21, 다낭: 22, 하노이: 22, 방콕: 22, 싱가포르: 22, 타이베이: 26, 홍콩: 27,
 }
 
@@ -101,9 +101,8 @@ export function sampleProductImage(productId, url) {
 }
 
 export const HOME_MOCK_CATEGORIES = [
-  [1, 15, '부산'], [1, 16, '전주'], [1, 17, '여수'], [1, 18, '경주'], [1, 19, '인천'],
-  [1, 24, '대전'], [1, 25, '광주'], [2, 26, '대만'], [2, 27, '홍콩'],
-].map(([parentId, id, name], index) => ({ parentId, id, name, displayOrder: 10 + index, visible: true }))
+  [1, 15, '남부'], [2, 26, '대만'], [2, 27, '홍콩'],
+].map(([parentId, id, name], index) => ({ parentId, id, name, displayOrder: parentId === 1 ? 5 : 10 + index, visible: true }))
 
 // 생성 여행지 사진을 Vite 정적 경로로 읽는다.
 export function homePhoto(index) {
@@ -134,14 +133,14 @@ export function homeMockProducts() {
       id, productCode: `HOME-${id}`, categoryId, name,
       summary: `${place} 여행`, productType: type, regionType: overseas ? 'OVERSEAS' : 'DOMESTIC', countryRegion: place,
       nights, days: nights + 1, defaultMinPax: 1, defaultMaxPax: 18,
-      depositType: null, depositAmount: null, depositRate: null, balanceDueDays: null,
+      depositType: 'RATE', depositAmount: null, depositRate: 30, balanceDueDays: 2,
       highlightsHtml: null, detailHtml: '<p>개발 화면에서 탐색과 예약 흐름을 확인하는 예시 상품입니다.</p>',
       includedHtml: null, excludedHtml: null, noticeHtml: null, cancelPolicyHtml: null,
       status: 'ON_SALE', visible: true, displayOrder: type === 'FREE' ? index * 2 + offset : isExperience ? 100 + index : 200 + index,
       images: [{ imageType: 'THUMBNAIL', fileUrl: homePhoto(photo), altText: `${place} 여행지 이미지` }],
       itineraries: [],
       plan: {
-        weekdays: [1, 3, 5, 6], startTimes: [isExperience ? '14:00' : null], maxPax: 18, departurePlace,
+        weekdays: [1, 3, 5, 6], startTimes: [null], maxPax: 18, departurePlace,
         deadlineDaysBefore: 2, peak: true, weekendExtra: true, flightInfo: flight ? '예시 항공편' : null,
         startOffset: type === 'FREE' && index % 4 < 2 ? 32 : 3,
         trip,

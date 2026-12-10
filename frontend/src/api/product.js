@@ -14,7 +14,6 @@ import {
   updateAdminProductMock,
 } from '../mocks/product.js'
 import { api, isMocked, mockResponse, toQueryString } from './client.js'
-import { sampleProductImage } from '../mocks/homepageProducts.js'
 
 /*
  * 상품 영역 API (상품·출발일·카테고리). 명세: docs/api/product.md — 칸을 바꾸려면 명세부터 고친다.
@@ -62,10 +61,7 @@ export function getCategories() {
  */
 export function getProducts(params = {}) {
   if (usesProductMock()) return mockResponse(() => productListMock(params))
-  return api.get(`/api/products${toQueryString(params)}`).then((data) => ({
-    ...data,
-    content: data.content.map((item) => ({ ...item, thumbnailUrl: sampleProductImage(item.id, item.thumbnailUrl) })),
-  }))
+  return api.get(`/api/products${toQueryString(params)}`)
 }
 
 // 공개 상품 mock에서만 상세 여행 검색 조건을 적용한다.
@@ -83,12 +79,7 @@ export function usesProductMock() {
  */
 export function getProduct(id) {
   if (isMocked('products')) return mockResponse(() => productDetailMock(id))
-  return api.get(`/api/products/${id}`).then((data) => ({
-    ...data,
-    images: data.images.map((item) => item.imageType === 'THUMBNAIL'
-      ? { ...item, fileUrl: sampleProductImage(data.id, item.fileUrl) }
-      : item),
-  }))
+  return api.get(`/api/products/${id}`)
 }
 
 /**

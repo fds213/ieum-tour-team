@@ -57,19 +57,24 @@ function CustomerLayout() {
 
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 
+  const domesticCategory = categories?.find(({ name }) => name === '국내여행')
+  // 새 카테고리 스크립트가 반영되기 전의 최상위 체험도 같은 메뉴에서 연다.
+  const activityCategory = domesticCategory && (domesticCategory.children.find(({ name }) => name === '체험')
+    ?? categories.find(({ name }) => name === '체험'))
+
   return (
     <div ref={pageRef} className={styles.page}>
       <a href="#main-content" className={styles.skipLink}>본문 바로가기</a>
-      <SiteHeader settings={settings} headerRef={headerRef} />
+      <SiteHeader settings={settings} headerRef={headerRef} activityCategory={activityCategory} />
       <main id="main-content" tabIndex={-1} className={styles.main}>
-        <PageErrorBoundary resetKey={pathname}><Outlet context={{ categories, categoryError, settings }} /></PageErrorBoundary>
+        <PageErrorBoundary resetKey={pathname}><Outlet context={{ categories, categoryError, settings, activityCategory }} /></PageErrorBoundary>
       </main>
       <SiteFooter settings={settings} home={pathname === '/'} />
     </div>
   )
 }
 
-function SiteHeader({ settings, headerRef }) {
+function SiteHeader({ settings, headerRef, activityCategory }) {
   const [open, setOpen] = useState(false)
   const opener = useRef(null)
   const [params] = useSearchParams()
@@ -82,9 +87,10 @@ function SiteHeader({ settings, headerRef }) {
       <div className={`${styles.inner} ${styles.mainBar}`}>
         <Logo name={settings?.companyName ?? '이음여행'} imageUrl={settings?.logoUrl} />
         <nav aria-label="상품 메뉴" className={styles.productNav}>
-          {Object.entries(PRODUCT_TYPE_LABEL).map(([type, label]) => (
-            <Link key={type} to={`/products?productType=${type}`}>{label}</Link>
+          {['FREE', 'PACKAGE'].map((type) => (
+            <Link key={type} to={`/products?productType=${type}`}>{PRODUCT_TYPE_LABEL[type]}</Link>
           ))}
+          {activityCategory && <Link to={`/products?categoryId=${activityCategory.id}`}>국내여행 › 체험</Link>}
           {settings?.cityTourUrl && <a href={settings.cityTourUrl} target="_blank" rel="noopener noreferrer">시티투어 <ExternalIcon size={14} /><span className="sr-only">(새 창)</span></a>}
         </nav>
         <nav aria-label="고객 메뉴" className={styles.utility}>

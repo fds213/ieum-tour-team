@@ -9,23 +9,23 @@ import { formatMonth, formatShortDate } from '../../utils/format.js'
 import { linkWith } from '../../utils/query.js'
 import styles from './Home.module.css'
 
-const CATEGORY_NAMES = ['국내여행', '해외여행', '체험']
+const CATEGORY_NAMES = ['국내여행', '해외여행']
 const POPULAR = {
   전체: ['제주', '오사카', '부산', '다낭'],
   국내여행: ['제주', '부산', '서울', '강릉'],
   해외여행: ['후쿠오카', '오사카', '타이베이', '다낭'],
-  체험: ['화성', '제주', '서울', '강원'],
+  체험: ['화성', '제주', '서울', '강원도'],
 }
-const PARTY = [['adult', '성인'], ['child', '소아'], ['infant', '유아']]
+const PARTY = [['adult', '성인'], ['child', '아동'], ['infant', '유아']]
 const SEATS = [['', '전체 좌석'], ['economy', '일반석'], ['premium', '프리미엄 일반석'], ['business', '비즈니스석']]
 const DEPART_FROM = ['서울·수도권', '부산', '제주', '현지 집결']
 
 // 메인의 여행 사진과 검색 조건을 표시한다.
-function HomeHero({ categories }) {
+function HomeHero({ categories, activityCategory }) {
   const navigate = useNavigate()
   const mock = usesProductMock()
   const [group, setGroup] = useState('전체')
-  const [trip, setTrip] = useState('round')
+  const [trip, setTrip] = useState('')
   const [from, setFrom] = useState('')
   const [destination, setDestination] = useState('')
   const [departure, setDeparture] = useState('')
@@ -34,8 +34,8 @@ function HomeHero({ categories }) {
   const [picker, setPicker] = useState(null)
   const [anchor, setAnchor] = useState(null)
   const activity = group === '체험'
-  const selected = categories.find((category) => category.name === group)
-  const regions = selected ? selected.children : categories.flatMap((category) => category.children)
+  const selected = activity ? activityCategory : categories.find((category) => category.name === group)
+  const regions = selected?.children ?? []
   const count = party.adult + party.child + party.infant
   const hasCabin = !activity && from !== '현지 집결'
 
@@ -52,7 +52,7 @@ function HomeHero({ categories }) {
         origin: from,
         departure,
         arrival: activity || trip === 'oneway' ? undefined : arrival,
-        pax: count,
+        pax: count > 1 ? count : undefined,
         seat: hasCabin ? party.seat : '',
       } : {}),
     }))
@@ -62,7 +62,7 @@ function HomeHero({ categories }) {
   function changeGroup(value) {
     setGroup(value)
     setDestination('')
-    if (value === '체험') { setFrom(''); setArrival('') }
+    if (value === '체험') { setTrip(''); setFrom(''); setArrival('') }
   }
 
   // 모달을 열기 전 눌렀던 입력으로 초점을 돌려준다.
@@ -84,8 +84,12 @@ function HomeHero({ categories }) {
       <form id="travel-search" aria-label="여행 상품 검색" className={styles.searchForm} onSubmit={submit}>
         <div className={styles.searchBar}>
           <div className={styles.categoryTabs} aria-label="여행 종류">
-            {['전체', ...CATEGORY_NAMES].map((name) => <button key={name} type="button" aria-pressed={group === name} onClick={() => changeGroup(name)}>{name}</button>)}
+            {['전체', ...CATEGORY_NAMES].map((name) => <button key={name} type="button" aria-pressed={group === name || (name === '국내여행' && activity)} onClick={() => changeGroup(name)}>{name}</button>)}
           </div>
+          {activityCategory && (group === '국내여행' || activity) && <div className={styles.trip} aria-label="국내여행 분류">
+            <button type="button" aria-pressed={!activity} onClick={() => changeGroup('국내여행')}>국내여행 전체</button>
+            <button type="button" aria-pressed={activity} onClick={() => changeGroup('체험')}>체험</button>
+          </div>}
           {mock && !activity && <div className={styles.trip} aria-label="왕복 또는 편도">
             <button type="button" aria-pressed={trip === 'round'} onClick={() => setTrip('round')}>왕복</button>
             <button type="button" aria-pressed={trip === 'oneway'} onClick={() => { setTrip('oneway'); setArrival('') }}>편도</button>

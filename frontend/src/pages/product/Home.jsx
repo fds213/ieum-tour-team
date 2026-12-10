@@ -17,7 +17,6 @@ import styles from './Home.module.css'
 const SECTIONS = [
   { name: '국내여행', description: '가까운 곳에서 보내는 나만의 휴일' },
   { name: '해외여행', description: '항공과 숙소가 있는 자유여행' },
-  { name: '체험', description: '여행지에서 즐기는 특별한 하루', activity: true },
 ]
 const TABS = [['all', '전체'], ['featured', '추천 여행'], ['soon', '곧 출발']]
 const allSoon = '/products?soon=1&sort=departure'
@@ -57,7 +56,7 @@ const loadFaqs = () => getFaqs()
 
 // 메인 화면과 공통 레이아웃에서 받은 설정을 표시한다.
 function Home() {
-  const { categories, categoryError, settings } = useOutletContext()
+  const { categories, categoryError, settings, activityCategory } = useOutletContext()
   const featured = useSection(loadMockFeatured, 'main')
   const notices = useSection(loadNotices, 'notices')
   const faqs = useSection(loadFaqs, 'faqs')
@@ -65,13 +64,13 @@ function Home() {
 
   return (
     <div className={styles.home}>
-      <HomeHero categories={categories ?? []} />
+      <HomeHero categories={categories ?? []} activityCategory={activityCategory} />
       <div className={`${styles.frame} ${styles.content}`}>
         {categoryError && <ErrorMessage error={categoryError} />}
         {!categories && !categoryError && <Loading text="여행 분류를 불러오는 중입니다…" />}
         {SECTIONS.map((section) => {
           const category = categories?.find((item) => item.name === section.name)
-          return category && <HomeShelf key={category.id} category={category} section={section} featuredIds={featuredIds} />
+          return category && <HomeShelf key={category.id} category={category} section={section} featuredIds={featuredIds} activityCategory={section.name === '국내여행' ? activityCategory : undefined} />
         })}
         <div className={styles.help}>
           <HelpShelf id="home-notices" title="공지사항" href="/notices" state={notices} items={notices.data?.content}
@@ -96,32 +95,35 @@ function Home() {
 }
 
 // 메인 상품 섹션의 목록·탭과 빈 상태를 표시한다.
-function HomeShelf({ category, section, featuredIds }) {
+function HomeShelf({ category, section, featuredIds, activityCategory }) {
   const [mode, setMode] = useState('all')
-  const state = useSection(loadShelf, `${category.id}/${mode === 'featured' ? 'all' : mode}/${section.activity ? 1 : ''}`)
+  const showActivities = mode === 'activity' && Boolean(activityCategory)
+  const selectedCategory = showActivities ? activityCategory : category
+  const listMode = mode === 'soon' ? 'soon' : 'all'
+  const state = useSection(loadShelf, `${selectedCategory.id}/${listMode}/${showActivities ? 1 : ''}`)
   const today = koreaToday()
   const lastDay = addDays(today, 30)
   const products = state.data?.content ?? []
-  const isFeatured = (product, index) => featuredIds.size ? featuredIds.has(product.id) : index < 4
-  const visible = products.map((product, index) => ({ product, featured: !section.activity && isFeatured(product, index) }))
+  const visible = products.map((product) => ({ product, featured: !showActivities && featuredIds.has(product.id) }))
     .filter(({ featured }) => mode !== 'featured' || featured)
-  const href = linkWith('/products', new URLSearchParams(), { categoryId: category.id })
+  const href = linkWith('/products', new URLSearchParams(), { categoryId: selectedCategory.id })
 
   return (
     <section className={styles.shelf} aria-labelledby={`home-shelf-${category.id}`}>
       <div className={styles.sectionHead}>
         <div><h2 id={`home-shelf-${category.id}`}>{section.name}</h2><p>{section.description}</p></div>
-        <Link to={href} className={styles.more}>{section.name} 전체 보기 <ChevronIcon size={15} /></Link>
+        <Link to={href} className={styles.more}>{showActivities ? '체험' : section.name} 전체 보기 <ChevronIcon size={15} /></Link>
       </div>
-      {!section.activity && <div className={styles.tabs} aria-label={`${section.name} 보기 조건`}>
-        {TABS.map(([value, label]) => <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}
-      </div>}
+      <div className={styles.tabs} aria-label={`${section.name} 보기 조건`}>
+        {TABS.filter(([value]) => value !== 'featured' || featuredIds.size > 0).map(([value, label]) => <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}
+        {activityCategory && <button type="button" aria-pressed={showActivities} onClick={() => setMode('activity')}>체험</button>}
+      </div>
       {state.error && <ErrorMessage error={state.error} onRetry={state.retry} />}
       {!state.data && !state.error && <Loading text={`${section.name} 상품을 불러오는 중입니다…`} />}
       {state.data && visible.length === 0 && <p className={styles.empty}>표시할 상품이 없습니다.</p>}
       {visible.length > 0 && <ul className={styles.grid}>
         {visible.map(({ product, featured }) => (
-          <li key={product.id}><HomeCard product={product} featured={featured} activity={section.activity}
+          <li key={product.id}><HomeCard product={product} featured={featured} activity={product.productType === 'ACTIVITY'}
             soon={Boolean(product.nextDepartureDate && product.nextDepartureDate >= today && product.nextDepartureDate <= lastDay)} /></li>
         ))}
       </ul>}
