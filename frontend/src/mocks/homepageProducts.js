@@ -23,7 +23,7 @@ const freeDomestic = `제주|월정리 바다와 제주 스테이|2|129|0
 서울|한강과 망원동 골목여행|1|85
 경주|불국사와 보문호 자전거|2|165
 경주|대릉원 돌담길과 한옥 숙소|1|109
-화성|제부도 바닷길과 궁평항 노을|1|95
+화성|제부도 바닷길과 궁평항 노을 1박 2일|1|95
 속초|속초 중앙시장과 아바이마을|1|99
 인천|개항장 골목과 월미도 산책|1|89
 대전|소제동 산책과 대전 미식|1|79`
@@ -56,7 +56,7 @@ const freeOverseas = `후쿠오카|후쿠오카 골목과 온천 스테이|2|329
 싱가포르|마리나베이와 티옹바루 산책|3|749
 싱가포르|가든스 바이 더 베이 주말|2|689`
 
-const packages = `화성|전곡항과 제부도 바닷길 당일 코스|0|69
+const packages = `화성|전곡항과 제부도 바닷길 1박 2일|1|69
 제주|우도·성산 동부 제주 3일|2|319
 제주|한라산 아래 중문과 오설록|2|349
 서울|고궁·북촌 해설과 한옥 2일|1|159
@@ -88,6 +88,17 @@ const regionIds = {
   화성: 11, 제주: 12, 서울: 13, 강릉: 14, 속초: 14, 부산: 15, 전주: 15, 여수: 15,
   경주: 15, 인천: 13, 대전: 15, 광주: 15, 후쿠오카: 21, 오사카: 21, 오키나와: 21,
   삿포로: 21, 도쿄: 21, 다낭: 22, 하노이: 22, 방콕: 22, 싱가포르: 22, 타이베이: 26, 홍콩: 27,
+}
+
+// 화성 숙박 예시의 이틀 일정. 요트 등 당일 체험에는 적용하지 않는다.
+function hwaseongStay(type) {
+  const first = type === 'FREE' ? '제부도 바닷길과 해안 산책' : '전곡항 마리나와 제부도 바닷길'
+  return [
+    { dayNo: 1, title: first, contentHtml: '<p>화성 해안을 둘러본 뒤 숙소에 체크인합니다.</p>',
+      hotel: '화성 숙소', mealBreakfast: null, mealLunch: null, mealDinner: null },
+    { dayNo: 2, title: '궁평항 산책과 귀가', contentHtml: '<p>숙소에서 나와 궁평항을 둘러본 뒤 귀가합니다.</p>',
+      hotel: null, mealBreakfast: null, mealLunch: null, mealDinner: null },
+  ]
 }
 
 const originalPhoto = [16, 16, 7, 0, 5, 22, 9, 11, 22, 15]
@@ -138,7 +149,7 @@ export function homeMockProducts() {
       includedHtml: null, excludedHtml: null, noticeHtml: null, cancelPolicyHtml: null,
       status: 'ON_SALE', visible: true, displayOrder: type === 'FREE' ? index * 2 + offset : isExperience ? 100 + index : 200 + index,
       images: [{ imageType: 'THUMBNAIL', fileUrl: homePhoto(photo), altText: `${place} 여행지 이미지` }],
-      itineraries: [],
+      itineraries: place === '화성' && !isExperience ? hwaseongStay(type) : [],
       plan: {
         weekdays: [1, 3, 5, 6], startTimes: [null], maxPax: 18, departurePlace,
         deadlineDaysBefore: 2, peak: true, weekendExtra: true, flightInfo: flight ? '예시 항공편' : null,

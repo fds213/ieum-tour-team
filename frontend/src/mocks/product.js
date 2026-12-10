@@ -76,13 +76,13 @@ const SAMPLE_PRODUCTS = [
     id: 1,
     productCode: 'HS-001',
     categoryId: 11,
-    name: '제부도 바닷길과 서해 낙조 당일여행',
-    summary: '하루 두 번 열리는 바닷길을 건너 제부도를 걷고, 궁평항 해넘이까지',
+    name: '제부도 바닷길과 서해 낙조 1박 2일',
+    summary: '제부도 바닷길과 궁평항 해넘이를 즐기고 화성에서 하룻밤',
     productType: 'PACKAGE',
     regionType: 'DOMESTIC',
     countryRegion: '경기 화성 서신면',
-    nights: 0,
-    days: 1,
+    nights: 1,
+    days: 2,
     defaultMinPax: 10,
     defaultMaxPax: 40,
     depositType: 'FIXED',
@@ -92,8 +92,8 @@ const SAMPLE_PRODUCTS = [
     highlightsHtml:
       '<ul><li>물때에 맞춰 건너는 제부도 바닷길</li><li>제부도 해안 데크길과 빨간 등대</li><li>궁평항 해넘이</li></ul>',
     detailHtml:
-      '<p>화성 서쪽 바다를 하루에 돌아보는 당일 여행입니다. 바닷길이 열리는 시간에 맞춰 일정을 짭니다.</p><p>물때에 따라 일정 순서가 바뀔 수 있습니다.</p>',
-    includedHtml: '<ul><li>전용 버스</li><li>점심 (바지락 칼국수)</li><li>여행자 보험</li></ul>',
+      '<p>제부도와 궁평항을 둘러보고 화성에서 하룻밤 묵는 여행입니다. 바닷길이 열리는 시간에 맞춰 일정을 짭니다.</p><p>물때에 따라 일정 순서가 바뀔 수 있습니다.</p>',
+    includedHtml: '<ul><li>전용 버스</li><li>숙박 1박</li><li>첫날 점심 (바지락 칼국수)</li><li>여행자 보험</li></ul>',
     excludedHtml: '<ul><li>저녁 식사</li><li>개인 경비</li></ul>',
     noticeHtml: '<h4>모이는 곳</h4><p>화성시청 정문 앞, 오전 8시 30분</p><h4>준비물</h4><p>바람막이, 편한 신발</p>',
     cancelPolicyHtml: CANCEL_DOMESTIC,
@@ -104,11 +104,14 @@ const SAMPLE_PRODUCTS = [
     itineraries: [
       day(
         1,
-        '화성시청 → 제부도 → 궁평항 → 화성시청',
-        '<ul><li>08:30 화성시청 출발</li><li>10:00 제부도 바닷길 건너기</li><li>12:00 점심</li><li>14:00 해안 데크길 산책</li><li>17:00 궁평항 해넘이</li><li>19:30 화성시청 도착</li></ul>',
-        null,
+        '화성시청 → 제부도 → 궁평항 → 숙소',
+        '<ul><li>08:30 화성시청 출발</li><li>10:00 제부도 바닷길 건너기</li><li>12:00 점심</li><li>14:00 해안 데크길 산책</li><li>17:00 궁평항 해넘이</li><li>19:30 숙소 체크인</li></ul>',
+        '화성 숙소',
         ['불포함', '바지락 칼국수', '불포함'],
       ),
+      day(2, '화성 숙소 → 궁평항 → 화성시청',
+        '<ul><li>09:30 숙소 체크아웃</li><li>10:30 궁평항 산책</li><li>13:00 화성시청 도착</li></ul>',
+        null, ['불포함', '불포함', '불포함']),
     ],
     plan: {
       weekdays: [0, 3, 6],
@@ -559,7 +562,65 @@ const SAMPLE_PRODUCTS = [
 
 const PRODUCT_STORE_KEY = 'ieum-admin-product-mock-v1'
 const HOME_PRODUCTS = homeMockProducts()
+const LEGACY_CATEGORY_IDS = new Map([[16, 15], [17, 15], [18, 15], [19, 13], [24, 15], [25, 15]])
+const LEGACY_YACHT_TIMES = ['10:00', '14:00', '16:30']
+const LEGACY_YACHT_COPY = {
+  highlightsHtml: '<ul><li>회차별 12명 정원의 세일링 요트</li><li>선장님이 들려주는 서해 이야기</li></ul>',
+  detailHtml: '<p>전곡항 마리나에서 출발해 누에섬 앞바다까지 다녀오는 요트 체험입니다. 회차를 골라 신청합니다.</p>',
+  noticeHtml: '<h4>모이는 곳</h4><p>전곡항 마리나 매표소 앞, 시작 20분 전</p><h4>나이</h4><p>만 7세 미만은 탈 수 없습니다.</p><h4>날씨</h4><p>풍랑 특보가 나면 전액 환불합니다.</p>',
+}
+const LEGACY_HWASEONG_NAMES = {
+  'HS-001': '제부도 바닷길과 서해 낙조 당일여행',
+  'HOME-1056': '전곡항과 제부도 바닷길 당일 코스',
+}
+const HWASEONG_FIXTURES = new Map([...SAMPLE_PRODUCTS, ...HOME_PRODUCTS]
+  .filter(({ categoryId }) => categoryId === 11).map((product) => [product.productCode, product]))
+const LEGACY_HWASEONG_ITINERARY = day(1, '화성시청 → 제부도 → 궁평항 → 화성시청',
+  '<ul><li>08:30 화성시청 출발</li><li>10:00 제부도 바닷길 건너기</li><li>12:00 점심</li><li>14:00 해안 데크길 산책</li><li>17:00 궁평항 해넘이</li><li>19:30 화성시청 도착</li></ul>',
+  null, ['불포함', '바지락 칼국수', '불포함'])
 const PRODUCTS = loadMockProducts()
+
+// 기존 저장값에서 이전 샘플 기본값만 옮긴다. 직접 편집한 상품·일정은 덮어쓰지 않는다.
+function migrateSavedProduct(product) {
+  const categoryId = LEGACY_CATEGORY_IDS.get(product.categoryId) ?? product.categoryId
+  const saved = { ...product, categoryId }
+  const startTimes = product.plan?.startTimes
+  if (product.id === 2 && product.productCode === 'HS-002' &&
+      startTimes?.length === LEGACY_YACHT_TIMES.length &&
+      startTimes.every((time, index) => time === LEGACY_YACHT_TIMES[index])) {
+    const yacht = SAMPLE_PRODUCTS[1]
+    saved.plan = { ...product.plan, startTimes: [...yacht.plan.startTimes] }
+    for (const [field, legacy] of Object.entries(LEGACY_YACHT_COPY)) {
+      if (product[field] === legacy) saved[field] = yacht[field]
+    }
+    saved.itineraries = product.itineraries.map((entry) => entry.dayNo === 1 &&
+      entry.contentHtml === '<p>요트 승선 1시간 30분. 시작 시각은 회차마다 다릅니다.</p>'
+      ? { ...entry, contentHtml: yacht.itineraries[0].contentHtml } : entry)
+  }
+
+  const fixture = HWASEONG_FIXTURES.get(product.productCode)
+  if (categoryId !== 11 || !fixture || fixture.id !== product.id || fixture.productType !== product.productType) return saved
+
+  if (product.name === LEGACY_HWASEONG_NAMES[product.productCode] && product.nights === 0 && product.days === 1) {
+    Object.assign(saved, { name: fixture.name, nights: fixture.nights, days: fixture.days })
+    if (product.productCode === 'HS-001') {
+      if (product.summary === '하루 두 번 열리는 바닷길을 건너 제부도를 걷고, 궁평항 해넘이까지') saved.summary = fixture.summary
+      if (product.detailHtml === '<p>화성 서쪽 바다를 하루에 돌아보는 당일 여행입니다. 바닷길이 열리는 시간에 맞춰 일정을 짭니다.</p><p>물때에 따라 일정 순서가 바뀔 수 있습니다.</p>') saved.detailHtml = fixture.detailHtml
+      if (product.includedHtml === '<ul><li>전용 버스</li><li>점심 (바지락 칼국수)</li><li>여행자 보험</li></ul>') saved.includedHtml = fixture.includedHtml
+      const legacy = product.itineraries?.[0]
+      if (product.itineraries?.length === 1 && Object.entries(LEGACY_HWASEONG_ITINERARY).every(([key, value]) => legacy[key] === value)) {
+        saved.itineraries = structuredClone(fixture.itineraries)
+      }
+    }
+  }
+  if (product.id >= 1001 && saved.nights === fixture.nights && saved.days === fixture.days) {
+    if (fixture.productType === 'FREE' && product.name === '제부도 바닷길과 궁평항 노을') saved.name = fixture.name
+    if (product.itineraries?.length === 0 && saved.name === fixture.name) {
+      saved.itineraries = structuredClone(fixture.itineraries)
+    }
+  }
+  return saved
+}
 
 // 기존 상품 번호와 저장한 변경을 살리고, 없는 A안 샘플과 대표 사진을 채운다.
 function addHomeSamples(products) {
@@ -578,7 +639,7 @@ function addHomeSamples(products) {
 function loadMockProducts() {
   try {
     const stored = JSON.parse(sessionStorage.getItem(PRODUCT_STORE_KEY))
-    if (Array.isArray(stored) && stored.every((product) => Number.isSafeInteger(product?.id))) return addHomeSamples(stored)
+    if (Array.isArray(stored) && stored.every((product) => Number.isSafeInteger(product?.id))) return addHomeSamples(stored.map(migrateSavedProduct))
   } catch {
     // sessionStorage를 쓸 수 없으면 이 실행에서만 값을 유지한다.
   }
