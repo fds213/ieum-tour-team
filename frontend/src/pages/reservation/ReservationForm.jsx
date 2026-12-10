@@ -62,6 +62,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
   const [sameAsBooker, setSameAsBooker] = useState(false)
   const [customerRequest, setCustomerRequest] = useState('')
   const [chosenPlan, setChosenPlan] = useState('FULL')
+  const [cashReceipt, setCashReceipt] = useState(false)
   const [errors, setErrors] = useState({}) // 칸 이름 → 틀린 이유
   const [failure, setFailure] = useState(null) // 서버가 거절한 이유 { code, message, fieldErrors }
 
@@ -119,7 +120,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
       }
       if (!person.gender) found[key('gender')] = '성별을 골라 주세요.'
       if (!isValidPhone(person.phone)) found[key('phone')] = PHONE_MESSAGE
-      if (!isValidEmail(person.email)) found[key('email')] = EMAIL_MESSAGE
+      if (person.email.trim() && !isValidEmail(person.email)) found[key('email')] = EMAIL_MESSAGE
     })
     return found
   }
@@ -147,6 +148,8 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
       departureId: departure.id,
       paymentPlan: plan,
       expectedTotalAmount: estimate.totalAmount,
+      // 예약금 방식이면 화면이 본 예약금도 보내 서버 계산과 견준다(명세 C-10). 전액이면 보내지 않는다
+      expectedDepositAmount: plan === 'DEPOSIT' ? estimate.depositAmount : null,
       bookerName: booker.name.trim(),
       bookerPhone: booker.phone.trim(),
       bookerEmail: booker.email.trim(),
@@ -160,6 +163,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
       })),
       customerRequest: customerRequest.trim() || null,
       agreedTermIds: [...agreed],
+      cashReceiptRequested: cashReceipt,
     }
 
     setPending(true)
@@ -345,6 +349,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
                       id={key('email')}
                       label="이메일"
                       type="email"
+                      required={false}
                       value={person.email}
                       error={err(key('email'))}
                       readOnly={linked}
@@ -414,6 +419,15 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
                 : '출발이 가까워 예약금과 잔금을 나누어 낼 수 없습니다.'}
             </p>
           )}
+          {/* 신청 여부만 받는다. 발급은 담당자가 사이트 밖에서 한다(명세 C-10, ui/customer.md C-10) */}
+          <label className={styles.sameAsBooker}>
+            <input
+              type="checkbox"
+              checked={cashReceipt}
+              onChange={(event) => setCashReceipt(event.target.checked)}
+            />
+            현금영수증 신청
+          </label>
         </Section>
 
         {/* 약관 동의는 입력·결제 방식을 다 보고 난 뒤, 신청 단추 바로 앞에 둔다(흔한 신청서 순서) */}
@@ -560,10 +574,10 @@ function paxSummary(pax) {
 }
 
 // 이름표 + 글자 입력 칸. id 는 서버 오류의 칸 이름(예: travelers[0].name)과 같고, 입력 칸 id 는 "field-" 를 붙인다
-function TextField({ id, label, value, error, onChange, className, ...input }) {
+function TextField({ id, label, value, error, onChange, className, required = true, ...input }) {
   const fieldId = `field-${id}`
   return (
-    <Field id={fieldId} label={label} required error={error} className={className}>
+    <Field id={fieldId} label={label} required={required} error={error} className={className}>
       <TextInput {...input} id={fieldId} error={error} value={value} onChange={(event) => onChange(event.target.value)} />
     </Field>
   )

@@ -1,0 +1,83 @@
+// frontend에서 node --experimental-test-module-mocks --test test/reservation-capacity.test.js로 실행한다.
+import assert from 'node:assert/strict'
+import { beforeEach, mock, test } from 'node:test'
+import { termsMock } from '../src/mocks/content.js'
+
+const now = new Date('2026-12-01T12:00:00+09:00')
+const departureId = 1
+let remainingPax
+let bookable
+
+mock.module('../src/mocks/product.js', {
+  namedExports: {
+    adminProductListMock: () => [],
+    departuresMock: () => [],
+    departureWithProductMock: (id) => ({
+      departure: {
+        id,
+        departureDate: '2026-12-20',
+        remainingPax,
+        bookable,
+        prices: [{ ageType: 'ADULT', price: 500_000 }],
+      },
+      product: { id: 1, regionType: 'DOMESTIC', depositType: 'FIXED', depositAmount: 100_000, balanceDueDays: 3 },
+    }),
+  },
+})
+
+const { bookingDepartureMock, createReservationMock, resetReservationMock } = await import('../src/mocks/reservation.js')
+
+beforeEach(() => {
+  resetReservationMock()
+  bookable = true
+})
+
+function reserve(pax = 1) {
+  return createReservationMock({
+    departureId,
+    paymentPlan: 'FULL',
+    expectedTotalAmount: 500_000 * pax,
+    bookerName: '시험 예약자',
+    bookerPhone: '01000000001',
+    bookerEmail: 'booker@example.test',
+    travelers: Array(pax).fill({
+      ageType: 'ADULT',
+      name: '시험 여행자',
+      birthDate: '1990-01-01',
+      gender: 'FEMALE',
+      phone: '01000000002',
+    }),
+    agreedTermIds: termsMock().filter((term) => term.required && term.appliesTo !== 'OVERSEAS').map((term) => term.id),
+    cashReceiptRequested: false,
+  }, now)
+}
+
+test('남은 자리가 null이면 신청을 받고 신청 후에도 제한 없음으로 반환한다', () => {
+  remainingPax = null
+  assert.ok(reserve(2).reservationNo)
+  const departure = bookingDepartureMock(departureId, now)
+  assert.equal(departure.remainingPax, null)
+  assert.equal(departure.bookable, true)
+})
+
+test('남은 자리가 0이면 신청을 막는다', () => {
+  remainingPax = 0
+  const departure = bookingDepartureMock(departureId, now)
+  assert.equal(departure.remainingPax, 0)
+  assert.equal(departure.bookable, false)
+  assert.throws(() => reserve(), { code: 'DEPARTURE_NOT_BOOKABLE' })
+})
+
+test('남은 자리가 양수이면 인원 상한을 검사하고 신청한 인원만큼 차감한다', () => {
+  remainingPax = 2
+  assert.throws(() => reserve(3), { code: 'DEPARTURE_FULL' })
+  assert.ok(reserve(2).reservationNo)
+  assert.equal(bookingDepartureMock(departureId, now).remainingPax, 0)
+})
+
+test('제한 없는 출발건도 상품 쪽에서 예약 불가면 신청을 막는다', () => {
+  remainingPax = null
+  bookable = false
+  assert.equal(bookingDepartureMock(departureId, now).bookable, false)
+  assert.throws(() => reserve(), { code: 'DEPARTURE_NOT_BOOKABLE' })
+})
