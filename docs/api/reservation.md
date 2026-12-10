@@ -672,7 +672,7 @@
 - [제안] 좌석을 풀 때는 출발건 → 예약 순서로 잠근 뒤 상태와 유효 입금을 확인한다. 화면의 사유는 관리자 이력에 남기고 고객에게 보이는 취소 사유와 구분한다. 거절·취소가 성공하면 한 트랜잭션에서 상품의 좌석 풀기 메서드를 한 번 부르고 상태 이력을 남긴다. 취소요청 처리·철회와 여행완료는 [상태 전이표](../user-flow.md)의 별도 동작이다. 이 세 단추가 허용하는 대상은 확정·거절·직접 취소다.
 - 성공은 200. 예를 들어 확정 뒤 `data`는 `{"id":42,"status":"CONFIRMED","paymentStatus":"UNPAID"}`다. 화면은 상세를 다시 읽는다. 입력 오류는 `400 INVALID_INPUT`, 없는 예약은 `404 RESERVATION_NOT_FOUND`, 이미 상태가 바뀌었거나 허용되지 않은 전이는 `409 RESERVATION_INVALID_STATUS`다. 충돌 시 상세를 다시 보여 준다.
 
-받은 돈이 0원일 때 누른 직접 취소·거절도 그사이 입금이 생기면 `409 RESERVATION_REFUND_REQUIRED`를 받는다. 화면은 상세를 다시 읽고 받은 돈을 보여 준 뒤 [A-35 환불 등록](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) 양식을 연다. [관리자 화면 설계](../ui/admin.md) · [예약·결제 상태 전이](../user-flow.md) · [표 설계](../erd.md)
+받은 돈이 0원일 때 누른 직접 취소·거절도 그사이 입금이 생기면 `409 RESERVATION_REFUND_REQUIRED`를 받는다. 화면은 상세를 다시 읽는다. 해당 처리가 여전히 가능하고 받은 돈이 양수일 때만 최신 상태와 금액으로 [A-35 환불 등록](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) 양식을 연다. 그 밖에는 최신 상세에서 가능한 동작을 다시 고른다. [관리자 화면 설계](../ui/admin.md) · [예약·결제 상태 전이](../user-flow.md) · [표 설계](../erd.md)
 
 ### A-32 입금 등록 — `POST /api/admin/reservations/{id}/payments`
 
