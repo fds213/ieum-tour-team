@@ -448,10 +448,10 @@ erDiagram
 | reservation_id | FK | ✓ | |
 | reason_type | 코드 | ✓ | `CUSTOMER`(고객 사정) / `AGENCY`(여행사 사정) / `MIN_PAX_NOT_MET`(인원 미달) / `ETC` |
 | paid_total | 금액 | ✓ | 환불을 정하는 시점에 실제로 받은 돈 — 정정되지 않은 입금 기록의 합, **추가요금(`EXTRA`) 포함**. 결제상태의 "입금 합계"(추가요금 제외)와 다르다. 고객 API의 `paidAmount`와 같은 값 |
-| cancel_fee | 금액 | ✓ | 취소 수수료. 관리자가 넣는다(규정은 참고로 보여 준다) |
-| compensation_amount | 금액 | | 여행사 사정 취소의 배상액 [조건부] |
-| refund_amount | 금액 | ✓ | = `paid_total` − `cancel_fee` + `compensation_amount` |
-| refund_bank, refund_account, refund_holder | 문자열 | | **환불할 때만 받고, 끝나면 가린다**(5.4) |
+| cancel_fee | 금액 | ✓ | 고객 사정 등으로 직접 취소할 때 관리자가 넣는 수수료(규정은 참고로 보여 준다). 거절·여행사 사정(`AGENCY`) 취소·행사취소는 0원 |
+| compensation_amount | 금액 | | 여행사 사정 취소의 배상액 [조건부] — 이번 범위에서는 쓰지 않고 환불액 계산에 넣지 않는다. 배상 기준을 정할 때 함께 정한다 |
+| refund_amount | 금액 | ✓ | 직접 취소·거절은 `paid_total` − `cancel_fee`, 행사취소는 `paid_total` 전액 |
+| refund_bank, refund_account, refund_holder | 문자열 | | [제안] 대기 등록 때는 비워 둔다. 송금 직전에 확인한 계좌 정보는 완료 시 가린 값만 저장한다(5.4) |
 | status | 코드 | ✓ | `PENDING` / `DONE` |
 | refunded_at | 일시 | | |
 | processed_by | FK → ADMIN_USER | | |
@@ -697,7 +697,7 @@ erDiagram
 
 ### 5.4 개인정보 보호
 - 받는 개인정보: 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌. **여권번호 같은 고유식별정보는 받지 않는다.**
-- 암호화 후보: 환불계좌번호(환불이 끝나면 가린다). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
+- [제안] 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다. 다른 담당자에게 원문 인계가 필요하면 저장·열람 방식을 별도로 정한다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
 - 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록).
 
 ### 5.5 비회원 예약 조회
