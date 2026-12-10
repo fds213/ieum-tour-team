@@ -1,6 +1,8 @@
 import {
   adminCategoriesMock,
+  adminDeparturesMock,
   adminItinerariesMock,
+  changeAdminDepartureStatusMock,
   adminProductListMock,
   categoriesMock,
   createAdminProductMock,
@@ -155,6 +157,27 @@ export function getAdminItineraries(id) {
 export function saveAdminItineraries(id, request) {
   if (isMocked('admin/products')) return mockResponse(() => saveAdminItinerariesMock(id, request))
   return api.put(`/api/admin/products/${id}/itineraries`, request)
+}
+
+/**
+ * A-20 한 상품의 한 달 치 출발건(상태와 상관없이 모두). 명세: docs/api/product.md 「A-20 출발일 목록」.
+ * params: productId, month("2026-12") — 둘 다 필수.
+ * 응답(AdminDepartureListItem[]): id, departureCode, departureDate, returnDate, startTime, flightInfo,
+ *   status("READY"·"OPEN"·"GUARANTEED"·"CLOSED"·"CANCELLED"·"DEPARTED"), reservedPax, minPax, maxPax(비면 null — 인원 제한 없음),
+ *   remainingPax(인원 제한 없으면 null), bookable, adultPrice, bookingDeadline
+ */
+export function getAdminDepartures(params) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDeparturesMock(params))
+  return api.get(`/api/admin/departures${toQueryString(params)}`)
+}
+
+/**
+ * A-20 출발건 상태 바꾸기. request: { fromStatus(화면이 본 지금 상태), status("OPEN"·"GUARANTEED"·"CLOSED") }.
+ * 응답 null. 다른 관리자가 먼저 바꿨거나 갈 수 없는 방향이면 ApiError(409, DEPARTURE_INVALID_STATUS).
+ */
+export function changeAdminDepartureStatus(id, request) {
+  if (isMocked('admin/departures')) return mockResponse(() => changeAdminDepartureStatusMock(id, request))
+  return api.patch(`/api/admin/departures/${id}/status`, request)
 }
 
 /**

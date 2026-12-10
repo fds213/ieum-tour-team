@@ -1070,3 +1070,79 @@ function storeAndRespond(product) {
   const { id, productCode, name, status, visible } = product
   return { id, productCode, name, status, visible }
 }
+
+// ── 관리자 출발일 (A-20) ─────────────────────────────────────
+// shortcut: 이번 실행의 메모리에만 둔다(새로고침하면 처음 값). 가짜 데이터로 화면을 볼 때만 쓰므로 sessionStorage 에 두지 않는다.
+
+/** 만들거나 고친 출발건(번호 → AdminDeparture). 처음 읽는 상품의 출발건은 고객용 출발건에서 만든다 */
+const ADMIN_DEPARTURES = new Map()
+const SEEDED_PRODUCTS = new Set()
+
+/** 상품의 고객용 출발건을 관리자 모양으로 한 번만 옮겨 둔다 */
+function seedAdminDepartures(product, now) {
+  if (SEEDED_PRODUCTS.has(product.id)) return
+  SEEDED_PRODUCTS.add(product.id)
+  for (const d of departuresOf(product, now)) {
+    ADMIN_DEPARTURES.set(d.id, {
+      ...d,
+      productId: product.id,
+      departureCode: null,
+      minPax: product.defaultMinPax,
+      maxPax: product.plan.maxPax,
+      reservedPax: product.plan.maxPax - d.remainingPax,
+      adminNote: null,
+      prices: d.prices.map((p) => ({ ...p, listPrice: null })),
+      createdAt: UPDATED_AT,
+      updatedAt: UPDATED_AT,
+    })
+  }
+}
+
+/** 서버처럼 남은 자리·예약 가능·출발완료를 다시 계산한다(명세 1장) */
+function toAdminDeparture(d, now) {
+  const product = PRODUCTS.find((p) => p.id === d.productId)
+  const today = koreaToday(now)
+  const departed = d.departureDate < today && ['OPEN', 'GUARANTEED', 'CLOSED'].includes(d.status)
+  const remainingPax = d.maxPax == null ? null : Math.max(d.maxPax - d.reservedPax, 0)
+  const beforeDeadline = d.bookingDeadline == null ? d.departureDate > today : Date.parse(d.bookingDeadline) > now.getTime()
+  const bookable = !departed && ['OPEN', 'GUARANTEED'].includes(d.status) && remainingPax !== 0 && beforeDeadline
+  return {
+    ...d,
+    productCode: product.productCode,
+    productName: product.name,
+    status: departed ? 'DEPARTED' : d.status,
+    remainingPax,
+    bookable,
+    adultPrice: d.prices.find((p) => p.ageType === 'ADULT').price,
+  }
+}
+
+function departureNotFound() {
+  return new ApiError(404, 'DEPARTURE_NOT_FOUND', '출발건이 없습니다.')
+}
+
+/** GET /api/admin/departures?productId=&month= — 상태와 상관없이 그 달의 출발건 */
+export function adminDeparturesMock({ productId, month }, now = new Date()) {
+  const product = PRODUCTS.find((p) => p.id === Number(productId))
+  if (!product) throw productNotFound()
+  seedAdminDepartures(product, now)
+  return [...ADMIN_DEPARTURES.values()]
+    .filter((d) => d.productId === product.id && d.departureDate.startsWith(month))
+    .sort((a, b) => a.departureDate.localeCompare(b.departureDate) || (a.startTime ?? '').localeCompare(b.startTime ?? '') || a.id - b.id)
+    .map((d) => toAdminDeparture(d, now))
+}
+
+/** user-flow.md 4.3 — 상태 바꾸기 API로 갈 수 있는 방향 */
+const STATUS_MOVES = { READY: ['OPEN'], OPEN: ['GUARANTEED', 'CLOSED'], GUARANTEED: ['CLOSED'], CLOSED: ['OPEN', 'GUARANTEED'] }
+
+/** PATCH /api/admin/departures/{id}/status */
+export function changeAdminDepartureStatusMock(id, { fromStatus, status }, now = new Date()) {
+  const d = ADMIN_DEPARTURES.get(Number(id))
+  if (!d) throw departureNotFound()
+  const shown = toAdminDeparture(d, now).status
+  if (shown !== fromStatus || !(STATUS_MOVES[shown] ?? []).includes(status)) {
+    throw new ApiError(409, 'DEPARTURE_INVALID_STATUS', '다른 관리자가 먼저 바꿨거나 바꿀 수 없는 상태입니다.')
+  }
+  d.status = status
+  return null
+}
