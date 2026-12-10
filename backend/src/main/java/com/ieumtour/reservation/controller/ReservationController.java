@@ -3,6 +3,7 @@ package com.ieumtour.reservation.controller;
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.reservation.dto.ReservationAccess;
+import com.ieumtour.reservation.dto.ReservationBookingDeparture;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
 import com.ieumtour.reservation.dto.ReservationCreated;
 import com.ieumtour.reservation.dto.ReservationLookupRequest;
@@ -10,9 +11,12 @@ import com.ieumtour.reservation.service.ReservationAccessStore;
 import com.ieumtour.reservation.service.ReservationAccessStore.IssuedToken;
 import com.ieumtour.reservation.service.ReservationApplyService;
 import com.ieumtour.reservation.service.ReservationApplyService.Applied;
+import com.ieumtour.reservation.service.ReservationDepartureService;
 import com.ieumtour.reservation.service.ReservationLookupService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,7 +28,14 @@ public class ReservationController {
 
     private final ReservationApplyService applyService;
     private final ReservationAccessStore accessStore;
+    private final ReservationDepartureService departureService;
     private final ReservationLookupService lookupService;
+
+    /** 예약 신청서(C-10)에 필요한 출발건과 결제 조건을 돌려준다. */
+    @GetMapping("/api/departures/{id}")
+    public ApiResponse<ReservationBookingDeparture> getBookingDeparture(@PathVariable long id) {
+        return ApiResponse.ok(departureService.getBookingDeparture(id));
+    }
 
     /** 예약 신청(C-10). 신청 트랜잭션이 커밋된 뒤 조회 토큰을 발급한다 — 토큰은 메모리에 있어 DB 롤백으로 되돌아가지 않는다 */
     @PostMapping("/api/reservations")
