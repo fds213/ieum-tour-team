@@ -1,6 +1,7 @@
 package com.ieumtour.product.dto;
 
 import com.ieumtour.product.entity.DepartureStatus;
+import com.ieumtour.product.entity.ProductType;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 
@@ -18,4 +19,6 @@ public record ProductSearchCondition(
         @PositiveOrZero Integer daysFrom,
         @PositiveOrZero Integer daysTo,
         @Pattern(regexp = "[0-9]{4}-(0[1-9]|1[0-2])", message = "달은 YYYY-MM 형식으로 입력해 주세요.") String month,
-        DepartureStatus departureStatus) {}
+        DepartureStatus departureStatus,
+        ProductType productType,
+        Boolean soon) {}
