@@ -1071,12 +1071,13 @@ function storeAndRespond(product) {
   return { id, productCode, name, status, visible }
 }
 
-// ── 관리자 출발일 (A-20) ─────────────────────────────────────
+// ── 관리자 출발일 (A-20·A-21) ─────────────────────────────────────
 // shortcut: 이번 실행의 메모리에만 둔다(새로고침하면 처음 값). 가짜 데이터로 화면을 볼 때만 쓰므로 sessionStorage 에 두지 않는다.
 
 /** 만들거나 고친 출발건(번호 → AdminDeparture). 처음 읽는 상품의 출발건은 고객용 출발건에서 만든다 */
 const ADMIN_DEPARTURES = new Map()
 const SEEDED_PRODUCTS = new Set()
+let nextDepartureId = 1
 
 /** 상품의 고객용 출발건을 관리자 모양으로 한 번만 옮겨 둔다 */
 function seedAdminDepartures(product, now) {
@@ -1132,6 +1133,13 @@ export function adminDeparturesMock({ productId, month }, now = new Date()) {
     .map((d) => toAdminDeparture(d, now))
 }
 
+/** GET /api/admin/departures/{id} */
+export function adminDepartureMock(id, now = new Date()) {
+  const d = ADMIN_DEPARTURES.get(Number(id))
+  if (!d) throw departureNotFound()
+  return toAdminDeparture(d, now)
+}
+
 /** user-flow.md 4.3 — 상태 바꾸기 API로 갈 수 있는 방향 */
 const STATUS_MOVES = { READY: ['OPEN'], OPEN: ['GUARANTEED', 'CLOSED'], GUARANTEED: ['CLOSED'], CLOSED: ['OPEN', 'GUARANTEED'] }
 
@@ -1145,4 +1153,32 @@ export function changeAdminDepartureStatusMock(id, { fromStatus, status }, now =
   }
   d.status = status
   return null
+}
+
+/** POST /api/admin/departures(id 가 null) · PUT /api/admin/departures/{id} — 서버 검사 중 화면이 보는 것만 흉내 낸다 */
+export function saveAdminDepartureMock(id, request) {
+  const existing = id == null ? null : ADMIN_DEPARTURES.get(Number(id))
+  if (id != null && !existing) throw departureNotFound()
+  const product = PRODUCTS.find((p) => p.id === (existing?.productId ?? Number(request.productId)))
+  if (!product) throw productNotFound()
+  const errors = []
+  if (request.returnDate < request.departureDate) errors.push({ field: 'returnDate', reason: '귀국일은 출발일과 같거나 뒤여야 합니다.' })
+  if (request.maxPax != null && request.maxPax < request.minPax) errors.push({ field: 'maxPax', reason: '최대 인원은 최소 인원 이상이어야 합니다.' })
+  if (!request.prices.some((p) => p.ageType === 'ADULT')) errors.push({ field: 'prices', reason: '성인 가격을 입력해 주세요.' })
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+  if (existing && request.maxPax != null && (existing.maxPax == null || request.maxPax < existing.maxPax)
+      && request.maxPax < existing.reservedPax) {
+    throw new ApiError(409, 'DEPARTURE_MAX_PAX_TOO_SMALL', `예약 인원(${existing.reservedPax}명)보다 작게 줄일 수 없습니다.`)
+  }
+  const bookingDeadline = request.bookingDeadline ?? `${addDays(request.departureDate, -3)}T23:59:59+09:00`
+  const saved = {
+    ...(existing ?? { id: nextDepartureId++, productId: product.id, status: 'READY', reservedPax: 0, createdAt: koreaIso() }),
+    ...request,
+    productId: existing?.productId ?? product.id,
+    bookingDeadline,
+    prices: request.prices.map((p) => ({ ...p })),
+    updatedAt: koreaIso(),
+  }
+  ADMIN_DEPARTURES.set(saved.id, saved)
+  return id == null ? { id: saved.id } : null
 }
