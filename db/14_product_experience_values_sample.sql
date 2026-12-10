@@ -1,10 +1,20 @@
 -- 로컬 개발용 예시 데이터를 #240(국내 당일 체험)에 맞춘다. 02_product_sample.sql 뒤에 한 번 돈다.
 -- *_sample.sql 파일은 일반 시험 DB 및 운영 DB에 넣지 않는다.
 -- 02는 이미 병합된 스크립트라 고치지 않고 이 파일에서 바꾼다(AGENTS.md 「DB」). 이미 DB가 있는 PC는 이 파일만 한 번 돌린다.
+-- 02가 넣은 예시 그대로인 것만 바꾼다. 관리자 화면에서 직접 넣거나 고친 데이터는 건드리지 않는다. 여러 번 돌려도 결과가 같다.
 begin;
 
 -- ── 카테고리 (erd.md 3.1 · requirements.md 4.3) ──
 -- 국내여행 › 화성 · 제주 · 서울 · 강원도 · 남부 · 체험. 체험은 최상위가 아니라 국내여행의 맨 뒤 하위 카테고리다.
+-- 메뉴는 두 단계까지라, 최상위 「체험」 아래에 하위 카테고리가 있으면 옮기지 않고 멈춘다.
+do $$
+begin
+    if exists (select 1 from category where id = 3 and parent_id is null)
+       and exists (select 1 from category where parent_id = 3) then
+        raise exception '카테고리 「체험」(3) 아래에 하위 카테고리가 있어 국내여행 아래로 옮기면 세 단계가 됩니다. 관리자 화면(A-16)에서 하위 카테고리를 다른 곳으로 옮긴 뒤 이 파일을 다시 돌려 주세요.';
+    end if;
+end $$;
+
 update category set name = '강원도' where id = 14 and name = '강원';
 insert into category (parent_id, name, display_order, visible)
 select 1, '남부', 5, true
@@ -12,17 +22,40 @@ where not exists (select 1 from category where parent_id = 1 and name = '남부'
 update category set parent_id = 1, display_order = 6 where id = 3 and parent_id is null;
 
 -- ── 요트 체험(상품 2)의 출발건 (erd.md 3.5) ──
--- 체험은 시간 회차 없이 날짜로 예약한다. 하루 세 회차(10:00·14:00·16:30) 중 첫 회차(번호 끝자리 0)만 남긴다.
--- 예약이 가리키는 출발건은 지우지 않는다 — 로컬에서 신청해 본 예약이 있으면 그 회차는 그대로 둔다.
--- 일반 상품의 같은 날 출발(항공편이 다른 출발건)은 건드리지 않는다.
-create temporary table extra_slot on commit drop as
-select d.id
+-- 체험은 시간 회차 없이 날짜로 예약한다. 02가 날짜마다 만든 세 회차(10:00·14:00·16:30) 가운데 오후 두 회차를 정리한다.
+-- 02의 예시 출발건만 고른다: 번호 = 2 × 10,000,000 + 출발일(YYMMDD) × 10 + 회차(1 = 14:00, 2 = 16:30), 출발 요일 일·금·토.
+create temporary table sample_afternoon on commit drop as
+select d.id,
+       exists (select 1 from reservation r where r.departure_id = d.id) as reserved
 from travel_departure d
 where d.product_id = 2
-  and d.id % 10 <> 0
-  and not exists (select 1 from reservation r where r.departure_id = d.id);
+  and d.id % 10 in (1, 2)
+  and d.id = 2 * 10000000 + to_char(d.departure_date, 'YYMMDD')::bigint * 10 + d.id % 10
+  and d.start_time = case d.id % 10 when 1 then time '14:00' else time '16:30' end
+  and extract(dow from d.departure_date)::integer in (0, 5, 6);
 
-delete from departure_price where departure_id in (select id from extra_slot);
-delete from travel_departure where id in (select id from extra_slot);
+-- 예약이 없는 오후 예시 회차는 가격과 함께 지운다.
+delete from departure_price where departure_id in (select id from sample_afternoon where not reserved);
+delete from travel_departure where id in (select id from sample_afternoon where not reserved);
+
+-- 로컬에서 신청해 본 예약이 있는 오후 예시 회차는 예약·가격을 그대로 두고 새 신청만 막는다(예약마감).
+update travel_departure set status = 'CLOSED'
+where id in (select id from sample_afternoon where reserved)
+  and status in ('OPEN', 'GUARANTEED');
+
+-- ── 요트 체험 안내 문구 (erd.md 3.2·3.4) ──
+-- 02의 예시 문구 그대로일 때만 날짜로 예약하는 안내로 바꾼다.
+update travel_product
+set highlights_html = '<ul><li>하루 한 번, 12명 정원의 세일링 요트</li><li>선장님이 들려주는 서해 이야기</li></ul>'
+where id = 2
+  and highlights_html = '<ul><li>회차별 12명 정원의 세일링 요트</li><li>선장님이 들려주는 서해 이야기</li></ul>';
+update travel_product
+set detail_html = '<p>전곡항 마리나에서 출발해 누에섬 앞바다까지 다녀오는 요트 체험입니다. 날짜를 골라 신청합니다.</p>'
+where id = 2
+  and detail_html = '<p>전곡항 마리나에서 출발해 누에섬 앞바다까지 다녀오는 요트 체험입니다. 회차를 골라 신청합니다.</p>';
+update product_itinerary
+set content_html = '<p>요트 승선 1시간 30분. 오전 10시에 전곡항 마리나에서 출발합니다.</p>'
+where id = 201
+  and content_html = '<p>요트 승선 1시간 30분. 시작 시각은 회차마다 다릅니다.</p>';
 
 commit;

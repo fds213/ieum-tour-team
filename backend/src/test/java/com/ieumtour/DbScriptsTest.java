@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -47,6 +49,24 @@ class DbScriptsTest {
                         .isEqualTo(3);
                 assertThat(count(statement, "select count(*) from travel_departure where product_id = 2 and id % 10 <> 0"))
                         .isZero();
+                assertThat(count(statement, """
+                                select count(*) from travel_departure
+                                where product_id = 2 and start_time = time '10:00'
+                                  and extract(dow from departure_date)::integer in (0, 5, 6)
+                                """))
+                        .isEqualTo(count(statement, """
+                                select count(*) from generate_series((now() at time zone 'Asia/Seoul')::date,
+                                                                     (now() at time zone 'Asia/Seoul')::date + 120,
+                                                                     interval '1 day') day
+                                where extract(dow from day)::integer in (0, 5, 6)
+                                """))
+                        .isPositive();
+                assertThat(count(statement, """
+                                select count(*) from travel_product p
+                                join product_itinerary i on i.product_id = p.id
+                                where p.id = 2 and (p.highlights_html || p.detail_html || i.content_html) like '%회차%'
+                                """))
+                        .isZero();
                 assertThat(count(statement, "select count(*) from travel_product")).isEqualTo(10);
                 assertThat(count(statement, "select count(*) from travel_departure")).isPositive();
                 assertThat(count(
@@ -84,6 +104,54 @@ class DbScriptsTest {
                                 returning id
                                 """))
                         .isGreaterThan(7);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("이미 쓰던 DB에 14번을 다시 돌려도 직접 넣은 출발건은 남고, 예약 있는 오후 예시 회차는 마감되며, 체험에 하위 카테고리가 있으면 멈춘다")
+    void experienceSampleKeepsExistingData() throws Exception {
+        String script = Files.readString(Path.of("..", "db", "14_product_experience_values_sample.sql"), StandardCharsets.UTF_8);
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                // 준비: 관리자가 직접 넣은 오후 출발건(번호 끝 1), 02 규칙대로 만든 2030-01-04(금) 오후 예시 회차 둘 — 14:00에만 예약
+                statement.execute("""
+                        insert into travel_departure (id, product_id, departure_date, return_date, start_time, min_pax, max_pax, status)
+                        values (20000001, 2, date '2030-01-05', date '2030-01-05', time '14:00', 2, 12, 'OPEN'),
+                               (23001041, 2, date '2030-01-04', date '2030-01-04', time '14:00', 2, 12, 'OPEN'),
+                               (23001042, 2, date '2030-01-04', date '2030-01-04', time '16:30', 2, 12, 'OPEN');
+                        insert into departure_price (departure_id, age_type, price)
+                        values (20000001, 'ADULT', 70000), (23001041, 'ADULT', 65000), (23001042, 'ADULT', 65000);
+                        insert into reservation (reservation_no, product_id, departure_id, channel, payment_plan, booker_name,
+                                                 booker_phone, booker_email, pax_adult, pax_child, pax_infant,
+                                                 total_amount, deposit_amount, deposit_due_at)
+                        values ('IE-TEST-000001', 2, 23001041, 'WEB', 'FULL', '시험', '01000000000', 'test@example.com',
+                                1, 0, 0, 65000, 65000, now() + interval '1 day');
+                        """);
+
+                statement.execute(script);
+
+                assertThat(count(statement, "select count(*) from departure_price where departure_id = 20000001")).isEqualTo(1);
+                assertThat(count(statement, "select count(*) from travel_departure where id = 20000001 and status = 'OPEN'"))
+                        .isEqualTo(1);
+                assertThat(count(statement, "select count(*) from travel_departure where id = 23001041 and status = 'CLOSED'"))
+                        .isEqualTo(1);
+                assertThat(count(statement, "select count(*) from departure_price where departure_id = 23001041")).isEqualTo(1);
+                assertThat(count(statement, "select count(*) from travel_departure where id = 23001042")).isZero();
+
+                // 체험(3)이 아직 최상위이고 그 아래에 하위 카테고리가 있으면 아무것도 바꾸지 않고 멈춘다
+                statement.execute("""
+                        update category set parent_id = null, display_order = 3 where id = 3;
+                        update category set name = '강원' where id = 14;
+                        insert into category (parent_id, name, display_order) values (3, '바다 체험', 1);
+                        """);
+                assertThatThrownBy(() -> statement.execute(script)).hasMessageContaining("하위 카테고리");
+                statement.execute("rollback");
+                assertThat(count(statement, "select count(*) from category where id = 3 and parent_id is null")).isEqualTo(1);
+                assertThat(count(statement, "select count(*) from category where id = 14 and name = '강원'")).isEqualTo(1);
             }
         }
     }
