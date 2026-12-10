@@ -2,14 +2,17 @@ package com.ieumtour.reservation.controller;
 
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.common.util.KoreaTime;
+import com.ieumtour.reservation.dto.ReservationAccess;
 import com.ieumtour.reservation.dto.ReservationBookingDeparture;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
 import com.ieumtour.reservation.dto.ReservationCreated;
+import com.ieumtour.reservation.dto.ReservationLookupRequest;
 import com.ieumtour.reservation.service.ReservationAccessStore;
 import com.ieumtour.reservation.service.ReservationAccessStore.IssuedToken;
 import com.ieumtour.reservation.service.ReservationApplyService;
 import com.ieumtour.reservation.service.ReservationApplyService.Applied;
 import com.ieumtour.reservation.service.ReservationDepartureService;
+import com.ieumtour.reservation.service.ReservationLookupService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 고객 예약 API. 명세: docs/api/reservation.md (C-10) */
+/** 고객 예약 API. 명세: docs/api/reservation.md (C-10·C-12) */
 @RestController
 @RequiredArgsConstructor
 public class ReservationController {
@@ -26,6 +29,7 @@ public class ReservationController {
     private final ReservationApplyService applyService;
     private final ReservationAccessStore accessStore;
     private final ReservationDepartureService departureService;
+    private final ReservationLookupService lookupService;
 
     /** 예약 신청서(C-10)에 필요한 출발건과 결제 조건을 돌려준다. */
     @GetMapping("/api/departures/{id}")
@@ -40,5 +44,11 @@ public class ReservationController {
         IssuedToken token = accessStore.issue(applied.reservationId());
         return ApiResponse.ok(new ReservationCreated(
                 applied.reservationNo(), token.token(), KoreaTime.toApi(token.expiresAt())));
+    }
+
+    /** 비회원 예약 조회 확인(C-12). */
+    @PostMapping("/api/reservations/lookup")
+    public ApiResponse<ReservationAccess> lookup(@Valid @RequestBody ReservationLookupRequest request) {
+        return ApiResponse.ok(lookupService.lookup(request));
     }
 }
