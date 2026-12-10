@@ -1,13 +1,14 @@
 // C-02 상품 목록(카테고리), C-03 검색 결과 — 같은 화면이다. 명세: docs/api/product.md 「C-02 상품 목록·검색」
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { getCategories, getProducts } from '../../api/product.js'
+import { getCategories, getProducts, usesProductMock } from '../../api/product.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { Loading } from '../../components/Loading.jsx'
 import { Pagination } from '../../components/Pagination.jsx'
 import { ProductCard } from '../../components/ProductCard.jsx'
-import { addMonths, isMonth, koreaThisMonth } from '../../utils/dates.js'
+import { addMonths, isDate, isMonth, koreaThisMonth } from '../../utils/dates.js'
 import { formatCount, formatMonth } from '../../utils/format.js'
+import { PRODUCT_TYPE_LABEL } from '../../utils/labels.js'
 import { intParam, linkWith } from '../../utils/query.js'
 import styles from './ProductList.module.css'
 
@@ -47,13 +48,23 @@ function ProductList() {
 
   // 화면 주소 뒤 값 → 화면 조건. 주소는 사용자가 바꿀 수 있으니 모르는 값은 버린다.
   const categoryId = intParam(searchParams, 'categoryId')
+  const productType = Object.keys(PRODUCT_TYPE_LABEL).find((type) => type === searchParams.get('productType'))
+  const soon = searchParams.get('soon') === '1'
+  const mock = usesProductMock()
+  const origin = mock ? searchParams.get('origin')?.trim() : undefined
+  const trip = mock && ['round', 'oneway'].includes(searchParams.get('trip')) ? searchParams.get('trip') : undefined
+  const departure = mock && isDate(searchParams.get('departure')) ? searchParams.get('departure') : undefined
+  const arrival = mock && trip !== 'oneway' && isDate(searchParams.get('arrival')) ? searchParams.get('arrival') : undefined
+  const paxValue = mock ? intParam(searchParams, 'pax') : undefined
+  const pax = paxValue >= 1 && paxValue <= 9 ? paxValue : undefined
+  const seat = mock && ['economy', 'premium', 'business'].includes(searchParams.get('seat')) ? searchParams.get('seat') : undefined
   const q = searchParams.get('q')?.trim() || undefined
   const days = DAYS_OPTIONS.find((o) => o.value === searchParams.get('days'))?.value
   const month = isMonth(searchParams.get('month')) ? searchParams.get('month') : undefined
   const guaranteed = searchParams.get('guaranteed') === '1'
   const sort = SORT_OPTIONS.find((o) => o.value && o.value === searchParams.get('sort'))?.value
   const page = Math.max(intParam(searchParams, 'page') ?? 1, 1)
-  const requestKey = [categoryId, q, days, month, guaranteed, sort, page, retry].join('|')
+  const requestKey = [categoryId, productType, soon, origin, trip, departure, arrival, pax, seat, q, days, month, guaranteed, sort, page, retry].join('|')
   // 지금 조건의 응답이 아직 오지 않았으면 둘 다 null → 목록 자리에 「불러오는 중」(옛 조건의 목록을 남기지 않는다)
   const result = loaded.key === requestKey ? loaded.data : null
   const error = loaded.key === requestKey ? loaded.error : null
@@ -77,6 +88,9 @@ function ProductList() {
     const dayRange = DAYS_OPTIONS.find((o) => o.value === days)
     getProducts({
       categoryId,
+      productType,
+      soon: soon || undefined,
+      ...(mock ? { origin, trip, departure, arrival, pax, seat } : {}),
       q,
       daysFrom: dayRange?.from,
       daysTo: dayRange?.to,
@@ -95,39 +109,44 @@ function ProductList() {
     return () => {
       ignore = true
     }
-  }, [requestKey, categoryId, q, days, month, guaranteed, sort, page])
+  }, [requestKey, categoryId, productType, soon, mock, origin, trip, departure, arrival, pax, seat, q, days, month, guaranteed, sort, page])
 
   /** 조건을 바꾸는 링크 — 조건이 바뀌면 1쪽부터 */
   const filterLink = (changes) => linkWith('/products', searchParams, { ...changes, page: undefined })
 
   const { parent, selected } = findCategory(categories, categoryId)
-  const title = q ? `'${q}' 검색 결과` : (selected?.name ?? (categoryId !== undefined ? '여행 상품' : '전체 상품'))
+  const title = q ? `'${q}' 검색 결과` : soon ? '곧 출발하는 여행' : (selected?.name ?? PRODUCT_TYPE_LABEL[productType] ?? (categoryId !== undefined ? '여행 상품' : '전체 상품'))
   // 출발월 고르기: 이번 달부터 6달
   const thisMonth = koreaThisMonth()
   const months = Array.from({ length: 6 }, (_, i) => addMonths(thisMonth, i))
-  const isFiltered = Boolean(days || month || guaranteed)
+  const isFiltered = Boolean(days || month || guaranteed || soon || origin || trip || departure || arrival || pax || seat)
 
   return (
     <div className={styles.container}>
       <div className={styles.heading}>
         {parent && (
-          <Link to={`/products?categoryId=${parent.id}`} className={styles.parentLink}>
+          <Link to={filterLink({ categoryId: parent.id })} className={styles.parentLink}>
             {parent.name}
           </Link>
         )}
         <h1>{title}</h1>
       </div>
 
-      {!q && (
-        <CategoryChips
-          categories={categories}
-          parent={parent}
-          selected={selected}
-          toHref={(id) => filterLink({ categoryId: id })}
-        />
-      )}
+      <CategoryChips
+        categories={categories}
+        parent={parent}
+        selected={selected}
+        toHref={(id) => filterLink({ categoryId: id })}
+      />
 
       <div className={styles.filters}>
+        {categoryId !== undefined && <Link to={filterLink({ categoryId: undefined })}>지역 조건 지우기</Link>}
+        <FilterRow label="상품 유형">
+          <Chip to={filterLink({ productType: undefined })} active={!productType}>전체</Chip>
+          {Object.entries(PRODUCT_TYPE_LABEL).map(([type, label]) => (
+            <Chip key={type} to={filterLink({ productType: type })} active={productType === type}>{label}</Chip>
+          ))}
+        </FilterRow>
         <FilterRow label="여행 기간">
           <Chip to={filterLink({ days: undefined })} active={!days}>
             전체
@@ -139,17 +158,18 @@ function ProductList() {
           ))}
         </FilterRow>
         <FilterRow label="출발월">
-          <Chip to={filterLink({ month: undefined })} active={!month}>
+          <Chip to={filterLink({ month: undefined, departure: undefined, arrival: undefined })} active={!month}>
             전체
           </Chip>
           {months.map((m, i) => (
-            <Chip key={m} to={filterLink({ month: m })} active={month === m}>
+            <Chip key={m} to={filterLink({ month: m, departure: undefined, arrival: undefined })} active={month === m}>
               {/* 첫 칸과 해가 바뀌는 1월에만 해를 붙인다: 2026년 12월 · 2027년 1월 · 2월 … */}
               {i === 0 || m.endsWith('-01') ? formatMonth(m) : `${Number(m.slice(5))}월`}
             </Chip>
           ))}
         </FilterRow>
         <FilterRow label="출발 상태">
+          <Chip to={filterLink({ soon: soon ? undefined : '1' })} active={soon}>곧 출발</Chip>
           <Chip to={filterLink({ guaranteed: guaranteed ? undefined : '1' })} active={guaranteed}>
             출발확정만 보기
           </Chip>
@@ -196,9 +216,9 @@ function ProductList() {
           <p className={styles.emptyHint}>
             {isFiltered ? '조건을 줄이거나 다른 달을 골라 보세요.' : '다른 검색어나 카테고리로 찾아보세요.'}
           </p>
-          {(isFiltered || q || categoryId !== undefined) && (
+          {(isFiltered || q || productType || categoryId !== undefined) && (
             <Link
-              to={isFiltered ? linkWith('/products', new URLSearchParams(), { categoryId }) : '/products'}
+              to={isFiltered ? linkWith('/products', new URLSearchParams(), { categoryId, q, productType }) : '/products'}
               className={styles.emptyButton}
             >
               {isFiltered ? '조건 지우기' : '전체 상품 보기'}
