@@ -9,7 +9,7 @@
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 명세 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 명세 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
-| [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 명세 |
+| [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 서버 |
 | [`GET /api/admin/reservations/{id}`](#a-31-관리자-예약-상세--get-apiadminreservationsid) | A-31 | 명세 [제안] |
 | [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 명세 [제안] |
 
@@ -530,7 +530,7 @@
 | 화면 | [A-30 예약 목록](../ui/admin.md#a-30-예약-목록) |
 |---|---|
 | 권한 | 관리자(`ADMIN`, A-01 로그인 세션) |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -662,9 +662,9 @@
 { "fromStatus": "REQUESTED", "status": "CONFIRMED", "reason": "단체 담당자와 입금 일정을 확인했습니다." }
 ```
 
-- `REQUESTED → CONFIRMED`는 입금 전에도 허용한다. 상세의 유효 입금이 0원이면 화면에서 한 번 더 확인한다. 예약확정만으로 결제상태가 바뀌지 않는다.
-- 직접 거절은 `REQUESTED → REJECTED`, 직접 취소는 `REQUESTED/CONFIRMED → CANCELLED`다. [제안] 받은 돈(추가요금 포함)이 있으면 A-31은 환불 금액을 입력하는 A-35 양식을 열고, 그 양식에서 예약 상태 변경과 환불을 한 번에 제출한다. 이 PATCH에 유입되면 `409 RESERVATION_REFUND_REQUIRED`로 안내한다. 상태를 먼저 바꿔 환불 대상이 사라지는 일을 막는다. 받은 돈이 없으면 이 PATCH 안에서 마친다.
-- [제안] 좌석을 풀 때는 출발건 → 예약 순서로 잠근 뒤 상태와 유효 입금을 확인한다. 화면의 사유는 관리자 이력에 남기고 고객에게 보이는 취소 사유와 구분한다. 거절·취소가 성공하면 한 트랜잭션에서 상품의 좌석 풀기 메서드를 한 번 부르고 상태 이력을 남긴다. 취소요청 처리·철회와 여행완료는 [상태 전이표](../user-flow.md)의 별도 동작이다. 이 세 단추가 허용하는 대상은 확정·거절·직접 취소다.
+- `REQUESTED → CONFIRMED`는 입금 전에도 허용한다. 예약대금에 반영되는 입금이 0원이면, 곧 `paymentStatus`가 `UNPAID`(입금대기)이면 화면에서 한 번 더 확인한다. 이 금액은 [결제상태](../user-flow.md) 4.2의 입금 합계(정정하지 않은 입금에서 추가요금 `EXTRA`를 뺀 합)이고 `paidAmount`와 다르다. 예를 들어 추가요금 5,000원만 받은 예약은 `paidAmount`가 5,000원이어도 입금대기이므로 확인한다. 예약확정만으로 결제상태가 바뀌지 않는다.
+- 직접 거절은 `REQUESTED → REJECTED`, 직접 취소는 `REQUESTED/CONFIRMED → CANCELLED`다. [제안] 받은 돈 `paidAmount`(정정분 제외, 추가요금 포함)가 0원보다 크면 A-31은 환불 금액을 입력하는 A-35 양식을 열고, 그 양식에서 예약 상태 변경과 환불을 한 번에 제출한다. 이 PATCH에 유입되면 `409 RESERVATION_REFUND_REQUIRED`로 안내한다. 상태를 먼저 바꿔 환불 대상이 사라지는 일을 막는다. 확정 경고와 기준이 달라서, 추가요금 5,000원만 받은 예약도 A-35로 넘긴다. 받은 돈이 0원이면 이 PATCH 안에서 마친다.
+- [제안] 좌석을 풀 때는 출발건 → 예약 순서로 잠근 뒤 상태와 받은 돈을 다시 확인한다. 화면의 사유는 관리자 이력에 남기고 고객에게 보이는 취소 사유와 구분한다. 거절·취소가 성공하면 한 트랜잭션에서 상품의 좌석 풀기 메서드를 한 번 부르고 상태 이력을 남긴다. 취소요청 처리·철회와 여행완료는 [상태 전이표](../user-flow.md)의 별도 동작이다. 이 세 단추가 허용하는 대상은 확정·거절·직접 취소다.
 - 성공은 200. 예를 들어 확정 뒤 `data`는 `{"id":42,"status":"CONFIRMED","paymentStatus":"UNPAID"}`다. 화면은 상세를 다시 읽는다. 입력 오류는 `400 INVALID_INPUT`, 없는 예약은 `404 RESERVATION_NOT_FOUND`, 이미 상태가 바뀌었거나 허용되지 않은 전이는 `409 RESERVATION_INVALID_STATUS`다. 충돌 시 상세를 다시 보여 준다.
 
 [미확정] 직접 취소·입금 뒤 거절을 A-35에 넘기는 방식은 관리자 예약 담당과 환불 담당이 확정한다. [관리자 화면 설계](../ui/admin.md) · [예약·결제 상태 전이](../user-flow.md) · [표 설계](../erd.md)
