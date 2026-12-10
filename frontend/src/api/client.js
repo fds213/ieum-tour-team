@@ -45,9 +45,8 @@ export class ApiError extends Error {
  * 가짜 데이터(src/mocks/)는 지우지 않는다 — 서버 없이 화면을 볼 때(npm run dev:mock) 쓴다.
  */
 const MOCK_API_GROUPS = [
-  // 콘텐츠(docs/api/content.md) — 사이트 설정만 실제 서버를 부른다
+  // 콘텐츠(docs/api/content.md) — 사이트 설정과 공지는 실제 서버를 부른다
   'terms', // GET /api/terms — 서버에 있지만 가짜 예약 신청이 가짜 약관 번호를 검사하므로 departures·reservations와 함께 전환한다
-  'notices', // GET /api/notices, GET /api/notices/{id}
   'faqs', // GET /api/faqs
   'company-histories', // GET /api/company-histories
   // 상품(docs/api/product.md) — 상품의 다른 API는 서버에 있고 이것만 없다
@@ -62,7 +61,7 @@ const MOCK_API_GROUPS = [
  * `npm run dev:mock`(Vite 모드 mock)으로 켜면 모든 묶음이 가짜 데이터다. 그 밖에는 MOCK_API_GROUPS 에 있는 묶음만 가짜 데이터다.
  */
 export function isMocked(group) {
-  if (import.meta.env.MODE === 'mock') return true
+  if (import.meta.env?.MODE === 'mock') return true
   return MOCK_API_GROUPS.includes(group)
 }
 

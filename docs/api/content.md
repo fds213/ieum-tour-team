@@ -8,8 +8,8 @@
 | [`GET /api/admin/site-settings`](#a-49-관리자-사이트-설정--get-apiadminsite-settings) | A-49 | 명세 [미확정] |
 | [`PUT /api/admin/site-settings`](#a-49-관리자-사이트-설정-저장--put-apiadminsite-settings) | A-49 | 명세 [미확정] |
 | [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 서버 |
-| [`GET /api/notices`](#c-30-공지-목록--get-apinotices) | C-30 | 명세 |
-| [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 명세 |
+| [`GET /api/notices`](#c-30-공지-목록--get-apinotices) | C-30 | 서버 |
+| [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 서버 |
 | [`GET /api/faqs`](#c-31-faq--get-apifaqs) | C-31 | 명세 |
 | [`GET /api/company-histories`](#c-40-회사-연혁--get-apicompany-histories) | C-40 | 명세 |
 
@@ -265,10 +265,10 @@
 | 화면 | C-30 (목록) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
-- 보이는 공지(`visible`)만, **상단고정(`pinned`) 먼저, 그다음 최신 등록 순**으로 돌려준다. 순서는 서버가 정하고 `sort`는 받지 않는다. 메인(C-01)의 `notices`도 같은 순서다([상품 API](product.md)).
+- 보이는 공지(`visible`)만, **상단고정(`pinned`) 먼저, 그다음 최신 등록 순**으로 돌려준다. 등록 시각이 같으면 `id`가 큰 공지가 먼저다([ERD 3.17](../erd.md#317-notice-mvp)). 순서는 서버가 정하고 `sort`는 받지 않는다. 메인(C-01)의 `notices`도 같은 순서다([상품 API](product.md)).
 - 쪽을 나눈다([README](README.md) 3.5). 한 쪽 기본 개수는 `10`이다. 상단고정 공지도 첫 쪽에만 있는 것이 아니라 위 순서대로 쪽에 걸쳐 나온다.
 - [가정: 오픈 때는 공지가 적어 검색(`q`)은 두지 않는다]
 
@@ -298,14 +298,14 @@
 }
 ```
 
-**오류**: 없음. 공지가 없으면 `content`가 `[]`이고 화면이 "공지가 없습니다"를 보인다.
+**오류**: `sort`를 보내면 `400 INVALID_INPUT`이고 `fieldErrors`에 `sort`를 담는다. 공지가 없으면 `content`가 `[]`이고 화면이 "공지가 없습니다"를 보인다.
 
 ### C-30 공지 상세 — `GET /api/notices/{id}`
 
 | 화면 | C-30 (상세) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 보이는 공지 하나를 돌려준다. 숨긴(`visible`이 거짓인) 공지는 없는 것과 같이 `404`다.

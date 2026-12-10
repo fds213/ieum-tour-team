@@ -17,9 +17,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 고객 화면의 상품 API(docs/api/product.md 2장)를 진짜 PostgreSQL로 시험한다.
@@ -34,6 +36,9 @@ class ProductApiTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     /** GET 을 보내고 200·success 를 확인한다. */
     ResultActions getOk(String url) throws Exception {
@@ -78,6 +83,40 @@ class ProductApiTest {
                 // 103: 출발건이 없어도 목록에 나온다
                 .andExpect(jsonPath("$.data.content[2].minPrice").value(nullValue()))
                 .andExpect(jsonPath("$.data.content[2].nextDepartureDate").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("상품 유형과 30일 이내 예약 가능한 출발 조건을 함께 적용한다")
+    void routeFilters() throws Exception {
+        getOk("/api/products?productType=ACTIVITY")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 103)))
+                .andExpect(jsonPath("$.data.content[*].productType", contains("ACTIVITY", "ACTIVITY")));
+        getOk("/api/products?productType=PACKAGE&soon=true")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)))
+                .andExpect(jsonPath("$.data.content[0].minPrice").value(450000));
+        getOk("/api/products?soon=true&month=2027-01")
+                .andExpect(jsonPath("$.data.content", empty()));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("곧 출발은 30일째 예약 가능 출발건까지 포함하고 31일째 출발건을 최저가에서 뺀다")
+    void soonUsesInclusiveThirtyDayWindow() throws Exception {
+        jdbc.update("""
+                update travel_departure
+                set departure_date = '2026-12-31', return_date = '2027-01-04', booking_deadline = null
+                where id = 1061
+                """);
+        jdbc.update("""
+                update travel_departure
+                set departure_date = '2027-01-01', return_date = '2027-01-03', booking_deadline = null
+                where id = 1017
+                """);
+        jdbc.update("update departure_price set price = 100000 where departure_id = 1017");
+
+        getOk("/api/products?soon=true")
+                .andExpect(jsonPath("$.data.content[?(@.id == 106)].nextDepartureDate", contains("2026-12-31")))
+                .andExpect(jsonPath("$.data.content[?(@.id == 101)].minPrice", contains(450000)));
     }
 
     @Test

@@ -58,14 +58,19 @@ export function getCategories() {
 /**
  * 상품 목록·검색(C-02, C-03).
  * params(모두 선택): categoryId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
- *   page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
+ *   productType, soon, page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
  * 응답: { content: [ProductListItem], page: { size, number, totalElements, totalPages } }
  *   ProductListItem: id, productCode, name, summary, thumbnailUrl, regionType, countryRegion, nights, days,
  *   minPrice(없으면 null), nextDepartureDate(없으면 null), guaranteed
  */
 export function getProducts(params = {}) {
-  if (isMocked('products')) return mockResponse(() => productListMock(params))
+  if (usesProductMock()) return mockResponse(() => productListMock(params))
   return api.get(`/api/products${toQueryString(params)}`)
+}
+
+// 공개 상품 mock에서만 상세 여행 검색 조건을 적용한다.
+export function usesProductMock() {
+  return isMocked('products')
 }
 
 /**
