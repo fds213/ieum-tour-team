@@ -1,4 +1,4 @@
-import { ApiError } from '../api/client.js'
+import { ApiError, isMocked } from '../api/client.js'
 import { addDays, addMonths, endOfKoreaDay, isDate, koreaIso, koreaToday } from '../utils/dates.js'
 import { AGE_TYPES, estimateAmount, totalPax } from '../utils/estimate.js'
 import {
@@ -128,7 +128,7 @@ export function paymentPlansOf(departureDate, balanceDueDays, today) {
 
 /** 출발건과 상품을 찾는다. 없거나 보이지 않으면 404 DEPARTURE_NOT_FOUND */
 function findDeparture(id, now) {
-  const found = departureWithProductMock(id, now)
+  const found = departureWithProductMock(id, now, !isMocked('products'))
   if (!found) throw new ApiError(404, 'DEPARTURE_NOT_FOUND', '신청할 수 없는 출발일입니다.')
   return found
 }
@@ -139,11 +139,13 @@ function findDeparture(id, now) {
  */
 export function bookingDepartureMock(id, now = new Date()) {
   const { departure, product } = findDeparture(id, now)
-  const remainingPax = Math.max(0, departure.remainingPax - (mockStore().extraReserved.get(departure.id) ?? 0))
+  const remainingPax = typeof departure.remainingPax === 'number'
+    ? Math.max(0, departure.remainingPax - (mockStore().extraReserved.get(departure.id) ?? 0))
+    : null
   return {
     ...departure,
     remainingPax,
-    bookable: departure.bookable && remainingPax > 0,
+    bookable: departure.bookable && (remainingPax === null || remainingPax > 0),
     productId: product.id,
     productName: product.name,
     thumbnailUrl: product.thumbnailUrl,
@@ -240,7 +242,7 @@ function validateCreate(input, departure, today) {
       }
       if (t.gender !== 'MALE' && t.gender !== 'FEMALE') add(key('gender'), '성별을 골라 주세요.')
       if (!isValidPhone(text(t.phone))) add(key('phone'), PHONE_REASON)
-      if (!isValidEmail(text(t.email))) add(key('email'), EMAIL_REASON)
+      if (t.email != null && t.email !== '' && !isValidEmail(text(t.email))) add(key('email'), EMAIL_REASON)
     })
     if (adults === 0) add('travelers', '성인이 1명 이상 있어야 합니다.')
   }
@@ -248,6 +250,15 @@ function validateCreate(input, departure, today) {
   const expected = input.expectedTotalAmount
   if (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 0) {
     add('expectedTotalAmount', '화면이 본 총액이 올바르지 않습니다.')
+  }
+  const expectedDeposit = input.expectedDepositAmount
+  if (input.paymentPlan === 'DEPOSIT'
+    && (typeof expectedDeposit !== 'number' || !Number.isInteger(expectedDeposit) || expectedDeposit < 0)) {
+    add('expectedDepositAmount', '화면이 본 예약금이 올바르지 않습니다.')
+  }
+
+  if (typeof input.cashReceiptRequested !== 'boolean') {
+    add('cashReceiptRequested', '현금영수증 신청 여부를 골라 주세요.')
   }
 
   const request = input.customerRequest
@@ -359,7 +370,7 @@ export function createReservationMock(body, now = new Date()) {
     throw new ApiError(409, 'DEPARTURE_NOT_BOOKABLE', '마감되었거나 신청할 수 없는 출발일입니다. 다른 출발일을 골라 주세요.')
   }
   const pax = countPax(input.travelers)
-  if (totalPax(pax) > departure.remainingPax) {
+  if (typeof departure.remainingPax === 'number' && totalPax(pax) > departure.remainingPax) {
     throw new ApiError(
       409,
       'DEPARTURE_FULL',
@@ -371,11 +382,12 @@ export function createReservationMock(body, now = new Date()) {
     // 예약금이 총액 이상이면 나눠 낼 잔금이 없다 (명세 1.5)
     throw invalidInput([{ field: 'paymentPlan', reason: '예약금이 총액과 같아 전액 결제만 선택할 수 있습니다.' }])
   }
-  if (input.expectedTotalAmount !== totalAmount) {
+  if (input.expectedTotalAmount !== totalAmount
+    || (input.paymentPlan === 'DEPOSIT' && input.expectedDepositAmount !== depositAmount)) {
     throw new ApiError(
       409,
       'RESERVATION_PRICE_CHANGED',
-      '출발일 가격이 바뀌었습니다. 새 금액을 확인하고 다시 신청해 주세요.',
+      '총액이나 예약금이 바뀌었습니다. 새 금액을 확인하고 다시 신청해 주세요.',
     )
   }
 

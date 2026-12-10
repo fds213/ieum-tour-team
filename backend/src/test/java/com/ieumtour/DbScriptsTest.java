@@ -34,7 +34,7 @@ class DbScriptsTest {
             """;
 
     @Test
-    @DisplayName("db/ 스크립트가 예시까지 차례로 돌고 상품·관리자·약관·사이트 설정 데이터가 준비된다")
+    @DisplayName("db/ 스크립트가 예시까지 차례로 돌고 상품·관리자·약관·사이트 설정·예약 데이터가 준비된다")
     void allScriptsRun() throws SQLException {
         try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
                 new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
@@ -70,6 +70,24 @@ class DbScriptsTest {
                                 """))
                         .isEqualTo(12);
                 assertThat(count(statement, "select count(distinct terms_type) from terms")).isEqualTo(7);
+                // 관리자 목록에서 상태와 한국 신청일로 두 예시를 따로 찾을 수 있다.
+                assertThat(count(statement, """
+                        select count(*) from reservation requested
+                        join reservation confirmed on confirmed.status = 'CONFIRMED'
+                        where requested.status = 'REQUESTED'
+                          and requested.booker_email = 'request@example.invalid'
+                          and confirmed.booker_email = 'confirm@example.invalid'
+                          and (requested.requested_at at time zone 'Asia/Seoul')::date
+                            > (confirmed.requested_at at time zone 'Asia/Seoul')::date
+                        """)).isEqualTo(1);
+                assertThat(count(statement, """
+                        select count(*) from reservation r
+                        where r.booker_name in ('예시접수', '예시확정')
+                          and (select count(*) from reservation_traveler where reservation_id = r.id) = 1
+                          and (select count(*) from terms_agreement where reservation_id = r.id) = 3
+                          and exists (select 1 from reservation_status_history h
+                                      where h.reservation_id = r.id and h.to_value = r.status)
+                        """)).isEqualTo(2);
                 assertThat(count(statement, CONFIGURED_BANK_FIELDS)).isEqualTo(3);
                 assertThat(count(
                                 statement,
@@ -91,6 +109,7 @@ class DbScriptsTest {
             db.start();
             try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
                     Statement statement = connection.createStatement()) {
+                assertThat(count(statement, "select count(*) from reservation")).isZero();
                 assertThat(count(statement, "select count(*) from terms")).isZero();
                 assertThat(count(statement, "select count(*) from site_setting")).isZero();
                 ScriptUtils.executeSqlScript(connection,

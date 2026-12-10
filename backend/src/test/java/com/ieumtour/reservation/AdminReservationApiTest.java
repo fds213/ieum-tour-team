@@ -26,6 +26,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -105,7 +106,7 @@ class AdminReservationApiTest {
     @WithLoginAdmin
     @DisplayName("시작일이나 종료일만 보낸 날짜 필터도 적용한다")
     void filtersByOneDateBoundary() throws Exception {
-        mockMvc.perform(get(URL).param("requestedAtFrom", "2026-12-02"))
+        mockMvc.perform(get(URL).param("requestedAtFrom", "2026-12-02").param("requestedAtTo", ""))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[*].id", contains(7104)));
         mockMvc.perform(get(URL).param("requestedAtTo", "2026-11-30"))
@@ -153,6 +154,23 @@ class AdminReservationApiTest {
         mockMvc.perform(get(URL).param("sort", "requestedAt,desc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("sort"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "departureDateFrom, +10000-01-01",
+        "departureDateTo, 2026-12-01+09:00",
+        "requestedAtFrom, 2026-12-01+09:00",
+        "requestedAtTo, +999999999-12-31",
+        "requestedAtTo, 2026-02-29"
+    })
+    @WithLoginAdmin
+    @DisplayName("날짜 필터는 네 자리 연도의 날짜만 받고 잘못된 칸을 알려 준다")
+    void rejectsInvalidDateFilter(String field, String value) throws Exception {
+        mockMvc.perform(get(URL).param(field, value))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains(field)));
     }
 
     @ParameterizedTest

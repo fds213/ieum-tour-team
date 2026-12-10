@@ -41,7 +41,7 @@
 | TRAVEL_PRODUCT | MVP | 상품 | C-01–C-04, A-10–A-12 · product.md |
 | PRODUCT_IMAGE | MVP | 대표·상세 이미지 | C-04, A-13 |
 | PRODUCT_ITINERARY | MVP | 일차별 일정 | C-04, A-14 |
-| TRAVEL_DEPARTURE | MVP | 출발건(출발일·회차) | C-04, A-20–A-24 |
+| TRAVEL_DEPARTURE | MVP | 출발건(출발일) | C-04, A-20–A-24 |
 | DEPARTURE_PRICE | MVP | 출발건 × 연령 구분 가격 | C-04, A-21 |
 | PRODUCT_DRAFT | MVP | 상품 임시저장(등록 전 A-11 기본정보) | A-11 · product.md |
 | PRODUCT_COLLECTION | MVP | 상품 묶음(추천·이벤트·가성비 등) | C-01, C-02, C-50, A-16 · product.md |
@@ -346,7 +346,7 @@ erDiagram
 | departure_code | 문자열 | | 표시용 행사코드 |
 | departure_date | 날짜 | ✓ | |
 | return_date | 날짜 | ✓ | 당일 상품은 출발일과 같다(출발일보다 앞설 수 없다) |
-| start_time | 시각 | | 체험 상품의 회차 시작 시각 [가정]. 같은 날 회차가 여럿이면 출발건도 여럿 |
+| start_time | 시각 | | 시작 시각(선택) [가정]. 체험은 시간 회차 없이 날짜로 예약한다([requirements.md](requirements.md) 4.3) |
 | departure_place | 문자열 | | 출발지(김포·인천 …) [미확정: 출발지별로 모객을 합산하는지] |
 | flight_info | 문자열 | | 항공편 자유 글. 항공 API는 쓰지 않는다 |
 | min_pax | 정수 | ✓ | 상품 기본값을 복사해 넣고 고칠 수 있다 |
@@ -359,7 +359,7 @@ erDiagram
 
 - **마감**: 정원이 차거나 마감일시가 지나 닫히는 것은 상태를 바꾸지 않고 계산으로 막는다("예약할 수 있는 출발건", product.md 1장). `CLOSED`는 관리자가 일찍 닫은 것이다. 다시 열려면 `CLOSED` → `OPEN` 또는 `GUARANTEED`로 바꾼다(관리자가 고른다 — 닫기 전 상태는 저장하지 않는다). 정원·마감일시로 닫힌 것은 정원·마감일시를 고친다.
 - **`DEPARTED`**: 출발일이 지나고 칸 값이 `OPEN`·`GUARANTEED`·`CLOSED`인 출발건은 출발완료로 본다. `READY`·`CANCELLED`는 떠난 적이 없으므로 칸 값 그대로 본다(고객 화면은 "출발일이 오늘 이후" 조건으로 이미 걸러 낸다). 칸 값을 정기 작업으로 `DEPARTED`로 바꿀지는 서버를 만들 때 정한다 [미확정].
-- 같은 날 다른 항공편·회차가 있을 수 있어 (상품, 출발일) 유일 제약을 두지 않는다.
+- 같은 날 항공편이 다른 출발건이 있을 수 있어 (상품, 출발일) 유일 제약을 두지 않는다. 체험은 날짜당 출발건 하나로 운영하되 등록을 막지는 않는다 [가정](#240).
 - **고객 신청 한도**: 최대 인원에 홈페이지에서 받을 인원을 넣는다 [가정](requirements.md 4.3). 고객 신청은 `max_pax`가 있을 때만 `reserved_pax + 신청 인원 ≤ max_pax`일 때 받고, 비어 있으면 인원을 견주지 않는다. `reserved_pax`에는 대리 등록(네이버 경로 포함)까지 자리를 잡는 모든 예약을 세므로(#110), 네이버 예약을 대신 등록하면 홈페이지 남은 자리도 준다 — 고객 신청 한도에 어느 경로의 예약까지 셀지 [미확정]. 관리자 대리 등록은 최대 인원을 넘길 수 있다(5.2).
 
 ### 3.6 DEPARTURE_PRICE (MVP)
@@ -448,10 +448,10 @@ erDiagram
 | reservation_id | FK | ✓ | |
 | reason_type | 코드 | ✓ | `CUSTOMER`(고객 사정) / `AGENCY`(여행사 사정) / `MIN_PAX_NOT_MET`(인원 미달) / `ETC` |
 | paid_total | 금액 | ✓ | 환불을 정하는 시점에 실제로 받은 돈 — 정정되지 않은 입금 기록의 합, **추가요금(`EXTRA`) 포함**. 결제상태의 "입금 합계"(추가요금 제외)와 다르다. 고객 API의 `paidAmount`와 같은 값 |
-| cancel_fee | 금액 | ✓ | 취소 수수료. 관리자가 넣는다(규정은 참고로 보여 준다) |
-| compensation_amount | 금액 | | 여행사 사정 취소의 배상액 [조건부] |
-| refund_amount | 금액 | ✓ | = `paid_total` − `cancel_fee` + `compensation_amount` |
-| refund_bank, refund_account, refund_holder | 문자열 | | **환불할 때만 받고, 끝나면 가린다**(5.4) |
+| cancel_fee | 금액 | ✓ | 고객 사정 등으로 직접 취소할 때 관리자가 넣는 수수료(규정은 참고로 보여 준다). 거절·여행사 사정(`AGENCY`) 취소·행사취소는 0원 |
+| compensation_amount | 금액 | | 여행사 사정 취소의 배상액 [조건부] — 이번 범위에서는 쓰지 않고 환불액 계산에 넣지 않는다. 배상 기준을 정할 때 함께 정한다 |
+| refund_amount | 금액 | ✓ | 직접 취소·거절은 `paid_total` − `cancel_fee`, 행사취소는 `paid_total` 전액 |
+| refund_bank, refund_account, refund_holder | 문자열 | | [제안] 대기 등록 때는 비워 둔다. 송금 직전에 확인한 계좌 정보는 완료 시 가린 값만 저장한다(5.4) |
 | status | 코드 | ✓ | `PENDING` / `DONE` |
 | refunded_at | 일시 | | |
 | processed_by | FK → ADMIN_USER | | |
@@ -639,7 +639,7 @@ erDiagram
 | display_order | 정수 | ✓ | 묶음 안의 순서. 저장할 때 보낸 순서대로 1부터 |
 
 - [13_product_collection_table.sql](../db/13_product_collection_table.sql)에서 만든다. 개발용 예시(「추천 상품」 묶음 하나)는 `db/13_product_collection_values_sample.sql`이다(#154 2절).
-- 묶음은 카테고리와 따로 둔다. 상품 하나가 묶음 여럿에 들어가고, 상품 표와 카테고리는 그대로다. 묶음에 넣어도 고객에게는 1장의 「보이는 상품」만 나온다.
+- 묶음은 카테고리와 따로 둔다. 상품 하나가 묶음 여럿에 들어가고, 상품 표와 카테고리는 그대로다. 묶음에 넣어도 고객에게는 보이는 상품([product.md](api/product.md) 1장)만 나온다.
 - 묶음 표에는 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`를 둔다. 연결 표는 목록을 통째로 바꾸므로 `created_at`·`created_by`(그 목록을 마지막으로 저장한 때·사람)만 둔다.
 - `(collection_id, product_id)`는 중복할 수 없다. 첫 칸이 `collection_id`라 묶음별로 읽는 색인을 겸한다.
 - `ON DELETE CASCADE`는 묶음이 운영 데이터(5.3)가 아니어서 둔다 — 묶음을 지우면 연결 행만 함께 지우고 상품은 그대로다.
@@ -697,7 +697,7 @@ erDiagram
 
 ### 5.4 개인정보 보호
 - 받는 개인정보: 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌. **여권번호 같은 고유식별정보는 받지 않는다.**
-- 암호화 후보: 환불계좌번호(환불이 끝나면 가린다). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
+- [제안] 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다. 다른 담당자에게 원문 인계가 필요하면 저장·열람 방식을 별도로 정한다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
 - 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록).
 
 ### 5.5 비회원 예약 조회
@@ -756,7 +756,7 @@ erDiagram
 | 여행자 `name_ko` | `name` 하나로 | |
 | 여행자 `is_booker` | 두지 않음 | "예약자와 동일"은 입력을 돕는 화면 기능 |
 | CATEGORY `slug` | 두지 않음 | 주소는 `id`를 쓴다 |
-| 출발건 `departure_time` | `start_time`(시각 칸)으로 | 체험 회차 시각. 항공 시각은 `flight_info` 글 |
+| 출발건 `departure_time` | `start_time`(시각 칸)으로 | 시작 시각(선택). 항공 시각은 `flight_info` 글 |
 | 상품 유형 `CITY_TOUR` | 두지 않음 | 시티투어는 외부 연결(5.8) |
 | 결제 수단 `VBANK`(가상계좌) | 두지 않음 | 은행 신청이 필요해 하지 않는다 [확정] |
 | TERMS `is_required` | 코드(enum)에 둠 | 종류마다 정해진 성질(3.15) |
