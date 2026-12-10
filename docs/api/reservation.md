@@ -667,12 +667,12 @@
 
 - `REQUESTED → CONFIRMED`는 입금 전에도 허용한다. 예약대금에 반영되는 입금이 0원이면, 곧 `paymentStatus`가 `UNPAID`(입금대기)이면 화면에서 한 번 더 확인한다. 이 금액은 [결제상태](../user-flow.md) 4.2의 입금 합계(정정하지 않은 입금에서 추가요금 `EXTRA`를 뺀 합)이고 `paidAmount`와 다르다. 예를 들어 추가요금 5,000원만 받은 예약은 `paidAmount`가 5,000원이어도 입금대기이므로 확인한다. 예약확정만으로 결제상태가 바뀌지 않는다.
 - 확정할 때는 A-32 입금 등록·정정과 같은 예약 행을 잠근 뒤, 같은 트랜잭션에서 현재 예약상태·결제상태를 `fromStatus`·`fromPaymentStatus`와 각각 비교한다. 하나라도 다르면 `409 RESERVATION_INVALID_STATUS`로 끝내고 상태와 이력을 그대로 둔다. 예를 들어 상세를 연 뒤 입금을 정정해 `REQUESTED`는 같고 `DEPOSIT_PAID → UNPAID`만 바뀌어도 충돌이다. 화면은 상세를 다시 읽고 여전히 확정할 수 있으면 최신 결제상태로 판단한다. 입금대기면 확인 창을 띄워 담당자가 동의한 뒤에만 새 값으로 다시 제출한다. 충돌한 요청은 자동으로 재전송하지 않는다.
-- 직접 거절은 `REQUESTED → REJECTED`, 직접 취소는 `REQUESTED/CONFIRMED → CANCELLED`다. [제안] 실제 받은 돈 `paidAmount`(정정분 제외, 추가요금 포함)가 양수면 A-35 양식에서 예약 상태 변경과 환불을 한 번에 제출한다. 추가요금 5,000원만 받은 예약도 여기에 해당한다. 0원이면 A-31에서 이 PATCH를 보낸다.
+- 직접 거절은 `REQUESTED → REJECTED`, 직접 취소는 `REQUESTED/CONFIRMED → CANCELLED`다. 실제 받은 돈 `paidAmount`(정정분 제외, 추가요금 포함)가 양수면 A-31에서 바로 A-35 양식을 열고, 담당자가 예약 상태 변경과 환불을 한 번에 제출한다. 추가요금 5,000원만 받은 예약도 여기에 해당한다. 0원이면 A-31에서 이 PATCH를 보낸다.
 - 직접 거절·취소 요청을 받으면 출발건 → 예약 순서로 잠근 뒤 `fromStatus`와 허용 전이를 먼저 확인하고 받은 돈을 다시 읽는다. 받은 돈이 양수면 상태·이력·좌석을 그대로 두고 `409 RESERVATION_REFUND_REQUIRED`를 돌려준다. 화면은 상세를 다시 읽는다. 여전히 해당 거절·취소가 가능하고 받은 돈이 양수면 A-35 양식을 열어 최신 `status`와 `paidAmount`를 각각 `fromStatus`와 `expectedPaidTotal`에 쓴다. 담당자가 수수료와 환불액을 확인하고 직접 제출한다. 양식의 요청 칸은 [A-35 환불 명세 제안](https://github.com/fds213/ieum-tour-team/pull/265)에 있다. 해당 전이를 할 수 없거나 받은 돈이 다시 0원이면 최신 상세에서 가능한 동작을 다시 고른다.
 - 받은 돈이 0원이고 거절·취소가 가능하면 한 트랜잭션에서 예약상태를 바꾸고 상품의 좌석 풀기 메서드를 한 번 부른 뒤 관리자 이력에 사유를 남긴다. 이 사유는 고객에게 보이는 취소 사유와 구분한다. 이 PATCH에서 허용하는 전이는 위의 확정·직접 거절·직접 취소뿐이다. [상태 전이표](../user-flow.md)의 취소요청 처리·철회와 여행완료를 이 주소로 요청하면 `409 RESERVATION_INVALID_STATUS`다.
 - 성공은 200. 예를 들어 확정 뒤 `data`는 `{"id":42,"status":"CONFIRMED","paymentStatus":"UNPAID"}`다. 화면은 상세를 다시 읽는다. 입력 오류는 `400 INVALID_INPUT`, 없는 예약은 `404 RESERVATION_NOT_FOUND`다. 잠근 뒤 예약상태가 `fromStatus`와 다르거나 허용되지 않은 전이여도 `409 RESERVATION_INVALID_STATUS`로 끝내고 최신 상세를 보여 준다.
 
-[미확정] 직접 취소·입금 뒤 거절을 A-35에 넘기는 방식은 관리자 예약 담당과 환불 담당이 확정한다. [관리자 화면 설계](../ui/admin.md) · [예약·결제 상태 전이](../user-flow.md) · [표 설계](../erd.md)
+[예약·환불 담당자 합의](https://github.com/fds213/ieum-tour-team/issues/256#issuecomment-7570563710) · [관리자 화면 설계](../ui/admin.md) · [예약·결제 상태 전이](../user-flow.md) · [표 설계](../erd.md)
 
 ### A-32 입금 등록 — `POST /api/admin/reservations/{id}/payments`
 
