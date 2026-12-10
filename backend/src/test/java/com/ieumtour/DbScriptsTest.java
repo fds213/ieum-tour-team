@@ -41,7 +41,12 @@ class DbScriptsTest {
             db.start();
             try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
                     Statement statement = connection.createStatement()) {
-                assertThat(count(statement, "select count(*) from category")).isEqualTo(10);
+                assertThat(count(statement, "select count(*) from category")).isEqualTo(11);
+                // 14: 국내여행 아래가 화성·제주·서울·강원도·남부·체험이고, 요트 체험은 날짜마다 출발건 하나다
+                assertThat(count(statement, "select count(*) from category where parent_id = 1 and name in ('강원도', '남부', '체험')"))
+                        .isEqualTo(3);
+                assertThat(count(statement, "select count(*) from travel_departure where product_id = 2 and id % 10 <> 0"))
+                        .isZero();
                 assertThat(count(statement, "select count(*) from travel_product")).isEqualTo(10);
                 assertThat(count(statement, "select count(*) from travel_departure")).isPositive();
                 assertThat(count(

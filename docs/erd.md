@@ -271,7 +271,7 @@ erDiagram
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | parent_id | FK → CATEGORY | | 비면 상위 카테고리. 2단계까지 |
-| name | 문자열 | ✓ | 국내여행, 제주 … [미확정: 국내 지역 목록] |
+| name | 문자열 | ✓ | 국내여행, 제주 … 국내여행 아래는 화성·제주·서울·강원도·남부·체험([requirements.md](requirements.md) 4.3, #240). 개발용 예시는 `db/14_product_experience_values_sample.sql`에서 맞춘다 |
 | display_order | 정수 | ✓ | 같은 단계 안의 순서(오름차순) |
 | visible | 참/거짓 | ✓ | 상위가 숨김이면 하위도 보내지 않는다 |
 
