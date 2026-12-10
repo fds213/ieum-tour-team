@@ -2,6 +2,7 @@ package com.ieumtour.product.repository;
 
 import com.ieumtour.product.entity.Product;
 import com.ieumtour.product.entity.ProductStatus;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -9,6 +10,9 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * 상품 조회. {@link JpaRepository}가 기본 메서드(findById, findAll, save …)를 만들어 주고,
@@ -24,6 +28,15 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
 
     /** 이 카테고리에 달린 상품이 판매상태·노출과 상관없이 하나라도 있는지(A-16 삭제). */
     boolean existsByCategoryId(Long categoryId);
+
+    /**
+     * 상품의 수정자·수정 시각만 바꾼다(A-14 일정 저장). 바뀐 행 수를 돌려주므로 0이면 없는 상품이다. 이 UPDATE가 상품 행을 잠가,
+     * 같은 상품의 일정을 동시에 저장하면 뒤에 온 쪽이 앞의 커밋을 기다린다. 엔티티로 고치면 수정자가 같을 때 바뀐 칸이 없어
+     * 수정 시각({@code @UpdateTimestamp})도 그대로이므로 두 칸을 직접 쓴다.
+     */
+    @Modifying
+    @Query("update Product product set product.updatedBy = :adminId, product.updatedAt = :now where product.id = :id")
+    int markUpdated(@Param("id") long id, @Param("adminId") long adminId, @Param("now") Instant now);
 
     /**
      * 검색 조건에 맞는 상품 한 쪽. 관리자 목록은 카테고리 경로(상위 › 하위)를 보여 주므로 카테고리와 그 상위를 같은 쿼리로

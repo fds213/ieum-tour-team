@@ -43,6 +43,10 @@ public class AdminDepartureService {
     private final DeparturePriceRepository departurePriceRepository;
     private final Clock clock;
 
+    /** A-20에서 바꿀 수 있는 상태. 행사취소는 A-24로만 한다. */
+    private static final Set<DepartureStatus> CHANGEABLE_TARGETS =
+            EnumSet.of(DepartureStatus.OPEN, DepartureStatus.GUARANTEED, DepartureStatus.CLOSED);
+
     /**
      * 한 상품의 한 달 치 출발건(A-20 목록·달력). statuses가 비면 모두, 있으면 그 상태만(지난 모객중·출발확정·예약마감은 DEPARTED로 보고 거른다).
      * 쿼리는 상품 확인·출발건·예약 가능 번호·성인 가격 네 번만 나간다.
@@ -116,7 +120,6 @@ public class AdminDepartureService {
                 departure.getFlightInfo(),
                 departure.getMinPax(),
                 departure.getMaxPax(),
-                departure.getNaverQuota(),
                 departure.getReservedPax(),
                 departure.remainingPax(),
                 bookable,
@@ -131,9 +134,14 @@ public class AdminDepartureService {
     /**
      * 출발건 상태 바꾸기(A-20). 잠가 읽은 뒤 확인하고 바꾼다 — 두 관리자가 동시에 눌러도 한 사람만 바꾼다.
      * 출발일이 지났거나, 지금 상태가 fromStatus와 다르거나, 그 방향으로 갈 수 없으면 DEPARTURE_INVALID_STATUS.
+     * 이 API로 바꿀 수 없는 상태(준비중·행사취소·출발완료)를 보내면 잠그기 전에 400과 칸 이름 status(#188 후속).
      */
     @Transactional
     public void changeStatus(long id, AdminDepartureStatusRequest request) {
+        if (!CHANGEABLE_TARGETS.contains(request.status())) {
+            throw BusinessException.invalidField("status", "모객중·출발확정·예약마감으로만 바꿀 수 있습니다.");
+        }
+
         // ① 잠가 읽기 — 같은 출발건을 바꾸려는 다른 트랜잭션은 여기서 기다린다
         Departure departure = departureRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND));
@@ -152,7 +160,7 @@ public class AdminDepartureService {
 
     /**
      * 출발일 등록(A-21). 출발건과 가격을 한 트랜잭션에 저장한다 — 하나라도 실패하면 아무것도 남지 않는다.
-     * 마감일시를 비우면 출발 3일 전 23:59:59(한국 시간), 네이버 몫을 비우면 0.
+     * 마감일시를 비우면 출발 3일 전 23:59:59(한국 시간). 최대 인원을 비우면 인원 제한 없음.
      */
     @Transactional
     public AdminDepartureSaveResponse create(AdminDepartureSaveRequest request, long adminId) {
@@ -175,6 +183,43 @@ public class AdminDepartureService {
         return new AdminDepartureSaveResponse(departure.getId());
     }
 
+    /**
+     * 출발일 수정(A-21). 좌석 메서드와 같은 줄을 저장하므로 잠가 읽는다 — 그사이 바뀐 예약 인원을 옛 값으로 덮지 않게.
+     * 정원은 줄일 때만 예약 인원과 견준다(정원을 넘겨 받은 출발건도 그대로 두거나 늘릴 수 있게). 비어 있던(제한 없음) 정원에
+     * 숫자를 넣는 것도 줄이는 것으로 본다(#110 (가)). 정원을 비우는 것은 늘리는 것이라 보지 않는다. 가격은 통째로 바꾼다.
+     */
+    @Transactional
+    public void update(long id, AdminDepartureSaveRequest request, long adminId) {
+        // ① 잠가 읽기
+        Departure departure = departureRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND));
+
+        // ② 고칠 수 있는 출발건인가 — 행사취소·지난 출발건은 409
+        boolean cancelled = departure.getStatus() == DepartureStatus.CANCELLED;
+        boolean past = departure.getDepartureDate().isBefore(LocalDate.now(clock));
+        if (cancelled || past) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_EDITABLE);
+        }
+
+        // ③ 입력 검사(등록과 같다, productId는 보지 않는다)
+        validate(request);
+
+        // ④ 정원은 줄일 때만
+        boolean shrinking = request.maxPax() != null
+                && (departure.getMaxPax() == null || request.maxPax() < departure.getMaxPax());
+        if (shrinking && request.maxPax() < departure.getReservedPax()) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_MAX_PAX_TOO_SMALL);
+        }
+
+        // ⑤ 칸 바꾸기(상태·예약 인원은 그대로) → ⑥ 가격 통째로 바꾸기
+        departure.update(toInfo(request), adminId);
+        departurePriceRepository.deleteAllOfDeparture(id);
+        departurePriceRepository.saveAll(request.prices().stream()
+                .map(price -> DeparturePrice.of(
+                        departure, price.ageType(), price.price(), price.listPrice(), price.ageRuleText()))
+                .toList());
+    }
+
     /** 칸 하나로는 알 수 없는 입력 검사(product.md A-21 「입력 검사」). 어기면 400과 그 칸 이름. */
     private void validate(AdminDepartureSaveRequest request) {
         if (request.returnDate().isBefore(request.departureDate())) {
@@ -183,11 +228,8 @@ public class AdminDepartureService {
         if (request.departureDate().isBefore(LocalDate.now(clock))) {
             throw BusinessException.invalidField("departureDate", "지난 날짜에는 출발건을 만들 수 없습니다.");
         }
-        if (request.maxPax() < request.minPax()) {
+        if (request.maxPax() != null && request.maxPax() < request.minPax()) {
             throw BusinessException.invalidField("maxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
-        }
-        if (request.naverQuota() != null && request.naverQuota() > request.maxPax()) {
-            throw BusinessException.invalidField("naverQuota", "네이버 몫은 최대 인원보다 클 수 없습니다.");
         }
         Instant departureStart = request.departureDate().atStartOfDay(KoreaTime.ZONE).toInstant();
         if (request.bookingDeadline() != null && !request.bookingDeadline().toInstant().isBefore(departureStart)) {
@@ -217,7 +259,6 @@ public class AdminDepartureService {
         Instant deadline = request.bookingDeadline() != null
                 ? request.bookingDeadline().toInstant()
                 : request.departureDate().minusDays(3).atTime(LocalTime.of(23, 59, 59)).atZone(KoreaTime.ZONE).toInstant();
-        int naverQuota = request.naverQuota() != null ? request.naverQuota() : 0;
         return new Departure.Info(
                 request.departureCode(),
                 request.departureDate(),
@@ -227,7 +268,6 @@ public class AdminDepartureService {
                 request.flightInfo(),
                 request.minPax(),
                 request.maxPax(),
-                naverQuota,
                 deadline,
                 request.adminNote());
     }

@@ -16,14 +16,19 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * 상품 {@code travel_product} (erd.md 3.2). 일정·그림은 상품에, 날짜·정원·가격은 출발건({@link Departure})에 둔다.
  *
- * <p>기본정보(A-11)는 등록·수정할 때 한 번에 채운다.
+ * <p>기본정보(A-11)는 등록·수정할 때 한 번에 채운다. 상세내용(A-12)은 따로 저장한다.
+ *
+ * <p>{@code @DynamicUpdate}: 고칠 때 바뀐 칸만 UPDATE한다. 없으면 Hibernate가 읽어 둔 모든 칸을 다시 쓰므로, 두 관리자가 같은 상품의
+ * 기본정보(A-11)와 상세내용(A-12)을 동시에 저장하면 나중에 커밋한 쪽이 읽어 둔 옛 값으로 다른 쪽 칸을 되돌린다.
  */
 @Entity
 @Table(name = "travel_product")
+@DynamicUpdate
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Product extends BaseTimeEntity {
@@ -66,8 +71,9 @@ public class Product extends BaseTimeEntity {
     @Column(name = "default_min_pax")
     private int defaultMinPax;
 
+    /** 비우면(null) 인원 제한 없음 — 이 상품으로 출발건을 만들 때 최대 인원도 빈 채로 채운다(#95). */
     @Column(name = "default_max_pax")
-    private int defaultMaxPax;
+    private Integer defaultMaxPax;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "deposit_type")
@@ -150,6 +156,17 @@ public class Product extends BaseTimeEntity {
         this.updatedBy = adminId;
     }
 
+    /** A-12 상세내용 여섯 칸과 수정자를 갱신한다. 값은 Service가 다듬어(HTML 거르기·빈 값은 비우기) 넣는다. */
+    public void updateDetail(Detail detail, Long adminId) {
+        this.highlightsHtml = detail.highlightsHtml();
+        this.detailHtml = detail.detailHtml();
+        this.includedHtml = detail.includedHtml();
+        this.excludedHtml = detail.excludedHtml();
+        this.noticeHtml = detail.noticeHtml();
+        this.cancelPolicyHtml = detail.cancelPolicyHtml();
+        this.updatedBy = adminId;
+    }
+
     /** 등록과 수정에서 함께 받는 상품 기본정보. */
     @Builder
     public record BasicInfo(
@@ -163,11 +180,20 @@ public class Product extends BaseTimeEntity {
             int nights,
             int days,
             int defaultMinPax,
-            int defaultMaxPax,
+            Integer defaultMaxPax,
             DepositType depositType,
             Long depositAmount,
             Integer depositRate,
             int balanceDueDays,
             boolean visible,
             int displayOrder) {}
+
+    /** A-12 상세내용 여섯 칸. */
+    public record Detail(
+            String highlightsHtml,
+            String detailHtml,
+            String includedHtml,
+            String excludedHtml,
+            String noticeHtml,
+            String cancelPolicyHtml) {}
 }

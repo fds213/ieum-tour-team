@@ -7,6 +7,7 @@ import com.ieumtour.product.dto.AdminProductListItem;
 import com.ieumtour.product.dto.AdminProductSearchCondition;
 import com.ieumtour.product.dto.AdminProductSaveResponse;
 import com.ieumtour.product.dto.ProductBasicInfoRequest;
+import com.ieumtour.product.dto.ProductDetailUpdateRequest;
 import com.ieumtour.product.service.AdminProductService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -58,5 +59,14 @@ public class AdminProductController {
             @AuthenticationPrincipal LoginAdmin admin,
             @Valid @RequestBody ProductBasicInfoRequest request) {
         return ApiResponse.ok(adminProductService.update(id, request, admin.getId()));
+    }
+
+    /** 상품 상세내용 수정(A-12). 여섯 칸을 걸러 저장하고 로그인한 관리자를 수정자로 기록한다. 기본정보는 그대로다. */
+    @PutMapping("/api/admin/products/{id}/detail")
+    public ApiResponse<AdminProductSaveResponse> updateDetail(
+            @PathVariable @Positive long id,
+            @AuthenticationPrincipal LoginAdmin admin,
+            @RequestBody ProductDetailUpdateRequest request) {
+        return ApiResponse.ok(adminProductService.updateDetail(id, request, admin.getId()));
     }
 }

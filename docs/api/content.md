@@ -4,7 +4,7 @@
 
 | API | 화면 | 상태 |
 |---|---|---|
-| [`GET /api/site-settings`](#c-50-c-51-사이트-설정--get-apisite-settings) | C-50, C-51, C-01 | 서버 |
+| [`GET /api/site-settings`](#c-50-c-51-사이트-설정--get-apisite-settings) | C-50, C-51, C-01, C-32 | 서버 (`lunchHours`는 명세) |
 | [`GET /api/admin/site-settings`](#a-49-관리자-사이트-설정--get-apiadminsite-settings) | A-49 | 명세 [미확정] |
 | [`PUT /api/admin/site-settings`](#a-49-관리자-사이트-설정-저장--put-apiadminsite-settings) | A-49 | 명세 [미확정] |
 | [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 서버 |
@@ -19,15 +19,16 @@
 
 ### C-50, C-51 사이트 설정 — `GET /api/site-settings`
 
-| 화면 | C-50 (머리글: 로고·시티투어 메뉴), C-51 (바닥글: 사업자 정보·입금 계좌·관련 링크), C-01 (상담 연락처) |
+| 화면 | C-50 (머리글: 로고·시티투어 메뉴), C-51 (바닥글: 사업자 정보·상담·입금 계좌·관련 링크), C-01·C-32 (상담 안내) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 서버 |
+| 상태 | 서버 (`lunchHours`는 명세) |
 
 **하는 일·업무 규칙**
 - 관리자가 사이트 설정(A-49)에 넣은 값 중 **고객에게 보여도 되는 것만** 한 묶음으로 돌려준다. 운영 설정값(미입금 자리 해제 기간, 유아 좌석 포함 여부 등)은 보내지 않는다.
 - 사이트 설정은 키-값 표(SITE_SETTING)다. 서버가 아래 칸으로 모아 보낸다. 키 이름과 칸의 짝은 [erd.md](../erd.md) 5.7.
 - 비어 있는 선택 설정은 `null`, 링크 목록이 비어 있으면 `[]`. 화면은 `null`인 줄을 그리지 않는다. 은행명·계좌번호·예금주 중 하나라도 비어 있으면 `bankAccount`는 `null`이다.
+- 상담 시간은 `business_hours`, 점심시간은 `lunch_hours` 키에 각각 저장한다(#94). 바닥글(C-51)·메인(C-01)·상담 안내(C-32)에서 `lunchHours`가 있으면 상담 시간과 별도로 「점심시간 12:00~13:00」처럼 표시한다.
 - 사업자 정보(상호·대표·사업자등록번호·관광사업자 등록번호·보증보험·통신판매업 신고번호)는 바닥글에 싣는다. 전자상거래법·관광진흥법상 표시 의무가 있는 값이다. 실제 값은 코드·가짜 데이터·문서에 넣지 않는다 — 아래 예시는 지어낸 값이다.
 
 **요청**: 없음
@@ -45,7 +46,8 @@
 | `address` | 문자열? | 주소 |
 | `phone` | 문자열? | 상담 전화 |
 | `email` | 문자열? | |
-| `businessHours` | 문자열? | 상담 시간 글 [가정: A-49 상담 연락처에 함께 둔다] |
+| `businessHours` | 문자열? | 상담 시간. 예: `평일 09:00–18:00` |
+| `lunchHours` | 문자열? | 점심시간. 24시 표기 `HH:mm~HH:mm` |
 | `logoUrl` | URL? | 없으면 화면이 상호를 글자로 보인다 |
 | `bankAccount` | 객체? | 입금 계좌 |
 | `bankAccount.bankName` | 문자열 | 은행 |
@@ -73,6 +75,7 @@
   "phone": "031-000-0000",
   "email": "help@example.com",
   "businessHours": "평일 09:00–18:00",
+  "lunchHours": "12:00~13:00",
   "logoUrl": null,
   "bankAccount": { "bankName": "농협은행", "accountNo": "000-0000-0000-00", "accountHolder": "이음여행" },
   "kakaoChannelUrl": null,
@@ -93,7 +96,7 @@
 
 ### A-49 관리자 사이트 설정 — `GET /api/admin/site-settings`
 
-> **[미확정] 요구사항 수령 전 검토용 초안.** 기존 화면 설계·ERD·공개 API를 기준으로 `GET` 조회와 `PUT` 저장을 나누고 요청 필드와 저장 검증을 정리했다. 요구사항을 받은 뒤 아래 확인 항목을 맞춰 API 계약을 확정한다.
+> **사이트 설정 조회·저장 명세 초안.** #94에서 확정된 상담 시간과 점심시간의 구분을 반영했다. 추가로 확인할 사항은 아래에 정리했다.
 
 | 화면 | A-49 ([화면 설계](../ui/admin.md#a-49-사이트-설정)) |
 |---|---|
@@ -104,7 +107,7 @@
 
 - 저장 화면을 열 때 [SITE_SETTING](../erd.md#320-site_setting-mvp)의 값을 한 번에 읽는다. 고객용 `GET /api/site-settings`와 공통인 칸은 같은 이름과 형식을 쓴다.
 - 아래 표는 A-49의 조회 필드다. 비어 있는 선택 값은 `null`, 비어 있는 링크 목록은 `[]`로 돌려준다. 은행명·계좌번호·예금주 중 하나라도 없으면 `bankAccount`는 `null`이다.
-- `unpaidReleaseDays`와 `infantOccupiesSeat`는 관리자 조회와 서버 내부 운영 설정에서 읽는다. 고객 조회 응답은 기존 `SiteSettings` 형식을 유지한다. 기본값 `2`, `true`는 ERD 5.7의 가정이다.
+- `unpaidReleaseDays`와 `infantOccupiesSeat`는 관리자 조회와 서버 내부 운영 설정에서만 읽는다. 기본값 `2`, `true`는 ERD 5.7의 가정이다.
 
 **요청**: 없음
 
@@ -116,6 +119,7 @@
 | 1. 로고·사업자 정보 | `companyName` | 문자열 · 상호 |
 | 1. 로고·사업자 정보 | `ceoName`, `businessNo`, `tourismBusinessNo`, `mailOrderBusinessNo`, `address`, `guaranteeInsurance` | 문자열? · 고객 설정과 같은 형식 |
 | 2. 상담 | `phone`, `businessHours`, `email` | 문자열? |
+| 2. 상담 | `lunchHours` | 문자열? · 상담 시간과 별도 입력. 24시 표기 `HH:mm~HH:mm` |
 | 2. 상담 | `kakaoChannelUrl` | URL? |
 | 3. 입금 계좌 | `bankAccount` | 객체? · `bankName`, `accountNo`, `accountHolder`는 모두 문자열 |
 | 4. 관련 링크·SNS | `relatedLinks`, `snsLinks` | 목록 · 고객 설정과 같은 항목 형식과 코드. 목록 안의 순서 유지 |
@@ -134,6 +138,7 @@
   "guaranteeInsurance": "(예시 보증보험 안내)",
   "phone": "031-000-0000",
   "businessHours": "평일 09:00–18:00",
+  "lunchHours": "12:00~13:00",
   "email": "help@example.com",
   "kakaoChannelUrl": null,
   "bankAccount": { "bankName": "예시은행", "accountNo": "000-0000-0000-00", "accountHolder": "이음여행(예시)" },
@@ -158,6 +163,7 @@
 - 저장 버튼은 위 표의 편집 가능한 필드 전체를 `PUT`으로 한 번에 보낸다. 편집 가능한 필드가 하나라도 누락되면 `400 INVALID_INPUT`을 반환한다. 서버는 요청 전체가 검증을 통과했을 때 한 트랜잭션에서 저장한다.
 - [가정] `infantOccupiesSeat`는 읽기 전용이다. 값을 변경하면 [ERD 5.2](../erd.md#52-예약인원과-초과-예약-막기)에 따라 출발일이 지나지 않은 출발건의 예약 인원을 다시 계산해야 한다. 저장 요청에 이 필드가 포함되면 `400 INVALID_INPUT`을 반환한다.
 - `companyName`은 공백만으로 저장할 수 없다. 입금 계좌를 저장할 때는 세 칸을 모두 채운다. 관련 링크와 SNS의 항목 순서는 요청 배열 순서를 유지한다.
+- `lunchHours`는 24시 표기 `HH:mm~HH:mm` 또는 `null`로 보낸다. 비우면 점심시간 설정을 해제하고, 형식이 틀리면 `400 INVALID_INPUT`의 `lunchHours` 칸 오류를 반환한다.
 - `logoUrl`, `kakaoChannelUrl`, `relatedLinks[].url`, `snsLinks[].url`에 입력한 주소는 호스트가 있는 `http` 또는 `https` 절대 URL이어야 한다. `snsLinks[].type`은 `INSTAGRAM`·`FACEBOOK`·`THREADS`·`YOUTUBE`·`BLOG` 중 하나여야 한다. 형식이나 코드가 잘못되면 `400 INVALID_INPUT`을 반환한다.
 - 저장 요청은 위 표에 정의한 편집 가능한 API 필드만 받는다. 회사 소개 글(`companyIntroHtml`)은 A-51에서 편집한다. `cityTourUrl`은 전용 입력 위치가 확인되면 편집 범위에 넣을지 정한다.
 
@@ -184,9 +190,10 @@
 **하는 일·업무 규칙**
 - 약관 종류마다 **지금 시행 중인 최신 판 하나씩**을 돌려준다. 시행 시각(`effectiveAt`)이 요청 시각 이하인 판을 고르며, 같은 종류에서 시행 시각이 같으면 `id`가 큰 판을 고른다([erd.md](../erd.md) 3.15 [가정]). 시행 중인 판이 없으면 빈 배열을 돌려준다. 약관은 관리자가 판(`version`)을 새로 등록하며(A-42), 옛 판은 지우지 않는다 — 예약마다 동의한 판의 `id`가 남는다(`TERMS_AGREEMENT`).
 - 순서는 아래 표의 순서다.
-- 표준약관(국내·국외여행, 소비자분쟁해결기준)은 공정거래위원회 고시 문구를 그대로 싣고 판을 표시한다 [가정]. 이용약관·개인정보 문구는 운영할 때 관리자 화면(A-42)에서 넣는다 [미확정]. 가짜 데이터에는 "(예시 글)"로 시작하는 자리 채움 글을 쓴다.
+- 이용약관과 국내·국외 여행약관은 공정거래위원회 표준약관 문구를 그대로 싣고 판을 표시한다 [확정] (#94). 다국어 화면에서도 약관은 한국어 원문을 표시한다.
+- 소비자분쟁해결기준은 공정거래위원회 고시 문구를 그대로 싣고 판을 표시한다 [가정]. 개인정보처리방침 문구는 [미확정]이다. 가짜 데이터에는 "(예시 글)"로 시작하는 자리 채움 글을 쓴다.
 - `contentHtml`은 [상품 API](product.md)의 `…Html`과 같은 규칙이다.
-- 종류별 성질은 서버가 정해 보낸다. 관리자가 바꾸지 않는다.
+- 종류별 성질은 서버가 정해 보낸다. 관리자가 바꾸지 않는다. 예약의 마케팅 정보 수신 동의는 선택이다 [확정].
 
 | `termsType` | 이름 | `required` | `agreeAtBooking` | `appliesTo` | `listed` |
 |---|---|---|---|---|---|
@@ -196,7 +203,7 @@
 | `DISPUTE_RESOLUTION` | 소비자분쟁해결기준 | | | `ALL` | ✓ |
 | `PRIVACY_POLICY` | 개인정보처리방침 | | | `ALL` | ✓ |
 | `PRIVACY_CONSENT` | 개인정보 수집·이용 동의 | ✓ | ✓ | `ALL` | |
-| `MARKETING` | 마케팅 정보 수신 동의 [가정] | | ✓ | `ALL` | |
+| `MARKETING` | 마케팅 정보 수신 동의 | | ✓ | `ALL` | |
 
 **요청**: 없음
 

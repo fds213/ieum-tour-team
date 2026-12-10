@@ -30,17 +30,104 @@
   padding: 0.55rem 0;
 }
 
-.tabs .current {
-  border-bottom: 2px solid var(--brand-700);
+.tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--gray-600);
+  cursor: pointer;
+}
+
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--brand-700);
   color: var(--brand-800);
   font-weight: 700;
 }
 
-.tabs button {
-  border: 0;
-  background: transparent;
-  color: var(--gray-500);
+.tabs button:disabled {
+  color: var(--gray-400);
   cursor: default;
+}
+
+.tabHint {
+  margin: -0.5rem 0 0;
+  color: var(--gray-600);
+  font-size: 0.8rem;
+}
+
+.panel {
+  display: grid;
+  gap: 1rem;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+/* A-12 상세내용 — 핵심·소개는 한 줄을 다 쓰고, 포함·불포함과 유의사항·취소 규정은 나란히 */
+.detailGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+/* A-14 일정 — 일차 카드: 머리(일차·제목·옮기기·삭제), 내용, 숙소·식사 */
+.days {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dayHeader {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.dayHeader h2 {
+  min-width: 3.5rem;
+  padding-top: 2rem;
+}
+
+.dayActions {
+  display: flex;
+  gap: 0.35rem;
+  padding-top: 1.6rem;
+}
+
+.dayActions button {
+  padding: 0 0.75rem;
+}
+
+.dayActions button:disabled {
+  cursor: default;
+}
+
+.danger {
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--red-700);
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--red-700);
+  font-weight: 500;
+}
+
+.stay {
+  display: grid;
+  grid-template-columns: 2fr repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.empty {
+  margin: 0;
+  color: var(--gray-600);
 }
 
 .form, .fields, .identity, .details, .cards {
@@ -143,8 +230,32 @@
 }
 
 @media (max-width: 48rem) {
-  .cards {
+  .cards, .detailGrid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stay {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dayHeader {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .dayHeader h2 {
+    grid-area: 1 / 1;
+    padding-top: 0;
+  }
+
+  .dayTitle {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .dayActions {
+    grid-area: 1 / 2;
+    padding-top: 0;
   }
 }
 

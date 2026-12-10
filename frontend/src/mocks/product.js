@@ -1024,7 +1024,8 @@ function saveAdminProductMock(request, existing) {
   if (!CATEGORIES.some((category) => category.id === request.categoryId)) {
     errors.push({ field: 'categoryId', reason: '존재하는 카테고리를 선택해 주세요.' })
   }
-  if (request.defaultMaxPax < request.defaultMinPax) {
+  // 기본 최대 인원은 비울 수 있다(null = 인원 제한 없음). 값이 있을 때만 최소 인원과 견준다
+  if (request.defaultMaxPax != null && request.defaultMaxPax < request.defaultMinPax) {
     errors.push({ field: 'defaultMaxPax', reason: '최대 인원은 최소 인원 이상이어야 합니다.' })
   }
   if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
@@ -1038,6 +1039,57 @@ function saveAdminProductMock(request, existing) {
     DETAIL_FIELDS.forEach((field) => { product[field] = null })
     PRODUCTS.push(product)
   }
+  return storeAndRespond(product)
+}
+
+/**
+ * PUT /api/admin/products/{id}/detail — 상세내용 여섯 칸만 바꾼다.
+ * 서버처럼 칸이 하나라도 빠지면 400이고 아무것도 바꾸지 않는다. 앞뒤 빈칸을 지워 남는 것이 없으면 null 로 둔다.
+ * HTML 거르기는 서버(HtmlSanitizer)만 한다 — 가짜 데이터는 받은 HTML을 그대로 둔다.
+ */
+export function updateAdminProductDetailMock(id, request) {
+  if (DETAIL_FIELDS.some((field) => !Object.hasOwn(request ?? {}, field))) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
+  }
+  const product = findProductForEdit(id)
+  DETAIL_FIELDS.forEach((field) => { product[field] = request[field]?.trim() || null })
+  product.updatedAt = koreaIso()
+  return storeAndRespond(product)
+}
+
+// 일정 칸의 글자 수 상한(명세 A-14 일정 저장) — 제목 말고는 비울 수 있다
+const ITINERARY_LIMITS = { title: 200, hotel: 200, mealBreakfast: 100, mealLunch: 100, mealDinner: 100 }
+
+/** GET /api/admin/products/{id}/itineraries — 판매상태·노출과 상관없이 일정을 1일차부터 읽는다. */
+export function adminItinerariesMock(id) {
+  return findProductForEdit(id).itineraries.map((entry) => ({ ...entry }))
+}
+
+/**
+ * PUT /api/admin/products/{id}/itineraries — 일정을 통째로 바꾼다. 보낸 순서대로 dayNo 를 1부터 다시 매긴다.
+ * 서버처럼 제목이 비었거나 글자 수를 넘으면 400(칸 이름 `days[0].title` — 0부터)이고 아무것도 바꾸지 않는다.
+ * 글은 앞뒤 빈칸을 지우고, 제목 말고는 남는 것이 없으면 null 로 둔다. HTML 거르기는 서버(HtmlSanitizer)만 한다.
+ */
+export function saveAdminItinerariesMock(id, request) {
+  const product = findProductForEdit(id)
+  if (!Array.isArray(request?.days)) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
+  const errors = request.days.flatMap((entry, index) => [
+    ...(entry?.title?.trim() ? [] : [{ field: `days[${index}].title`, reason: '제목을 입력해 주세요.' }]),
+    ...Object.entries(ITINERARY_LIMITS)
+      .filter(([field, max]) => (entry?.[field]?.length ?? 0) > max)
+      .map(([field, max]) => ({ field: `days[${index}].${field}`, reason: `${max}자 이하로 입력해 주세요.` })),
+  ])
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+  const text = (value) => value?.trim() || null
+  product.itineraries = request.days.map((entry, index) => day(index + 1, entry.title.trim(), text(entry.contentHtml),
+    text(entry.hotel), [text(entry.mealBreakfast), text(entry.mealLunch), text(entry.mealDinner)]))
+  product.updatedAt = koreaIso()
+  storeAndRespond(product)
+  return adminItinerariesMock(id)
+}
+
+/** 가짜 서버의 상품을 이번 탭에 보관하고 저장 응답(AdminProductSaveResponse)을 만든다. */
+function storeAndRespond(product) {
   try {
     sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify(PRODUCTS))
   } catch {
