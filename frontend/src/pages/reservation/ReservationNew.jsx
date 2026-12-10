@@ -93,14 +93,14 @@ function BookingForm({ departure, terms, searchParams, onReload, reloading }) {
     return <Blocked backHref={backHref}>신청할 수 없는 출발일입니다. 마감되었거나 자리가 없습니다.</Blocked>
   }
 
-  // 인원: 성인은 1명 이상, 그 출발건에 가격이 없는 연령은 0명. 합계는 남은 자리 이하
+  // 인원: 성인은 1명 이상, 가격이 없는 연령은 0명. 정원이 있는 경우에만 남은 자리와 비교한다.
   const has = (ageType) => departure.prices.some((p) => p.ageType === ageType)
   const pax = {
     ADULT: Math.max(1, intParam(searchParams, 'adult') ?? 1),
     CHILD: has('CHILD') ? (intParam(searchParams, 'child') ?? 0) : 0,
     INFANT: has('INFANT') ? (intParam(searchParams, 'infant') ?? 0) : 0,
   }
-  if (totalPax(pax) > departure.remainingPax) {
+  if (typeof departure.remainingPax === 'number' && totalPax(pax) > departure.remainingPax) {
     return (
       <Blocked backHref={backHref}>
         남은 자리({departure.remainingPax}석)보다 많은 인원입니다. 인원을 다시 골라 주세요.
