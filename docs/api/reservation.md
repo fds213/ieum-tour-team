@@ -4,7 +4,7 @@
 
 | API | 화면 | 상태 |
 |---|---|---|
-| [`GET /api/departures/{id}`](#c-10-신청서용-출발건--get-apideparturesid) | C-10 | 명세 |
+| [`GET /api/departures/{id}`](#c-10-신청서용-출발건--get-apideparturesid) | C-10 | 서버 |
 | [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 명세 |
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 명세 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 명세 |
@@ -97,7 +97,7 @@
 - 신청하면 **그 자리에 바로 좌석을 잡는다**([user-flow.md](../user-flow.md) 2.1). 입금하지 않으면 담당자가 해제한다(P2에서 자동).
 - 점유 인원의 기준은 [erd.md](../erd.md) 5.2다. 유아도 좌석을 차지하는지는 사이트 설정이고 기본은 차지한다 [가정: [product.md](product.md) 「C-04 출발일」과 같다].
 - 최대 인원을 둔 출발건은 신청을 저장하는 순간에 서버가 남은 자리 확인과 좌석 점유를 한 번에 한다 — 조건부 UPDATE 또는 비관적 잠금 중 예약 담당이 고른다([erd.md](../erd.md) 5.2). 화면에 보인 남은 자리를 믿지 않는다.
-- 최대 인원이 빈 출발건은 인원 제한 없이 받는다 — `remainingPax`는 `null`(인원 제한이 있고 자리가 없으면 `0`)이고, `null`이면 정원 검사만 생략한다. 공개·예약 가능 상태·출발일·마감 조건과 신청 때 `occupySeats`에서 잠근 뒤의 재확인은 그대로 유지한다 [가정: #115·#110 `kddong991121` 확인 전].
+- 최대 인원이 빈 출발건은 인원 제한 없이 받는다 — `remainingPax`는 `null`(인원 제한이 있고 자리가 없으면 `0`)이고, `null`이면 정원 검사만 생략한다. 공개·예약 가능 상태·출발일·마감 조건과 신청 때 `occupySeats`에서 잠근 뒤의 재확인은 그대로 유지한다.
 - 취소 요청(`CANCEL_REQUESTED`) 중인 예약은 관리자가 처리하기 전까지 자리를 잡고 있다.
 
 ## 2. 명세
@@ -107,15 +107,16 @@
 | 화면 | C-10 (선택한 출발건·인원·금액 확인, 결제 방식 고르기) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 상세 화면(C-04)이 `/reservations/new?departureId=&adult=&child=&infant=`로 넘긴 출발건의 정보를 돌려준다(1인실을 고른 경우 `optionId`·`optionQty` 추가). 상품 `id`를 모르는 신청서가 [`GET /api/products/{id}/departures`](product.md#c-04-출발일--get-apiproductsiddepartures)(상품·달로만 부른다)를 대신할 수 없어 따로 둔다.
 - **보이는 출발건**([product.md](product.md) 1장)만 돌려준다. 그 밖(준비중·행사취소·출발 완료·숨긴 상품)은 `404`다.
 - 예약할 수 없는 출발건(`bookable`이 거짓)도 돌려준다. 화면이 "신청할 수 없는 출발일입니다"를 보이고 신청서를 막는다.
-- 최대 인원이 빈 출발건(인원 제한 없음, 1.6)은 `remainingPax`가 `null`(인원 제한이 있고 자리가 없으면 `0`)이며, `null`이면 정원 검사만 생략하고 C-10도 `remainingPax`에 숫자가 있을 때만 비교한다 [가정: #115·#110 `kddong991121` 확인 전]. 아래 예시는 최대 인원을 둔 출발건이다.
-- C-10에서 현재 선택 가능한 1인실 옵션은 응답의 `singleRoomOption`(`optionId`·`name`·`price`, 없거나 판매 중단(`visible=false`)이면 `null`)으로 받는다 [가정: #115 `kddong991121` 확인 전]. 신청서를 열 때 주소의 `optionId`가 `singleRoomOption.optionId`와 다르거나 `singleRoomOption`이 `null`이면(내려갔거나 다른 옵션) 메시지를 보이고 상세(C-04)로 돌아가 다시 고르게 한다.
+- 최대 인원이 빈 출발건(인원 제한 없음, 1.6)은 `remainingPax`가 `null`(인원 제한이 있고 자리가 없으면 `0`)이며, `null`이면 정원 검사만 생략하고 C-10도 `remainingPax`에 숫자가 있을 때만 비교한다. 아래 예시는 최대 인원을 둔 출발건이다.
+- C-10에서 현재 선택 가능한 1인실 옵션은 응답의 `singleRoomOption`(`optionId`·`name`·`price`, 없거나 판매 중단(`visible=false`)이면 `null`)으로 받는다. 신청서를 열 때 주소의 `optionId`가 `singleRoomOption.optionId`와 다르거나 `singleRoomOption`이 `null`이면(내려갔거나 다른 옵션) 메시지를 보이고 상세(C-04)로 돌아가 다시 고르게 한다. 상품 옵션 데이터가 연결되기 전에는 이 칸이 `null`이다(#141).
 - `paymentPlans`는 지금 이 출발건에서 고를 수 있는 결제 방식이다. `FULL`은 언제나 있고, `DEPOSIT`은 1.5의 잔금 기한 규칙(잔금 기한이 첫 입금 기한보다 늦을 것)을 지킬 때만 있다. 국내 상품의 기준 금액 규칙은 인원에 따라 달라지므로 여기서 가르지 않고, 응답의 `paymentLimitAmount` 값으로 알려 준다(1.5).
+- 화면의 신청서용 출발건·고객 예약·약관 묶음은 #247·#248·#249가 모두 병합된 뒤 함께 전환한다. `npm run dev:mock`에서는 가짜 데이터를 계속 쓴다. [첫 시연 #251 2단계](https://github.com/fds213/ieum-tour-team/issues/251)
 
 **요청**
 
@@ -138,8 +139,8 @@
 | `depositRate` | 정수? | |
 | `balanceDueDays` | 정수 | 잔금은 출발 며칠 전까지 |
 | `paymentPlans` | 목록(코드 `FULL`·`DEPOSIT`) | 고를 수 있는 결제 방식. `FULL` 먼저 |
-| `paymentLimitAmount` | 금액? | 국내 상품의 전액 결제 기준 금액. 예약 총액이 이 값 이하면 `FULL`만 된다. 해외 상품이면 `null` [가정: 칸 이름·출처는 #94 결정 뒤 확정] |
-| `singleRoomOption` | 객체? | 현재 선택 가능한 1인실 옵션. 없거나 판매 중단(`visible=false`)이면 `null` [가정: #115 `kddong991121` 확인 전] |
+| `paymentLimitAmount` | 금액? | 사이트 설정의 국내 전액 결제 기준 금액. 국내 상품의 예약 총액이 이 값 이하면 `FULL`만 된다. 미설정이거나 해외 상품이면 `null` |
+| `singleRoomOption` | 객체? | 현재 선택 가능한 1인실 옵션. 없거나 판매 중단(`visible=false`)이면 `null` |
 | `singleRoomOption.optionId` | 정수 | 신청 요청 `options[].optionId`에 보내는 상품 옵션 `id` |
 | `singleRoomOption.name` | 문자열 | 화면 표시용 옵션 이름 |
 | `singleRoomOption.price` | 금액 | 1인·전체 일정 1인실 추가 요금 |
