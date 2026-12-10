@@ -8,22 +8,54 @@ import com.ieumtour.reservation.dto.AdminReservationSearchCondition;
 import com.ieumtour.reservation.service.AdminReservationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.beans.PropertyEditorSupport;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor
 public class AdminReservationController {
 
+    private static final DateTimeFormatter DATE_FILTER_FORMAT = new DateTimeFormatterBuilder()
+            .appendValue(ChronoField.YEAR, 4).appendLiteral('-')
+            .appendValue(ChronoField.MONTH_OF_YEAR, 2).appendLiteral('-')
+            .appendValue(ChronoField.DAY_OF_MONTH, 2)
+            .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+
     private final AdminReservationService service;
+
+    /** A-30 날짜 필터에서 YYYY-MM-DD 형식과 실제 달력 날짜를 확인한다. 빈 값은 조건에서 뺀다. */
+    @InitBinder("adminReservationSearchCondition")
+    void bindDateFilters(WebDataBinder binder) {
+        binder.registerCustomEditor(LocalDate.class, new PropertyEditorSupport() {
+            /** 잘못된 날짜를 기존 필드 입력 오류로 전달한다. */
+            @Override
+            public void setAsText(String text) {
+                try {
+                    setValue(StringUtils.hasText(text) ? LocalDate.parse(text, DATE_FILTER_FORMAT) : null);
+                } catch (DateTimeParseException e) {
+                    throw new IllegalArgumentException("날짜는 YYYY-MM-DD 형식으로 입력해 주세요.", e);
+                }
+            }
+        });
+    }
 
     /** A-30 예약 목록을 검색한다. 관리자 로그인은 공통 보안 설정이 확인한다. */
     @GetMapping("/api/admin/reservations")
