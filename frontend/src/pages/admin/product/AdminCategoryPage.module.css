@@ -210,6 +210,52 @@
   cursor: wait;
 }
 
+.dangerOutline,
+.danger {
+  display: inline-flex;
+  height: 2.25rem;
+  align-items: center;
+  padding: 0 1rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dangerOutline {
+  border: 1px solid var(--red-700);
+  background: #fff;
+  color: var(--red-700);
+}
+
+.dangerOutline:hover {
+  background: #fef2f2;
+}
+
+.danger {
+  border: 0;
+  background: var(--red-700);
+  color: #fff;
+}
+
+.danger:hover {
+  background: #991b1b;
+}
+
+.confirm {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: 0.75rem;
+  background: #fef2f2;
+  box-shadow: 0 0 0 1px #fecaca;
+  color: var(--red-700);
+}
+
+.confirm p {
+  margin: 0;
+  font-weight: 500;
+}
+
 @media (max-width: 52rem) {
   .layout {
     grid-template-columns: minmax(0, 1fr);

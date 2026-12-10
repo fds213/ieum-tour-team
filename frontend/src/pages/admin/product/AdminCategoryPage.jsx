@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   CATEGORY_NOT_FOUND,
   createAdminCategory,
+  deleteAdminCategory,
   getAdminCategories,
   reorderAdminCategories,
   updateAdminCategory,
@@ -334,7 +335,7 @@ function AdminCategoryPage() {
   )
 }
 
-/** 고른 카테고리의 수정 칸(이름·상위·노출, 저장) 또는 새 카테고리 칸. */
+/** 고른 카테고리의 수정 칸(이름·상위·노출, 저장·삭제) 또는 새 카테고리 칸. */
 function CategoryEditor({ tree, selection, onSaved, onGone }) {
   const editing = selection.id != null
   const found = editing ? findCategory(tree, selection.id) : null
@@ -345,6 +346,17 @@ function CategoryEditor({ tree, selection, onSaved, onGone }) {
   const [fieldErrors, setFieldErrors] = useState({})
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  // 삭제 확인을 닫은 뒤(그만두기·지우지 못함) 초점을 「삭제」 단추로 돌린다 — 누른 단추가 사라져 초점을 잃는다
+  const focusDelete = useRef(false)
+
+  useEffect(() => {
+    if (!confirmingDelete && !busy && focusDelete.current) {
+      document.getElementById('category-delete')?.focus()
+      focusDelete.current = false
+    }
+  }, [confirmingDelete, busy])
+
   if (editing && !category) {
     return (
       <section className={`${formStyles.card} ${styles.placeholder}`}>
@@ -382,6 +394,7 @@ function CategoryEditor({ tree, selection, onSaved, onGone }) {
     if (busy) return
     const request = { name: name.trim(), parentId: parentId === '' ? null : Number(parentId), visible }
     setMessage('')
+    setConfirmingDelete(false)
     if (!request.name) {
       setFieldErrors({ name: '이름을 입력해 주세요.' })
       document.getElementById('category-name')?.focus()
@@ -398,6 +411,21 @@ function CategoryEditor({ tree, selection, onSaved, onGone }) {
     } catch (error) {
       showError(error)
     } finally {
+      setBusy(false)
+    }
+  }
+
+  /** 확인을 받은 뒤 지운다. 하위나 상품이 있으면 서버가 막는다(409 — 서버 문장을 보인다). */
+  async function handleDelete() {
+    setBusy(true)
+    setMessage('')
+    try {
+      await deleteAdminCategory(category.id)
+      await onGone(`「${category.name}」 카테고리를 지웠습니다.`, 'info')
+    } catch (error) {
+      focusDelete.current = true
+      setConfirmingDelete(false)
+      showError(error)
       setBusy(false)
     }
   }
@@ -455,15 +483,53 @@ function CategoryEditor({ tree, selection, onSaved, onGone }) {
           </label>
           {fieldErrors.visible && <p className={styles.fieldError} role="alert">{fieldErrors.visible}</p>}
           <p className={styles.help}>
-            2단계까지 만듭니다. 상위를 숨기면 하위도 고객에게 보이지 않습니다.
+            2단계까지 만듭니다. 상위를 숨기면 하위도 고객에게 보이지 않습니다. 하위 카테고리나 상품이 달린 카테고리는 지울 수 없으니
+            감추려면 노출을 끕니다.
           </p>
         </fieldset>
 
-        <div className={styles.buttons}>
-          <button type="submit" className={listStyles.primary} disabled={busy}>
-            {busy ? '저장 중…' : editing ? '저장' : '만들기'}
-          </button>
-        </div>
+        {confirmingDelete ? (
+          <div className={styles.confirm} role="group" aria-labelledby="category-delete-question">
+            <p id="category-delete-question">「{category.name}」 카테고리를 지울까요? 되돌릴 수 없습니다.</p>
+            <div className={styles.buttons}>
+              <button type="button" className={styles.danger} onClick={handleDelete} disabled={busy}>
+                {busy ? '지우는 중…' : '지우기'}
+              </button>
+              <button
+                type="button"
+                className={listStyles.secondary}
+                onClick={() => {
+                  focusDelete.current = true
+                  setConfirmingDelete(false)
+                }}
+                disabled={busy}
+                autoFocus
+              >
+                그만두기
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className={styles.buttons}>
+            <button type="submit" className={listStyles.primary} disabled={busy}>
+              {busy ? '저장 중…' : editing ? '저장' : '만들기'}
+            </button>
+            {editing && (
+              <button
+                type="button"
+                id="category-delete"
+                className={styles.dangerOutline}
+                onClick={() => {
+                  setMessage('')
+                  setConfirmingDelete(true)
+                }}
+                disabled={busy}
+              >
+                삭제
+              </button>
+            )}
+          </div>
+        )}
       </form>
     </section>
   )
