@@ -433,11 +433,13 @@ erDiagram
 | amount | 금액 | ✓ | 0보다 크다 |
 | depositor_name | 문자열 | | 입금자명(예약자와 다를 수 있다) |
 | paid_at | 일시 | ✓ | 실제 입금 일시 |
+| request_id | UUID | | A-32 등록 재시도 키. 기존 행은 비워 둔다. 같은 예약에서 같은 키는 한 번만 사용하고 정정한 행에도 키를 남긴다 |
 | recorded_by | FK → ADMIN_USER | | 입금을 확인한 관리자. 결제대행 자동 기록(P2)이면 비운다 |
 | memo | 문자열 | | |
 | pg_tid | 문자열 | | 결제대행 거래번호(P2) |
 | voided_at, voided_by, void_reason | 일시, FK, 문자열 | | **정정**. 잘못 넣은 입금은 지우지 않고 이 칸을 채운다 |
 
+- [17_reservation_payment_table.sql](../db/17_reservation_payment_table.sql)에서 표를 만들고, [18_reservation_payment_request_id.sql](../db/18_reservation_payment_request_id.sql)에서 예약별 키 유일 제약 `UNIQUE (reservation_id, request_id)`를 더한다. 기존 키 없는 입금은 그대로 두며 A-32에서는 새 등록의 키를 필수로 받는다. 예약별 입금 이력은 `paid_at`·`id` 내림차순 색인을 사용한다.
 - 예약 한 건에 여러 행. 정정된 행(`voided_at`이 있는 행)은 합계·결제상태·고객 응답에서 뺀다.
 - `EXTRA`는 총액(`total_amount`)에 들지 않으므로 결제상태와 잔금 계산에서 뺀다(user-flow.md 4.2, reservation.md 1.5.1).
 
