@@ -31,6 +31,7 @@
 | [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 서버 |
 | [`POST /api/admin/departures`](#a-21-출발일-등록--post-apiadmindepartures) | A-21 | 서버 |
 | [`PUT /api/admin/departures/{id}`](#a-21-출발일-수정--put-apiadmindeparturesid) | A-21 | 서버 |
+| [`POST /api/admin/departures/bulk`](#a-22-출발일-일괄-등록--post-apiadmindeparturesbulk) | A-22 | 명세 [제안] |
 
 관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
 
@@ -1632,3 +1633,79 @@
 | 와이어프레임(A-21)은 「가는 편」·「오는 편」을 따로 받지만 표([erd.md](../erd.md) 3.5)는 `flight_info` 한 칸이다. 이 명세는 한 칸(자유 글)으로 두었다. 칸을 나눌지 | DB 담당 · 첫 회의 |
 | 예약이 있는 출발건의 출발일·귀국일을 고칠 수 있는지 | 예약 담당(wishufeelthesame·jbjsw0716) |
 | 출발일이 지난 출발건의 칸 값을 `DEPARTED`로 바꿀지 | [erd.md](../erd.md) 3.5 [미확정] |
+
+### A-22 출발일 일괄 등록 — `POST /api/admin/departures/bulk`
+
+| 화면 | A-22 (출발일 일괄 등록) |
+|---|---|
+| 권한 | 관리자 |
+| 상태 | 명세 [제안] |
+
+**하는 일·업무 규칙**
+- 상품 하나에 출발건 여럿과 그 연령별 가격을 한꺼번에 만든다. 매일·매주 출발하는 상품을 한 시즌씩 넣는 데 쓴다. 성수기·비수기는 기간을 나눠 따로 등록한다(1장).
+- **줄은 화면이 만든다.** 화면이 기간(시작일~종료일)과 요일로 날짜를 뽑고, 공통 값(인원·가격·교통·마감일시)을 줄마다 채워 미리 보기로 보인다. 관리자는 줄마다 고치거나 뺀 뒤 등록한다. 서버는 받은 줄을 그대로 만든다.
+  - 귀국일은 화면이 상품의 `days`로 채운다(출발일 + `days` − 1). 상품의 `days`·기본 인원은 [상품 편집 조회](#a-11-상품-편집-조회--get-apiadminproductsid)로 읽는다.
+  - 같은 상품에 이미 출발건이 있는 날짜는 미리 보기에 표시하고 처음부터 뺀 채로 둔다. 화면은 기간의 달마다 [출발일 목록](#a-20-출발일-목록--get-apiadmindepartures)으로 읽는다. 서버는 같은 날 출발건을 막지 않는다(같은 날 항공편이 다른 출발건이 있을 수 있다 — [erd.md](../erd.md) 3.5).
+- 줄 하나하나는 [A-21 등록](#a-21-출발일-등록--post-apiadmindepartures)과 같은 규칙을 따른다: 입력 검사, `bookingDeadline`을 비우면 출발일 3일 전 23:59:59(한국 시간), `reservedPax`는 0.
+- **첫 상태**: `openNow`가 거짓(기본)이면 모두 `READY`(준비중), 참이면 모두 `OPEN`(모객중)으로 만든다. 참은 등록한 뒤 줄마다 「모객 시작」을 누르는 것과 같다([user-flow.md](../user-flow.md) 4.3). 미리 보기가 열기 전 확인을 대신한다. 화면의 「바로 모객 시작」 체크는 기본으로 꺼 둔다.
+- **모두 만들거나 하나도 만들지 않는다.** 한 트랜잭션에 저장하고, 줄 하나라도 검사에 걸리면 아무것도 저장하지 않는다.
+- 한 번에 1줄부터 366줄까지(1년 매일 출발) 받는다 [가정].
+
+**요청** (본문): `AdminDepartureBulkRequest`
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `productId` | 정수 | ✓ | 상품 `id`. 모든 줄에 같다 |
+| `openNow` | 참/거짓 | | 참이면 모객중으로 만든다. 비우면 거짓 |
+| `departures` | 목록 | ✓ | 만들 출발건. 1–366줄 |
+| `departures[]` | | | [A-21 등록](#a-21-출발일-등록--post-apiadmindepartures)의 `AdminDepartureSaveRequest`에서 `productId`를 뺀 모양 |
+
+```json
+{
+  "productId": 2,
+  "openNow": false,
+  "departures": [
+    {
+      "departureCode": null,
+      "departureDate": "2027-01-02",
+      "returnDate": "2027-01-02",
+      "startTime": null,
+      "departurePlace": "전곡항 마리나",
+      "flightInfo": null,
+      "minPax": 2,
+      "maxPax": 12,
+      "bookingDeadline": null,
+      "adminNote": null,
+      "prices": [{ "ageType": "ADULT", "price": 65000, "listPrice": null, "ageRuleText": "만 12세 이상" }]
+    },
+    {
+      "departureCode": null,
+      "departureDate": "2027-01-03",
+      "returnDate": "2027-01-03",
+      "startTime": null,
+      "departurePlace": "전곡항 마리나",
+      "flightInfo": null,
+      "minPax": 2,
+      "maxPax": 12,
+      "bookingDeadline": null,
+      "adminNote": null,
+      "prices": [{ "ageType": "ADULT", "price": 65000, "listPrice": null, "ageRuleText": "만 12세 이상" }]
+    }
+  ]
+}
+```
+
+**응답 `data`**: 만든 출발건 `id`를 보낸 줄 순서대로
+
+```json
+{ "ids": [306, 307] }
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 입력 검사에 걸렸다. 칸 이름은 `departures[3].departureDate`·`departures[3].prices[0].price` 모양이라 미리 보기의 그 줄·칸 옆에 이유를 보인다. 줄 수가 범위를 벗어나면 `departures` |
+| 404 | `PRODUCT_NOT_FOUND` | 상품이 없다 |
+
+[미확정] 목록(A-20)에서 여러 출발건을 골라 한 번에 모객 시작하는 기능은 두지 않는다. 일괄 등록의 `openNow`로 부족하면 회의에서 정한다.
