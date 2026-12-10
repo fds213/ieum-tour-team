@@ -1076,6 +1076,20 @@ export function reorderAdminCategoriesMock(request) {
   return adminCategoriesMock()
 }
 
+/** DELETE /api/admin/categories/{id} — 하위도 상품도 없는 카테고리만 지운다(상품은 판매상태·노출과 상관없이 센다). */
+export function deleteAdminCategoryMock(id) {
+  const category = findCategory(id)
+  if (CATEGORIES.some((c) => c.parentId === category.id)) {
+    throw new ApiError(409, 'CATEGORY_IN_USE', '하위 카테고리가 있어 지울 수 없습니다. 하위를 먼저 옮기거나 지우고, 감추려면 숨기기를 쓰세요.')
+  }
+  if (PRODUCTS.some((product) => product.categoryId === category.id)) {
+    throw new ApiError(409, 'CATEGORY_IN_USE', '이 카테고리에 상품이 있어 지울 수 없습니다. 감추려면 숨기기를 쓰세요.')
+  }
+  CATEGORIES.splice(CATEGORIES.indexOf(category), 1)
+  storeCategories()
+  return null
+}
+
 const BASIC_FIELDS = [
   'productCode', 'name', 'summary', 'categoryId', 'productType', 'regionType', 'countryRegion',
   'nights', 'days', 'defaultMinPax', 'defaultMaxPax', 'depositType', 'depositAmount', 'depositRate',

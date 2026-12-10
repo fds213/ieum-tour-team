@@ -4,6 +4,7 @@ import {
   adminProductListMock,
   categoriesMock,
   createAdminCategoryMock,
+  deleteAdminCategoryMock,
   reorderAdminCategoriesMock,
   updateAdminCategoryMock,
   createAdminProductMock,
@@ -169,8 +170,9 @@ export function getAdminCategories() {
   return api.get('/api/admin/categories')
 }
 
-/** A-16 없는 카테고리 오류 코드(404). */
+/** A-16 없는 카테고리(404) · 하위나 상품이 있어 지울 수 없는 카테고리(409)의 오류 코드 */
 export const CATEGORY_NOT_FOUND = 'CATEGORY_NOT_FOUND'
+export const CATEGORY_IN_USE = 'CATEGORY_IN_USE'
 
 /**
  * A-16 카테고리 등록. 같은 단계의 맨 뒤에 붙는다. 명세: docs/api/product.md 「A-16 카테고리 등록」.
@@ -200,4 +202,13 @@ export function updateAdminCategory(id, request) {
 export function reorderAdminCategories(request) {
   if (isMocked('admin/categories')) return mockResponse(() => reorderAdminCategoriesMock(request))
   return api.patch('/api/admin/categories/order', request)
+}
+
+/**
+ * A-16 카테고리 삭제. 하위도 상품도 없는 카테고리만 지운다. 응답 data 는 null.
+ * 하위나 상품이 있으면 ApiError(409, CATEGORY_IN_USE), 없으면 ApiError(404, CATEGORY_NOT_FOUND).
+ */
+export function deleteAdminCategory(id) {
+  if (isMocked('admin/categories')) return mockResponse(() => deleteAdminCategoryMock(id))
+  return api.delete(`/api/admin/categories/${id}`)
 }
