@@ -51,7 +51,7 @@ public class ReservationAccessStore {
 
     public enum LookupStatus { SUCCESS, FAILED, LIMITED }
 
-    // 예약번호별로 시도 횟수를 세고, 통과한 요청만 폰번 확인
+    // 예약번호별로 시도 횟수를 세고, 통과한 요청만 폰번 확인. 정리한 예약번호(빈칸 제거·대문자)를 받는다
     public LookupResult lookup(String reservationNo, Supplier<Optional<Long>> phoneCheck) {
         if (!attempts.containsKey(reservationNo) && attempts.size() >= MAX_ATTEMPT_RECORDS) {
             cleanUp();
