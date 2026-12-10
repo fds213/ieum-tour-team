@@ -55,26 +55,21 @@ public class ProductDraft {
 
     @Column(name = "nights")
     private Integer nights;
-
     @Column(name = "days")
     private Integer days;
 
     @Column(name = "default_min_pax")
     private Integer defaultMinPax;
-
     @Column(name = "default_max_pax")
     private Integer defaultMaxPax;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "deposit_type")
     private DepositType depositType;
-
     @Column(name = "deposit_amount")
     private Long depositAmount;
-
     @Column(name = "deposit_rate")
     private Integer depositRate;
-
     @Column(name = "balance_due_days")
     private Integer balanceDueDays;
 
@@ -93,13 +88,11 @@ public class ProductDraft {
 
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
-
     @Column(name = "updated_at")
     private Instant updatedAt;
 
     @Column(name = "created_by", updatable = false)
     private Long createdBy;
-
     @Column(name = "updated_by")
     private Long updatedBy;
 

@@ -17,9 +17,7 @@ import com.ieumtour.product.repository.ProductDraftRepository;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,19 +27,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AdminProductDraftService {
 
-    private static final Sort RECENT_FIRST = Sort.by(Sort.Direction.DESC, "updatedAt", "id");
-
     private final ProductDraftRepository draftRepository;
     private final CategoryRepository categoryRepository;
     private final Clock clock;
 
     /** 등록 전 임시저장만 고정된 최신 저장 순서로 읽는다. */
     public Page<AdminProductDraftListItem> list(Pageable pageable) {
-        PageRequest sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), RECENT_FIRST);
-        return draftRepository.findByProductIdIsNull(sorted).map(draft -> new AdminProductDraftListItem(
-                draft.getId(), draft.getProductCode(), draft.getName(),
-                draft.getCategory() == null ? null : draft.getCategory().path(),
-                KoreaTime.toApi(draft.getUpdatedAt())));
+        return draftRepository.findByProductIdIsNullOrderByUpdatedAtDescIdDesc(pageable)
+                .map(draft -> new AdminProductDraftListItem(
+                        draft.getId(), draft.getProductCode(), draft.getName(),
+                        draft.getCategory() == null ? null : draft.getCategory().path(),
+                        KoreaTime.toApi(draft.getUpdatedAt())));
     }
 
     /** 등록 여부와 상관없이 보관한 폼과 연결된 상품 번호를 읽는다. */
