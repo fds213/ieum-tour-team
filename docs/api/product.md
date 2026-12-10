@@ -31,6 +31,7 @@
 | [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 서버 |
 | [`POST /api/admin/departures`](#a-21-출발일-등록--post-apiadmindepartures) | A-21 | 서버 |
 | [`PUT /api/admin/departures/{id}`](#a-21-출발일-수정--put-apiadmindeparturesid) | A-21 | 서버 |
+| [`POST /api/admin/departures/{id}/cancel`](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel) | A-24 | 명세 [제안] |
 
 관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
 
@@ -1401,7 +1402,7 @@
 | 상태 | 서버 |
 
 **하는 일·업무 규칙**
-- 출발건상태를 [user-flow.md](../user-flow.md) 4.3이 허용한 방향으로만 바꾼다. 상태를 바꾸는 곳은 이 API 하나다.
+- 출발건상태를 [user-flow.md](../user-flow.md) 4.3이 허용한 방향으로만 바꾼다. 모객 시작·출발확정·마감·다시 열기는 이 API에서, 행사취소는 A-24에서 처리한다.
 - 이 API로 바꿀 수 있는 것:
 
 | 지금 | 바꿀 수 있는 상태 | 화면 단추 |
@@ -1476,7 +1477,7 @@
 | `remainingPax` | 정수? | 인원 제한 없음이면 `null` |
 | `bookable` | 참/거짓 | |
 | `bookingDeadline` | 날짜+시각? | |
-| `status` | 코드 | 수정 양식에서는 보이기만 한다. 바꾸는 것은 [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus) |
+| `status` | 코드 | 수정 양식에서는 보이기만 한다. 바꾸는 것은 [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)(행사취소는 [A-24](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel)) |
 | `adminNote` | 문자열? | 내부 메모. 고객 API에는 보내지 않는다 |
 | `prices` | 목록 | 연령별 가격. `ADULT`·`CHILD`·`INFANT` 순. C-04 가격 모양(`ageType`·`price`·`ageRuleText`)에 `listPrice`(정가, 없으면 `null`)를 더한다 |
 | `createdAt` | 날짜+시각 | |
@@ -1604,7 +1605,7 @@
 
 **하는 일·업무 규칙**
 - 등록 양식 전체를 통째로 고친다. 연령별 가격도 보낸 목록으로 통째로 바꾼다(빠진 연령의 가격은 지운다).
-- 본문은 등록과 같은 `AdminDepartureSaveRequest`이되, **`productId`는 받지 않는다**(보내면 무시한다). 출발건을 다른 상품으로 옮기지 않는다 [가정]. 상태는 수정 양식에서 보이기만 하고, [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)로만 바꾼다.
+- 본문은 등록과 같은 `AdminDepartureSaveRequest`이되, **`productId`는 받지 않는다**(보내면 무시한다). 출발건을 다른 상품으로 옮기지 않는다 [가정]. 상태는 수정 양식에서 보이기만 하고, [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)로 바꾼다(행사취소는 [A-24](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel)).
 - 입력 검사는 등록과 같다.
 - 정원은 **줄일 때만** 예약 인원과 견준다: 새 `maxPax`가 지금 `maxPax`보다 작고 `reservedPax`보다도 작으면 `409 DEPARTURE_MAX_PAX_TOO_SMALL`. 비어 있던(인원 제한 없음) `maxPax`에 숫자를 넣는 것도 줄이는 것으로 보고, `maxPax`를 비우는 것은 줄이는 것이 아니다(#110). 관리자가 정원을 넘겨 받은 출발건(#91)도 정원을 그대로 두거나 늘리는 수정은 된다. 정원이 찬 출발건을 다시 열려면 정원을 늘린다([user-flow.md](../user-flow.md) 4.3).
 - 마감일시를 비워 보내면 등록과 같은 기본값(출발일 3일 전 23:59:59)으로 채운다 [가정].
@@ -1632,3 +1633,49 @@
 | 와이어프레임(A-21)은 「가는 편」·「오는 편」을 따로 받지만 표([erd.md](../erd.md) 3.5)는 `flight_info` 한 칸이다. 이 명세는 한 칸(자유 글)으로 두었다. 칸을 나눌지 | DB 담당 · 첫 회의 |
 | 예약이 있는 출발건의 출발일·귀국일을 고칠 수 있는지 | 예약 담당(wishufeelthesame·jbjsw0716) |
 | 출발일이 지난 출발건의 칸 값을 `DEPARTED`로 바꿀지 | [erd.md](../erd.md) 3.5 [미확정] |
+
+### A-24 출발건 행사취소 — `POST /api/admin/departures/{id}/cancel`
+
+**명세 [제안]** · `POST /api/admin/departures/{id}/cancel`. 관리자 세션과 공통 CSRF 머리글을 쓴다. 관리자 출발건 상세에서 사유와 영향을 확인한 뒤 한 번 호출한다. A-20의 일반 상태 변경과 구분한다.
+
+| 필수 입력 | 뜻 |
+|---|---|
+| `id` (경로) | 취소할 출발건 ID |
+| `fromStatus` | 화면에서 본 출발건 상태. `READY`·`OPEN`·`GUARANTEED`·`CLOSED` 중 하나. 서버의 지금 상태와 다르면 409 |
+| `reasonType` | 인원 미달 `MIN_PAX_NOT_MET` 또는 여행사 사정 `AGENCY`. 환불 기록의 사유 코드와 같다 |
+| `confirmationDate` | 담당자가 화면에서 보고 직접 입력한 출발일(`YYYY-MM-DD`). 서버가 잠금 조회한 출발일과 비교한다 |
+
+```json
+{ "fromStatus": "OPEN", "reasonType": "MIN_PAX_NOT_MET", "confirmationDate": "2026-12-22" }
+```
+
+**처리 흐름**
+
+1. 상품 Service가 트랜잭션을 열고 A-20과 같은 잠금 조회로 출발건을 읽는다. 현재 상태가 `fromStatus`와 다르거나 이미 행사취소됐거나 출발일이 한국 날짜로 오늘보다 앞이면 `409 DEPARTURE_INVALID_STATUS`다. 출발 당일은 행사취소할 수 있다.
+2. 위 검사를 통과하면 `confirmationDate`를 잠금 조회한 출발일과 비교한다. 날짜가 다르면 `400 INVALID_INPUT`을 반환하고 취소를 멈춘다. 두 날짜가 같으면 출발건을 행사취소로 바꾸고, 예약 담당의 일괄 취소 메서드에 출발건 ID·사유·세션의 관리자 ID를 넘긴다.
+3. 예약 담당은 소속 예약을 잠근 뒤 상태를 확인한다. 취소할 수 있는 출발건(당일 포함)에 여행완료 예약이 하나라도 있으면 출발건 변경을 포함해 트랜잭션 전체를 되돌리고 `409 DEPARTURE_INVALID_STATUS`를 반환한다. 예약접수·예약확정·취소요청인 소속 예약은 취소완료로 바꾸고 각각 이력을 남긴다. 이미 취소완료·예약불가인 예약은 그대로 둔다. 이번에 취소한 예약이 잡고 있던 좌석만 예약 쪽에서 `DepartureSeatService.releaseSeats`로 한 번 반환한다. 확보 좌석 수(`reservedPax`)는 실제 반환한 만큼만 줄인다.
+4. 이번에 취소한 예약마다 예약 행을 잠근 상태에서 정정되지 않은 입금(일반 입금과 추가요금)을 합산한다. 수수료는 0원이다. 합계가 양수이면 환불 담당의 메서드가 그 금액으로 환불 대기 한 건을 만들고 ID를 반환한다. 호출한 예약 쪽에서 결제상태와 이력을 갱신한다. 합계가 0원이면 환불 건을 만들지 않는다. 실제 이체·완료 기록은 A-35에서 한다. 이번 명세의 환불액은 유효 입금 전액이며, 여행사 배상은 이번 명세 범위에서 제외한다.
+5. 출발건·예약·좌석·환불·이력 중 하나라도 저장에 실패하면 전체를 되돌린다. 동시에 들어온 예약 신청과 행사취소는 같은 출발건 잠금 아래 현재 상태를 다시 확인한다. 취소 뒤 들어온 신청은 거절하며, 먼저 신청이 끝났다면 그 예약도 이번 취소에 포함한다. [제안] 직접 취소·거절과 같은 출발건 → 예약 순서를 쓰고 소속 예약은 ID 순으로 잠근다. 입금·정정은 같은 예약 잠금으로 앞뒤를 구분한다. 중복 호출은 이미 취소된 상태에서 409로 끝낸다.
+
+**응답과 확인 예시**
+
+성공하면 200과 `AdminDepartureCancelResult`를 반환한다.
+
+- `cancelledReservationCount`는 이번 요청에서 취소완료로 바뀐 예약 수다.
+- `pendingRefundCount`는 이번 요청에서 새로 저장한 양수 환불 대기 건수다.
+
+취소 대상 예약 두 건 중 한 건이 미입금이고 다른 한 건은 추가요금 5,000원만 냈다면, 두 건 모두 취소하고 두 번째 예약에만 5,000원 환불 대기 한 건을 만든다.
+
+```json
+{ "id": 302, "status": "CANCELLED", "cancelledReservationCount": 2, "pendingRefundCount": 1 }
+```
+
+소속 예약이 하나도 없으면 출발건만 취소하고 두 건수는 모두 0이다.
+
+| 오류 | 화면에서 할 일 |
+|---|---|
+| `400 INVALID_INPUT` | 필수값 누락·형식 오류·허용하지 않는 코드의 이유를 표시한다. 입력한 날짜와 잠금 조회한 출발일이 달라도 서버는 이 코드를 반환하고 `error.fieldErrors`에 칸 이름 `confirmationDate`를 담는다. 화면은 이 칸의 오류이면 형식 오류와 날짜 불일치 모두 최신 출발건 상세를 다시 불러와 출발일을 다시 입력받는다 |
+| `404 DEPARTURE_NOT_FOUND` | 출발건 목록을 다시 연다 |
+| `409 DEPARTURE_INVALID_STATUS` | 화면을 연 뒤 상태가 바뀌었거나 이미 행사취소됐거나 한국 날짜로 출발일이 어제 또는 그 이전이면 출발건 상세를 다시 읽는다. 여행완료 예약이 섞인 경우(출발 당일 포함)에도 같은 코드를 쓴다. 이때 서버는 “여행완료 예약이 있어 행사취소할 수 없습니다. 출발건 상세에서 예약 목록을 확인해 주세요.”라는 문장을 보내고, 화면은 이 문장을 표시한 뒤 상세를 다시 읽는다 |
+
+일괄 취소 메서드의 이름·반환값과 잠금 순서는 상품·예약·환불 담당이 [행사취소 메서드 이슈 #253](https://github.com/fds213/ieum-tour-team/issues/253)에서 맞춘다. 고객 연락은 별도 업무이며 알림 자동 발송은 P2다. [행사취소 화면](../ui/admin.md) · [취소 처리 흐름](../user-flow.md) · [좌석·환불 표 설계](../erd.md)
