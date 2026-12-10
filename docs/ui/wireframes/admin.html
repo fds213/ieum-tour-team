@@ -551,21 +551,24 @@ td.n,th.n{text-align:right}
 
 <!-- ───────────── A-35 취소·환불 처리 ───────────── -->
 <section class="screen" id="A-35" data-menu="취소·환불" data-title="취소·환불">
-  <div class="tabs" data-n="1"><span class="on">취소 요청 (1)</span><span>환불 대기 (1)</span><span>환불 완료</span></div>
-  <div class="card" data-n="2" style="width:860px">
+  <div class="tabs" data-n="1"><span class="on">환불 대기 (1)</span><span>환불 완료</span></div>
+  <div class="card" style="width:640px">
     <table>
-      <tr><th>접수 시각 ↑</th><th>예약번호</th><th>상품 · 출발일</th><th>예약자</th><th class="n">받은 돈</th><th>사유</th></tr>
-      <tr style="background:#f3f4f6"><td>11.25 09:12</td><td>IE-261123-B8C9DE</td><td>설악산 눈꽃 1박 2일 · 12.02</td><td>최산</td><td class="n">438,000</td><td>개인 사정</td></tr>
+      <tr><th>예약번호</th><th>사유</th><th class="n">받은 돈</th><th class="n">수수료</th><th class="n">환불액</th></tr>
+      <tr style="background:#f3f4f6"><td>IE-261123-B8C9DE</td><td>고객 사정</td><td class="n">35,000원</td><td class="n">5,000원</td><td class="n">30,000원</td></tr>
     </table>
   </div>
   <div class="drawer">
-    <h2>환불 처리 — IE-261123-B8C9DE</h2>
-    <div class="dl" data-n="3"><dt>취소 요청 접수</dt><dd>11.25 (화) 09:12 — 출발 7일 전</dd><dt>받은 돈</dt><dd>438,000원</dd><dt>사유</dt><dd>고객 사정</dd></div>
-    <div class="card" data-n="4" style="padding:10px 14px"><div class="muted">취소·환불 규정 (참고)</div><div style="font-size:13px">• 여행 시작 5일 전까지 알리면 전액 환불 • 2일 전까지 10% 공제 …</div></div>
-    <div class="row" data-n="5"><div class="f"><label class="req">취소 수수료</label><div class="in val" style="width:150px">0</div></div><div class="f"><label>배상액 [조건부]</label><div class="in" style="width:120px">여행사 사정일 때</div></div><div class="f"><label>환불액 (자동)</label><div class="in val" style="width:150px">438,000</div></div></div>
-    <div class="row" data-n="6"><div class="f"><label class="req">은행</label><div class="in val" style="width:120px">국민</div></div><div class="f"><label class="req">계좌</label><div class="in val" style="width:180px">000000-00-000000</div></div><div class="f"><label class="req">예금주</label><div class="in val" style="width:100px">최산</div></div></div>
-    <div class="muted">환불 계좌는 환불이 끝나면 가린다.</div>
-    <div class="btns" data-n="7"><span class="btn">취소 확정 (환불 대기)</span><span class="btn p">환불 완료 처리</span></div>
+    <h2>이체 확인 · IE-261123-B8C9DE</h2>
+    <div class="dl" data-n="5" style="padding:8px 12px"><dt>받은 돈</dt><dd>35,000원</dd><dt>취소 수수료</dt><dd>5,000원</dd><dt>이체할 환불액</dt><dd><b>30,000원</b></dd></div>
+    <div class="note">지정된 담당자 한 명이 이체합니다. 인계하거나 완료 응답을 받지 못했으면 은행 거래내역과 환불 목록을 먼저 대조해 주세요. 확인 전에는 다시 송금하거나 재배정하지 마세요.</div>
+    <div class="col" data-n="6" style="padding:8px 12px">
+      <b>송금 직전에 확인할 계좌</b>
+      <div class="row"><div class="f"><label class="req">은행</label><div class="in">은행명</div></div><div class="f"><label class="req">예금주</label><div class="in">예금주명</div></div></div>
+      <div class="f"><label class="req">계좌번호</label><div class="in">숫자 6–20자</div></div>
+      <div class="muted">완료 기록에는 가린 값만 남습니다.</div>
+    </div>
+    <div class="btns" data-n="7"><span class="btn p">이체 완료 기록</span></div>
   </div>
 </section>
 

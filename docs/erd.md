@@ -451,7 +451,7 @@ erDiagram
 | cancel_fee | 금액 | ✓ | 취소 수수료. 관리자가 넣는다(규정은 참고로 보여 준다) |
 | compensation_amount | 금액 | | 여행사 사정 취소의 배상액 [조건부] |
 | refund_amount | 금액 | ✓ | = `paid_total` − `cancel_fee` + `compensation_amount` |
-| refund_bank, refund_account, refund_holder | 문자열 | | **환불할 때만 받고, 끝나면 가린다**(5.4) |
+| refund_bank, refund_account, refund_holder | 문자열 | | [제안] 대기 등록 때는 비워 둔다. 송금 직전에 확인한 계좌 정보는 완료 시 가린 값만 저장한다(5.4) |
 | status | 코드 | ✓ | `PENDING` / `DONE` |
 | refunded_at | 일시 | | |
 | processed_by | FK → ADMIN_USER | | |
@@ -697,7 +697,7 @@ erDiagram
 
 ### 5.4 개인정보 보호
 - 받는 개인정보: 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌. **여권번호 같은 고유식별정보는 받지 않는다.**
-- 암호화 후보: 환불계좌번호(환불이 끝나면 가린다). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
+- [제안] 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다. 다른 담당자에게 원문 인계가 필요하면 저장·열람 방식을 별도로 정한다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
 - 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록).
 
 ### 5.5 비회원 예약 조회
