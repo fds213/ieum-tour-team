@@ -7,6 +7,7 @@ import com.ieumtour.reservation.entity.ReservationTraveler;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -47,5 +48,16 @@ public class ReservationRepository {
     /** 상태 이력을 현재 트랜잭션에 저장한다. */
     public void saveHistory(ReservationStatusHistory history) {
         entityManager.persist(history);
+    }
+
+    /** 예약번호와 예약자 휴대폰이 모두 맞는 예약의 ID를 읽는다(C-12). */
+    public Optional<Long> findIdByBooker(String reservationNo, String bookerPhone) {
+        return Optional.ofNullable(entityManager.createQuery("""
+                        select r.id from Reservation r
+                        where r.reservationNo = :reservationNo and r.bookerPhone = :bookerPhone
+                        """, Long.class)
+                .setParameter("reservationNo", reservationNo)
+                .setParameter("bookerPhone", bookerPhone)
+                .getSingleResultOrNull());
     }
 }
