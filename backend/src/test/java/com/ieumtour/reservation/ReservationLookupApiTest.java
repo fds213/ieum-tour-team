@@ -118,6 +118,8 @@ class ReservationLookupApiTest {
             "'', 010-1234-5678, reservationNo",
             "IE-261201_ABCDEF, 010-1234-5678, reservationNo",
             "IE-261201-ABCDEFG, 010-1234-5678, reservationNo",
+            "IE-, 010-1234-5678, reservationNo",
+            "IE-261201-ABCDE, 010-1234-5678, reservationNo",
             "IE-261201-ABCDEF, 011-1234-5678, bookerPhone",
             "IE-261201-ABCDEF, '', bookerPhone"
     })

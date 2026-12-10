@@ -2,6 +2,7 @@ package com.ieumtour.reservation.controller;
 
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.common.util.KoreaTime;
+import com.ieumtour.reservation.dto.ReservationAccess;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
 import com.ieumtour.reservation.dto.ReservationCreated;
 import com.ieumtour.reservation.dto.ReservationLookupRequest;
@@ -36,7 +37,7 @@ public class ReservationController {
 
     /** 비회원 예약 조회 확인(C-12). */
     @PostMapping("/api/reservations/lookup")
-    public ApiResponse<ReservationCreated> lookup(@Valid @RequestBody ReservationLookupRequest request) {
+    public ApiResponse<ReservationAccess> lookup(@Valid @RequestBody ReservationLookupRequest request) {
         return ApiResponse.ok(lookupService.lookup(request));
     }
 }
