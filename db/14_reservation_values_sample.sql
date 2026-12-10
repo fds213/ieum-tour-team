@@ -21,7 +21,7 @@ begin
       and d.id = d.product_id * 10000000 + to_char(d.departure_date, 'YYMMDD')::bigint * 10
       and d.status in ('OPEN', 'GUARANTEED')
       and not exists (select 1 from reservation r where r.departure_id = d.id)
-    order by abs(d.departure_date - (today_kst + 7)), d.id
+    order by (d.departure_date < today_kst + 4), abs(d.departure_date - (today_kst + 7)), d.id
     limit 1;
 
     -- 오래된 개발 DB에서도 신청·입금 기한이 출발 전이 되도록 한다.
