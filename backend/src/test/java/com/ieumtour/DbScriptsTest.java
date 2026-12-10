@@ -70,6 +70,11 @@ class DbScriptsTest {
                                 """))
                         .isEqualTo(12);
                 assertThat(count(statement, "select count(distinct terms_type) from terms")).isEqualTo(7);
+                // 15: 보이는 FAQ 셋·숨긴 FAQ 하나, 월이 있는 연혁 둘·없는 연혁 하나
+                assertThat(count(statement, "select count(*) from faq where visible")).isEqualTo(3);
+                assertThat(count(statement, "select count(*) from faq where not visible")).isEqualTo(1);
+                assertThat(count(statement, "select count(*) from company_history where month is not null")).isEqualTo(2);
+                assertThat(count(statement, "select count(*) from company_history where month is null")).isEqualTo(1);
                 assertThat(count(statement, CONFIGURED_BANK_FIELDS)).isEqualTo(3);
                 assertThat(count(
                                 statement,
@@ -128,6 +133,15 @@ class DbScriptsTest {
                         """, "23505");
                 assertRejected(statement, "insert into site_setting (setting_key) values ('company_name')", "23505");
                 assertRejected(statement, "update site_setting set updated_by = -1", "23503");
+                // 15: FAQ·연혁은 필수 칸이 비면 거절하고, 연혁의 월은 비우거나 1–12만 받는다
+                assertThat(count(statement, "select count(*) from faq")).isZero();
+                assertRejected(statement, "insert into faq (category, question, answer_html, display_order) values ('분류', '질문', '<p>답</p>', 1)", "23502");
+                assertRejected(statement, "insert into company_history (year, display_order) values (2026, 1)", "23502");
+                assertRejected(statement, "insert into company_history (year, month, content, display_order) values (2026, 0, '내용', 1)", "23514");
+                assertRejected(statement, "insert into company_history (year, month, content, display_order) values (2026, 13, '내용', 1)", "23514");
+                assertThat(statement.executeUpdate(
+                        "insert into company_history (year, month, content, display_order) values (2026, null, '내용', 1), (2026, 12, '내용', 2)"))
+                        .isEqualTo(2);
             }
         }
     }
