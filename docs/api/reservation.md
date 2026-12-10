@@ -769,13 +769,15 @@ A-31에서 받은 돈(`paidAmount`, 추가요금 포함)이 있는 예약을 직
 
 필수 입력은 화면이 읽은 예약상태 `fromStatus`, 목표 예약상태 `status`, 사유 유형 `reasonType`(직접 처리는 `CUSTOMER`·`AGENCY`·`ETC` [제안]), 사유 `reason`(공백을 지운 뒤 1–500자), 화면에서 본 입금액 `expectedPaidTotal`(양의 정수), 수수료 `cancelFee`(0 이상 정수)다. 필수값 누락이나 형식 오류는 `400 INVALID_INPUT`이다.
 
-환불 서비스가 트랜잭션을 열고 출발건 → 예약 순서로 잠근 뒤 다음 순서로 확인한다. 검증에 실패하면 아무 변경도 저장하지 않는다.
+환불 서비스가 트랜잭션을 열고 예약 ID로 `departure_id` 한 칸만 잠금 없이 조회한다. 상품의 `DepartureSeatService.lockDeparture(long departureId)`로 출발건을 먼저 잠근 뒤 예약 행을 잠가 최신 상태를 읽는다. [제안] `lockDeparture`는 호출한 트랜잭션 안에서만(`MANDATORY`) `findByIdForUpdate`로 출발건을 잠그며 반환값은 없다. 메서드 이름·인자·반환형은 [이슈 #253](https://github.com/fds213/ieum-tour-team/issues/253#issuecomment-7573888249)에서 확정한다.
+
+두 행을 잠근 뒤 다음 순서로 확인한다. 검증에 실패하면 아무 변경도 저장하지 않는다.
 
 1. 현재 예약상태가 `fromStatus`와 같고 전이가 가능한지 본다. 거절은 `REQUESTED → REJECTED`, 직접 취소는 `REQUESTED/CONFIRMED → CANCELLED`만 가능하다. 어긋나면 `409 RESERVATION_INVALID_STATUS`다. 이미 성공한 POST를 다시 보내도 여기서 멈춘다.
 2. 정정되지 않은 입금 전체(`EXTRA` 포함)를 합친 `paidTotal`이 `expectedPaidTotal`과 다르면 `409 REFUND_AMOUNT_CHANGED`다. 예를 들어 받은 돈 35,000원에 수수료 30,000원을 입력한 사이 입금이 20,000원으로 줄면 이 오류를 먼저 돌려준다. 화면은 예약 상세를 다시 읽어 바뀐 금액을 보여 주고 수수료를 다시 확인받는다. 입금이 모두 정정돼 0원이면 A-31로 돌아가 직접 취소·거절을 다시 확인받는다.
 3. 두 금액이 일치할 때만 실제 받은 돈을 기준으로 수수료 상한을 확인한다. `cancelFee > paidTotal`이면 `400 INVALID_INPUT`이다. [제안] 거절 또는 `AGENCY` 사유의 수수료가 0원이 아니어도 같은 오류다. 직접 취소·거절의 환불액은 받은 돈에서 수수료를 뺀 금액이다. A-24 행사취소의 환불액은 받은 돈 전액이다.
 
-검증을 마치면 같은 트랜잭션에서 `changeForRefund`로 예약상태를 바꾸고 좌석을 반환하며 예약상태 이력을 한 건 남긴다. 아래 두 경우 모두 성공은 200이고, `data.id`와 `data.status`는 환불 건을 가리킨다.
+검증을 마치면 같은 트랜잭션에서 예약의 `changeForRefund`가 허용된 전이인지 확인해 예약상태를 바꾸고, 상품의 `releaseSeats`로 좌석을 한 번 반환하며 예약상태 이력을 한 건 남긴다. 아래 두 경우 모두 성공은 200이고, `data.id`와 `data.status`는 환불 건을 가리킨다.
 
 | 환불액 | 저장하는 내용 | 응답 `data` 예시 |
 |---|---|---|
@@ -799,4 +801,4 @@ MVP에서는 이체 담당을 한 명으로 정한다. 지정된 담당자가 �
 - 같은 예약에 양수 대기가 남으면 결제상태는 `REFUND_PENDING`이다. 양수 환불이 한 건 이상이고 마지막 건까지 완료했을 때만 `REFUNDED`로 바꾸고 결제상태 이력을 남긴다.
 - 성공 예시는 `{"id":91,"status":"DONE","refundedAt":"2026-12-09T14:30:00+09:00","paymentStatus":"REFUNDED"}`다. 이미 완료한 건을 다시 누르면 409로 목록을 새로 읽는다.
 
-없는 예약·환불은 각각 `404 RESERVATION_NOT_FOUND`·`404 REFUND_NOT_FOUND`다. 잘못된 입력은 `400 INVALID_INPUT`이며 상태·금액 충돌은 위 순서대로 409를 반환한다. [화면 설계](../ui/admin.md#a-35-취소환불-처리) · [상태 전이](../user-flow.md#42-결제상태-reservationpayment_status) · [환불 표 설계](../erd.md#310-refund-mvp--환불-기록)
+없는 예약·환불은 각각 `404 RESERVATION_NOT_FOUND`·`404 REFUND_NOT_FOUND`다. 직접 취소·거절 POST에서 잠글 출발건이 없으면 `404 DEPARTURE_NOT_FOUND`다. 잘못된 입력은 `400 INVALID_INPUT`이며 상태·금액 충돌은 위 순서대로 409를 반환한다. [화면 설계](../ui/admin.md#a-35-취소환불-처리) · [상태 전이](../user-flow.md#42-결제상태-reservationpayment_status) · [환불 표 설계](../erd.md#310-refund-mvp--환불-기록)
