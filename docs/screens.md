@@ -13,7 +13,7 @@
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
 | C-01 | 메인 | 노출 상품 묶음과 묶음별 전체 보기, 국내여행·해외여행 카테고리 바로가기, 출발 임박/출발확정 상품, 공지·FAQ 요약, 상담 연락처. 체험은 「국내여행 › 체험」에서 찾는다 | GUEST | `GET /api/main` · PRODUCT_COLLECTION, PRODUCT_COLLECTION_ITEM, TRAVEL_PRODUCT, TRAVEL_DEPARTURE, NOTICE (P2: BANNER) | MVP |
-| C-02 | 상품 목록(카테고리) | 카테고리별 목록, 필터(지역·기간·출발월·출발건 상태), 정렬(추천·가격·출발일), 최저가 표시 | GUEST | `GET /api/products` · TRAVEL_PRODUCT, CATEGORY, DEPARTURE_PRICE | MVP |
+| C-02 | 상품 목록(카테고리) | 카테고리별·기획전 묶음별 목록(`categoryId`·`collectionId`), 필터(지역·기간·출발월·출발건 상태), 정렬(추천·가격·출발일), 최저가 표시 | GUEST | `GET /api/products` · `GET /api/collections`(묶음 이름) · TRAVEL_PRODUCT, CATEGORY, PRODUCT_COLLECTION, PRODUCT_COLLECTION_ITEM, DEPARTURE_PRICE | MVP |
 | C-03 | 검색 결과 | 키워드 검색(상품명·지역·코드) | GUEST | `GET /api/products?q=` | MVP (C-02와 같은 화면 재사용) |
 | C-04 | 상품 상세 | 요약(기간·출발지·예약금), 이미지, 탭(상품정보/일정/포함·불포함/유의사항/취소규정/후기), **출발일 달력**(일자별 가격 — 성수기·비수기 가격은 출발건마다 다른 가격으로 보인다), 출발건 리스트(항공·시작 시각·잔여석·상태 배지), 인원 선택, **예상 금액(총액·예약금)**, 예약하기. P2: 지도(미팅 장소·일정 경로) [가정] | GUEST | `GET /api/products/{id}` · `GET /api/products/{id}/departures?month=` · TRAVEL_PRODUCT, PRODUCT_IMAGE, PRODUCT_ITINERARY, TRAVEL_DEPARTURE, DEPARTURE_PRICE (조건부 PRODUCT_OPTION) | MVP |
 

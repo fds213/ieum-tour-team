@@ -6,7 +6,8 @@
 |---|---|---|
 | [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 명세 |
 | [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories) | C-50, C-01, C-02 | 서버 |
-| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 |
+| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 명세 |
+| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 (`collectionId`는 명세) |
 | [`GET /api/products/{id}`](#c-04-상품-상세--get-apiproductsid) | C-04 | 서버 |
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
@@ -198,15 +199,49 @@
 
 **오류**: 없음
 
-### C-02 상품 목록·검색 — `GET /api/products`
+### C-50 기획전 메뉴 — `GET /api/collections`
 
-| 화면 | C-02 (카테고리 목록), C-03 (검색 결과 — 같은 화면) |
+| 화면 | C-50 (머리글 기획전 메뉴), C-02 (묶음 이름) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 서버 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+- 관리자가 노출한(`visible=true`) 상품 묶음의 `id`와 `name`을 돌려준다. 보이는 상품이 없는 묶음도 포함한다.
+- 묶음의 노출순서(`display_order`) 오름차순으로 돌려준다. 순서가 같으면 묶음 `id` 오름차순으로 정렬한다.
+- 머리글은 [카테고리 메뉴](#c-50-카테고리-메뉴--get-apicategories)와 따로 불러온다. 불러오지 못하면 「기획전」 메뉴만 비운다.
+- 묶음 이름을 누르면 `/products?collectionId={id}`로 [상품 목록(C-02)](#c-02-상품-목록검색--get-apiproducts)을 연다.
+
+**요청**: 없음
+
+**응답 `data`**: 배열. 노출한 묶음이 없으면 `[]`.
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 상품 목록의 `collectionId`에 쓴다 |
+| `name` | 문자열 | 기획전 메뉴와 묶음 목록 제목에 쓴다 |
+
+```json
+[
+  { "id": 1, "name": "추천 상품" },
+  { "id": 2, "name": "가성비 상품" }
+]
+```
+
+**오류**: 화면이 따로 처리하는 것 없음.
+
+### C-02 상품 목록·검색 — `GET /api/products`
+
+| 화면 | C-02 (카테고리·기획전 묶음 목록), C-03 (검색 결과 — 같은 화면) |
+|---|---|
+| 권한 | 누구나 |
+| 상태 | 서버 (`collectionId`는 명세) |
 
 **하는 일·업무 규칙**
 - 보이는 상품을 조건에 맞춰 쪽을 나눠 돌려준다. 조건을 여러 개 보내면 모두 맞는 상품만.
+- `collectionId`를 보내면 해당 묶음에 속한 보이는 상품만 돌려준다. 지역·출발월 같은 다른 조건과 함께 쓸 수 있다.
+- 묶음이 숨김이거나 없거나 보이는 상품이 없으면 `200`과 빈 목록을 돌려준다(`data.content`는 `[]`, `data.page.totalElements`는 `0`).
+- 기획전에서 연 목록의 제목에는 [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections)에서 찾은 묶음 이름을 쓴다. 이름을 찾지 못하면 「기획전 상품」을 쓴다.
 - 지역 필터는 하위 카테고리로 한다(국내여행 › 제주). 카테고리가 지역 역할을 한다. [가정]
 - `month`·`departureStatus`·`soon=true`를 보내면 `minPrice`·`nextDepartureDate`·`guaranteed`도 **그 조건에 맞는 출발건으로** 계산한다. 예: `month=2027-01`이면 카드의 최저가와 출발일이 1월 출발건 기준이다.
 - `month`·`departureStatus`·`soon=true` 조건이 없으면 예약할 수 있는 출발건이 하나도 없는 상품도 목록에 나온다. 화면은 "출발일 준비 중"으로 보인다. 세 조건 중 하나라도 보내면 그 조건에 맞는 출발건이 있는 상품만 나온다.
@@ -216,6 +251,7 @@
 | 이름 | 형식 | 필수 | 설명 |
 |---|---|---|---|
 | `categoryId` | 정수 | | 이 카테고리와 그 하위 카테고리의 상품 |
+| `collectionId` | 정수 | | 이 묶음에 속한 상품 |
 | `productType` | 코드(`PACKAGE`·`FREE`·`ACTIVITY`) | | 기존 상품 유형으로 거른다. |
 | `soon` | 참/거짓 | | `true`이면 한국 오늘부터 30일 뒤까지(양 끝 포함) 예약 가능한 출발건으로 거른다. |
 | `q` | 문자열 | | 상품명·지역(`countryRegion`)·상품코드에 이 글자가 들어간 상품. 대소문자를 가리지 않는다. 앞뒤 빈칸은 지우고, 지운 뒤 비면 조건 없음 |
@@ -227,11 +263,12 @@
 
 | `sort` | 순서 |
 |---|---|
-| (보내지 않음) | 추천순: 노출순서 오름차순, 같으면 최근 등록 먼저 |
+| (보내지 않음, `collectionId` 없음) | 추천순: 상품 노출순서 오름차순, 같으면 최근 등록 먼저 |
+| (보내지 않음, `collectionId` 있음) | 추천순: 묶음 안 상품의 `display_order` 오름차순, 같으면 연결 행 `id` 오름차순 [가정] |
 | `minPrice,asc` / `minPrice,desc` | 최저가. 최저가가 `null`인 상품은 맨 뒤 |
 | `nextDepartureDate,asc` | 가장 가까운 출발일. `null`인 상품은 맨 뒤 |
 
-- 값이 같으면 추천순(노출순서 → 최근 등록 → `id`)으로 잇는다. 둘째 기준이 없으면 쪽을 넘길 때 같은 상품이 두 번 나오거나 빠질 수 있다.
+- 명시한 정렬의 값이 같으면 기존 상품 순서(상품 노출순서 → 최근 등록 → 상품 `id`)로 잇는다. 둘째 기준이 없으면 쪽을 넘길 때 같은 상품이 두 번 나오거나 빠질 수 있다.
 - 위 표에 없는 `sort`는 `400`이다.
 
 **응답 `data`**: `PagedModel<ProductListItem>`
