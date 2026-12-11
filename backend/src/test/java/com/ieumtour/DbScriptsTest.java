@@ -36,7 +36,7 @@ class DbScriptsTest {
             """;
 
     @Test
-    @DisplayName("db/ 스크립트가 예시까지 차례로 돌고 상품·관리자·약관·사이트 설정 데이터가 준비된다")
+    @DisplayName("db/ 스크립트가 예시까지 차례로 돌고 상품·관리자·약관·사이트 설정·예약 데이터가 준비된다")
     void allScriptsRun() throws SQLException {
         try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
                 new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
@@ -95,6 +95,29 @@ class DbScriptsTest {
                                 """))
                         .isEqualTo(12);
                 assertThat(count(statement, "select count(distinct terms_type) from terms")).isEqualTo(7);
+                // 15: 보이는 FAQ 셋·숨긴 FAQ 하나, 월이 있는 연혁 둘·없는 연혁 하나
+                assertThat(count(statement, "select count(*) from faq where visible")).isEqualTo(3);
+                assertThat(count(statement, "select count(*) from faq where not visible")).isEqualTo(1);
+                assertThat(count(statement, "select count(*) from company_history where month is not null")).isEqualTo(2);
+                assertThat(count(statement, "select count(*) from company_history where month is null")).isEqualTo(1);
+                // 관리자 목록에서 상태와 한국 신청일로 두 예시를 따로 찾을 수 있다.
+                assertThat(count(statement, """
+                        select count(*) from reservation requested
+                        join reservation confirmed on confirmed.status = 'CONFIRMED'
+                        where requested.status = 'REQUESTED'
+                          and requested.booker_email = 'request@example.invalid'
+                          and confirmed.booker_email = 'confirm@example.invalid'
+                          and (requested.requested_at at time zone 'Asia/Seoul')::date
+                            > (confirmed.requested_at at time zone 'Asia/Seoul')::date
+                        """)).isEqualTo(1);
+                assertThat(count(statement, """
+                        select count(*) from reservation r
+                        where r.booker_name in ('예시접수', '예시확정')
+                          and (select count(*) from reservation_traveler where reservation_id = r.id) = 1
+                          and (select count(*) from terms_agreement where reservation_id = r.id) = 3
+                          and exists (select 1 from reservation_status_history h
+                                      where h.reservation_id = r.id and h.to_value = r.status)
+                        """)).isEqualTo(2);
                 assertThat(count(statement, CONFIGURED_BANK_FIELDS)).isEqualTo(3);
                 assertThat(count(
                                 statement,
@@ -164,6 +187,7 @@ class DbScriptsTest {
             db.start();
             try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
                     Statement statement = connection.createStatement()) {
+                assertThat(count(statement, "select count(*) from reservation")).isZero();
                 assertThat(count(statement, "select count(*) from terms")).isZero();
                 assertThat(count(statement, "select count(*) from site_setting")).isZero();
                 ScriptUtils.executeSqlScript(connection,
@@ -201,8 +225,58 @@ class DbScriptsTest {
                         """, "23505");
                 assertRejected(statement, "insert into site_setting (setting_key) values ('company_name')", "23505");
                 assertRejected(statement, "update site_setting set updated_by = -1", "23503");
+                // 15: FAQ·연혁은 필수 칸이 비면 거절하고, 연혁의 월은 비우거나 1–12만 받는다
+                assertThat(count(statement, "select count(*) from faq")).isZero();
+                assertRejected(statement, "insert into faq (category, question, answer_html, display_order) values ('분류', '질문', '<p>답</p>', 1)", "23502");
+                assertRejected(statement, "insert into company_history (year, display_order) values (2026, 1)", "23502");
+                assertRejected(statement, "insert into company_history (year, month, content, display_order) values (2026, 0, '내용', 1)", "23514");
+                assertRejected(statement, "insert into company_history (year, month, content, display_order) values (2026, 13, '내용', 1)", "23514");
+                assertThat(statement.executeUpdate(
+                        "insert into company_history (year, month, content, display_order) values (2026, null, '내용', 1), (2026, 12, '내용', 2)"))
+                        .isEqualTo(2);
             }
         }
+    }
+
+    @Test
+    @DisplayName("입금 요청 키는 정정 후에도 예약 안에서 유일하다")
+    void paymentRequestKeyRemainsUniqueAfterVoid() throws SQLException {
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                long firstReservation = count(statement,
+                        "select id from reservation where booker_email = 'request@example.invalid'");
+                long otherReservation = count(statement,
+                        "select id from reservation where booker_email = 'confirm@example.invalid'");
+                String key = "268f9228-9349-4cbb-89ae-44fe9ab2422f";
+                String otherKey = "ffda1343-ff85-4dbf-a00a-bb3a9d71af0e";
+                String firstPayment = insertPayment(firstReservation, key);
+
+                long paymentId = count(statement, firstPayment + " returning id");
+                assertRejected(statement, firstPayment, "23505");
+
+                assertThat(statement.executeUpdate("""
+                        update payment
+                        set voided_at = now(),
+                            voided_by = (select id from admin_user where login_id = 'admin'),
+                            void_reason = '시험 정정'
+                        where id = %d
+                        """.formatted(paymentId))).isEqualTo(1);
+                assertRejected(statement, firstPayment, "23505");
+
+                assertThat(statement.executeUpdate(insertPayment(otherReservation, key))).isEqualTo(1);
+                assertThat(statement.executeUpdate(insertPayment(firstReservation, otherKey))).isEqualTo(1);
+            }
+        }
+    }
+
+    private static String insertPayment(long reservationId, String requestId) {
+        return """
+                insert into payment (reservation_id, payment_type, method, amount, paid_at, request_id)
+                values (%d, 'DEPOSIT', 'BANK_TRANSFER', 30000, now(), '%s')
+                """.formatted(reservationId, requestId);
     }
 
     private static void assertRejected(Statement statement, String sql, String sqlState) {
@@ -213,7 +287,7 @@ class DbScriptsTest {
     /** 숫자 하나를 돌려주는 SQL을 실행한다. */
     private static long count(Statement statement, String sql) throws SQLException {
         try (ResultSet resultSet = statement.executeQuery(sql)) {
-            resultSet.next();
+            assertThat(resultSet.next()).isTrue();
             return resultSet.getLong(1);
         }
     }

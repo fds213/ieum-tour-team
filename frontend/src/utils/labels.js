@@ -37,6 +37,14 @@ export const DEPARTURE_STATUS_LABEL = {
   CLOSED: '예약마감',
 }
 
+/** 관리자 화면(A-20·A-21)의 출발건 상태 — 고객에게 보이지 않는 상태까지 (user-flow.md 4.3) */
+export const ADMIN_DEPARTURE_STATUS_LABEL = {
+  READY: '준비중',
+  ...DEPARTURE_STATUS_LABEL,
+  CANCELLED: '행사취소',
+  DEPARTED: '출발완료',
+}
+
 /** 연령 구분 (erd.md DEPARTURE_PRICE.age_type) */
 export const AGE_TYPE_LABEL = {
   ADULT: '성인',
