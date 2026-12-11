@@ -103,6 +103,14 @@ public class Reservation extends BaseTimeEntity {
     @Column(name = "cancel_reason", length = 500)
     private String cancelReason;
 
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
+    public void updatePaymentStatus(PaymentStatus paymentStatus, long adminId) {
+        this.paymentStatus = paymentStatus;
+        this.updatedBy = adminId;
+    }
+
     /** 서버에서 검증한 웹 신청과 가격 스냅샷으로 처음 저장할 예약을 만든다. */
     public Reservation(ReservationSaveCommand command, Departure departure, Instant requestedAt) {
         this.reservationNo = command.reservationNo();
