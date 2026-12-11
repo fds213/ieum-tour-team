@@ -46,7 +46,6 @@ export class ApiError extends Error {
  */
 const MOCK_API_GROUPS = [
   // 콘텐츠(docs/api/content.md)
-  'faqs', // GET /api/faqs
   'company-histories', // GET /api/company-histories
   // 상품(docs/api/product.md) — 상품의 다른 API는 서버에 있고 이것만 없다
   'main', // GET /api/main — 메인(C-01) 묶음

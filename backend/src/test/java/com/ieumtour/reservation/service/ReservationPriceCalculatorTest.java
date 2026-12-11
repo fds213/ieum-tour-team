@@ -105,28 +105,24 @@ class ReservationPriceCalculatorTest {
     }
 
     @Test
-    @DisplayName("총액이 10의 17제곱 원이고 비율이 100%이면 총액이 예약금이다")
-    void calculateRateDepositWithinRangeDespiteLargeProduct() {
-        long price = 100_000_000_000_000_000L;
-
-        ReservationPriceResult result = calculator.calculate(
-                Map.of(AgeType.ADULT, price),
-                Map.of(AgeType.ADULT, 1), DepositType.RATE, null, 100
-        );
-
-        assertThat(result.totalAmount()).isEqualTo(price);
-        assertThat(result.depositAmount()).isEqualTo(price);
-    }
-
-    @Test
-    @DisplayName("큰 금액의 99% 예약금도 원 미만을 정확히 버린다")
+    @DisplayName("상한 바로 아래 총액의 99% 예약금은 원 미만을 버려 화면 계산(estimate.js)과 같다")
     void calculateLargeRateDepositTruncatesBelowWon() {
+        // estimate.js: Math.floor((99_999_999_999 * 99) / 100) == 98_999_999_999
         ReservationPriceResult result = calculator.calculate(
-                Map.of(AgeType.ADULT, 9_007_199_254_740_989L),
+                Map.of(AgeType.ADULT, 99_999_999_999L),
                 Map.of(AgeType.ADULT, 1), DepositType.RATE, null, 99
         );
 
-        assertThat(result.depositAmount()).isEqualTo(8_917_127_262_193_579L);
+        assertThat(result.depositAmount()).isEqualTo(98_999_999_999L);
+    }
+
+    @Test
+    @DisplayName("화면과 1원 어긋나던 금액(#104)은 총액 상한 밖이라 400(travelers) 예외가 난다")
+    void calculateReportedAmountOverLimitThrows400() {
+        assertInvalidTravelers(() -> calculator.calculate(
+                Map.of(AgeType.ADULT, 9_007_199_254_740_989L),
+                Map.of(AgeType.ADULT, 1), DepositType.RATE, null, 99
+        ));
     }
 
     @Test
@@ -178,6 +174,29 @@ class ReservationPriceCalculatorTest {
         assertThat(result.totalAmount()).isEqualTo(80_000L);
         assertThat(result.depositAmount()).isEqualTo(80_000L);
         assertThat(result.unitPrices()).containsExactly(Map.entry(AgeType.ADULT, 80_000L));
+    }
+
+    @Test
+    @DisplayName("예약 총액이 상한 1,000억 원과 같으면 계산하고, 비율 예약금은 원 아래를 버린다")
+    void calculateTotalAtLimit() {
+        ReservationPriceResult result = calculator.calculate(
+                Map.of(AgeType.ADULT, 100_000_000L, AgeType.CHILD, 99_999_999L, AgeType.INFANT, 1L),
+                Map.of(AgeType.ADULT, 999, AgeType.CHILD, 1, AgeType.INFANT, 1),
+                DepositType.RATE, null, 99
+        );
+
+        assertThat(result.totalAmount()).isEqualTo(100_000_000_000L);
+        assertThat(result.depositAmount()).isEqualTo(99_000_000_000L);
+    }
+
+    @Test
+    @DisplayName("연령별 금액을 합한 총액이 상한을 1원이라도 넘으면 400(travelers) 예외가 난다")
+    void calculateTotalOverLimitThrows400() {
+        assertInvalidTravelers(() -> calculator.calculate(
+                Map.of(AgeType.ADULT, 100_000_000L, AgeType.INFANT, 1L),
+                Map.of(AgeType.ADULT, 1000, AgeType.INFANT, 1),
+                DepositType.FIXED, 100_000L, null
+        ));
     }
 
     // 여행자 입력 오류의 코드와 필드 이름을 확인한다.

@@ -60,7 +60,7 @@ export function getNotice(id) {
 
 /**
  * FAQ(C-31). 관리자가 정한 순서대로. 화면이 분류(category)가 처음 나온 순서대로 묶는다.
- * 응답(Faq[]): id, category, question, answerHtml
+ * 응답(FaqResponse[]): id, category, question, answerHtml
  */
 export function getFaqs() {
   if (isMocked('faqs')) return mockResponse(() => faqsMock())

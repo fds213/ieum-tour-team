@@ -165,6 +165,47 @@ class DbScriptsTest {
         }
     }
 
+    @Test
+    @DisplayName("입금 요청 키는 정정 후에도 예약 안에서 유일하다")
+    void paymentRequestKeyRemainsUniqueAfterVoid() throws SQLException {
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                long firstReservation = count(statement,
+                        "select id from reservation where booker_email = 'request@example.invalid'");
+                long otherReservation = count(statement,
+                        "select id from reservation where booker_email = 'confirm@example.invalid'");
+                String key = "268f9228-9349-4cbb-89ae-44fe9ab2422f";
+                String otherKey = "ffda1343-ff85-4dbf-a00a-bb3a9d71af0e";
+                String firstPayment = insertPayment(firstReservation, key);
+
+                long paymentId = count(statement, firstPayment + " returning id");
+                assertRejected(statement, firstPayment, "23505");
+
+                assertThat(statement.executeUpdate("""
+                        update payment
+                        set voided_at = now(),
+                            voided_by = (select id from admin_user where login_id = 'admin'),
+                            void_reason = '시험 정정'
+                        where id = %d
+                        """.formatted(paymentId))).isEqualTo(1);
+                assertRejected(statement, firstPayment, "23505");
+
+                assertThat(statement.executeUpdate(insertPayment(otherReservation, key))).isEqualTo(1);
+                assertThat(statement.executeUpdate(insertPayment(firstReservation, otherKey))).isEqualTo(1);
+            }
+        }
+    }
+
+    private static String insertPayment(long reservationId, String requestId) {
+        return """
+                insert into payment (reservation_id, payment_type, method, amount, paid_at, request_id)
+                values (%d, 'DEPOSIT', 'BANK_TRANSFER', 30000, now(), '%s')
+                """.formatted(reservationId, requestId);
+    }
+
     private static void assertRejected(Statement statement, String sql, String sqlState) {
         assertThatThrownBy(() -> statement.executeUpdate(sql))
                 .isInstanceOfSatisfying(SQLException.class, ex -> assertThat(ex.getSQLState()).isEqualTo(sqlState));
@@ -173,7 +214,7 @@ class DbScriptsTest {
     /** 숫자 하나를 돌려주는 SQL을 실행한다. */
     private static long count(Statement statement, String sql) throws SQLException {
         try (ResultSet resultSet = statement.executeQuery(sql)) {
-            resultSet.next();
+            assertThat(resultSet.next()).isTrue();
             return resultSet.getLong(1);
         }
     }

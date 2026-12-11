@@ -14,7 +14,7 @@ import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { Field, Notice, TextArea, TextInput } from '../../components/FormField.jsx'
 import { RichText } from '../../components/RichText.jsx'
 import { addDays, isDate, koreaToday } from '../../utils/dates.js'
-import { AGE_TYPES, estimateAmount } from '../../utils/estimate.js'
+import { AGE_TYPES, estimateAmount, MAX_TOTAL_AMOUNT } from '../../utils/estimate.js'
 import { formatDate, formatPrice } from '../../utils/format.js'
 import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
 import { isValidEmail, isValidPhone, normalizeBirthDate } from '../../utils/validation.js'
@@ -53,6 +53,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
   // 여행자는 성인 → 아동 → 유아 순으로 인원수만큼
   const ageTypes = AGE_TYPES.flatMap((ageType) => Array.from({ length: pax[ageType] }, () => ageType))
   const estimate = estimateAmount(departure.prices, pax, departure)
+  const overLimit = estimate.totalAmount > MAX_TOTAL_AMOUNT
   // 서버가 정한 결제 방식(paymentPlans) 가운데, 예약금이 총액 이상이면 나눠 낼 잔금이 없어 서버가 예약금 방식을 받지 않는다(명세 1.5)
   // — 그래서 선택지를 보이지 않는다
   const depositChoosable = departure.paymentPlans.includes('DEPOSIT') && estimate.depositAmount < estimate.totalAmount
@@ -138,7 +139,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
   /** 신청 단추: 화면에서 먼저 검사하고, 맞으면 서버에 보낸다. 성공하면 신청 완료(C-11)로 간다 */
   async function onSubmit(event) {
     event.preventDefault()
-    if (pending || reloading || reloadError) return
+    if (pending || reloading || reloadError || overLimit) return
     const found = validate()
     setErrors(found)
     setFailure(null)
@@ -513,6 +514,12 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
             </span>
           </div>
 
+          {overLimit && (
+            <p role="alert" className={styles.checkFields}>
+              예약 총액이 {formatPrice(MAX_TOTAL_AMOUNT)}을 넘어 신청할 수 없습니다. 인원을 줄여 주세요.
+            </p>
+          )}
+
           {failure && (
             <div className={styles.failure}>
               <Notice>
@@ -567,7 +574,11 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
           )}
 
           {/* 새 금액·약관을 다시 불러오는 동안(reloading)과 불러오지 못했을 때(reloadError)도 잠근다 — 옛 금액·약관으로 다시 보내지 않게 */}
-          <button type="submit" disabled={pending || reloading || Boolean(reloadError)} className={styles.submit}>
+          <button
+            type="submit"
+            disabled={pending || reloading || Boolean(reloadError) || overLimit}
+            className={styles.submit}
+          >
             {pending ? '신청하는 중…' : '예약 신청하기'}
           </button>
           <p className={styles.submitNote}>
