@@ -13,7 +13,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.AccessLevel;
-import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -31,25 +30,20 @@ public class ProductDraft {
 
     @Column(name = "product_code")
     private String productCode;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private Category category;
-
     @Column(name = "name")
     private String name;
-
     @Column(name = "summary")
     private String summary;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "product_type")
     private ProductType productType;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "region_type")
     private RegionType regionType;
-
     @Column(name = "country_region")
     private String countryRegion;
 
@@ -57,7 +51,6 @@ public class ProductDraft {
     private Integer nights;
     @Column(name = "days")
     private Integer days;
-
     @Column(name = "default_min_pax")
     private Integer defaultMinPax;
     @Column(name = "default_max_pax")
@@ -76,10 +69,8 @@ public class ProductDraft {
     @Enumerated(EnumType.STRING)
     @Column(name = "status")
     private ProductStatus status;
-
     @Column(name = "visible")
     private Boolean visible;
-
     @Column(name = "display_order")
     private Integer displayOrder;
 
@@ -90,7 +81,6 @@ public class ProductDraft {
     private Instant createdAt;
     @Column(name = "updated_at")
     private Instant updatedAt;
-
     @Column(name = "created_by", updatable = false)
     private Long createdBy;
     @Column(name = "updated_by")
@@ -130,7 +120,6 @@ public class ProductDraft {
     }
 
     /** 처음 저장과 덮어쓰기에서 함께 쓰는, 비워 둘 수 있는 기본정보. */
-    @Builder
     public record BasicInfo(
             String productCode,
             Category category,
@@ -139,15 +128,10 @@ public class ProductDraft {
             ProductType productType,
             RegionType regionType,
             String countryRegion,
-            Integer nights,
-            Integer days,
-            Integer defaultMinPax,
-            Integer defaultMaxPax,
-            DepositType depositType,
-            Long depositAmount,
-            Integer depositRate,
+            Integer nights, Integer days,
+            Integer defaultMinPax, Integer defaultMaxPax,
+            DepositType depositType, Long depositAmount, Integer depositRate,
             Integer balanceDueDays,
             ProductStatus status,
-            Boolean visible,
-            Integer displayOrder) {}
+            Boolean visible, Integer displayOrder) {}
 }

@@ -3,6 +3,7 @@ package com.ieumtour.product;
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -17,6 +18,7 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,9 +26,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -76,15 +78,42 @@ class AdminProductDraftApiTest {
                 .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("sort")));
     }
 
-    /** HTTP로 임시저장을 만들고 발급한 번호를 꺼낸다. */
-    private long createDraft(String body) throws Exception {
-        return responseId(mockMvc.perform(withCsrf(mockMvc,
-                post(URL).contentType(MediaType.APPLICATION_JSON).content(body))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.updatedAt").value("2026-12-01T12:00:00+09:00")));
+    @Test
+    @WithAnonymousUser
+    @DisplayName("로그인하지 않거나 관리자 권한이 없으면 임시저장 목록 접근을 거절한다")
+    void requiresAdmin() throws Exception {
+        mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(URL).with(user("customer").roles("CUSTOMER"))).andExpect(status().isForbidden());
     }
 
-    /** 공통 응답에서 저장한 번호를 읽는다. */
-    private static long responseId(ResultActions actions) throws Exception {
-        return ((Number) JsonPath.read(actions.andReturn().getResponse().getContentAsString(), "$.data.id")).longValue();
+    @Test
+    @DisplayName("없는 임시저장을 열면 404를 반환한다")
+    void rejectsMissingDraft() throws Exception {
+        mockMvc.perform(get(URL + "/{id}", Long.MAX_VALUE))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("PRODUCT_DRAFT_NOT_FOUND"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "productCode, \"1234567890123456789012345678901\"",
+            "depositRate, 101", "status, \"CLOSED\"", "categoryId, 999999"
+    })
+    @DisplayName("저장 값이 유효하지 않으면 400과 해당 입력 칸을 반환한다")
+    void rejectsInvalidDraftField(String field, String value) throws Exception {
+        String body = "{\"%s\":%s}".formatted(field, value);
+        mockMvc.perform(withCsrf(mockMvc, post(URL).contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains(field)));
+    }
+
+    /** HTTP로 임시저장을 만들고 발급한 번호를 꺼낸다. */
+    private long createDraft(String body) throws Exception {
+        String response = mockMvc.perform(withCsrf(mockMvc,
+                post(URL).contentType(MediaType.APPLICATION_JSON).content(body))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.updatedAt").value("2026-12-01T12:00:00+09:00"))
+                .andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(response, "$.data.id")).longValue();
     }
 }

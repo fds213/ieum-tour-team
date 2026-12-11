@@ -21,7 +21,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A-11 관리자 상품 임시저장. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -65,26 +64,14 @@ public class AdminProductDraftService {
     private ProductDraft.BasicInfo toBasicInfo(AdminProductDraftSaveRequest request) {
         Category category = request.categoryId() == null ? null : categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> BusinessException.invalidField("categoryId", "존재하지 않는 카테고리입니다."));
-        return ProductDraft.BasicInfo.builder()
-                .productCode(request.productCode())
-                .category(category)
-                .name(request.name())
-                .summary(request.summary())
-                .productType(code(ProductType.class, request.productType()))
-                .regionType(code(RegionType.class, request.regionType()))
-                .countryRegion(request.countryRegion())
-                .nights(request.nights())
-                .days(request.days())
-                .defaultMinPax(request.defaultMinPax())
-                .defaultMaxPax(request.defaultMaxPax())
-                .depositType(code(DepositType.class, request.depositType()))
-                .depositAmount(request.depositAmount())
-                .depositRate(request.depositRate())
-                .balanceDueDays(request.balanceDueDays())
-                .status(code(ProductStatus.class, request.status()))
-                .visible(request.visible())
-                .displayOrder(request.displayOrder())
-                .build();
+        return new ProductDraft.BasicInfo(
+                request.productCode(), category, request.name(), request.summary(),
+                code(ProductType.class, request.productType()), code(RegionType.class, request.regionType()),
+                request.countryRegion(), request.nights(), request.days(),
+                request.defaultMinPax(), request.defaultMaxPax(),
+                code(DepositType.class, request.depositType()), request.depositAmount(), request.depositRate(),
+                request.balanceDueDays(), code(ProductStatus.class, request.status()),
+                request.visible(), request.displayOrder());
     }
 
     /** 검사를 통과한 문자열을 상품 코드 값으로 변환하고 빈 값은 보존한다. */
