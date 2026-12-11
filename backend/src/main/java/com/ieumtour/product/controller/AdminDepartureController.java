@@ -3,6 +3,8 @@ package com.ieumtour.product.controller;
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.common.security.LoginAdmin;
 import com.ieumtour.product.dto.AdminDeparture;
+import com.ieumtour.product.dto.AdminDepartureBulkRequest;
+import com.ieumtour.product.dto.AdminDepartureBulkResponse;
 import com.ieumtour.product.dto.AdminDepartureListItem;
 import com.ieumtour.product.dto.AdminDepartureSaveRequest;
 import com.ieumtour.product.dto.AdminDepartureSaveResponse;
@@ -25,7 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 관리자 화면의 출발일 관리 API(A-20·A-21). 명세: docs/api/product.md 3장.
+ * 관리자 화면의 출발일 관리 API(A-20·A-21·A-22). 명세: docs/api/product.md 3장.
  * 주소가 {@code /api/admin/**}라서 관리자로 로그인해야 부를 수 있다({@code SecurityConfig}). 여기서 따로 확인하지 않는다.
  */
 @RestController
@@ -62,6 +64,13 @@ public class AdminDepartureController {
     public ApiResponse<AdminDepartureSaveResponse> create(
             @AuthenticationPrincipal LoginAdmin admin, @Valid @RequestBody AdminDepartureSaveRequest request) {
         return ApiResponse.ok(adminDepartureService.create(request, admin.getId()));
+    }
+
+    /** 출발일 일괄 등록(A-22). 같은 요청 키의 재시도는 처음 만든 번호를 돌려주고, 내용이 다르면 409. */
+    @PostMapping("/api/admin/departures/bulk")
+    public ApiResponse<AdminDepartureBulkResponse> createBulk(
+            @AuthenticationPrincipal LoginAdmin admin, @Valid @RequestBody AdminDepartureBulkRequest request) {
+        return ApiResponse.ok(adminDepartureService.createBulk(request, admin.getId()));
     }
 
     /** 출발일 수정(A-21). 본문은 등록과 같고 productId는 무시한다. 응답 data는 null. */

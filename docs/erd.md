@@ -356,7 +356,11 @@ erDiagram
 | booking_deadline | 일시 | | 예약 마감 일시. 등록할 때 보내지 않으면 서버가 출발 3일 전 23:59:59(한국 시간)로 채운다. 비어 있는 옛 출발건은 출발일 전날까지(한국 날짜) |
 | status | 코드 | ✓ | `READY` / `OPEN` / `GUARANTEED` / `CLOSED` / `CANCELLED` / `DEPARTED`(user-flow.md 4.3) |
 | admin_note | 긴 글 | | 내부 메모. 고객 API에 보내지 않는다 |
+| bulk_request_id | UUID | | 일괄 등록(A-22)의 요청 키. 개별 등록(A-21)·기존 출발건은 비운다 |
+| bulk_seq | 정수 | | 그 일괄 등록에서의 줄 번호(0부터) |
+| bulk_request_hash | 문자열(64) | | 그 일괄 등록 요청 전체의 SHA-256 지문(16진). 같은 키의 재시도가 같은 제출인지 견준다 |
 
+- **일괄 등록 재시도**([db/19_departure_bulk_request.sql](../db/19_departure_bulk_request.sql)): `bulk_` 세 칸은 셋 다 비거나 셋 다 차 있고, (`bulk_request_id`, `bulk_seq`)가 유일하다. 같은 키가 다시 오면 지문이 같을 때만 처음 만든 출발건을 돌려주고, 다르면 409다([product.md](api/product.md) A-22).
 - **마감**: 정원이 차거나 마감일시가 지나 닫히는 것은 상태를 바꾸지 않고 계산으로 막는다("예약할 수 있는 출발건", product.md 1장). `CLOSED`는 관리자가 일찍 닫은 것이다. 다시 열려면 `CLOSED` → `OPEN` 또는 `GUARANTEED`로 바꾼다(관리자가 고른다 — 닫기 전 상태는 저장하지 않는다). 정원·마감일시로 닫힌 것은 정원·마감일시를 고친다.
 - **`DEPARTED`**: 출발일이 지나고 칸 값이 `OPEN`·`GUARANTEED`·`CLOSED`인 출발건은 출발완료로 본다. `READY`·`CANCELLED`는 떠난 적이 없으므로 칸 값 그대로 본다(고객 화면은 "출발일이 오늘 이후" 조건으로 이미 걸러 낸다). 칸 값을 정기 작업으로 `DEPARTED`로 바꿀지는 서버를 만들 때 정한다 [미확정].
 - 같은 날 항공편이 다른 출발건이 있을 수 있어 (상품, 출발일) 유일 제약을 두지 않는다. 체험은 날짜당 출발건 하나로 운영하되 등록을 막지는 않는다 [가정](#240).
