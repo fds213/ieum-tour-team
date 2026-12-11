@@ -10,6 +10,7 @@ import {
   DEPARTURE_NOT_FOUND,
   RESERVATION_PRICE_CHANGED,
 } from '../../api/reservation.js'
+import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { Field, Notice, TextArea, TextInput } from '../../components/FormField.jsx'
 import { RichText } from '../../components/RichText.jsx'
 import { addDays, isDate, koreaToday } from '../../utils/dates.js'
@@ -42,8 +43,9 @@ const RENDERED_FIELDS = ['agreedTermIds', 'bookerName', 'bookerPhone', 'bookerEm
  * departure: 신청서용 출발건(BookingDeparture) · pax: { ADULT, CHILD, INFANT } · terms: [{ id, title, version, contentHtml, required }]
  * backHref: 출발일·인원을 다시 고르러 가는 상세 화면 주소 · onReload: 출발건·약관을 다시 불러오게 한다(가격·결제 방식·약관 판이 바뀌었을 때)
  * reloading: 출발건·약관을 다시 불러오는 중이다(그동안 신청 단추를 잠근다)
+ * reloadError: 다시 불러오기가 실패했다(ApiError). 입력은 두고, 다시 불러올 때까지 신청 단추를 잠근다 — 옛 금액·약관으로 보내지 않게
  */
-function ReservationForm({ departure, pax, terms, backHref, onReload, reloading }) {
+function ReservationForm({ departure, pax, terms, backHref, onReload, reloading, reloadError }) {
   const navigate = useNavigate()
   const mounted = useMountedRef()
   const [pending, setPending] = useState(false)
@@ -136,7 +138,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
   /** 신청 단추: 화면에서 먼저 검사하고, 맞으면 서버에 보낸다. 성공하면 신청 완료(C-11)로 간다 */
   async function onSubmit(event) {
     event.preventDefault()
-    if (pending || reloading) return
+    if (pending || reloading || reloadError) return
     const found = validate()
     setErrors(found)
     setFailure(null)
@@ -208,6 +210,8 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
     failure?.code === DEPARTURE_NOT_FOUND
   // 서버가 약관 동의를 거절해 약관을 다시 불러왔다
   const termsReloaded = failure !== null && termsRejected(failure.fieldErrors)
+  // 다시 불러오다 실패해 아직 옛 금액·약관이다(다시 시도하는 중이면 불러오는 중으로 본다)
+  const reloadFailed = Boolean(reloadError) && !reloading
 
   return (
     <form onSubmit={onSubmit} noValidate className={styles.form}>
@@ -530,14 +534,18 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
                   <p className={styles.failureLine}>
                     {reloading
                       ? '새 금액을 불러오는 중입니다…'
-                      : '새 금액으로 다시 불러왔습니다. 확인하고 다시 신청해 주세요.'}
+                      : reloadFailed
+                        ? '새 금액을 불러오지 못했습니다.'
+                        : '새 금액으로 다시 불러왔습니다. 확인하고 다시 신청해 주세요.'}
                   </p>
                 )}
                 {termsReloaded && (
                   <p className={styles.failureLine}>
                     {reloading
                       ? '최신 약관을 불러오는 중입니다…'
-                      : '최신 약관을 다시 불러왔습니다. 내용을 확인하고 다시 동의해 주세요.'}
+                      : reloadFailed
+                        ? '최신 약관을 불러오지 못했습니다.'
+                        : '최신 약관을 다시 불러왔습니다. 내용을 확인하고 다시 동의해 주세요.'}
                   </p>
                 )}
               </Notice>
@@ -550,8 +558,16 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
             </p>
           )}
 
-          {/* 새 금액을 다시 불러오는 동안(reloading)에도 잠근다 — 옛 금액으로 다시 보내지 않게 */}
-          <button type="submit" disabled={pending || reloading} className={styles.submit}>
+          {/* 다시 불러오다 실패했다 — 입력한 내용은 그대로 두고, 최신 금액·약관을 받을 때까지 신청하지 못하게 한다 */}
+          {reloadFailed && (
+            <>
+              <ErrorMessage error={reloadError} onRetry={onReload} />
+              <p className={styles.submitNote}>입력한 내용은 그대로 있습니다. 다시 불러온 뒤 신청해 주세요.</p>
+            </>
+          )}
+
+          {/* 새 금액·약관을 다시 불러오는 동안(reloading)과 불러오지 못했을 때(reloadError)도 잠근다 — 옛 금액·약관으로 다시 보내지 않게 */}
+          <button type="submit" disabled={pending || reloading || Boolean(reloadError)} className={styles.submit}>
             {pending ? '신청하는 중…' : '예약 신청하기'}
           </button>
           <p className={styles.submitNote}>

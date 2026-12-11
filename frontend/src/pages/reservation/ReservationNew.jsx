@@ -10,6 +10,7 @@ import { NotFound } from '../../components/NotFound.jsx'
 import { totalPax } from '../../utils/estimate.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
 import { idParam, intParam, linkWith } from '../../utils/query.js'
+import { EMPTY_LOAD, loadFailed, loadSucceeded } from './bookingLoad.js'
 import styles from './Reservation.module.css'
 import formStyles from './ReservationForm.module.css'
 import { ReservationForm } from './ReservationForm.jsx'
@@ -32,19 +33,20 @@ function ReservationNew() {
 // 출발건·약관을 불러와 신청서를 그린다
 function NewReservationView({ departureId }) {
   const [searchParams] = useSearchParams()
-  const [reload, setReload] = useState(0) // 가격이 바뀌었을 때 출발건을 다시 부른다(늘릴 때마다)
-  // 마지막으로 받은 출발건·약관 또는 오류를, 그것을 부른 조건(key)과 함께 둔다
-  const [loaded, setLoaded] = useState({ key: null, departure: null, terms: null, error: null })
+  const [reload, setReload] = useState(0) // 가격·결제 방식·약관 판이 바뀌었을 때 출발건·약관을 다시 부른다(늘릴 때마다)
+  // 마지막으로 받은 출발건·약관 또는 오류를, 그것을 부른 조건(key)과 함께 둔다(bookingLoad.js)
+  const [loaded, setLoaded] = useState(EMPTY_LOAD)
   const requestKey = `${departureId}|${reload}`
 
   useEffect(() => {
     let ignore = false
     Promise.all([getBookingDeparture(departureId), getTerms()])
       .then(([departure, terms]) => {
-        if (!ignore) setLoaded({ key: requestKey, departure, terms, error: null })
+        if (!ignore) setLoaded(loadSucceeded(requestKey, departure, terms))
       })
       .catch((error) => {
-        if (!ignore) setLoaded({ key: requestKey, departure: null, terms: null, error })
+        // 신청서를 띄운 뒤 다시 부르다 실패하면 신청서는 그대로 두고 실패만 알린다 — 입력이 지워지지 않게
+        if (!ignore) setLoaded((previous) => loadFailed(previous, requestKey, error))
       })
     return () => {
       ignore = true
@@ -52,7 +54,7 @@ function NewReservationView({ departureId }) {
   }, [requestKey, departureId])
 
   // 다시 부르는 중에도 받아 둔 신청서는 그대로 보인다 — 입력한 내용이 지워지지 않게(새 값이 오면 금액만 바뀐다)
-  const { departure, terms, error } = loaded
+  const { departure, terms, error, reloadError } = loaded
   if (error?.code === DEPARTURE_NOT_FOUND) return <DepartureNotFound />
 
   let body
@@ -68,6 +70,7 @@ function NewReservationView({ departureId }) {
         searchParams={searchParams}
         onReload={() => setReload((n) => n + 1)}
         reloading={loaded.key !== requestKey}
+        reloadError={reloadError}
       />
     )
   }
@@ -83,7 +86,7 @@ function NewReservationView({ departureId }) {
 }
 
 // 출발건과 주소의 인원을 맞춰 보고, 신청할 수 있으면 신청서를 그린다
-function BookingForm({ departure, terms, searchParams, onReload, reloading }) {
+function BookingForm({ departure, terms, searchParams, onReload, reloading, reloadError }) {
   const backHref = linkWith(`/products/${departure.productId}`, new URLSearchParams(), {
     month: departure.departureDate.slice(0, 7),
     date: departure.departureDate,
@@ -123,6 +126,7 @@ function BookingForm({ departure, terms, searchParams, onReload, reloading }) {
       backHref={backHref}
       onReload={onReload}
       reloading={reloading}
+      reloadError={reloadError}
     />
   )
 }
