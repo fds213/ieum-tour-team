@@ -22,6 +22,7 @@ import { saveAccess } from './reservationAccess.js'
 import { Section } from './ReservationSection.jsx'
 import sharedStyles from './Reservation.module.css'
 import styles from './ReservationForm.module.css'
+import { agreedTermIdsOf, termsRejected } from './termsAgreement.js'
 
 const PHONE_MESSAGE = '휴대폰 번호를 확인해 주세요. 예: 010-1234-5678'
 const EMAIL_MESSAGE = '이메일 주소를 확인해 주세요. 예: ieum@example.com'
@@ -39,8 +40,8 @@ const RENDERED_FIELDS = ['agreedTermIds', 'bookerName', 'bookerPhone', 'bookerEm
  * 화면이 본 총액을 함께 보내 서버 계산과 다르면 신청이 거절된다(RESERVATION_PRICE_CHANGED).
  *
  * departure: 신청서용 출발건(BookingDeparture) · pax: { ADULT, CHILD, INFANT } · terms: [{ id, title, version, contentHtml, required }]
- * backHref: 출발일·인원을 다시 고르러 가는 상세 화면 주소 · onReload: 출발건을 다시 불러오게 한다(가격·결제 방식이 바뀌었을 때)
- * reloading: 출발건을 다시 불러오는 중이다(그동안 신청 단추를 잠근다)
+ * backHref: 출발일·인원을 다시 고르러 가는 상세 화면 주소 · onReload: 출발건·약관을 다시 불러오게 한다(가격·결제 방식·약관 판이 바뀌었을 때)
+ * reloading: 출발건·약관을 다시 불러오는 중이다(그동안 신청 단추를 잠근다)
  */
 function ReservationForm({ departure, pax, terms, backHref, onReload, reloading }) {
   const navigate = useNavigate()
@@ -162,7 +163,8 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
         email: person.email.trim(),
       })),
       customerRequest: customerRequest.trim() || null,
-      agreedTermIds: [...agreed],
+      // 다시 불러온 약관에 없는 옛 판 번호는 보내지 않는다 — 새 판은 다시 동의받는다
+      agreedTermIds: agreedTermIdsOf(terms, agreed),
       cashReceiptRequested: cashReceipt,
     }
 
@@ -181,6 +183,9 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
       // 신청서를 연 뒤 가격·결제 방식이 바뀌었다 — 출발건을 다시 불러 새 값으로 보여 준다(명세 C-10 오류)
       if (result.code === RESERVATION_PRICE_CHANGED || byField.paymentPlan) {
         setChosenPlan('FULL')
+        onReload()
+      } else if (termsRejected(result.fieldErrors)) {
+        // 신청서를 연 뒤 새 약관 판이 시행됐을 수 있다 — 입력한 내용은 두고 출발건·약관을 다시 불러온다
         onReload()
       }
       return
@@ -201,6 +206,8 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
     failure?.code === DEPARTURE_FULL ||
     failure?.code === DEPARTURE_NOT_BOOKABLE ||
     failure?.code === DEPARTURE_NOT_FOUND
+  // 서버가 약관 동의를 거절해 약관을 다시 불러왔다
+  const termsReloaded = failure !== null && termsRejected(failure.fieldErrors)
 
   return (
     <form onSubmit={onSubmit} noValidate className={styles.form}>
@@ -524,6 +531,13 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading 
                     {reloading
                       ? '새 금액을 불러오는 중입니다…'
                       : '새 금액으로 다시 불러왔습니다. 확인하고 다시 신청해 주세요.'}
+                  </p>
+                )}
+                {termsReloaded && (
+                  <p className={styles.failureLine}>
+                    {reloading
+                      ? '최신 약관을 불러오는 중입니다…'
+                      : '최신 약관을 다시 불러왔습니다. 내용을 확인하고 다시 동의해 주세요.'}
                   </p>
                 )}
               </Notice>
