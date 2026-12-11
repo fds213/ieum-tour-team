@@ -6,6 +6,7 @@ import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.product.dto.BookableSummary;
 import com.ieumtour.product.dto.CategoryResponse;
 import com.ieumtour.product.dto.DeparturePriceResponse;
+import com.ieumtour.product.dto.ProductCollectionResponse;
 import com.ieumtour.product.dto.ProductDeparture;
 import com.ieumtour.product.dto.ProductDetail;
 import com.ieumtour.product.dto.ProductImageResponse;
@@ -22,6 +23,7 @@ import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.repository.CategoryRepository;
 import com.ieumtour.product.repository.DeparturePriceRepository;
 import com.ieumtour.product.repository.DepartureRepository;
+import com.ieumtour.product.repository.ProductCollectionRepository;
 import com.ieumtour.product.repository.ProductImageRepository;
 import com.ieumtour.product.repository.ProductItineraryRepository;
 import com.ieumtour.product.repository.ProductRepository;
@@ -43,6 +45,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +65,7 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
+    private final ProductCollectionRepository productCollectionRepository;
     private final ProductImageRepository productImageRepository;
     private final ProductItineraryRepository productItineraryRepository;
     private final DepartureRepository departureRepository;
@@ -82,6 +86,13 @@ public class ProductService {
                 .filter(category -> category.getParent() == null)
                 .map(category -> new CategoryResponse(
                         category.getId(), category.getName(), children.getOrDefault(category.getId(), List.of())))
+                .toList();
+    }
+
+    /** 기획전 메뉴(C-50)에 쓸 노출 묶음의 번호와 이름을 읽는다. */
+    public List<ProductCollectionResponse> getCollections() {
+        return productCollectionRepository.findByVisibleTrueOrderByDisplayOrderAscIdAsc().stream()
+                .map(collection -> new ProductCollectionResponse(collection.getId(), collection.getName()))
                 .toList();
     }
 
@@ -106,9 +117,14 @@ public class ProductService {
         List<Long> categoryIds =
                 condition.categoryId() == null ? null : categoryRepository.findIdsWithChildren(condition.categoryId());
         String q = condition.q() == null ? null : condition.q().strip();
-        List<Product> products = productRepository.findAll(
-                ProductSpecs.customerSearch(categoryIds, q, condition.daysFrom(), condition.daysTo(), condition.productType()),
-                RECOMMENDED_ORDER);
+        Specification<Product> search =
+                ProductSpecs.customerSearch(categoryIds, q, condition.daysFrom(), condition.daysTo(), condition.productType());
+        Long collectionId = condition.collectionId();
+        boolean collectionOrder = collectionId != null && sort == ProductSort.RECOMMENDED;
+        if (collectionId != null) {
+            search = search.and(ProductSpecs.inVisibleCollection(collectionId, collectionOrder));
+        }
+        List<Product> products = productRepository.findAll(search, collectionOrder ? Sort.unsorted() : RECOMMENDED_ORDER);
         List<Long> productIds = products.stream().map(Product::getId).toList();
 
         // 2. 상품마다 예약할 수 있는 출발건 요약. 달·출발 상태를 고르면 그 출발건만으로 계산한다

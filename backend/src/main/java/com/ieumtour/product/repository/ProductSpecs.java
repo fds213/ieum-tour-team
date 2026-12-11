@@ -2,8 +2,11 @@ package com.ieumtour.product.repository;
 
 import com.ieumtour.common.util.Like;
 import com.ieumtour.product.entity.Product;
+import com.ieumtour.product.entity.ProductCollection;
+import com.ieumtour.product.entity.ProductCollectionItem;
 import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.entity.ProductType;
+import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -53,6 +56,18 @@ public final class ProductSpecs {
                 where.add(cb.lessThanOrEqualTo(root.get("days"), daysTo));
             }
             return cb.and(where.toArray(Predicate[]::new));
+        };
+    }
+
+    /** 노출한 묶음의 상품에 한해 찾고, 기획전 추천순이면 묶음 안 순서로 정렬한다. */
+    public static Specification<Product> inVisibleCollection(long collectionId, boolean collectionOrder) {
+        return (root, query, cb) -> {
+            Join<Product, ProductCollectionItem> item = root.join("collectionItems");
+            Join<ProductCollectionItem, ProductCollection> collection = item.join("collection");
+            if (collectionOrder) {
+                query.orderBy(cb.asc(item.get("displayOrder")), cb.asc(item.get("id")));
+            }
+            return cb.and(cb.equal(collection.get("id"), collectionId), cb.isTrue(collection.get("visible")));
         };
     }
 
