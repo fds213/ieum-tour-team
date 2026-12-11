@@ -37,6 +37,15 @@ public class ReservationStatusHistory {
     @Column(name = "field", nullable = false, length = 20)
     private Field field;
 
+    @Column(name = "from_value", length = 20)
+    private String fromValue;
+
+    @Column(name = "changed_by_id")
+    private Long changedById;
+
+    @Column(name = "reason")
+    private String reason;
+
     @Column(name = "to_value", nullable = false, length = 20)
     private String toValue;
 
