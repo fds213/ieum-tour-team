@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 
 @AllArgsConstructor
 public enum ReservationErrorCode implements ErrorCode {
+    RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."),
     RESERVATION_LOOKUP_FAILED(HttpStatus.NOT_FOUND, "예약번호와 휴대폰번호를 다시 확인해 주세요."),
     RESERVATION_LOOKUP_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "잠시 뒤에 다시 시도해 주세요."),
     RESERVATION_PRICE_CHANGED(CONFLICT, "금액이 변경되었습니다."),
