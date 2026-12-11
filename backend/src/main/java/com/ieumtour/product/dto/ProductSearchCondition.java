@@ -15,6 +15,7 @@ import jakarta.validation.constraints.PositiveOrZero;
  */
 public record ProductSearchCondition(
         Long categoryId,
+        Long collectionId,
         String q,
         @PositiveOrZero Integer daysFrom,
         @PositiveOrZero Integer daysTo,

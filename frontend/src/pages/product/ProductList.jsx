@@ -1,7 +1,7 @@
 // C-02 상품 목록(카테고리), C-03 검색 결과 — 같은 화면이다. 명세: docs/api/product.md 「C-02 상품 목록·검색」
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { getCategories, getProducts, usesProductMock } from '../../api/product.js'
+import { getCategories, getCollections, getProducts, usesProductMock } from '../../api/product.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { Loading } from '../../components/Loading.jsx'
 import { Pagination } from '../../components/Pagination.jsx'
@@ -9,13 +9,13 @@ import { ProductCard } from '../../components/ProductCard.jsx'
 import { addMonths, isDate, isMonth, koreaThisMonth } from '../../utils/dates.js'
 import { formatCount, formatMonth } from '../../utils/format.js'
 import { PRODUCT_TYPE_LABEL } from '../../utils/labels.js'
-import { intParam, linkWith } from '../../utils/query.js'
+import { idParam, intParam, linkWith } from '../../utils/query.js'
 import styles from './ProductList.module.css'
 
 /*
  * 고른 조건은 모두 화면 주소 뒤 값에 둔다(링크로 공유·뒤로 가기가 된다). 화면 주소와 API 조건의 관계:
  * | 화면 주소               | API 조건                                   |
- * | categoryId, q, month    | 같은 이름                                  |
+ * | categoryId, collectionId, q, month | 같은 이름                       |
  * | days=1 · 2-3 · 4-5 · 6- | daysFrom, daysTo                           |
  * | guaranteed=1            | departureStatus=GUARANTEED                 |
  * | sort=price-asc 등       | sort=minPrice,asc 등 (없으면 추천순)       |
@@ -42,12 +42,15 @@ const SORT_OPTIONS = [
 function ProductList() {
   const [searchParams] = useSearchParams()
   const [categories, setCategories] = useState([])
+  const [collections, setCollections] = useState([])
   // 상품 목록 API 의 응답({ content, page }) 또는 오류를, 그것을 부른 조건(key)과 함께 둔다
   const [loaded, setLoaded] = useState({ key: null, data: null, error: null })
   const [retry, setRetry] = useState(0) // 「다시 시도」를 누를 때마다 1씩 늘려 다시 부른다
 
   // 화면 주소 뒤 값 → 화면 조건. 주소는 사용자가 바꿀 수 있으니 모르는 값은 버린다.
   const categoryId = intParam(searchParams, 'categoryId')
+  const collectionId = searchParams.get('collectionId')?.trim() || undefined
+  const inCollection = collectionId !== undefined
   const productType = Object.keys(PRODUCT_TYPE_LABEL).find((type) => type === searchParams.get('productType'))
   const soon = searchParams.get('soon') === '1'
   const mock = usesProductMock()
@@ -64,7 +67,7 @@ function ProductList() {
   const guaranteed = searchParams.get('guaranteed') === '1'
   const sort = SORT_OPTIONS.find((o) => o.value && o.value === searchParams.get('sort'))?.value
   const page = Math.max(intParam(searchParams, 'page') ?? 1, 1)
-  const requestKey = [categoryId, productType, soon, origin, trip, departure, arrival, pax, seat, q, days, month, guaranteed, sort, page, retry].join('|')
+  const requestKey = JSON.stringify([categoryId, collectionId, productType, soon, origin, trip, departure, arrival, pax, seat, q, days, month, guaranteed, sort, page, retry])
   // 지금 조건의 응답이 아직 오지 않았으면 둘 다 null → 목록 자리에 「불러오는 중」(옛 조건의 목록을 남기지 않는다)
   const result = loaded.key === requestKey ? loaded.data : null
   const error = loaded.key === requestKey ? loaded.error : null
@@ -82,12 +85,24 @@ function ProductList() {
     }
   }, [])
 
+  // 기획전 이름 조회는 상품 목록과 별개다. 조회에 실패하면 제목은 기본값을 쓴다.
+  useEffect(() => {
+    if (!inCollection) return
+    let ignore = false
+    getCollections().then(
+      (data) => { if (!ignore) setCollections(data) },
+      () => { if (!ignore) setCollections([]) },
+    )
+    return () => { ignore = true }
+  }, [inCollection])
+
   // 조건이 바뀔 때마다 상품 목록을 부른다. ignore: 응답이 오기 전에 조건이 또 바뀌면 늦게 온 옛 응답은 버린다.
   useEffect(() => {
     let ignore = false
     const dayRange = DAYS_OPTIONS.find((o) => o.value === days)
     getProducts({
       categoryId,
+      collectionId,
       productType,
       soon: soon || undefined,
       ...(mock ? { origin, trip, departure, arrival, pax, seat } : {}),
@@ -109,13 +124,15 @@ function ProductList() {
     return () => {
       ignore = true
     }
-  }, [requestKey, categoryId, productType, soon, mock, origin, trip, departure, arrival, pax, seat, q, days, month, guaranteed, sort, page])
+  }, [requestKey, categoryId, collectionId, productType, soon, mock, origin, trip, departure, arrival, pax, seat, q, days, month, guaranteed, sort, page])
 
   /** 조건을 바꾸는 링크 — 조건이 바뀌면 1쪽부터 */
   const filterLink = (changes) => linkWith('/products', searchParams, { ...changes, page: undefined })
 
   const { parent, selected } = findCategory(categories, categoryId)
-  const title = q ? `'${q}' 검색 결과` : soon ? '곧 출발하는 여행' : (selected?.name ?? PRODUCT_TYPE_LABEL[productType] ?? (categoryId !== undefined ? '여행 상품' : '전체 상품'))
+  const collectionName = collections.find(({ id }) => id === idParam(collectionId))?.name
+  const productTitle = q ? `'${q}' 검색 결과` : soon ? '곧 출발하는 여행' : (selected?.name ?? PRODUCT_TYPE_LABEL[productType] ?? (categoryId !== undefined ? '여행 상품' : '전체 상품'))
+  const title = inCollection ? (collectionName ?? '기획전 상품') : productTitle
   // 출발월 고르기: 이번 달부터 6달
   const thisMonth = koreaThisMonth()
   const months = Array.from({ length: 6 }, (_, i) => addMonths(thisMonth, i))
@@ -216,9 +233,9 @@ function ProductList() {
           <p className={styles.emptyHint}>
             {isFiltered ? '조건을 줄이거나 다른 달을 골라 보세요.' : '다른 검색어나 카테고리로 찾아보세요.'}
           </p>
-          {(isFiltered || q || productType || categoryId !== undefined) && (
+          {(isFiltered || q || productType || categoryId !== undefined || inCollection) && (
             <Link
-              to={isFiltered ? linkWith('/products', new URLSearchParams(), { categoryId, q, productType }) : '/products'}
+              to={isFiltered ? linkWith('/products', new URLSearchParams(), { categoryId, collectionId, q, productType }) : '/products'}
               className={styles.emptyButton}
             >
               {isFiltered ? '조건 지우기' : '전체 상품 보기'}

@@ -13,6 +13,8 @@ import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -62,6 +64,88 @@ class ProductApiTest {
                 .andExpect(jsonPath("$.data[0].children[*].name", contains("화성", "제주")))
                 .andExpect(jsonPath("$.data[0].children[0].children", empty()))
                 .andExpect(jsonPath("$.data[1].children", empty()));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("기획전 메뉴는 노출 묶음을 순서와 번호로 정렬하고, 보이는 상품이 없는 묶음도 포함한다")
+    void visibleCollectionMenu() throws Exception {
+        collectionFixtures();
+
+        getOk("/api/collections")
+                .andExpect(jsonPath("$.data[*].id", contains(802, 801, 804)))
+                .andExpect(jsonPath("$.data[*].name", contains("지역 추천", "상품 숨김", "빈 기획전")));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("기획전 목록은 보이는 상품을 묶음 순서와 연결 번호로 정렬한 뒤 쪽을 나눈다")
+    void collectionOrderAndPaging() throws Exception {
+        collectionFixtures();
+
+        getOk("/api/products?collectionId=802&page=0&size=2")
+                .andExpect(jsonPath("$.data.content[*].id", contains(106, 101)))
+                .andExpect(jsonPath("$.data.page.totalElements").value(3));
+        getOk("/api/products?collectionId=802&page=1&size=2")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102)))
+                .andExpect(jsonPath("$.data.page.totalElements").value(3));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("묶음 조건에 지역과 출발월을 함께 적용한다")
+    void collectionCombinesWithOtherFilters() throws Exception {
+        collectionFixtures();
+
+        getOk("/api/products?collectionId=802&categoryId=1&month=2027-01")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)))
+                .andExpect(jsonPath("$.data.content[0].minPrice").value(520000));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("묶음에서 명시 정렬을 고르면 동점 상품끼리는 기존 상품 추천순을 유지한다")
+    void explicitCollectionSortKeepsProductTieBreaker() throws Exception {
+        collectionFixtures();
+        jdbc.update("update departure_price set price = ? where departure_id = ?", 450000L, 1061L);
+
+        getOk("/api/products?collectionId=802&sort=minPrice,asc")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 101, 106)))
+                .andExpect(jsonPath("$.data.content[1].minPrice").value(450000))
+                .andExpect(jsonPath("$.data.content[2].minPrice").value(450000));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {801, 803, 804, 999999})
+    @Transactional
+    @DisplayName("숨김·없는 묶음과 공개 상품이 없는 묶음은 200과 빈 목록을 돌려준다")
+    void unavailableCollectionIsEmpty(long collectionId) throws Exception {
+        collectionFixtures();
+
+        getOk("/api/products?collectionId=" + collectionId)
+                .andExpect(jsonPath("$.data.content", empty()))
+                .andExpect(jsonPath("$.data.page.totalElements").value(0));
+    }
+
+    /** 노출 여부, 상품 노출 여부, 묶음·연결의 동순위 정렬을 시험할 데이터를 넣는다. */
+    private void collectionFixtures() {
+        jdbc.update("""
+                insert into product_collection (id, name, display_order, visible) values
+                    (801, '상품 숨김', 5, true),
+                    (802, '지역 추천', 2, true),
+                    (803, '숨김 기획전', 1, false),
+                    (804, '빈 기획전', 5, true)
+                """);
+        jdbc.update("""
+                insert into product_collection_item (id, collection_id, product_id, display_order) values
+                    (8101, 802, 106, 1),
+                    (8102, 802, 101, 1),
+                    (8103, 802, 102, 2),
+                    (8104, 802, 104, 0),
+                    (8105, 802, 105, 0),
+                    (8106, 801, 104, 0),
+                    (8107, 803, 101, 0)
+                """);
     }
 
     @Test

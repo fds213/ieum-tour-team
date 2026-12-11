@@ -5,6 +5,7 @@ import {
   changeAdminDepartureStatusMock,
   adminProductListMock,
   categoriesMock,
+  collectionsMock,
   reorderAdminCategoriesMock,
   createAdminProductMock,
   adminProductEditMock,
@@ -54,9 +55,15 @@ export function getCategories() {
   return api.get('/api/categories')
 }
 
+/** 기획전 메뉴와 상품 목록의 제목에 쓸 노출 묶음 [{ id, name }]. */
+export function getCollections() {
+  if (isMocked('collections')) return mockResponse(() => collectionsMock())
+  return api.get('/api/collections')
+}
+
 /**
  * 상품 목록·검색(C-02, C-03).
- * params(모두 선택): categoryId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
+ * params(모두 선택): categoryId, collectionId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
  *   productType, soon, page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
  * 응답: { content: [ProductListItem], page: { size, number, totalElements, totalPages } }
  *   ProductListItem: id, productCode, name, summary, thumbnailUrl, regionType, countryRegion, nights, days,

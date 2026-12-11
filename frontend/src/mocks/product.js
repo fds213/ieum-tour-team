@@ -890,6 +890,16 @@ export function categoriesMock() {
     }))
 }
 
+// db/13_product_collection_values_sample.sql의 공개 묶음과 연결 순서.
+const SAMPLE_COLLECTIONS = [
+  { id: 1, name: '추천 상품', productIds: [3, 1, 7] },
+]
+
+/** GET /api/collections — 노출 묶음의 번호와 이름 목록. */
+export function collectionsMock() {
+  return SAMPLE_COLLECTIONS.map(({ id, name }) => ({ id, name }))
+}
+
 /** GET /api/products — 상품 목록(PagedModel<ProductListItem>) */
 export function productListMock(params = {}, now = new Date()) {
   const sort = params.sort ? parseSort(params.sort) : null
@@ -897,6 +907,10 @@ export function productListMock(params = {}, now = new Date()) {
   if (sort && !sortable.includes(sort.text)) throw invalidSort()
 
   const categoryIds = params.categoryId == null ? null : categoryWithChildren(Number(params.categoryId))
+  const collection = SAMPLE_COLLECTIONS.find(({ id }) => id === Number(params.collectionId))
+  const collectionOrder = params.collectionId == null || params.collectionId === ''
+    ? null
+    : new Map((collection?.productIds ?? []).map((id, index) => [id, index]))
   const q = params.q?.trim().toLowerCase()
   if (params.departureStatus && params.departureStatus !== 'GUARANTEED') {
     throw new ApiError(400, 'INVALID_INPUT', '출발 상태는 출발확정(GUARANTEED)만 고를 수 있습니다.')
@@ -906,6 +920,7 @@ export function productListMock(params = {}, now = new Date()) {
   const cutoff = params.soon ? addDays(koreaToday(now), UPCOMING_DAYS) : undefined
 
   const rows = PRODUCTS.filter(isVisible)
+    .filter((p) => !collectionOrder || collectionOrder.has(p.id))
     .filter((p) => !categoryIds || categoryIds.includes(p.categoryId))
     .filter((p) => !params.productType || params.productType === p.productType)
     .filter((p) => !params.trip || p.productType === 'ACTIVITY' || params.trip === (p.plan?.trip ?? 'round'))
@@ -914,7 +929,7 @@ export function productListMock(params = {}, now = new Date()) {
     .filter((p) => !q || [p.name, p.countryRegion ?? '', p.productCode].some((t) => t.toLowerCase().includes(q)))
     .filter((p) => params.daysFrom === undefined || p.days >= params.daysFrom)
     .filter((p) => params.daysTo === undefined || p.days <= params.daysTo)
-    .sort(byRecommendation)
+    .sort(sort || !collectionOrder ? byRecommendation : (a, b) => collectionOrder.get(a.id) - collectionOrder.get(b.id))
     .map((product) => {
       // 출발월·출발 상태를 고르면 최저가·출발일도 그 조건에 맞는 출발건으로 계산한다(명세)
       const departures = departuresOf(product, now).filter(

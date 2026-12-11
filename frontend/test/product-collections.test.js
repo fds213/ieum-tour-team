@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import { after, test } from 'node:test'
+import react from '@vitejs/plugin-react'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
+import { createServer } from 'vite'
+import { getCollections, getProducts } from '../src/api/product.js'
+import { collectionsMock, productListMock } from '../src/mocks/product.js'
+
+const vite = await createServer({
+  configFile: false,
+  plugins: [react()],
+  server: { middlewareMode: true, ws: false },
+  appType: 'custom',
+})
+after(() => vite.close())
+
+const { ProductList } = await vite.ssrLoadModule('/src/pages/product/ProductList.jsx')
+
+test('기획전 목록과 상품 목록을 실제 API 주소로 각각 요청한다', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ success: true, data: [] }))
+
+  await getCollections()
+  await getProducts({ collectionId: 1, categoryId: 11, page: 0 })
+
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [path] }) => path), [
+    '/api/collections',
+    '/api/products?collectionId=1&categoryId=11&page=0',
+  ])
+})
+
+test('가짜 데이터의 기획전 목록은 예시 상품과 묶음 순서를 사용한다', () => {
+  assert.deepEqual(collectionsMock(), [{ id: 1, name: '추천 상품' }])
+  assert.deepEqual(productListMock({ collectionId: '1' }).content.map(({ id }) => id), [3, 1, 7])
+  const unknown = productListMock({ collectionId: '9999' })
+  assert.deepEqual(unknown.content, [])
+  assert.equal(unknown.page.totalElements, 0)
+})
+
+test('기획전 목록은 기본 제목을 쓰고 정렬 링크에 묶음 번호를 유지한다', () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      { initialEntries: ['/products?collectionId=9999&q=제주&page=2'] },
+      createElement(ProductList),
+    ),
+  )
+
+  assert.match(html, /<h1>기획전 상품<\/h1>/)
+  const link = html.match(/href="([^"]+)"[^>]*>낮은 가격순<\/a>/)?.[1]
+  assert.ok(link)
+  const url = new URL(link.replaceAll('&amp;', '&'), 'http://localhost')
+  assert.equal(url.searchParams.get('collectionId'), '9999')
+  assert.equal(url.searchParams.get('q'), '제주')
+  assert.equal(url.searchParams.get('sort'), 'price-asc')
+  assert.equal(url.searchParams.has('page'), false)
+})
