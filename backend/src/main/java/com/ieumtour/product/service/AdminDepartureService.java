@@ -3,6 +3,8 @@ package com.ieumtour.product.service;
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.product.dto.AdminDeparture;
+import com.ieumtour.product.dto.AdminDepartureBulkRequest;
+import com.ieumtour.product.dto.AdminDepartureBulkResponse;
 import com.ieumtour.product.dto.AdminDepartureListItem;
 import com.ieumtour.product.dto.AdminDeparturePrice;
 import com.ieumtour.product.dto.AdminDepartureSaveRequest;
@@ -16,21 +18,31 @@ import com.ieumtour.product.entity.Product;
 import com.ieumtour.product.repository.DeparturePriceRepository;
 import com.ieumtour.product.repository.DepartureRepository;
 import com.ieumtour.product.repository.ProductRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 관리자 출발일 관리(A-20·A-21) 조회 (docs/api/product.md 3장). 상태·상품 노출과 상관없이 모두 다룬다. */
 @Service
@@ -41,6 +53,7 @@ public class AdminDepartureService {
     private final ProductRepository productRepository;
     private final DepartureRepository departureRepository;
     private final DeparturePriceRepository departurePriceRepository;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     /** A-20에서 바꿀 수 있는 상태. 행사취소는 A-24로만 한다. */
@@ -172,7 +185,7 @@ public class AdminDepartureService {
                 .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND));
 
         // ② 칸끼리 견주는 검사
-        validate(request);
+        validate(request, "");
 
         // ③ 출발건 저장 → ④ 가격 줄을 한 번에 저장
         Departure departure = departureRepository.save(Departure.register(product, toInfo(request), adminId));
@@ -202,7 +215,7 @@ public class AdminDepartureService {
         }
 
         // ③ 입력 검사(등록과 같다, productId는 보지 않는다)
-        validate(request);
+        validate(request, "");
 
         // ④ 정원은 줄일 때만
         boolean shrinking = request.maxPax() != null
@@ -220,36 +233,155 @@ public class AdminDepartureService {
                 .toList());
     }
 
-    /** 칸 하나로는 알 수 없는 입력 검사(product.md A-21 「입력 검사」). 어기면 400과 그 칸 이름. */
-    private void validate(AdminDepartureSaveRequest request) {
+    /**
+     * 출발일 일괄 등록(A-22). 모두 만들거나 하나도 만들지 않는다. 같은 요청 키가 다시 오면 요청 지문을 견줘
+     * 같으면 처음 만든 번호를, 다르면 409를 돌려준다. 같은 키가 동시에 와서 늦은 쪽이 (요청 키, 줄 번호) 유일 제약에
+     * 걸리면 그 트랜잭션을 되돌린 뒤 새 트랜잭션에서 먼저 만든 결과와 견준다 — 그래서 이 메서드는 트랜잭션을 직접 연다.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public AdminDepartureBulkResponse createBulk(AdminDepartureBulkRequest request, long adminId) {
+        try {
+            return transactionTemplate.execute(status -> saveBulk(request, adminId));
+        } catch (DataIntegrityViolationException e) {
+            String requestHash = fingerprint(request);
+            return transactionTemplate.execute(status -> findBulkResult(request.requestId(), requestHash))
+                    .orElseThrow(() -> e);
+        }
+    }
+
+    /** 일괄 등록 한 번(트랜잭션 안): 상품 확인 → 줄마다 검사 → 같은 키 확인 → 출발건·가격 저장. */
+    private AdminDepartureBulkResponse saveBulk(AdminDepartureBulkRequest request, long adminId) {
+        // ① 상품 → ② 줄마다 A-21과 같은 검사(칸 이름은 departures[i].…)
+        Product product = productRepository.findById(request.productId())
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND));
+        List<AdminDepartureSaveRequest> rows = request.departures();
+        for (int i = 0; i < rows.size(); i++) {
+            validate(rows.get(i), "departures[" + i + "].");
+        }
+
+        // ③ 같은 키로 이미 만들었으면 지문만 견준다
+        String requestHash = fingerprint(request);
+        Optional<AdminDepartureBulkResponse> existing = findBulkResult(request.requestId(), requestHash);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+
+        // ④ 출발건을 한 번에 저장 → ⑤ 가격 줄을 한 번에 저장
+        boolean openNow = Boolean.TRUE.equals(request.openNow());
+        List<Departure> departures = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            Departure departure = Departure.register(product, toInfo(rows.get(i)), adminId);
+            if (openNow) {
+                departure.changeStatus(DepartureStatus.OPEN);
+            }
+            departure.markBulk(request.requestId(), i, requestHash);
+            departures.add(departure);
+        }
+        departureRepository.saveAll(departures);
+        List<DeparturePrice> prices = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            Departure departure = departures.get(i);
+            rows.get(i).prices().forEach(price -> prices.add(DeparturePrice.of(
+                    departure, price.ageType(), price.price(), price.listPrice(), price.ageRuleText())));
+        }
+        departurePriceRepository.saveAll(prices);
+        return new AdminDepartureBulkResponse(departures.stream().map(Departure::getId).toList());
+    }
+
+    /** 같은 요청 키로 만든 출발건이 있으면 그 번호들을, 지문이 다르면 409를 낸다. 없으면 빈 값. */
+    private Optional<AdminDepartureBulkResponse> findBulkResult(UUID requestId, String requestHash) {
+        List<Departure> saved = departureRepository.findByBulkRequestIdOrderByBulkSeqAsc(requestId);
+        if (saved.isEmpty()) {
+            return Optional.empty();
+        }
+        if (!saved.getFirst().getBulkRequestHash().equals(requestHash)) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_BULK_REQUEST_MISMATCH);
+        }
+        return Optional.of(new AdminDepartureBulkResponse(saved.stream().map(Departure::getId).toList()));
+    }
+
+    /**
+     * 요청 지문: 검사·정리를 마친 요청 전체(상품, openNow, 줄마다 저장할 칸과 가격 — 가격은 연령 순)의 SHA-256(16진 64자).
+     * 요청 키와 줄의 productId는 넣지 않는다. 글은 길이를 앞에 붙여 이어서 칸 경계가 섞이지 않게 한다.
+     * 마감일시는 기본값을 채운 Instant로 넣어, 같은 순간을 다른 시간대로 적어도 같은 지문이 된다.
+     */
+    private static String fingerprint(AdminDepartureBulkRequest request) {
+        StringBuilder text = new StringBuilder();
+        appendPart(text, request.productId());
+        appendPart(text, Boolean.TRUE.equals(request.openNow()));
+        for (AdminDepartureSaveRequest row : request.departures()) {
+            Departure.Info info = toInfo(row);
+            appendPart(text, info.departureCode());
+            appendPart(text, info.departureDate());
+            appendPart(text, info.returnDate());
+            appendPart(text, info.startTime());
+            appendPart(text, info.departurePlace());
+            appendPart(text, info.flightInfo());
+            appendPart(text, info.minPax());
+            appendPart(text, info.maxPax());
+            appendPart(text, info.bookingDeadline());
+            appendPart(text, info.adminNote());
+            appendPart(text, row.prices().size());
+            row.prices().stream()
+                    .sorted(Comparator.comparing(AdminDepartureSaveRequest.Price::ageType))
+                    .forEach(price -> {
+                        appendPart(text, price.ageType());
+                        appendPart(text, price.price());
+                        appendPart(text, price.listPrice());
+                        appendPart(text, price.ageRuleText());
+                    });
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.toString().getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256을 쓸 수 없다", e);
+        }
+    }
+
+    /** 지문 글에 값 하나를 붙인다: 비면 {@code ~;}, 있으면 {@code 길이:값;}. */
+    private static void appendPart(StringBuilder text, Object value) {
+        if (value == null) {
+            text.append("~;");
+            return;
+        }
+        String part = value.toString();
+        text.append(part.length()).append(':').append(part).append(';');
+    }
+
+    /**
+     * 칸 하나로는 알 수 없는 입력 검사(product.md A-21 「입력 검사」). 어기면 400과 그 칸 이름.
+     * fieldPrefix는 칸 이름 앞에 붙인다 — 일괄 등록(A-22)은 {@code departures[3].}, 개별 등록·수정은 빈 문자열.
+     */
+    private void validate(AdminDepartureSaveRequest request, String fieldPrefix) {
         if (request.returnDate().isBefore(request.departureDate())) {
-            throw BusinessException.invalidField("returnDate", "귀국일은 출발일과 같거나 뒤여야 합니다.");
+            throw BusinessException.invalidField(fieldPrefix + "returnDate", "귀국일은 출발일과 같거나 뒤여야 합니다.");
         }
         if (request.departureDate().isBefore(LocalDate.now(clock))) {
-            throw BusinessException.invalidField("departureDate", "지난 날짜에는 출발건을 만들 수 없습니다.");
+            throw BusinessException.invalidField(fieldPrefix + "departureDate", "지난 날짜에는 출발건을 만들 수 없습니다.");
         }
         if (request.maxPax() != null && request.maxPax() < request.minPax()) {
-            throw BusinessException.invalidField("maxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
+            throw BusinessException.invalidField(fieldPrefix + "maxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
         }
         Instant departureStart = request.departureDate().atStartOfDay(KoreaTime.ZONE).toInstant();
         if (request.bookingDeadline() != null && !request.bookingDeadline().toInstant().isBefore(departureStart)) {
-            throw BusinessException.invalidField("bookingDeadline", "예약 마감은 출발일 0시보다 앞이어야 합니다.");
+            throw BusinessException.invalidField(fieldPrefix + "bookingDeadline", "예약 마감은 출발일 0시보다 앞이어야 합니다.");
         }
 
         // 가격: 성인 하나, 같은 연령 두 번 없음, 정가 > 판매가
         List<AdminDepartureSaveRequest.Price> prices = request.prices();
         long adults = prices.stream().filter(price -> price.ageType() == AgeType.ADULT).count();
         if (adults != 1) {
-            throw BusinessException.invalidField("prices", "성인 가격을 꼭 하나 넣어 주세요.");
+            throw BusinessException.invalidField(fieldPrefix + "prices", "성인 가격을 꼭 하나 넣어 주세요.");
         }
         if (prices.stream().map(AdminDepartureSaveRequest.Price::ageType).distinct().count() != prices.size()) {
-            throw BusinessException.invalidField("prices", "같은 연령의 가격이 두 번 있습니다.");
+            throw BusinessException.invalidField(fieldPrefix + "prices", "같은 연령의 가격이 두 번 있습니다.");
         }
         for (int i = 0; i < prices.size(); i++) {
             AdminDepartureSaveRequest.Price price = prices.get(i);
             if (price.listPrice() != null && price.listPrice() <= price.price()) {
                 throw BusinessException.invalidField(
-                        "prices[" + i + "].listPrice", "정가는 판매가보다 커야 합니다. 할인이 없으면 비워 주세요.");
+                        fieldPrefix + "prices[" + i + "].listPrice", "정가는 판매가보다 커야 합니다. 할인이 없으면 비워 주세요.");
             }
         }
     }
