@@ -5,7 +5,9 @@ import {
   changeAdminDepartureStatusMock,
   adminProductListMock,
   categoriesMock,
+  createAdminCategoryMock,
   reorderAdminCategoriesMock,
+  updateAdminCategoryMock,
   createAdminProductMock,
   adminProductEditMock,
   departuresMock,
@@ -197,6 +199,26 @@ export function getAdminCategories() {
 
 /** A-16 없는 카테고리 오류 코드(404). */
 export const CATEGORY_NOT_FOUND = 'CATEGORY_NOT_FOUND'
+
+/**
+ * A-16 카테고리 등록. 같은 단계의 맨 뒤에 붙는다. 명세: docs/api/product.md 「A-16 카테고리 등록」.
+ * request: { name, parentId(최상위면 null — 칸은 빼지 않는다), visible }
+ * 응답(AdminCategory): { id, name, visible, displayOrder, children: [] }. 칸 오류는 ApiError(400, INVALID_INPUT)의 fieldErrors(name·parentId).
+ */
+export function createAdminCategory(request) {
+  if (isMocked('admin/categories')) return mockResponse(() => createAdminCategoryMock(request))
+  return api.post('/api/admin/categories', request)
+}
+
+/**
+ * A-16 카테고리 수정 — 이름·상위·노출을 통째로. 상위가 그대로여도 parentId 를 보낸다(빼면 400).
+ * 상위를 바꾸면 새 단계의 맨 뒤로 간다. 응답(AdminCategory): 고친 뒤의 카테고리(하위 포함).
+ * 없는 카테고리면 ApiError(404, CATEGORY_NOT_FOUND), 칸 오류는 400(자기 자신·3단계가 되는 parentId 포함).
+ */
+export function updateAdminCategory(id, request) {
+  if (isMocked('admin/categories')) return mockResponse(() => updateAdminCategoryMock(id, request))
+  return api.put(`/api/admin/categories/${id}`, request)
+}
 
 /**
  * A-16 한 단계(같은 상위 아래, 또는 최상위끼리) 안의 순서 바꾸기. 명세: 「A-16 카테고리 순서 바꾸기」.
