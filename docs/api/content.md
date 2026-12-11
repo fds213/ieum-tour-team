@@ -10,7 +10,7 @@
 | [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 서버 |
 | [`GET /api/notices`](#c-30-공지-목록--get-apinotices) | C-30 | 서버 |
 | [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 서버 |
-| [`GET /api/faqs`](#c-31-faq--get-apifaqs) | C-31 | 명세 |
+| [`GET /api/faqs`](#c-31-faq--get-apifaqs) | C-31 | 서버 |
 | [`GET /api/company-histories`](#c-40-회사-연혁--get-apicompany-histories) | C-40 | 명세 |
 
 약관은 예약 신청서(C-10)의 약관 동의도 쓴다. 카카오톡 상담(C-32)은 따로 API가 없고 사이트 설정의 `kakaoChannelUrl`을 쓴다.
@@ -343,7 +343,7 @@
 | 화면 | C-31 |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 보이는 FAQ(`visible`)만, 관리자가 정한 순서(`displayOrder`)대로 돌려준다. 개수가 정해진 목록이라 쪽을 나누지 않는다(배열).
@@ -351,7 +351,7 @@
 
 **요청**: 없음
 
-**응답 `data`**: `Faq[]`
+**응답 `data`**: `FaqResponse[]`
 
 | 칸 | 형식 | 설명 |
 |---|---|---|
