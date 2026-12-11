@@ -37,6 +37,23 @@ public class ReservationStatusHistory {
     @Column(name = "field", nullable = false, length = 20)
     private Field field;
 
+    @Column(name = "from_value", length = 20)
+    private String fromValue;
+
+    @Column(name = "changed_by_id")
+    private Long changedById;
+
+    public ReservationStatusHistory(Reservation reservation, PaymentStatus previous, PaymentStatus next,
+                                    long adminId, Instant now) {
+        this.reservation = reservation;
+        this.field = Field.PAYMENT_STATUS;
+        this.fromValue = previous.name();
+        this.toValue = next.name();
+        this.changedByType = Actor.ADMIN;
+        this.changedById = adminId;
+        this.createdAt = now;
+    }
+
     @Column(name = "to_value", nullable = false, length = 20)
     private String toValue;
 

@@ -40,7 +40,7 @@ public class ReservationService {
 
     /** 약관 동의 기록 뒤 같은 트랜잭션에서 첫 예약 상태 이력을 한 번만 저장한다. */
     public void saveInitialStatusHistory(long reservationId) {
-        Reservation reservation = repository.findForHistory(reservationId);
+        Reservation reservation = repository.findForUpdate(reservationId);
         if (reservation == null || reservation.getChannel() != ReservationChannel.WEB
                 || reservation.getStatus() != ReservationStatus.REQUESTED) {
             throw new IllegalStateException("첫 상태 이력을 남길 예약접수 건이 없습니다.");
