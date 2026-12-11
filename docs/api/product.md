@@ -61,8 +61,10 @@
 | 상태 | 명세 |
 
 **하는 일·업무 규칙**
-- 메인 화면의 상품·출발건·공지 묶음을 한 번에 돌려준다.
-- 대표 상품(`featuredProducts`): 보이는 상품을 노출순서(`display_order`) 오름차순으로 8개까지. 같으면 최근 등록 먼저. [가정: 대표 상품을 관리자가 따로 골라야 하면 `featured` 칸을 더한다([erd.md](../erd.md) 3.2)]
+- 메인 화면의 상품 묶음·출발건·공지 요약을 한 번에 돌려준다.
+- 상품 묶음(`collections`): 관리자가 노출한 묶음(`visible = true`) 중 보이는 상품이 있는 묶음만 보내고, 묶음의 노출순서(`display_order`) 오름차순으로 정렬한다. 같은 순서면 묶음 `id`가 작은 것이 먼저다.
+  - 묶음에 넣은 상품 중 1장의 「보이는 상품」만 묶음 안 순서(`product_collection_item.display_order` 오름차순)로 최대 8개까지 보낸다 [가정: 묶음당 8개]. 상품을 먼저 거른 뒤 개수 제한을 적용한다.
+  - 보이는 상품이 있는 노출 묶음이 없으면 `collections: []`를 보낸다. 화면의 묶음별 「전체 보기」는 `/products?collectionId={id}`로 연결한다.
 - 곧 출발하는 여행(`upcomingDepartures`): 예약할 수 있는 출발건 중 출발일이 오늘부터 30일 안(오늘 ~ 오늘+30일, 양 끝 포함)인 것을 출발일·시작 시각 순으로 8개까지. 한 상품에서는 가장 이른 출발건 하나만 넣는다. 출발확정(`GUARANTEED`)인 출발건은 화면이 "출발확정" 배지를 붙인다. [가정: 30일]
 - 공지(`notices`): 보이는 공지를 상단고정 먼저, 그다음 최신 등록 순으로 5개까지.
 - 카테고리 바로가기와 상담 연락처는 머리글이 부르는 [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories)·[`GET /api/site-settings`](content.md#c-50-c-51-사이트-설정--get-apisite-settings) 값을 같이 쓴다. 이 API에는 넣지 않는다.
@@ -73,7 +75,10 @@
 
 | 칸 | 형식 | 설명 |
 |---|---|---|
-| `featuredProducts` | 목록 | `ProductListItem` — [상품 목록](#c-02-상품-목록검색--get-apiproducts)의 한 줄과 같은 모양 |
+| `collections` | 목록 | 메인에 표시하는 상품 묶음 |
+| `collections[].id` | 정수 | 묶음 번호. C-02 `collectionId`에 쓴다 |
+| `collections[].name` | 문자열 | 메인 묶음 제목 |
+| `collections[].products` | 목록 | `ProductListItem` — [상품 목록](#c-02-상품-목록검색--get-apiproducts)의 한 줄과 같은 모양 |
 | `upcomingDepartures` | 목록 | `UpcomingDeparture` |
 | `upcomingDepartures[].departureId` | 정수 | 출발건 `id` |
 | `upcomingDepartures[].productId` | 정수 | |
@@ -94,20 +99,27 @@
 
 ```json
 {
-  "featuredProducts": [
+  "collections": [
     {
-      "id": 3,
-      "productCode": "JJ-001",
-      "name": "제주 동쪽 오름과 우도 3일",
-      "summary": "다랑쉬오름 일출, 우도 자전거, 성산 해녀의 집까지",
-      "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
-      "regionType": "DOMESTIC",
-      "countryRegion": "제주 동부",
-      "nights": 2,
-      "days": 3,
-      "minPrice": 489000,
-      "nextDepartureDate": "2026-12-04",
-      "guaranteed": true
+      "id": 1,
+      "name": "추천 상품",
+      "products": [
+        {
+          "id": 3,
+          "productCode": "JJ-001",
+          "name": "제주 동쪽 오름과 우도 3일",
+          "summary": "다랑쉬오름 일출, 우도 자전거, 성산 해녀의 집까지",
+          "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
+          "productType": "PACKAGE",
+          "regionType": "DOMESTIC",
+          "countryRegion": "제주 동부",
+          "nights": 2,
+          "days": 3,
+          "minPrice": 489000,
+          "nextDepartureDate": "2026-12-04",
+          "guaranteed": true
+        }
+      ]
     }
   ],
   "upcomingDepartures": [
