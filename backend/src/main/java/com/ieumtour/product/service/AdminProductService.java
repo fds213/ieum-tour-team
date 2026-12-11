@@ -14,6 +14,7 @@ import com.ieumtour.product.dto.ProductDetailUpdateRequest;
 import com.ieumtour.product.entity.Category;
 import com.ieumtour.product.entity.DepositType;
 import com.ieumtour.product.entity.Product;
+import com.ieumtour.product.entity.ProductDraft;
 import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.repository.CategoryRepository;
 import com.ieumtour.product.repository.DepartureRepository;
@@ -52,6 +53,7 @@ public class AdminProductService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final DepartureRepository departureRepository;
+    private final AdminProductDraftService draftService;
     private final Clock clock;
 
     /**
@@ -103,16 +105,26 @@ public class AdminProductService {
                 product.getCancelPolicyHtml());
     }
 
-    /** 관리자가 입력한 기본정보를 저장하고 새 상품 번호를 돌려준다. */
+    /** 요청의 기본정보로 상품을 등록하고, 임시저장이 있으면 같은 트랜잭션에서 연결한다. */
     @Transactional
     public AdminProductSaveResponse create(@Valid @NotNull ProductBasicInfoRequest request, @NotNull @Positive Long adminId) {
+        Long draftId = request.draftId();
+        if (draftId != null && draftId <= 0) {
+            throw BusinessException.invalidField("draftId", "임시저장 번호는 1 이상이어야 합니다.");
+        }
+        ProductDraft draft = draftId == null ? null : draftService.lockUnregistered(draftId);
         validateBasicInfo(request);
         if (request.status() != ProductStatus.DRAFT && request.status() != ProductStatus.ON_SALE) {
             throw BusinessException.invalidField("status", "등록 시 준비중 또는 판매중을 선택해 주세요.");
         }
 
         int displayOrder = request.displayOrder() == null ? 0 : request.displayOrder();
-        return saveBasicInfo(Product.register(toBasicInfo(request, displayOrder), request.status(), adminId));
+        AdminProductSaveResponse saved = saveBasicInfo(
+                Product.register(toBasicInfo(request, displayOrder), request.status(), adminId));
+        if (draft != null) {
+            draft.linkProduct(saved.id());
+        }
+        return saved;
     }
 
     /** 기존 상품 번호를 보존한 채 현재 판매상태에서 기본정보를 저장한다. */
