@@ -143,11 +143,10 @@ class DbScriptsTest {
                 // 준비: 관리자가 직접 넣은 오후 출발건(번호 끝 1), 02 규칙대로 만든 2030-01-04(금) 오후 예시 회차 둘 — 14:00에만 예약
                 statement.execute("""
                         insert into travel_departure (id, product_id, departure_date, return_date, start_time, min_pax, max_pax, status)
-                        values (20000001, 2, date '2030-01-05', date '2030-01-05', time '14:00', 2, 12, 'OPEN'),
-                               (23001041, 2, date '2030-01-04', date '2030-01-04', time '14:00', 2, 12, 'OPEN'),
-                               (23001042, 2, date '2030-01-04', date '2030-01-04', time '16:30', 2, 12, 'OPEN');
+                        values (20000001, 2, date '2030-01-05', date '2030-01-05', time '14:00', 2, 12, 'OPEN');
                         insert into departure_price (departure_id, age_type, price)
-                        values (20000001, 'ADULT', 70000), (23001041, 'ADULT', 65000), (23001042, 'ADULT', 65000);
+                        values (20000001, 'ADULT', 70000);
+                        """ + sampleAfternoon("23001041", "14:00") + sampleAfternoon("23001042", "16:30") + """
                         insert into reservation (reservation_no, product_id, departure_id, channel, payment_plan, booker_name,
                                                  booker_phone, booker_email, pax_adult, pax_child, pax_infant,
                                                  total_amount, deposit_amount, deposit_due_at)
@@ -162,7 +161,7 @@ class DbScriptsTest {
                         .isEqualTo(1);
                 assertThat(count(statement, "select count(*) from travel_departure where id = 23001041 and status = 'CLOSED'"))
                         .isEqualTo(1);
-                assertThat(count(statement, "select count(*) from departure_price where departure_id = 23001041")).isEqualTo(1);
+                assertThat(count(statement, "select count(*) from departure_price where departure_id = 23001041")).isEqualTo(2);
                 assertThat(count(statement, "select count(*) from travel_departure where id = 23001042")).isZero();
 
                 // 체험(3)이 아직 최상위이고 그 아래에 하위 카테고리가 있으면 아무것도 바꾸지 않고 멈춘다
@@ -277,6 +276,54 @@ class DbScriptsTest {
                 insert into payment (reservation_id, payment_type, method, amount, paid_at, request_id)
                 values (%d, 'DEPOSIT', 'BANK_TRANSFER', 30000, now(), '%s')
                 """.formatted(reservationId, requestId);
+    }
+
+    @Test
+    @DisplayName("이미 쓰던 DB에서 관리자가 고친 오후 예시 회차나 이름을 바꾼 3번 카테고리가 있으면 14번은 아무것도 바꾸지 않고 멈춘다")
+    void experienceSampleStopsOnEditedData() throws Exception {
+        String script = Files.readString(Path.of("..", "db", "14_product_experience_values_sample.sql"), StandardCharsets.UTF_8);
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                // 준비: 02 규칙대로 만든 2030-01-04(금) 오후 예시 회차 둘. 예약은 없고 14:00은 가격과 메모를 고쳤다
+                statement.execute(sampleAfternoon("23001041", "14:00") + sampleAfternoon("23001042", "16:30") + """
+                        update departure_price set price = 61000 where departure_id = 23001041 and age_type = 'ADULT';
+                        update travel_departure set admin_note = '집결지 변경' where id = 23001041;
+                        """);
+
+                assertThatThrownBy(() -> statement.execute(script)).hasMessageContaining("23001041");
+                statement.execute("rollback");
+                assertThat(count(statement, "select count(*) from travel_departure where id in (23001041, 23001042)"))
+                        .isEqualTo(2);
+                assertThat(count(statement, "select price from departure_price where departure_id = 23001041 and age_type = 'ADULT'"))
+                        .isEqualTo(61000);
+
+                // 고친 회차를 지우면 다시 돌고, 고치지 않은 16:30 회차만 정리된다
+                statement.execute("delete from departure_price where departure_id = 23001041; delete from travel_departure where id = 23001041");
+                statement.execute(script);
+                assertThat(count(statement, "select count(*) from travel_departure where id = 23001042")).isZero();
+
+                // 3번 카테고리가 최상위인데 이름이 「체험」이 아니면 옮기지 않고 멈춘다
+                statement.execute("update category set parent_id = null, display_order = 3, name = '기획전' where id = 3");
+                assertThatThrownBy(() -> statement.execute(script)).hasMessageContaining("기획전");
+                statement.execute("rollback");
+                assertThat(count(statement, "select count(*) from category where id = 3 and parent_id is null and name = '기획전'"))
+                        .isEqualTo(1);
+            }
+        }
+    }
+
+    /** 02가 요트 체험(상품 2)에 만드는 오후 회차 하나와 그 가격을 그대로 넣는 SQL. */
+    private static String sampleAfternoon(String id, String startTime) {
+        return """
+                insert into travel_departure (id, product_id, departure_date, return_date, start_time, departure_place,
+                                              min_pax, max_pax, status)
+                values (%1$s, 2, date '2030-01-04', date '2030-01-04', time '%2$s', '전곡항 마리나', 2, 12, 'OPEN');
+                insert into departure_price (departure_id, age_type, price, age_rule_text)
+                values (%1$s, 'ADULT', 45000, '만 13세 이상'), (%1$s, 'CHILD', 35000, '만 7세 이상 13세 미만');
+                """.formatted(id, startTime);
     }
 
     private static void assertRejected(Statement statement, String sql, String sqlState) {
