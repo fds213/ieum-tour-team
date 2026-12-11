@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -448,10 +448,10 @@ erDiagram
 | reservation_id | FK | ✓ | |
 | reason_type | 코드 | ✓ | `CUSTOMER`(고객 사정) / `AGENCY`(여행사 사정) / `MIN_PAX_NOT_MET`(인원 미달) / `ETC` |
 | paid_total | 금액 | ✓ | 환불을 정하는 시점에 실제로 받은 돈 — 정정되지 않은 입금 기록의 합, **추가요금(`EXTRA`) 포함**. 결제상태의 "입금 합계"(추가요금 제외)와 다르다. 고객 API의 `paidAmount`와 같은 값 |
-| cancel_fee | 금액 | ✓ | 취소 수수료. 관리자가 넣는다(규정은 참고로 보여 준다) |
-| compensation_amount | 금액 | | 여행사 사정 취소의 배상액 [조건부] |
-| refund_amount | 금액 | ✓ | = `paid_total` − `cancel_fee` + `compensation_amount` |
-| refund_bank, refund_account, refund_holder | 문자열 | | **환불할 때만 받고, 끝나면 가린다**(5.4) |
+| cancel_fee | 금액 | ✓ | 고객 사정 등으로 직접 취소할 때 관리자가 넣는 수수료(규정은 참고로 보여 준다). 거절·여행사 사정(`AGENCY`) 취소·행사취소는 0원 |
+| compensation_amount | 금액 | | 여행사 사정 취소의 배상액 [조건부] — 이번 범위에서는 쓰지 않고 환불액 계산에 넣지 않는다. 배상 기준을 정할 때 함께 정한다 |
+| refund_amount | 금액 | ✓ | 직접 취소·거절은 `paid_total` − `cancel_fee`, 행사취소는 `paid_total` 전액 |
+| refund_bank, refund_account, refund_holder | 문자열 | | [제안] 대기 등록 때는 비워 둔다. 송금 직전에 확인한 계좌 정보는 완료 시 가린 값만 저장한다(5.4) |
 | status | 코드 | ✓ | `PENDING` / `DONE` |
 | refunded_at | 일시 | | |
 | processed_by | FK → ADMIN_USER | | |
@@ -549,6 +549,8 @@ erDiagram
 | display_order | 정수 | ✓ | 오름차순 |
 | visible | 참/거짓 | ✓ | |
 
+- [15_content_faq_history_table.sql](../db/15_content_faq_history_table.sql)에서 만든다. 분류는 50자, 질문은 300자까지다 [가정]. 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`도 둔다. 개발용 예시(보이는 FAQ 셋·숨긴 FAQ 하나)는 `db/15_content_faq_history_values_sample.sql`이다.
+
 ### 3.19 COMPANY_HISTORY (MVP) — 회사 연혁
 
 | 칸 | 타입 | 필수 | 설명 |
@@ -558,6 +560,7 @@ erDiagram
 | content | 문자열 | ✓ | 한 줄 내용(글만, HTML 아님) |
 | display_order | 정수 | ✓ | 관리자가 정한 순서(오름차순). 새로 넣으면 맨 앞(최근 것 먼저) [가정] |
 
+- [15_content_faq_history_table.sql](../db/15_content_faq_history_table.sql)에서 만든다. `month`는 비우거나 1–12만 받는다(검사 제약). 내용은 300자까지다 [가정]. 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`도 둔다. 개발용 예시(월이 있는 줄 둘·없는 줄 하나)는 `db/15_content_faq_history_values_sample.sql`이다.
 - 회사 소개 글은 이 표가 아니라 SITE_SETTING의 `company_intro_html`이다(5.7).
 
 ### 3.20 SITE_SETTING (MVP)
@@ -697,7 +700,7 @@ erDiagram
 
 ### 5.4 개인정보 보호
 - 받는 개인정보: 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌. **여권번호 같은 고유식별정보는 받지 않는다.**
-- 암호화 후보: 환불계좌번호(환불이 끝나면 가린다). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
+- [제안] 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다. 다른 담당자에게 원문 인계가 필요하면 저장·열람 방식을 별도로 정한다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
 - 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록).
 
 ### 5.5 비회원 예약 조회

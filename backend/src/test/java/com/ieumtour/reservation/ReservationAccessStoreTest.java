@@ -9,18 +9,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ReservationAccessStoreTest {
 
@@ -143,6 +149,38 @@ class ReservationAccessStoreTest {
 
         clock.advance(Duration.ofDays(1));
         assertThat(store.lookup("IE-NEW", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+    }
+
+    @Test
+    @DisplayName("실패 기록이 9,999개일 때 서로 다른 새 번호 10개가 동시에 와도 하나만 받는다")
+    void concurrentNewNumbersStayWithinLimit() throws Exception {
+        // 기록을 만드는 순간을 늦춰, 상한 확인과 추가 사이에 다른 요청이 끼어들 틈을 벌린다
+        AtomicBoolean slow = new AtomicBoolean();
+        Clock slowClock = mock(Clock.class);
+        when(slowClock.instant()).thenAnswer(call -> {
+            if (slow.get()) Thread.sleep(50);
+            return clock.instant();
+        });
+        ReservationAccessStore slowStore = new ReservationAccessStore(slowClock);
+        for (int i = 0; i < 9_999; i++) {
+            slowStore.lookup("IE-" + i, WRONG_PHONE);
+        }
+        slow.set(true);
+
+        List<Callable<LookupStatus>> requests = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            String newNo = "IE-NEW" + i;
+            requests.add(() -> slowStore.lookup(newNo, WRONG_PHONE).status());
+        }
+        List<LookupStatus> statuses = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(requests.size())) {
+            for (Future<LookupStatus> future : pool.invokeAll(requests)) {
+                statuses.add(future.get());
+            }
+        }
+
+        assertThat(Collections.frequency(statuses, LookupStatus.FAILED)).isEqualTo(1);
+        assertThat(Collections.frequency(statuses, LookupStatus.LIMITED)).isEqualTo(9);
     }
 
     @Test
