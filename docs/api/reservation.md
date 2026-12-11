@@ -141,6 +141,7 @@
 |---|---|---|
 | `productId` | 정수 | 상품 `id`. 상세로 돌아가는 링크에 쓴다 |
 | `productName` | 문자열 | |
+| `productType` | 코드(`PACKAGE`·`FREE`·`ACTIVITY`) | 패키지·자유여행·체험. `ACTIVITY`이면 신청서가 면책·건강 안내 동의 칸을 보인다([requirements.md](../requirements.md) 4.3, #285) |
 | `thumbnailUrl` | URL? | 상품 대표 이미지 |
 | `regionType` | 코드(`DOMESTIC`·`OVERSEAS`) | 신청서에 보일 약관을 가른다([content.md](content.md) `appliesTo`) |
 | `nights` | 정수 | 박. 당일이면 `0` |
@@ -175,6 +176,7 @@
   ],
   "productId": 3,
   "productName": "제주 동쪽 오름과 우도 3일",
+  "productType": "PACKAGE",
   "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
   "regionType": "DOMESTIC",
   "nights": 2,
