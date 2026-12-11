@@ -228,7 +228,7 @@
 - 보이는 상품을 조건에 맞춰 쪽을 나눠 돌려준다. 조건을 여러 개 보내면 모두 맞는 상품만.
 - `collectionId`를 보내면 해당 묶음에 속한 보이는 상품만 돌려준다. 지역·출발월 같은 다른 조건과 함께 쓸 수 있다.
 - 묶음이 숨김이거나 없거나 보이는 상품이 없으면 `200`과 빈 목록을 돌려준다(`data.content`는 `[]`, `data.page.totalElements`는 `0`).
-- 기획전에서 연 목록의 제목에는 [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections)에서 찾은 묶음 이름을 쓴다.
+- 기획전에서 연 목록의 제목에는 [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections)에서 찾은 묶음 이름을 쓴다. 이름을 찾지 못하면 「기획전 상품」을 쓴다.
 - 지역 필터는 하위 카테고리로 한다(국내여행 › 제주). 카테고리가 지역 역할을 한다. [가정]
 - `month`·`departureStatus`·`soon=true`를 보내면 `minPrice`·`nextDepartureDate`·`guaranteed`도 **그 조건에 맞는 출발건으로** 계산한다. 예: `month=2027-01`이면 카드의 최저가와 출발일이 1월 출발건 기준이다.
 - `month`·`departureStatus`·`soon=true` 조건이 없으면 예약할 수 있는 출발건이 하나도 없는 상품도 목록에 나온다. 화면은 "출발일 준비 중"으로 보인다. 세 조건 중 하나라도 보내면 그 조건에 맞는 출발건이 있는 상품만 나온다.
