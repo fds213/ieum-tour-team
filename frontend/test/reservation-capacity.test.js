@@ -7,6 +7,7 @@ const now = new Date('2026-12-01T12:00:00+09:00')
 const departureId = 1
 let remainingPax
 let bookable
+let prices
 
 mock.module('../src/mocks/product.js', {
   namedExports: {
@@ -18,7 +19,7 @@ mock.module('../src/mocks/product.js', {
         departureDate: '2026-12-20',
         remainingPax,
         bookable,
-        prices: [{ ageType: 'ADULT', price: 500_000 }],
+        prices,
       },
       product: { id: 1, regionType: 'DOMESTIC', depositType: 'FIXED', depositAmount: 100_000, balanceDueDays: 3 },
     }),
@@ -30,23 +31,26 @@ const { bookingDepartureMock, createReservationMock, resetReservationMock } = aw
 beforeEach(() => {
   resetReservationMock()
   bookable = true
+  prices = [{ ageType: 'ADULT', price: 500_000 }]
 })
 
-function reserve(pax = 1) {
+function reserve(pax = 1, extra = []) {
+  const traveler = {
+    ageType: 'ADULT',
+    name: '시험 여행자',
+    birthDate: '1990-01-01',
+    gender: 'FEMALE',
+    phone: '01000000002',
+  }
+  const travelers = [...Array(pax).fill(traveler), ...extra.map((ageType) => ({ ...traveler, ageType }))]
   return createReservationMock({
     departureId,
     paymentPlan: 'FULL',
-    expectedTotalAmount: 500_000 * pax,
+    expectedTotalAmount: travelers.reduce((sum, t) => sum + prices.find((p) => p.ageType === t.ageType).price, 0),
     bookerName: '시험 예약자',
     bookerPhone: '01000000001',
     bookerEmail: 'booker@example.test',
-    travelers: Array(pax).fill({
-      ageType: 'ADULT',
-      name: '시험 여행자',
-      birthDate: '1990-01-01',
-      gender: 'FEMALE',
-      phone: '01000000002',
-    }),
+    travelers,
     agreedTermIds: termsMock().filter((term) => term.required && term.appliesTo !== 'OVERSEAS').map((term) => term.id),
     cashReceiptRequested: false,
   }, now)
@@ -80,4 +84,23 @@ test('제한 없는 출발건도 상품 쪽에서 예약 불가면 신청을 막
   bookable = false
   assert.equal(bookingDepartureMock(departureId, now).bookable, false)
   assert.throws(() => reserve(), { code: 'DEPARTURE_NOT_BOOKABLE' })
+})
+
+test('예약 총액이 상한 1,000억 원과 같으면 신청을 받는다', () => {
+  remainingPax = 3000
+  prices = [{ ageType: 'ADULT', price: 100_000_000 }]
+  assert.ok(reserve(1000).reservationNo)
+  assert.equal(bookingDepartureMock(departureId, now).remainingPax, 2000)
+})
+
+test('예약 총액이 상한을 1원 넘으면 travelers 오류를 내고 좌석을 차감하지 않는다', () => {
+  remainingPax = 3000
+  prices = [{ ageType: 'ADULT', price: 100_000_000 }, { ageType: 'INFANT', price: 1 }]
+  assert.throws(() => reserve(1000, ['INFANT']), (error) => {
+    assert.equal(error.status, 400)
+    assert.equal(error.code, 'INVALID_INPUT')
+    assert.deepEqual(error.fieldErrors.map((e) => e.field), ['travelers'])
+    return true
+  })
+  assert.equal(bookingDepartureMock(departureId, now).remainingPax, 3000)
 })
