@@ -31,7 +31,20 @@ update category set parent_id = 1, display_order = 6 where id = 3 and parent_id 
 -- ── 요트 체험(상품 2)의 출발건 (erd.md 3.5) ──
 -- 체험은 시간 회차 없이 날짜로 예약한다. 02가 날짜마다 만든 세 회차(10:00·14:00·16:30) 가운데 오후 두 회차를 정리한다.
 -- 02의 예시 출발건만 고른다: 번호 = 2 × 10,000,000 + 출발일(YYMMDD) × 10 + 회차(1 = 14:00, 2 = 16:30), 출발 요일 일·금·토.
--- edited: 02가 넣은 값(아래)과 칸이나 가격이 하나라도 다르면 관리자가 고친 회차로 본다.
+-- edited: 02가 넣은 값(아래)과 칸·상태·가격이 하나라도 다르면 관리자가 고친 회차로 본다.
+-- 상태는 02와 같은 해시로 다시 셈한다(02 「출발건」의 만드는 규칙 — 예약마감·출발확정·모객중).
+create or replace function pg_temp.seed_fnv1a(input text) returns bigint
+language plpgsql immutable as $$
+declare
+    h bigint := 2166136261;
+begin
+    for i in 1..length(input) loop
+        h := ((h # ascii(substr(input, i, 1))) * 16777619) % 4294967296;
+    end loop;
+    return h;
+end;
+$$;
+
 create temporary table sample_afternoon on commit drop as
 select d.id,
        exists (select 1 from reservation r where r.departure_id = d.id) as reserved,
@@ -44,6 +57,10 @@ select d.id,
             and d.departure_code is null
             and d.admin_note is null
             and d.naver_quota = 0
+            and d.status = (select case when (h / 256) % 11 = 0 then 'CLOSED'
+                                        when (h % 13) * 2 >= 12 then 'GUARANTEED'
+                                        else 'OPEN' end
+                            from (select pg_temp.seed_fnv1a('2:' || to_char(d.departure_date, 'YYYY-MM-DD') || ':' || d.id % 10) as h) seed)
             and array(select p.age_type || ':' || p.price || ':' || coalesce(p.age_rule_text, '') || ':' || coalesce(p.list_price::text, '')
                       from departure_price p where p.departure_id = d.id order by p.age_type)
                 = array['ADULT:45000:만 13세 이상:', 'CHILD:35000:만 7세 이상 13세 미만:']) as edited

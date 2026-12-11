@@ -132,9 +132,9 @@ class DbScriptsTest {
     }
 
     @Test
-    @DisplayName("이미 쓰던 DB에 14번을 다시 돌려도 직접 넣은 출발건은 남고, 예약 있는 오후 예시 회차는 마감되며, 체험에 하위 카테고리가 있으면 멈춘다")
+    @DisplayName("이미 쓰던 DB에 16번을 다시 돌려도 직접 넣은 출발건은 남고, 예약 있는 오후 예시 회차는 마감되며, 체험에 하위 카테고리가 있으면 멈춘다")
     void experienceSampleKeepsExistingData() throws Exception {
-        String script = Files.readString(Path.of("..", "db", "14_product_experience_values_sample.sql"), StandardCharsets.UTF_8);
+        String script = Files.readString(Path.of("..", "db", "16_product_experience_values_sample.sql"), StandardCharsets.UTF_8);
         try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
                 new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
             db.start();
@@ -279,9 +279,9 @@ class DbScriptsTest {
     }
 
     @Test
-    @DisplayName("이미 쓰던 DB에서 관리자가 고친 오후 예시 회차나 이름을 바꾼 3번 카테고리가 있으면 14번은 아무것도 바꾸지 않고 멈춘다")
+    @DisplayName("이미 쓰던 DB에서 관리자가 고친(상태만 바꾼 것 포함) 오후 예시 회차나 이름을 바꾼 3번 카테고리가 있으면 16번은 아무것도 바꾸지 않고 멈춘다")
     void experienceSampleStopsOnEditedData() throws Exception {
-        String script = Files.readString(Path.of("..", "db", "14_product_experience_values_sample.sql"), StandardCharsets.UTF_8);
+        String script = Files.readString(Path.of("..", "db", "16_product_experience_values_sample.sql"), StandardCharsets.UTF_8);
         try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
                 new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
             db.start();
@@ -304,6 +304,16 @@ class DbScriptsTest {
                 statement.execute("delete from departure_price where departure_id = 23001041; delete from travel_departure where id = 23001041");
                 statement.execute(script);
                 assertThat(count(statement, "select count(*) from travel_departure where id = 23001042")).isZero();
+
+                // 상태만 바꾼 회차(모객중 → 출발확정)도 고친 회차로 보고 멈춘다. 출발건과 가격이 남는다
+                statement.execute(sampleAfternoon("23001042", "16:30")
+                        + "update travel_departure set status = 'GUARANTEED' where id = 23001042;");
+                assertThatThrownBy(() -> statement.execute(script)).hasMessageContaining("23001042");
+                statement.execute("rollback");
+                assertThat(count(statement, "select count(*) from travel_departure where id = 23001042 and status = 'GUARANTEED'"))
+                        .isEqualTo(1);
+                assertThat(count(statement, "select count(*) from departure_price where departure_id = 23001042")).isEqualTo(2);
+                statement.execute("delete from departure_price where departure_id = 23001042; delete from travel_departure where id = 23001042");
 
                 // 3번 카테고리가 최상위인데 이름이 「체험」이 아니면 옮기지 않고 멈춘다
                 statement.execute("update category set parent_id = null, display_order = 3, name = '기획전' where id = 3");
