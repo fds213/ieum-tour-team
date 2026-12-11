@@ -121,7 +121,7 @@
 | A-20 | 출발일 목록 | 상품별/월별 조회, 달력·리스트 보기, 상태·예약/최소/최대 인원, 상태 변경. **마감**: 정원이 차거나 마감일시가 지나면 자동 마감, 관리자가 더 일찍 닫거나 다시 열 수 있다 | ADMIN | `GET /api/admin/departures?productId=&month=` · TRAVEL_DEPARTURE | MVP |
 | A-21 | 출발일 등록/수정 | 출발·귀국일, 시작 시각(선택 — 체험상품 회차) [가정], 항공·출발지, 최소/최대, 연령별 가격(성인·아동·유아), 마감일시, 상태 | ADMIN | `POST /api/admin/departures` · `PUT /api/admin/departures/{id}` · TRAVEL_DEPARTURE, DEPARTURE_PRICE | MVP |
 | A-22 | 출발일 일괄 등록 | 기간 + 요일 선택 → 여러 출발건 생성, 공통 가격 적용 후 개별 수정. 성수기·비수기는 기간을 나눠 각각 등록한다 | ADMIN | `POST /api/admin/departures/bulk` | MVP (없으면 매일출발 상품 등록 불가) |
-| A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄 | ADMIN | `GET /api/admin/departures/{id}` · `GET /api/admin/departures/{id}/roster` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
+| A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄 | ADMIN | `GET /api/admin/departures/{id}` · `GET /api/admin/departures/{id}/roster` · `GET /api/admin/departures/{id}/reservations` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
 | A-24 | 행사취소 일괄처리 | 사유 선택(인원미달·여행사사정) → 소속 예약 일괄 취소, 환불 건 생성 | ADMIN | `POST /api/admin/departures/{id}/cancel` · RESERVATION, REFUND, RESERVATION_STATUS_HISTORY | MVP |
 | A-25 | 명단 Excel 다운로드 | | ADMIN | | P2 |
 
