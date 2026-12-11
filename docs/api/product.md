@@ -31,6 +31,7 @@
 | [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 서버 |
 | [`POST /api/admin/departures`](#a-21-출발일-등록--post-apiadmindepartures) | A-21 | 서버 |
 | [`PUT /api/admin/departures/{id}`](#a-21-출발일-수정--put-apiadmindeparturesid) | A-21 | 서버 |
+| [`GET /api/admin/departures/{id}/roster`](#a-23-출발건-예약명단--get-apiadmindeparturesidroster) | A-23 | 명세 [제안] |
 | [`POST /api/admin/departures/{id}/cancel`](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel) | A-24 | 명세 [제안] |
 
 관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
@@ -1454,14 +1455,14 @@
 
 ### A-21 출발건 하나 — `GET /api/admin/departures/{id}`
 
-| 화면 | A-21 (수정 양식 채우기). A-23 상세·명단을 만들 때 예약 쪽 칸을 더한다 |
+| 화면 | A-21 (수정 양식 채우기), A-23 (출발건 칸) |
 |---|---|
 | 권한 | 관리자 |
 | 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 출발건 하나의 모든 칸과 연령별 가격을 돌려준다. 수정 양식(A-21)이 이 값으로 칸을 채운다.
-- [screens.md](../screens.md)는 이 주소를 A-23(출발건 상세·명단)에 두었다. 첫 주에는 출발건 칸만 담고, A-23을 만들 때 소속 예약·명단·입금 합계 칸을 더한다 [가정: 제안 — 칸을 더하는 것은 이미 쓰는 화면을 깨지 않는다].
+- A-23(출발건 상세·명단)도 출발건 칸은 이 주소로 읽는다. 예약 목록·여행자 명단·금액 합계는 이 응답에 더하지 않고 [A-23 출발건 예약·명단](#a-23-출발건-예약명단--get-apiadmindeparturesidroster)으로 따로 읽는다(#254).
 
 **요청**
 
@@ -1645,6 +1646,119 @@
 | 와이어프레임(A-21)은 「가는 편」·「오는 편」을 따로 받지만 표([erd.md](../erd.md) 3.5)는 `flight_info` 한 칸이다. 이 명세는 한 칸(자유 글)으로 두었다. 칸을 나눌지 | DB 담당 · 첫 회의 |
 | 예약이 있는 출발건의 출발일·귀국일을 고칠 수 있는지 | 예약 담당(wishufeelthesame·jbjsw0716) |
 | 출발일이 지난 출발건의 칸 값을 `DEPARTED`로 바꿀지 | [erd.md](../erd.md) 3.5 [미확정] |
+
+### A-23 출발건 예약·명단 — `GET /api/admin/departures/{id}/roster`
+
+| 화면 | A-23 (출발건 상세·명단) |
+|---|---|
+| 권한 | 관리자 |
+| 상태 | 명세 [제안] |
+
+**하는 일·업무 규칙** (#254에서 출발건 담당 `kddong991121`·예약 담당 `jbjsw0716`이 정했다)
+- 출발건 하나의 예약 목록, 인쇄할 여행자 명단, 금액 합계를 돌려준다. 출발건 칸(날짜·교통·인원·상태)은 [A-21 출발건 하나](#a-21-출발건-하나--get-apiadmindeparturesid)로 읽는다. A-23 화면은 두 주소를 함께 부르고, A-21 응답은 바꾸지 않는다.
+- 상품 쪽의 읽기 전용 조회다. 예약·여행자·입금 표를 읽기만 하고 예약 Service 메서드는 부르지 않는다([AGENTS.md](../../AGENTS.md) 「수정 범위」).
+- **예약 목록**(`reservations`): 이 출발건의 예약을 모두 담는다. 취소완료(`CANCELLED`)·예약불가(`REJECTED`)도 담는다(지난 입금과 처리 이력을 그 줄에서 확인한다). 순서는 신청 시각(`requestedAt`) 오름차순, 같으면 예약 `id` 오름차순.
+- **활성 예약**: `CANCELLED`·`REJECTED`를 뺀 예약이다(`REQUESTED`·`CONFIRMED`·`CANCEL_REQUESTED`·`COMPLETED` — [user-flow.md](../user-flow.md) 4.1). 여행자 명단과 합계는 같은 활성 예약만 쓴다.
+- **여행자 명단**(`travelers`): 활성 예약의 여행자. 순서는 예약 목록 순서, 같은 예약 안에서는 여행자 `id` 오름차순. 여행자 휴대폰·이메일은 넣지 않는다 [가정: 인쇄에 필요하다고 확인되면 더한다].
+- **입금 금액**: [A-31 예약 상세](reservation.md#a-31-관리자-예약-상세--get-apiadminreservationsid)와 같은 뜻으로 쓴다.
+  - `paidAmount`: 정정하지 않은 입금의 합(추가요금 `EXTRA` 포함) — 실제 받은 돈.
+  - `extraPaidAmount`: 그중 추가요금(`EXTRA`). 예약대금에 반영된 입금은 `paidAmount − extraPaidAmount`이다(결제상태 기준 — [user-flow.md](../user-flow.md) 4.2).
+  - 정정된 입금(`voided_at`이 있는 행)은 어느 합에도 넣지 않는다.
+- **예약별로 먼저 합산한다.** 여행자와 입금을 한 번에 조인하면 여행자 2명·입금 2건인 예약의 입금이 두 번 더해진다. 입금은 예약별로 합한 뒤 예약 줄에 붙이고, 여행자는 따로 읽는다.
+- **입금 표가 들어오기 전**([erd.md](../erd.md) 3.9 PAYMENT, #277 2단계): `paidAmount`·`extraPaidAmount`는 예약 줄과 합계 모두 `null`이다. 화면은 `null`을 0원으로 보이지 않고 "입금 연동 전"으로 보인다. 입금 표가 병합되면 언제나 0 이상의 정수를 보낸다.
+- 쪽을 나누지 않는다. 출발건 하나의 예약은 많아야 정원 남짓이다 [가정].
+- 예약자 휴대폰은 A-30처럼 서버가 가려서 보낸다(`010-****-5678` — [reservation.md](reservation.md#13-연락처개인정보) 1.3). 예약자 이메일은 넣지 않는다.
+
+**요청**
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `id` (주소) | 정수 | ✓ | 출발건 `id` |
+
+**응답 `data`**: `AdminDepartureRoster`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `departureId` | 정수 | |
+| `reservations` | 목록 | `AdminDepartureRosterReservation`. 예약이 없으면 `[]` |
+| `reservations[].id` | 정수 | 예약 `id`. 누르면 A-31 |
+| `reservations[].reservationNo` | 문자열 | |
+| `reservations[].requestedAt` | 날짜+시각 | |
+| `reservations[].bookerName` | 문자열 | |
+| `reservations[].bookerPhone` | 문자열 | 가린 값 |
+| `reservations[].paxAdult`, `paxChild`, `paxInfant` | 정수 | |
+| `reservations[].status` | 코드 | 예약상태 |
+| `reservations[].paymentStatus` | 코드 | 결제상태(예약 표에 저장된 값) |
+| `reservations[].totalAmount` | 금액 | |
+| `reservations[].paidAmount` | 금액? | 실제 받은 돈(정정 제외, 추가요금 포함). 입금 표 전에는 `null` |
+| `reservations[].extraPaidAmount` | 금액? | 그중 추가요금. 입금 표 전에는 `null` |
+| `travelers` | 목록 | `AdminDepartureRosterTraveler`. 활성 예약의 여행자. 없으면 `[]` |
+| `travelers[].reservationId` | 정수 | |
+| `travelers[].reservationNo` | 문자열 | |
+| `travelers[].name` | 문자열 | |
+| `travelers[].ageType` | 코드 | `ADULT`·`CHILD`·`INFANT` |
+| `travelers[].birthDate` | 날짜 | |
+| `travelers[].gender` | 코드 | `MALE`·`FEMALE` |
+| `summary` | 객체 | 활성 예약만 더한 합계 |
+| `summary.reservationCount` | 정수 | 활성 예약 수 |
+| `summary.travelerCount` | 정수 | 명단 줄 수(성인·아동·유아 모두) |
+| `summary.totalAmount` | 금액 | 활성 예약 총액의 합 |
+| `summary.paidAmount` | 금액? | 활성 예약 `paidAmount`의 합. 입금 표 전에는 `null` |
+| `summary.extraPaidAmount` | 금액? | 활성 예약 `extraPaidAmount`의 합. 입금 표 전에는 `null` |
+
+예시 — 활성 예약 둘, 취소 예약 하나. 7번 예약은 입금 두 건 가운데 한 건(100,000원)을 정정했다. 9번은 취소완료라 목록에는 있지만 명단·합계에서 빠지고, 지난 입금 200,000원은 그 줄에만 보인다.
+
+```json
+{
+  "departureId": 301,
+  "reservations": [
+    {
+      "id": 7, "reservationNo": "IE-261124-K7M3Q9", "requestedAt": "2026-11-24T10:00:12+09:00",
+      "bookerName": "김이음", "bookerPhone": "010-****-5678",
+      "paxAdult": 2, "paxChild": 0, "paxInfant": 0,
+      "status": "CONFIRMED", "paymentStatus": "DEPOSIT_PAID",
+      "totalAmount": 978000, "paidAmount": 200000, "extraPaidAmount": 0
+    },
+    {
+      "id": 9, "reservationNo": "IE-261125-P2X8LA", "requestedAt": "2026-11-25T09:12:40+09:00",
+      "bookerName": "박여행", "bookerPhone": "010-****-1234",
+      "paxAdult": 1, "paxChild": 0, "paxInfant": 0,
+      "status": "CANCELLED", "paymentStatus": "REFUNDED",
+      "totalAmount": 489000, "paidAmount": 200000, "extraPaidAmount": 0
+    },
+    {
+      "id": 12, "reservationNo": "IE-261126-Q4N7RT", "requestedAt": "2026-11-26T14:30:05+09:00",
+      "bookerName": "이바다", "bookerPhone": "010-****-9012",
+      "paxAdult": 1, "paxChild": 1, "paxInfant": 0,
+      "status": "REQUESTED", "paymentStatus": "UNPAID",
+      "totalAmount": 948000, "paidAmount": 5000, "extraPaidAmount": 5000
+    }
+  ],
+  "travelers": [
+    { "reservationId": 7, "reservationNo": "IE-261124-K7M3Q9", "name": "김이음", "ageType": "ADULT", "birthDate": "1990-03-01", "gender": "FEMALE" },
+    { "reservationId": 7, "reservationNo": "IE-261124-K7M3Q9", "name": "김하늘", "ageType": "ADULT", "birthDate": "1988-07-15", "gender": "MALE" },
+    { "reservationId": 12, "reservationNo": "IE-261126-Q4N7RT", "name": "이바다", "ageType": "ADULT", "birthDate": "1985-11-20", "gender": "MALE" },
+    { "reservationId": 12, "reservationNo": "IE-261126-Q4N7RT", "name": "이솔", "ageType": "CHILD", "birthDate": "2018-05-05", "gender": "FEMALE" }
+  ],
+  "summary": { "reservationCount": 2, "travelerCount": 4, "totalAmount": 1926000, "paidAmount": 205000, "extraPaidAmount": 5000 }
+}
+```
+
+예약이 없는 출발건:
+
+```json
+{ "departureId": 302, "reservations": [], "travelers": [], "summary": { "reservationCount": 0, "travelerCount": 0, "totalAmount": 0, "paidAmount": 0, "extraPaidAmount": 0 } }
+```
+
+입금 표가 들어오기 전에는 위 두 예시의 `paidAmount`·`extraPaidAmount`가 모두 `null`이다.
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없다. 목록(A-20)으로 돌아간다 |
+
+- 서버를 만들 때 넣을 시험(#254): 예약이 없는 출발건, 정정된 입금이 있는 예약(정정분이 빠지는지), 취소·거절 예약(목록에는 있고 명단·합계에서 빠지는지), 여행자 2명·입금 2건인 예약(입금이 두 번 더해지지 않는지), 로그인 없이·일반 사용자로 부르면 거절.
 
 ### A-24 출발건 행사취소 — `POST /api/admin/departures/{id}/cancel`
 
