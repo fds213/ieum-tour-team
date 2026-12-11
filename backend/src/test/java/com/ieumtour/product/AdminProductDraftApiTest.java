@@ -43,6 +43,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -103,7 +104,7 @@ class AdminProductDraftApiTest {
         assertThat(jdbc.queryForMap("select created_by, updated_by from product_draft where id = ?", second))
                 .containsEntry("created_by", 9002L)
                 .containsEntry("updated_by", 9002L);
-        mockMvc.perform(get(URL).param("page", "0").param("size", "2").param("sort", "id,asc"))
+        mockMvc.perform(get(URL).param("page", "0").param("size", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[*].id", contains((int) second, (int) first)))
                 .andExpect(jsonPath("$.data.content[0].categoryPath").value("국내여행 › 제주"))
@@ -136,6 +137,17 @@ class AdminProductDraftApiTest {
                 .andExpect(jsonPath("$.error.code").value("PRODUCT_DRAFT_NOT_FOUND"));
         discardDraft(second).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("PRODUCT_DRAFT_NOT_FOUND"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name,asc", "id,asc", ""})
+    @WithLoginAdmin(id = 9002)
+    @DisplayName("임시저장 목록에 정렬 값을 보내면 정렬 칸 오류를 돌려준다")
+    void unsupportedSort(String sort) throws Exception {
+        mockMvc.perform(get(URL).param("sort", sort))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("sort")));
     }
 
     @WithLoginAdmin
@@ -301,8 +313,7 @@ class AdminProductDraftApiTest {
 
     /** 공통 응답에서 저장한 번호를 읽는다. */
     private static long responseId(ResultActions actions) throws Exception {
-        Number id = JsonPath.read(actions.andReturn().getResponse().getContentAsString(), "$.data.id");
-        return id.longValue();
+        return ((Number) JsonPath.read(actions.andReturn().getResponse().getContentAsString(), "$.data.id")).longValue();
     }
 
     /** 두 등록 요청은 서로 다른 상품코드를 보내고 같은 임시저장을 사용한다. */

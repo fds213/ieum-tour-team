@@ -14,9 +14,9 @@ import org.springframework.data.repository.query.Param;
 /** 관리자 상품 임시저장 조회. */
 public interface ProductDraftRepository extends JpaRepository<ProductDraft, Long> {
 
-    /** 등록 전 임시저장 한 쪽과 목록에 표시할 카테고리 경로를 읽는다. */
+    /** 등록 전 임시저장 한 쪽과 카테고리 경로를 최근 저장 순서로 읽는다. */
     @EntityGraph(attributePaths = {"category", "category.parent"})
-    Page<ProductDraft> findByProductIdIsNull(Pageable pageable);
+    Page<ProductDraft> findByProductIdIsNullOrderByUpdatedAtDescIdDesc(Pageable pageable);
 
     /** 등록·덮어쓰기·버리기에서 공통으로 임시저장 행을 잠가 읽는다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

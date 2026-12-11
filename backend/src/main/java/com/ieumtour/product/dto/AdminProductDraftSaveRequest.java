@@ -38,10 +38,6 @@ public record AdminProductDraftSaveRequest(
 
     /** 비어 있거나 공백뿐인 글은 null로 통일한다. */
     private static String stripToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String stripped = value.strip();
-        return stripped.isEmpty() ? null : stripped;
+        return value == null || value.isBlank() ? null : value.strip();
     }
 }
