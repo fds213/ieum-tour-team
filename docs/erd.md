@@ -431,13 +431,13 @@ erDiagram
 | payment_type | 코드 | ✓ | `DEPOSIT`(예약금) / `BALANCE`(잔금) / `FULL`(전액) / `EXTRA`(추가요금) |
 | method | 코드 | ✓ | MVP는 `BANK_TRANSFER`(무통장입금)만. P2(결제대행)에서 카드·실시간 계좌이체·간편결제를 더한다. 가상계좌는 하지 않는다 |
 | amount | 금액 | ✓ | 0보다 크다 |
-| depositor_name | 문자열 | | 입금자명(예약자와 다를 수 있다) |
+| depositor_name | `text` | | 입금자명(예약자와 다를 수 있다). DB에 길이 제한을 두지 않는다 |
 | paid_at | 일시 | ✓ | 실제 입금 일시 |
 | request_id | UUID | | A-32 등록 재시도 키. 기존 행은 비워 둔다. 같은 예약에서 같은 키는 한 번만 사용하고 정정한 행에도 키를 남긴다 |
 | recorded_by | FK → ADMIN_USER | | 입금을 확인한 관리자. 결제대행 자동 기록(P2)이면 비운다 |
-| memo | 문자열 | | |
-| pg_tid | 문자열 | | 결제대행 거래번호(P2) |
-| voided_at, voided_by, void_reason | 일시, FK, 문자열 | | **정정**. 잘못 넣은 입금은 지우지 않고 이 칸을 채운다 |
+| memo | `text` | | DB에 길이 제한을 두지 않는다 |
+| pg_tid | `text` | | 결제대행 거래번호(P2). DB에 길이 제한을 두지 않는다 |
+| voided_at, voided_by, void_reason | 일시, FK, `text` | | **정정**. 잘못 넣은 입금은 지우지 않고 이 칸을 채운다 |
 
 - [17_reservation_payment_table.sql](../db/17_reservation_payment_table.sql)에서 표를 만들고, [18_reservation_payment_request_id.sql](../db/18_reservation_payment_request_id.sql)에서 예약별 키 유일 제약 `UNIQUE (reservation_id, request_id)`를 더한다. 기존 키 없는 입금은 그대로 두며 A-32에서는 새 등록의 키를 필수로 받는다. 예약별 입금 이력은 `paid_at`·`id` 내림차순 색인을 사용한다.
 - 예약 한 건에 여러 행. 정정된 행(`voided_at`이 있는 행)은 합계·결제상태·고객 응답에서 뺀다.
