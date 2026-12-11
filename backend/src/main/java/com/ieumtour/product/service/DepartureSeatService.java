@@ -84,6 +84,16 @@ public class DepartureSeatService {
         departure.release(seats);
     }
 
+    /**
+     * 예약 쪽이 예약 행을 잠그기 전에 출발건을 먼저 잠근다 — 행사취소(A-24)와 같은 출발건 → 예약 순서(#253).
+     * 직접 취소·거절(A-31)·환불 등록(A-35)이 부른다. 상태는 보지 않고 잠그기만 한다. 없으면 DEPARTURE_NOT_FOUND.
+     * 같은 트랜잭션에서 뒤이어 부르는 {@link #releaseSeats}는 이미 잡은 잠금이라 기다리지 않는다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockDeparture(long departureId) {
+        lock(departureId);
+    }
+
     /** seats가 0이면 참, 음수면 IllegalArgumentException. */
     private boolean isZero(int seats) {
         if (seats < 0) {

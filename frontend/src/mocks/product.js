@@ -1,6 +1,7 @@
 import { ApiError } from '../api/client.js'
 import { addDays, dayOfWeek, koreaIso, koreaToday } from '../utils/dates.js'
 import { noticeListMock } from './content.js'
+import { homeMockProducts, sampleProductImage, HOME_MOCK_CATEGORIES } from './homepageProducts.js'
 
 /*
  * 상품 영역의 가짜 데이터. 서버가 없을 때 src/api/product.js 의 함수가 이 값을 돌려준다.
@@ -19,14 +20,15 @@ import { noticeListMock } from './content.js'
 const SAMPLE_CATEGORIES = [
   { id: 1, parentId: null, name: '국내여행', displayOrder: 1, visible: true },
   { id: 2, parentId: null, name: '해외여행', displayOrder: 2, visible: true },
-  { id: 3, parentId: null, name: '체험', displayOrder: 3, visible: true },
+  { id: 3, parentId: 1, name: '체험', displayOrder: 6, visible: true },
   { id: 11, parentId: 1, name: '화성', displayOrder: 1, visible: true },
   { id: 12, parentId: 1, name: '제주', displayOrder: 2, visible: true },
   { id: 13, parentId: 1, name: '서울', displayOrder: 3, visible: true },
-  { id: 14, parentId: 1, name: '강원', displayOrder: 4, visible: true },
+  { id: 14, parentId: 1, name: '강원도', displayOrder: 4, visible: true },
   { id: 21, parentId: 2, name: '일본', displayOrder: 1, visible: true },
   { id: 22, parentId: 2, name: '동남아', displayOrder: 2, visible: true },
   { id: 23, parentId: 2, name: '몽골', displayOrder: 3, visible: true },
+  ...HOME_MOCK_CATEGORIES,
 ]
 
 // A-16에서 고친 카테고리는 이번 브라우저 탭에 보관한다(상품과 같은 방식). 고객 메뉴·상품 목록도 이 값을 본다
@@ -78,13 +80,13 @@ const SAMPLE_PRODUCTS = [
     id: 1,
     productCode: 'HS-001',
     categoryId: 11,
-    name: '제부도 바닷길과 서해 낙조 당일여행',
-    summary: '하루 두 번 열리는 바닷길을 건너 제부도를 걷고, 궁평항 해넘이까지',
+    name: '제부도 바닷길과 서해 낙조 1박 2일',
+    summary: '제부도 바닷길과 궁평항 해넘이를 즐기고 화성에서 하룻밤',
     productType: 'PACKAGE',
     regionType: 'DOMESTIC',
     countryRegion: '경기 화성 서신면',
-    nights: 0,
-    days: 1,
+    nights: 1,
+    days: 2,
     defaultMinPax: 10,
     defaultMaxPax: 40,
     depositType: 'FIXED',
@@ -94,8 +96,8 @@ const SAMPLE_PRODUCTS = [
     highlightsHtml:
       '<ul><li>물때에 맞춰 건너는 제부도 바닷길</li><li>제부도 해안 데크길과 빨간 등대</li><li>궁평항 해넘이</li></ul>',
     detailHtml:
-      '<p>화성 서쪽 바다를 하루에 돌아보는 당일 여행입니다. 바닷길이 열리는 시간에 맞춰 일정을 짭니다.</p><p>물때에 따라 일정 순서가 바뀔 수 있습니다.</p>',
-    includedHtml: '<ul><li>전용 버스</li><li>점심 (바지락 칼국수)</li><li>여행자 보험</li></ul>',
+      '<p>제부도와 궁평항을 둘러보고 화성에서 하룻밤 묵는 여행입니다. 바닷길이 열리는 시간에 맞춰 일정을 짭니다.</p><p>물때에 따라 일정 순서가 바뀔 수 있습니다.</p>',
+    includedHtml: '<ul><li>전용 버스</li><li>숙박 1박</li><li>첫날 점심 (바지락 칼국수)</li><li>여행자 보험</li></ul>',
     excludedHtml: '<ul><li>저녁 식사</li><li>개인 경비</li></ul>',
     noticeHtml: '<h4>모이는 곳</h4><p>화성시청 정문 앞, 오전 8시 30분</p><h4>준비물</h4><p>바람막이, 편한 신발</p>',
     cancelPolicyHtml: CANCEL_DOMESTIC,
@@ -106,11 +108,14 @@ const SAMPLE_PRODUCTS = [
     itineraries: [
       day(
         1,
-        '화성시청 → 제부도 → 궁평항 → 화성시청',
-        '<ul><li>08:30 화성시청 출발</li><li>10:00 제부도 바닷길 건너기</li><li>12:00 점심</li><li>14:00 해안 데크길 산책</li><li>17:00 궁평항 해넘이</li><li>19:30 화성시청 도착</li></ul>',
-        null,
+        '화성시청 → 제부도 → 궁평항 → 숙소',
+        '<ul><li>08:30 화성시청 출발</li><li>10:00 제부도 바닷길 건너기</li><li>12:00 점심</li><li>14:00 해안 데크길 산책</li><li>17:00 궁평항 해넘이</li><li>19:30 숙소 체크인</li></ul>',
+        '화성 숙소',
         ['불포함', '바지락 칼국수', '불포함'],
       ),
+      day(2, '화성 숙소 → 궁평항 → 화성시청',
+        '<ul><li>09:30 숙소 체크아웃</li><li>10:30 궁평항 산책</li><li>13:00 화성시청 도착</li></ul>',
+        null, ['불포함', '불포함', '불포함']),
     ],
     plan: {
       weekdays: [0, 3, 6],
@@ -141,29 +146,29 @@ const SAMPLE_PRODUCTS = [
     depositAmount: null,
     depositRate: 30,
     balanceDueDays: 1,
-    highlightsHtml: '<ul><li>회차별 12명 정원의 세일링 요트</li><li>선장님이 들려주는 서해 이야기</li></ul>',
-    detailHtml: '<p>전곡항 마리나에서 출발해 누에섬 앞바다까지 다녀오는 요트 체험입니다. 회차를 골라 신청합니다.</p>',
+    highlightsHtml: '<ul><li>하루 12명 정원의 세일링 요트</li><li>선장님이 들려주는 서해 이야기</li></ul>',
+    detailHtml: '<p>전곡항 마리나에서 출발해 누에섬 앞바다까지 다녀오는 요트 체험입니다. 날짜를 골라 신청합니다.</p>',
     includedHtml: '<ul><li>요트 승선</li><li>구명조끼</li><li>음료 1잔</li></ul>',
     excludedHtml: '<ul><li>교통편 (전곡항까지 각자 오셔야 합니다)</li></ul>',
     noticeHtml:
-      '<h4>모이는 곳</h4><p>전곡항 마리나 매표소 앞, 시작 20분 전</p><h4>나이</h4><p>만 7세 미만은 탈 수 없습니다.</p><h4>날씨</h4><p>풍랑 특보가 나면 전액 환불합니다.</p>',
+      '<h4>모이는 곳</h4><p>전곡항 마리나 매표소 앞</p><h4>나이</h4><p>만 7세 미만은 탈 수 없습니다.</p><h4>날씨</h4><p>풍랑 특보가 나면 전액 환불합니다.</p>',
     cancelPolicyHtml: CANCEL_DOMESTIC,
     status: 'ON_SALE',
     visible: true,
-    displayOrder: 5,
+    displayOrder: 125,
     images: images(2, ['전곡항 요트', '누에섬 앞바다']),
     itineraries: [
       day(
         1,
         '전곡항 마리나 → 누에섬 앞바다 → 전곡항',
-        '<p>요트 승선 1시간 30분. 시작 시각은 회차마다 다릅니다.</p>',
+        '<p>요트 승선 1시간 30분. 집결 시각은 예약 확정 후 안내합니다.</p>',
         null,
         [null, null, null],
       ),
     ],
     plan: {
       weekdays: [0, 5, 6],
-      startTimes: ['10:00', '14:00', '16:30'],
+      startTimes: [null],
       maxPax: 12,
       departurePlace: '전곡항 마리나',
       flightInfo: null,
@@ -560,17 +565,104 @@ const SAMPLE_PRODUCTS = [
 ]
 
 const PRODUCT_STORE_KEY = 'ieum-admin-product-mock-v1'
+const PRODUCT_STORE_VERSION = 2
+const HOME_PRODUCTS = homeMockProducts()
+const HOME_FIXTURES_BY_ID = new Map(HOME_PRODUCTS.map((product) => [product.id, product]))
+const LEGACY_CATEGORY_IDS = new Map([[16, 15], [17, 15], [18, 15], [19, 13], [24, 15], [25, 15]])
+const LEGACY_YACHT_TIMES = ['10:00', '14:00', '16:30']
+const LEGACY_YACHT_COPY = {
+  highlightsHtml: '<ul><li>회차별 12명 정원의 세일링 요트</li><li>선장님이 들려주는 서해 이야기</li></ul>',
+  detailHtml: '<p>전곡항 마리나에서 출발해 누에섬 앞바다까지 다녀오는 요트 체험입니다. 회차를 골라 신청합니다.</p>',
+  noticeHtml: '<h4>모이는 곳</h4><p>전곡항 마리나 매표소 앞, 시작 20분 전</p><h4>나이</h4><p>만 7세 미만은 탈 수 없습니다.</p><h4>날씨</h4><p>풍랑 특보가 나면 전액 환불합니다.</p>',
+}
+const LEGACY_HWASEONG_NAMES = {
+  'HS-001': '제부도 바닷길과 서해 낙조 당일여행',
+  'HOME-1056': '전곡항과 제부도 바닷길 당일 코스',
+}
+const HWASEONG_FIXTURES = new Map([...SAMPLE_PRODUCTS, ...HOME_PRODUCTS]
+  .filter(({ categoryId }) => categoryId === 11).map((product) => [product.productCode, product]))
+const LEGACY_HWASEONG_ITINERARY = day(1, '화성시청 → 제부도 → 궁평항 → 화성시청',
+  '<ul><li>08:30 화성시청 출발</li><li>10:00 제부도 바닷길 건너기</li><li>12:00 점심</li><li>14:00 해안 데크길 산책</li><li>17:00 궁평항 해넘이</li><li>19:30 화성시청 도착</li></ul>',
+  null, ['불포함', '바지락 칼국수', '불포함'])
 const PRODUCTS = loadMockProducts()
+
+// 기존 저장값에서 이전 샘플 기본값만 옮긴다. 직접 편집한 상품·일정은 덮어쓰지 않는다.
+function migrateSavedProduct(product) {
+  const categoryId = LEGACY_CATEGORY_IDS.get(product.categoryId) ?? product.categoryId
+  const saved = { ...product, categoryId }
+  const homeFixture = HOME_FIXTURES_BY_ID.get(product.id)
+  if (homeFixture?.productCode === product.productCode) {
+    saved.depositType ??= homeFixture.depositType
+    if (saved.depositType === 'RATE') saved.depositRate ??= homeFixture.depositRate
+    saved.balanceDueDays ??= homeFixture.balanceDueDays
+  }
+  const startTimes = product.plan?.startTimes
+  if (product.id === 2 && product.productCode === 'HS-002' &&
+      startTimes?.length === LEGACY_YACHT_TIMES.length &&
+      startTimes.every((time, index) => time === LEGACY_YACHT_TIMES[index])) {
+    const yacht = SAMPLE_PRODUCTS[1]
+    if (!product.updatedAt && product.displayOrder === 5) saved.displayOrder = yacht.displayOrder
+    saved.plan = { ...product.plan, startTimes: [...yacht.plan.startTimes] }
+    for (const [field, legacy] of Object.entries(LEGACY_YACHT_COPY)) {
+      if (product[field] === legacy) saved[field] = yacht[field]
+    }
+    saved.itineraries = product.itineraries.map((entry) => entry.dayNo === 1 &&
+      entry.contentHtml === '<p>요트 승선 1시간 30분. 시작 시각은 회차마다 다릅니다.</p>'
+      ? { ...entry, contentHtml: yacht.itineraries[0].contentHtml } : entry)
+  }
+
+  const fixture = HWASEONG_FIXTURES.get(product.productCode)
+  if (categoryId !== 11 || !fixture || fixture.id !== product.id || fixture.productType !== product.productType) return saved
+
+  if (product.name === LEGACY_HWASEONG_NAMES[product.productCode] && product.nights === 0 && product.days === 1) {
+    Object.assign(saved, { name: fixture.name, nights: fixture.nights, days: fixture.days })
+    if (product.productCode === 'HS-001') {
+      if (product.summary === '하루 두 번 열리는 바닷길을 건너 제부도를 걷고, 궁평항 해넘이까지') saved.summary = fixture.summary
+      if (product.detailHtml === '<p>화성 서쪽 바다를 하루에 돌아보는 당일 여행입니다. 바닷길이 열리는 시간에 맞춰 일정을 짭니다.</p><p>물때에 따라 일정 순서가 바뀔 수 있습니다.</p>') saved.detailHtml = fixture.detailHtml
+      if (product.includedHtml === '<ul><li>전용 버스</li><li>점심 (바지락 칼국수)</li><li>여행자 보험</li></ul>') saved.includedHtml = fixture.includedHtml
+      const legacy = product.itineraries?.[0]
+      if (product.itineraries?.length === 1 && Object.entries(LEGACY_HWASEONG_ITINERARY).every(([key, value]) => legacy[key] === value)) {
+        saved.itineraries = structuredClone(fixture.itineraries)
+      }
+    }
+  }
+  if (product.id >= 1001 && saved.nights === fixture.nights && saved.days === fixture.days) {
+    const oldFreeExample = fixture.productType === 'FREE' && product.name === '제부도 바닷길과 궁평항 노을'
+    if (oldFreeExample) saved.name = fixture.name
+    if (!product.updatedAt && product.itineraries?.length === 0 && (oldFreeExample || product.name === LEGACY_HWASEONG_NAMES[product.productCode])) {
+      saved.itineraries = structuredClone(fixture.itineraries)
+    }
+  }
+  return saved
+}
+
+// 기존 상품 번호와 저장한 변경을 살리고, 없는 A안 샘플과 대표 사진을 채운다.
+function addHomeSamples(products) {
+  const ids = new Set(products.map(({ id }) => id))
+  return [
+    ...products.map((product) => {
+      return { ...product,
+        images: product.images.map((item) => item.imageType === 'THUMBNAIL'
+          ? { ...item, fileUrl: sampleProductImage(product.id, item.fileUrl) } : item) }
+    }),
+    ...HOME_PRODUCTS.filter(({ id, productCode }) => !ids.has(id) && !products.some((product) => product.productCode === productCode)),
+  ]
+}
 
 /** 이번 브라우저 탭에서 가짜로 저장한 상품을 읽는다. */
 function loadMockProducts() {
   try {
     const stored = JSON.parse(sessionStorage.getItem(PRODUCT_STORE_KEY))
-    if (Array.isArray(stored) && stored.every((product) => Number.isSafeInteger(product?.id))) return stored
+    if (stored?.version === PRODUCT_STORE_VERSION && Array.isArray(stored.products)) return stored.products
+    if (Array.isArray(stored) && stored.every((product) => Number.isSafeInteger(product?.id))) {
+      const products = addHomeSamples(stored.map(migrateSavedProduct))
+      persistMockProducts(products)
+      return products
+    }
   } catch {
     // sessionStorage를 쓸 수 없으면 이 실행에서만 값을 유지한다.
   }
-  return structuredClone(SAMPLE_PRODUCTS)
+  return addHomeSamples(structuredClone(SAMPLE_PRODUCTS))
 }
 
 // ── 출발건 만들기 (erd.md TRAVEL_DEPARTURE·DEPARTURE_PRICE) ──────
@@ -638,7 +730,7 @@ function departuresOf(product, now) {
   if (!product.plan) return []
   const today = koreaToday(now)
   const departures = []
-  for (let offset = 0; offset <= WINDOW_DAYS; offset++) {
+  for (let offset = product.plan.startOffset ?? 0; offset <= WINDOW_DAYS; offset++) {
     const date = addDays(today, offset)
     if (!product.plan.weekdays.includes(dayOfWeek(date))) continue
     product.plan.startTimes.forEach((startTime, slot) => {
@@ -718,6 +810,7 @@ function toListItem(product, summary) {
     name: product.name,
     summary: product.summary,
     thumbnailUrl: thumbnailOf(product),
+    productType: product.productType,
     regionType: product.regionType,
     countryRegion: product.countryRegion,
     nights: product.nights,
@@ -808,10 +901,16 @@ export function productListMock(params = {}, now = new Date()) {
   if (params.departureStatus && params.departureStatus !== 'GUARANTEED') {
     throw new ApiError(400, 'INVALID_INPUT', '출발 상태는 출발확정(GUARANTEED)만 고를 수 있습니다.')
   }
-  const departureFiltered = Boolean(params.month || params.departureStatus)
+  const departureFiltered = Boolean(params.month || params.departureStatus || params.soon ||
+    params.origin || params.departure || params.arrival || params.pax || params.seat)
+  const cutoff = params.soon ? addDays(koreaToday(now), UPCOMING_DAYS) : undefined
 
   const rows = PRODUCTS.filter(isVisible)
     .filter((p) => !categoryIds || categoryIds.includes(p.categoryId))
+    .filter((p) => !params.productType || params.productType === p.productType)
+    .filter((p) => !params.trip || p.productType === 'ACTIVITY' || params.trip === (p.plan?.trip ?? 'round'))
+    .filter((p) => !params.arrival || p.productType !== 'ACTIVITY')
+    .filter((p) => !params.seat || p.plan?.seatClasses?.includes(params.seat))
     .filter((p) => !q || [p.name, p.countryRegion ?? '', p.productCode].some((t) => t.toLowerCase().includes(q)))
     .filter((p) => params.daysFrom === undefined || p.days >= params.daysFrom)
     .filter((p) => params.daysTo === undefined || p.days <= params.daysTo)
@@ -821,7 +920,12 @@ export function productListMock(params = {}, now = new Date()) {
       const departures = departuresOf(product, now).filter(
         (d) =>
           (!params.month || d.departureDate.startsWith(params.month)) &&
-          (!params.departureStatus || d.status === params.departureStatus),
+          (!params.departureStatus || d.status === params.departureStatus) &&
+          (!cutoff || d.departureDate <= cutoff) &&
+          (!params.origin || d.departurePlace?.includes(params.origin)) &&
+          (!params.departure || d.departureDate === params.departure) &&
+          (!params.arrival || d.returnDate === params.arrival) &&
+          (!params.pax || d.remainingPax >= params.pax),
       )
       return toListItem(product, summarize(departures))
     })
@@ -879,8 +983,9 @@ export function departuresMock(id, month, now = new Date()) {
  * 출발건 번호에서 상품 번호를 거꾸로 찾는다(makeDeparture 의 번호 규칙 — 서버 예시 데이터와 같다).
  * 돌려주는 값: { departure(ProductDeparture), product: 신청서·예약 상세에 필요한 상품 칸 }
  */
-export function departureWithProductMock(id, now = new Date()) {
-  const product = PRODUCTS.find((p) => p.id === Math.floor(Number(id) / 10_000_000))
+export function departureWithProductMock(id, now = new Date(), useDatabaseSamples = false) {
+  const productId = Math.floor(Number(id) / 10_000_000)
+  const product = useDatabaseSamples ? databaseBookingSample(productId) : PRODUCTS.find((p) => p.id === productId)
   if (!product || !isVisible(product)) return null
   const departure = departuresOf(product, now).find((d) => d.id === Number(id))
   if (!departure) return null
@@ -900,6 +1005,18 @@ export function departureWithProductMock(id, now = new Date()) {
       cancelPolicyHtml: product.cancelPolicyHtml,
     },
   }
+}
+
+// 일반 실행의 예약 목은 DB 예시 출발건과 번호·일정이 일치해야 한다(#219 전환 전).
+function databaseBookingSample(productId) {
+  const sample = SAMPLE_PRODUCTS.find(({ id }) => id === productId)
+  if (sample?.productCode === 'HS-001') {
+    return { ...sample, name: LEGACY_HWASEONG_NAMES['HS-001'], nights: 0, days: 1 }
+  }
+  if (sample?.productCode === 'HS-002') {
+    return { ...sample, plan: { ...sample.plan, startTimes: LEGACY_YACHT_TIMES } }
+  }
+  return sample
 }
 
 /** GET /api/admin/products — 관리자 상품 목록(PagedModel<AdminProductListItem>). 판매상태·노출과 상관없이 모두 */
@@ -1102,13 +1219,95 @@ export function saveAdminItinerariesMock(id, request) {
   return adminItinerariesMock(id)
 }
 
-/** 가짜 서버의 상품을 이번 탭에 보관하고 저장 응답(AdminProductSaveResponse)을 만든다. */
-function storeAndRespond(product) {
+function persistMockProducts(products) {
   try {
-    sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify(PRODUCTS))
+    sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify({ version: PRODUCT_STORE_VERSION, products }))
   } catch {
     // sessionStorage가 없는 실행에서는 메모리에만 보관한다.
   }
+}
+
+/** 가짜 서버의 상품을 이번 탭에 보관하고 저장 응답(AdminProductSaveResponse)을 만든다. */
+function storeAndRespond(product) {
+  persistMockProducts(PRODUCTS)
   const { id, productCode, name, status, visible } = product
   return { id, productCode, name, status, visible }
+}
+
+// ── 관리자 출발일 (A-20) ─────────────────────────────────────
+// shortcut: 이번 실행의 메모리에만 둔다(새로고침하면 처음 값). 가짜 데이터로 화면을 볼 때만 쓰므로 sessionStorage 에 두지 않는다.
+
+/** 만들거나 고친 출발건(번호 → AdminDeparture). 처음 읽는 상품의 출발건은 고객용 출발건에서 만든다 */
+const ADMIN_DEPARTURES = new Map()
+const SEEDED_PRODUCTS = new Set()
+
+/** 상품의 고객용 출발건을 관리자 모양으로 한 번만 옮겨 둔다 */
+function seedAdminDepartures(product, now) {
+  if (SEEDED_PRODUCTS.has(product.id)) return
+  SEEDED_PRODUCTS.add(product.id)
+  for (const d of departuresOf(product, now)) {
+    ADMIN_DEPARTURES.set(d.id, {
+      ...d,
+      productId: product.id,
+      departureCode: null,
+      minPax: product.defaultMinPax,
+      maxPax: product.plan.maxPax,
+      reservedPax: product.plan.maxPax - d.remainingPax,
+      adminNote: null,
+      prices: d.prices.map((p) => ({ ...p, listPrice: null })),
+      createdAt: UPDATED_AT,
+      updatedAt: UPDATED_AT,
+    })
+  }
+}
+
+/** 서버처럼 남은 자리·예약 가능·출발완료를 다시 계산한다(명세 1장) */
+function toAdminDeparture(d, now) {
+  const product = PRODUCTS.find((p) => p.id === d.productId)
+  const today = koreaToday(now)
+  const departed = d.departureDate < today && ['OPEN', 'GUARANTEED', 'CLOSED'].includes(d.status)
+  const remainingPax = d.maxPax == null ? null : Math.max(d.maxPax - d.reservedPax, 0)
+  const beforeDeadline = d.bookingDeadline == null ? d.departureDate > today : Date.parse(d.bookingDeadline) > now.getTime()
+  const bookable = !departed && ['OPEN', 'GUARANTEED'].includes(d.status) && remainingPax !== 0 && beforeDeadline
+  return {
+    ...d,
+    productCode: product.productCode,
+    productName: product.name,
+    status: departed ? 'DEPARTED' : d.status,
+    remainingPax,
+    bookable,
+    adultPrice: d.prices.find((p) => p.ageType === 'ADULT').price,
+  }
+}
+
+function departureNotFound() {
+  return new ApiError(404, 'DEPARTURE_NOT_FOUND', '출발건이 없습니다.')
+}
+
+/** GET /api/admin/departures?productId=&month=&status= — 그 달의 출발건. status를 주면 거른 상태(출발완료 포함)로 고른다 */
+export function adminDeparturesMock({ productId, month, status }, now = new Date()) {
+  const product = PRODUCTS.find((p) => p.id === Number(productId))
+  if (!product) throw productNotFound()
+  seedAdminDepartures(product, now)
+  return [...ADMIN_DEPARTURES.values()]
+    .filter((d) => d.productId === product.id && d.departureDate.startsWith(month))
+    .sort((a, b) => a.departureDate.localeCompare(b.departureDate) || (a.startTime ?? '').localeCompare(b.startTime ?? '') || a.id - b.id)
+    .map((d) => toAdminDeparture(d, now))
+    .filter((d) => !status || d.status === status)
+}
+
+/** user-flow.md 4.3 — 상태 바꾸기 API로 갈 수 있는 방향 */
+const STATUS_MOVES = { READY: ['OPEN'], OPEN: ['GUARANTEED', 'CLOSED'], GUARANTEED: ['CLOSED'], CLOSED: ['OPEN', 'GUARANTEED'] }
+
+/** PATCH /api/admin/departures/{id}/status */
+export function changeAdminDepartureStatusMock(id, { fromStatus, status }, now = new Date()) {
+  const d = ADMIN_DEPARTURES.get(Number(id))
+  if (!d) throw departureNotFound()
+  const shown = toAdminDeparture(d, now).status
+  // 서버처럼 출발일이 지난 출발건(준비중 포함)은 바꾸지 않는다
+  if (d.departureDate < koreaToday(now) || shown !== fromStatus || !(STATUS_MOVES[shown] ?? []).includes(status)) {
+    throw new ApiError(409, 'DEPARTURE_INVALID_STATUS', '다른 관리자가 먼저 바꿨거나 바꿀 수 없는 상태입니다.')
+  }
+  d.status = status
+  return null
 }

@@ -15,6 +15,9 @@
 /** 연령 구분의 순서(성인 → 아동 → 유아) */
 export const AGE_TYPES = ['ADULT', 'CHILD', 'INFANT']
 
+/** 예약 총액 상한(docs/api/reservation.md 1.5). 같으면 되고 넘으면 신청할 수 없다. 서버 ReservationPriceCalculator와 같은 값 */
+export const MAX_TOTAL_AMOUNT = 100_000_000_000
+
 /**
  * 예상 금액. 돌려주는 값: { lines: [{ ageType, count, price, amount }], totalAmount, depositAmount }
  * lines 는 연령별 줄이고 인원이 0인 연령은 빠진다.

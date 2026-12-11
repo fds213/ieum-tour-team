@@ -1,10 +1,9 @@
 // A-30 관리자 예약 목록의 검색·필터
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import styles from './AdminReservationList.module.css'
 
 /** A-30 검색어·복수 코드·날짜 범위 입력을 표시한다. */
-export function ReservationFilters({ filters, codeFilters, products, errors, onSubmit, resetTo }) {
+export function ReservationFilters({ filters, codeFilters, products, errors, onSubmit, onReset }) {
   return (
     <form className={styles.filters} role="search" aria-label="예약 검색" onSubmit={onSubmit}>
       <Input name="q" label="검색어" type="search" placeholder="예약번호·예약자명·휴대폰" values={filters} errors={errors} />
@@ -28,7 +27,7 @@ export function ReservationFilters({ filters, codeFilters, products, errors, onS
       <CodeFilter name="channel" label="예약 경로" labels={codeFilters.channel} selected={filters.channel} error={errors.channel} />
       <div className={styles.actions}>
         <button type="submit" className={styles.primary}>검색</button>
-        <Link to={resetTo} className={styles.secondary}>초기화</Link>
+        <button type="button" className={styles.secondary} onClick={onReset}>초기화</button>
       </div>
     </form>
   )

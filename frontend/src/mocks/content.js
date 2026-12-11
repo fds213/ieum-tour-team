@@ -234,7 +234,7 @@ export function noticeDetailMock(id) {
 
 // ── FAQ (GET /api/faqs) ────────────────────────────────────────────
 
-/** GET /api/faqs — 보이는 FAQ(Faq[]), 관리자가 정한 순서 */
+/** GET /api/faqs — 보이는 FAQ(FaqResponse[]), 관리자가 정한 순서 */
 export function faqsMock() {
   return [
     {
