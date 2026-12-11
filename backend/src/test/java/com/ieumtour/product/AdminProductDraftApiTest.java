@@ -50,6 +50,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -155,6 +156,7 @@ class AdminProductDraftApiTest {
     @CsvSource({
             "defaultMaxPax, 0", "depositRate, 101", "days, 0", "categoryId, 999999",
             "status, '\"STOPPED\"'", "productType, '\"UNKNOWN\"'",
+            "status, '\"CLOSED\"'",
             "productCode, '\"1234567890123456789012345678901\"'"
     })
     void rejectInvalidDraftFields(String field, String value) throws Exception {
@@ -180,10 +182,20 @@ class AdminProductDraftApiTest {
     }
 
     @Test
-    @DisplayName("관리자가 아닌 사용자는 임시저장 API를 조회할 수 없다")
-    void rejectCustomer() throws Exception {
-        mockMvc.perform(get(URL).with(user("일반 사용자").roles("USER")))
-                .andExpect(status().isForbidden());
+    @WithAnonymousUser
+    @DisplayName("로그인하지 않거나 관리자 권한이 없으면 임시저장 목록 접근을 거절한다")
+    void requiresAdmin() throws Exception {
+        mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(URL).with(user("customer").roles("CUSTOMER"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("없는 임시저장을 열면 404를 반환한다")
+    void rejectsMissingDraft() throws Exception {
+        mockMvc.perform(get(URL + "/{id}", Long.MAX_VALUE))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("PRODUCT_DRAFT_NOT_FOUND"));
     }
 
     @Test
