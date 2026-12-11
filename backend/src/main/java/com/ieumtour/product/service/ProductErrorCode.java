@@ -11,6 +11,9 @@ public enum ProductErrorCode implements ErrorCode {
     /** 이미 사용 중인 상품코드. */
     PRODUCT_CODE_DUPLICATE(HttpStatus.CONFLICT, "이미 등록된 상품코드입니다."),
 
+    /** 버려졌거나 없는 상품 임시저장. */
+    PRODUCT_DRAFT_NOT_FOUND(HttpStatus.NOT_FOUND, "상품 임시저장이 없습니다. 목록을 다시 불러와 주세요."),
+
     /** 현재 판매상태에서 요청한 기본정보 수정을 저장할 수 없다. */
     PRODUCT_INVALID_STATUS(HttpStatus.CONFLICT, "현재 판매상태에서 요청한 수정을 저장할 수 없습니다."),
 
