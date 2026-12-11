@@ -10,8 +10,7 @@ import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
 /*
  * 콘텐츠 영역 API (사이트 설정·약관·공지·FAQ·회사 연혁). 명세: docs/api/content.md — 칸을 바꾸려면 명세부터 고친다.
- * 일반 실행에서는 사이트 설정, 공지 목록·상세, FAQ를 실제 서버에서 읽는다.
- * 약관은 신청서와 함께 전환한다. 약관·회사 연혁은 client.js 의 MOCK_API_GROUPS 를 따른다.
+ * 실제 서버로 연결된 묶음도 가짜 데이터 모드에서는 예시 데이터를 쓴다.
  * 응답 칸 이름은 명세의 이름 그대로다.
  */
 
