@@ -47,7 +47,6 @@ export class ApiError extends Error {
 const MOCK_API_GROUPS = [
   // 콘텐츠(docs/api/content.md)
   'terms', // GET /api/terms — 서버에 있지만 가짜 예약 신청이 가짜 약관 번호를 검사하므로 departures·reservations와 함께 전환한다
-  'company-histories', // GET /api/company-histories
   // 상품(docs/api/product.md) — 상품의 다른 API는 서버에 있고 이것만 없다
   'main', // GET /api/main — 메인(C-01) 묶음
   // 예약(docs/api/reservation.md)

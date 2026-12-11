@@ -10,8 +10,8 @@ import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
 /*
  * 콘텐츠 영역 API (사이트 설정·약관·공지·FAQ·회사 연혁). 명세: docs/api/content.md — 칸을 바꾸려면 명세부터 고친다.
- * 일반 실행에서는 사이트 설정, 공지 목록·상세, FAQ를 실제 서버에서 읽는다.
- * 약관은 신청서와 함께 전환한다. 약관·회사 연혁은 client.js 의 MOCK_API_GROUPS 를 따른다.
+ * 일반 실행에서는 사이트 설정, 공지 목록·상세, FAQ, 회사 연혁을 실제 서버에서 읽는다.
+ * 약관은 신청서와 함께 전환한다. 가짜 데이터 모드에서는 예시 데이터를 쓴다.
  * 응답 칸 이름은 명세의 이름 그대로다.
  */
 
@@ -70,7 +70,7 @@ export function getFaqs() {
 
 /**
  * 회사 연혁(C-40). 관리자가 정한 순서 그대로 — 화면이 다시 정렬하지 않는다.
- * 응답(CompanyHistory[]): id, year, month(1–12, 월을 특정하지 않으면 null), content(글만)
+ * 응답(CompanyHistoryResponse[]): id, year, month(1–12, 월을 특정하지 않으면 null), content(글만)
  */
 export function getCompanyHistories() {
   if (isMocked('company-histories')) return mockResponse(() => companyHistoriesMock())
