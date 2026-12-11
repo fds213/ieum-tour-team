@@ -68,6 +68,7 @@ public class DepartureService {
                 prices,
                 product.getId(),
                 product.getName(),
+                product.getProductType(),
                 thumbnailUrl,
                 product.getRegionType(),
                 product.getNights(),
