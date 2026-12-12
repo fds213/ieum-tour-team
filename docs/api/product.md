@@ -6,7 +6,8 @@
 |---|---|---|
 | [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 명세 |
 | [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories) | C-50, C-01, C-02 | 서버 |
-| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 |
+| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 명세 |
+| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 (`collectionId`는 명세) |
 | [`GET /api/products/{id}`](#c-04-상품-상세--get-apiproductsid) | C-04 | 서버 |
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
@@ -31,6 +32,7 @@
 | [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 서버 |
 | [`POST /api/admin/departures`](#a-21-출발일-등록--post-apiadmindepartures) | A-21 | 서버 |
 | [`PUT /api/admin/departures/{id}`](#a-21-출발일-수정--put-apiadmindeparturesid) | A-21 | 서버 |
+| [`POST /api/admin/departures/bulk`](#a-22-출발일-일괄-등록--post-apiadmindeparturesbulk) | A-22 | 명세 [제안] |
 | [`POST /api/admin/departures/{id}/cancel`](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel) | A-24 | 명세 [제안] |
 
 관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
@@ -60,8 +62,10 @@
 | 상태 | 명세 |
 
 **하는 일·업무 규칙**
-- 메인 화면의 상품·출발건·공지 묶음을 한 번에 돌려준다.
-- 대표 상품(`featuredProducts`): 보이는 상품을 노출순서(`display_order`) 오름차순으로 8개까지. 같으면 최근 등록 먼저. [가정: 대표 상품을 관리자가 따로 골라야 하면 `featured` 칸을 더한다([erd.md](../erd.md) 3.2)]
+- 메인 화면의 상품 묶음·출발건·공지 요약을 한 번에 돌려준다.
+- 상품 묶음(`collections`): 관리자가 노출한 묶음(`visible = true`) 중 보이는 상품이 있는 묶음만 보내고, 묶음의 노출순서(`display_order`) 오름차순으로 정렬한다. 같은 순서면 묶음 `id`가 작은 것이 먼저다.
+  - 묶음에 넣은 상품 중 1장의 「보이는 상품」만 묶음 안 순서(`product_collection_item.display_order` 오름차순, 같으면 연결 행 `id` 오름차순)로 최대 8개까지 보낸다 [가정: 묶음당 8개]. 상품을 먼저 거른 뒤 개수 제한을 적용한다.
+  - 보이는 상품이 있는 노출 묶음이 없으면 `collections: []`를 보낸다. 화면의 묶음별 「전체 보기」는 `/products?collectionId={id}`로 연결한다.
 - 곧 출발하는 여행(`upcomingDepartures`): 예약할 수 있는 출발건 중 출발일이 오늘부터 30일 안(오늘 ~ 오늘+30일, 양 끝 포함)인 것을 출발일·시작 시각 순으로 8개까지. 한 상품에서는 가장 이른 출발건 하나만 넣는다. 출발확정(`GUARANTEED`)인 출발건은 화면이 "출발확정" 배지를 붙인다. [가정: 30일]
 - 공지(`notices`): 보이는 공지를 상단고정 먼저, 그다음 최신 등록 순으로 5개까지.
 - 카테고리 바로가기와 상담 연락처는 머리글이 부르는 [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories)·[`GET /api/site-settings`](content.md#c-50-c-51-사이트-설정--get-apisite-settings) 값을 같이 쓴다. 이 API에는 넣지 않는다.
@@ -72,7 +76,10 @@
 
 | 칸 | 형식 | 설명 |
 |---|---|---|
-| `featuredProducts` | 목록 | `ProductListItem` — [상품 목록](#c-02-상품-목록검색--get-apiproducts)의 한 줄과 같은 모양 |
+| `collections` | 목록 | 메인에 표시하는 상품 묶음 |
+| `collections[].id` | 정수 | 묶음 번호. C-02 `collectionId`에 쓴다 |
+| `collections[].name` | 문자열 | 메인 묶음 제목 |
+| `collections[].products` | 목록 | `ProductListItem` — [상품 목록](#c-02-상품-목록검색--get-apiproducts)의 한 줄과 같은 모양 |
 | `upcomingDepartures` | 목록 | `UpcomingDeparture` |
 | `upcomingDepartures[].departureId` | 정수 | 출발건 `id` |
 | `upcomingDepartures[].productId` | 정수 | |
@@ -93,20 +100,27 @@
 
 ```json
 {
-  "featuredProducts": [
+  "collections": [
     {
-      "id": 3,
-      "productCode": "JJ-001",
-      "name": "제주 동쪽 오름과 우도 3일",
-      "summary": "다랑쉬오름 일출, 우도 자전거, 성산 해녀의 집까지",
-      "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
-      "regionType": "DOMESTIC",
-      "countryRegion": "제주 동부",
-      "nights": 2,
-      "days": 3,
-      "minPrice": 489000,
-      "nextDepartureDate": "2026-12-04",
-      "guaranteed": true
+      "id": 1,
+      "name": "추천 상품",
+      "products": [
+        {
+          "id": 3,
+          "productCode": "JJ-001",
+          "name": "제주 동쪽 오름과 우도 3일",
+          "summary": "다랑쉬오름 일출, 우도 자전거, 성산 해녀의 집까지",
+          "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
+          "productType": "PACKAGE",
+          "regionType": "DOMESTIC",
+          "countryRegion": "제주 동부",
+          "nights": 2,
+          "days": 3,
+          "minPrice": 489000,
+          "nextDepartureDate": "2026-12-04",
+          "guaranteed": true
+        }
+      ]
     }
   ],
   "upcomingDepartures": [
@@ -185,15 +199,49 @@
 
 **오류**: 없음
 
-### C-02 상품 목록·검색 — `GET /api/products`
+### C-50 기획전 메뉴 — `GET /api/collections`
 
-| 화면 | C-02 (카테고리 목록), C-03 (검색 결과 — 같은 화면) |
+| 화면 | C-50 (머리글 기획전 메뉴), C-02 (묶음 이름) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 서버 |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+- 관리자가 노출한(`visible=true`) 상품 묶음의 `id`와 `name`을 돌려준다. 보이는 상품이 없는 묶음도 포함한다.
+- 묶음의 노출순서(`display_order`) 오름차순으로 돌려준다. 순서가 같으면 묶음 `id` 오름차순으로 정렬한다.
+- 머리글은 [카테고리 메뉴](#c-50-카테고리-메뉴--get-apicategories)와 따로 불러온다. 불러오지 못하면 「기획전」 메뉴만 비운다.
+- 묶음 이름을 누르면 `/products?collectionId={id}`로 [상품 목록(C-02)](#c-02-상품-목록검색--get-apiproducts)을 연다.
+
+**요청**: 없음
+
+**응답 `data`**: 배열. 노출한 묶음이 없으면 `[]`.
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 상품 목록의 `collectionId`에 쓴다 |
+| `name` | 문자열 | 기획전 메뉴와 묶음 목록 제목에 쓴다 |
+
+```json
+[
+  { "id": 1, "name": "추천 상품" },
+  { "id": 2, "name": "가성비 상품" }
+]
+```
+
+**오류**: 화면이 따로 처리하는 것 없음.
+
+### C-02 상품 목록·검색 — `GET /api/products`
+
+| 화면 | C-02 (카테고리·기획전 묶음 목록), C-03 (검색 결과 — 같은 화면) |
+|---|---|
+| 권한 | 누구나 |
+| 상태 | 서버 (`collectionId`는 명세) |
 
 **하는 일·업무 규칙**
 - 보이는 상품을 조건에 맞춰 쪽을 나눠 돌려준다. 조건을 여러 개 보내면 모두 맞는 상품만.
+- `collectionId`를 보내면 해당 묶음에 속한 보이는 상품만 돌려준다. 지역·출발월 같은 다른 조건과 함께 쓸 수 있다.
+- 묶음이 숨김이거나 없거나 보이는 상품이 없으면 `200`과 빈 목록을 돌려준다(`data.content`는 `[]`, `data.page.totalElements`는 `0`).
+- 기획전에서 연 목록의 제목에는 [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections)에서 찾은 묶음 이름을 쓴다. 이름을 찾지 못하면 「기획전 상품」을 쓴다.
 - 지역 필터는 하위 카테고리로 한다(국내여행 › 제주). 카테고리가 지역 역할을 한다. [가정]
 - `month`·`departureStatus`·`soon=true`를 보내면 `minPrice`·`nextDepartureDate`·`guaranteed`도 **그 조건에 맞는 출발건으로** 계산한다. 예: `month=2027-01`이면 카드의 최저가와 출발일이 1월 출발건 기준이다.
 - `month`·`departureStatus`·`soon=true` 조건이 없으면 예약할 수 있는 출발건이 하나도 없는 상품도 목록에 나온다. 화면은 "출발일 준비 중"으로 보인다. 세 조건 중 하나라도 보내면 그 조건에 맞는 출발건이 있는 상품만 나온다.
@@ -203,6 +251,7 @@
 | 이름 | 형식 | 필수 | 설명 |
 |---|---|---|---|
 | `categoryId` | 정수 | | 이 카테고리와 그 하위 카테고리의 상품 |
+| `collectionId` | 정수 | | 이 묶음에 속한 상품 |
 | `productType` | 코드(`PACKAGE`·`FREE`·`ACTIVITY`) | | 기존 상품 유형으로 거른다. |
 | `soon` | 참/거짓 | | `true`이면 한국 오늘부터 30일 뒤까지(양 끝 포함) 예약 가능한 출발건으로 거른다. |
 | `q` | 문자열 | | 상품명·지역(`countryRegion`)·상품코드에 이 글자가 들어간 상품. 대소문자를 가리지 않는다. 앞뒤 빈칸은 지우고, 지운 뒤 비면 조건 없음 |
@@ -214,11 +263,12 @@
 
 | `sort` | 순서 |
 |---|---|
-| (보내지 않음) | 추천순: 노출순서 오름차순, 같으면 최근 등록 먼저 |
+| (보내지 않음, `collectionId` 없음) | 추천순: 상품 노출순서 오름차순, 같으면 최근 등록 먼저 |
+| (보내지 않음, `collectionId` 있음) | 추천순: 묶음 안 상품의 `display_order` 오름차순, 같으면 연결 행 `id` 오름차순 [가정] |
 | `minPrice,asc` / `minPrice,desc` | 최저가. 최저가가 `null`인 상품은 맨 뒤 |
 | `nextDepartureDate,asc` | 가장 가까운 출발일. `null`인 상품은 맨 뒤 |
 
-- 값이 같으면 추천순(노출순서 → 최근 등록 → `id`)으로 잇는다. 둘째 기준이 없으면 쪽을 넘길 때 같은 상품이 두 번 나오거나 빠질 수 있다.
+- 명시한 정렬의 값이 같으면 기존 상품 순서(상품 노출순서 → 최근 등록 → 상품 `id`)로 잇는다. 둘째 기준이 없으면 쪽을 넘길 때 같은 상품이 두 번 나오거나 빠질 수 있다.
 - 위 표에 없는 `sort`는 `400`이다.
 
 **응답 `data`**: `PagedModel<ProductListItem>`
@@ -1645,6 +1695,98 @@
 | 와이어프레임(A-21)은 「가는 편」·「오는 편」을 따로 받지만 표([erd.md](../erd.md) 3.5)는 `flight_info` 한 칸이다. 이 명세는 한 칸(자유 글)으로 두었다. 칸을 나눌지 | DB 담당 · 첫 회의 |
 | 예약이 있는 출발건의 출발일·귀국일을 고칠 수 있는지 | 예약 담당(wishufeelthesame·jbjsw0716) |
 | 출발일이 지난 출발건의 칸 값을 `DEPARTED`로 바꿀지 | [erd.md](../erd.md) 3.5 [미확정] |
+
+### A-22 출발일 일괄 등록 — `POST /api/admin/departures/bulk`
+
+| 화면 | A-22 (출발일 일괄 등록) |
+|---|---|
+| 권한 | 관리자 |
+| 상태 | 명세 [제안] |
+
+**하는 일·업무 규칙**
+- 상품 하나에 출발건 여럿과 그 연령별 가격을 한꺼번에 만든다. 매일·매주 출발하는 상품을 한 시즌씩 넣는 데 쓴다. 성수기·비수기는 기간을 나눠 따로 등록한다(1장).
+- **줄은 화면이 만든다.** 화면이 기간(시작일~종료일)과 요일로 날짜를 뽑고, 공통 값(인원·가격·교통·마감일시)을 줄마다 채워 미리 보기로 보인다. 관리자는 줄마다 고치거나 뺀 뒤 등록한다. 서버는 받은 줄을 그대로 만든다.
+  - 귀국일은 화면이 상품의 `days`로 채운다(출발일 + `days` − 1). 상품의 `days`·기본 인원은 [상품 편집 조회](#a-11-상품-편집-조회--get-apiadminproductsid)로 읽는다.
+  - 같은 상품에 이미 출발건이 있는 날짜는 미리 보기에 표시하고 처음부터 뺀 채로 둔다. 화면은 기간의 달마다 [출발일 목록](#a-20-출발일-목록--get-apiadmindepartures)으로 읽는다. 서버는 같은 날 출발건을 막지 않는다(같은 날 항공편이 다른 출발건이 있을 수 있다 — [erd.md](../erd.md) 3.5).
+  - 미리 보기는 줄마다 예약 마감을 보인다. 마감일시를 비웠으면 서버가 채울 기본값(출발 3일 전 23:59:59)을 계산해 보인다. 마감이 이미 지난 줄은 "마감 지남 — 모객을 시작해도 신청할 수 없음"으로 표시한다(막지는 않는다).
+- 줄 하나하나는 [A-21 등록](#a-21-출발일-등록--post-apiadmindepartures)과 같은 규칙을 따른다: 입력 검사, `bookingDeadline`을 비우면 출발일 3일 전 23:59:59(한국 시간), `reservedPax`는 0.
+- **첫 상태**: `openNow`가 거짓(기본)이면 모두 `READY`(준비중), 참이면 모두 `OPEN`(모객중)으로 만든다. 참은 등록한 뒤 줄마다 「모객 시작」을 누르는 것과 같다([user-flow.md](../user-flow.md) 4.3). 미리 보기가 열기 전 확인을 대신한다. 화면의 「바로 모객 시작」 체크는 기본으로 꺼 둔다.
+- **모두 만들거나 하나도 만들지 않는다.** 한 트랜잭션에 저장하고, 줄 하나라도 검사에 걸리면 아무것도 저장하지 않는다.
+- 한 번에 1줄부터 366줄까지(1년 매일 출발) 받는다 [가정].
+- **같은 제출을 다시 보내도 한 번만 만든다(요청 키).** 저장은 끝났는데 응답이 끊겨 관리자가 「등록」을 다시 누르면, 미리 보기의 기존 날짜 확인을 다시 거치지 않아 같은 출발건이 한 묶음 더 생길 수 있다. `openNow`가 참이면 같은 출발편이 두 번 열려 각각 예약을 받는다. 그래서:
+  1. 화면은 미리 보기를 만들 때(기간·요일·공통 값을 바꿔 다시 만들 때마다) 새 `requestId`(UUID, `crypto.randomUUID()`)를 만들고, 그 미리 보기로 보내는 등록은 재시도를 포함해 모두 같은 키로 보낸다. 등록이 성공하면 키를 버린다.
+  2. 서버는 만든 출발건마다 요청 키, 줄 번호(0부터), **요청 지문**을 저장한다. 요청 지문은 검사·정리를 마친 요청 전체(`productId`, `openNow` — 비우면 거짓, 줄마다 모든 칸과 가격 — 가격은 `ADULT`·`CHILD`·`INFANT` 순)를 정해진 순서로 이어 만든 SHA-256 값이다. `requestId`는 넣지 않는다.
+  3. 같은 키가 다시 오면 새로 만들지 않고 지문을 비교한다. 같으면 처음 만든 출발건 `id`를 줄 순서대로 그대로 돌려준다(`200`, 응답 모양 같음). 하나라도 다르면(예: 같은 미리 보기에서 한 줄의 성인가만 65,000원 → 69,000원으로 고쳐 다시 보냄) `409 DEPARTURE_BULK_REQUEST_MISMATCH`이고 아무것도 만들지 않는다 — 처음 제출이 이미 저장됐을 수 있으니 고친 값이 적용된 것처럼 성공을 돌려주지 않는다.
+  4. 같은 키 두 요청이 동시에 와도 하나만 만든다 — 요청 키와 줄 번호의 묶음이 DB에서 유일하다. 늦은 쪽은 유일 제약에 걸려 되돌린 뒤 먼저 만든 출발건의 지문과 3번처럼 비교한다(같으면 그 `id`, 다르면 `409`).
+  - 지문은 저장할 때의 요청으로만 만든다. 그 뒤 출발건을 고치거나(A-21), 예약이 들어와 상태가 바뀌어도 같은 재시도는 같다고 판단한다.
+  - 같은 날 다른 항공편은 새 미리 보기(새 키)로 그대로 등록할 수 있다. 개별 등록(A-21)은 요청 키를 쓰지 않는다.
+  - 표 칸은 서버를 만들 때 `travel_departure`에 `bulk_request_id`(UUID)·`bulk_seq`(정수)·`bulk_request_hash`(SHA-256 16진 64자)로 더하고, 셋 다 비거나 셋 다 차 있으며 (`bulk_request_id`, `bulk_seq`)가 유일하다 [제안: [erd.md](../erd.md) 3.5·`db/` 스크립트는 구현 PR에서]. 같은 키와 다른 입력을 구분하는 것은 예약 쪽 입금 등록(A-32)과 같다.
+
+**요청** (본문): `AdminDepartureBulkRequest`
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `requestId` | 문자열(UUID) | ✓ | 요청 키. 같은 미리 보기의 재시도는 같은 값(위 규칙) |
+| `productId` | 정수 | ✓ | 상품 `id`. 모든 줄에 같다 |
+| `openNow` | 참/거짓 | | 참이면 모객중으로 만든다. 비우면 거짓 |
+| `departures` | 목록 | ✓ | 만들 출발건. 1–366줄 |
+| `departures[]` | | | [A-21 등록](#a-21-출발일-등록--post-apiadmindepartures)의 `AdminDepartureSaveRequest`에서 `productId`를 뺀 모양 |
+
+```json
+{
+  "requestId": "6f1c2b9e-3d4a-4e8f-9b7c-0a1d2e3f4a5b",
+  "productId": 2,
+  "openNow": false,
+  "departures": [
+    {
+      "departureCode": null,
+      "departureDate": "2027-01-02",
+      "returnDate": "2027-01-02",
+      "startTime": null,
+      "departurePlace": "전곡항 마리나",
+      "flightInfo": null,
+      "minPax": 2,
+      "maxPax": 12,
+      "bookingDeadline": null,
+      "adminNote": null,
+      "prices": [{ "ageType": "ADULT", "price": 65000, "listPrice": null, "ageRuleText": "만 12세 이상" }]
+    },
+    {
+      "departureCode": null,
+      "departureDate": "2027-01-03",
+      "returnDate": "2027-01-03",
+      "startTime": null,
+      "departurePlace": "전곡항 마리나",
+      "flightInfo": null,
+      "minPax": 2,
+      "maxPax": 12,
+      "bookingDeadline": null,
+      "adminNote": null,
+      "prices": [{ "ageType": "ADULT", "price": 65000, "listPrice": null, "ageRuleText": "만 12세 이상" }]
+    }
+  ]
+}
+```
+
+**응답 `data`**: `AdminDepartureBulkResponse` — 만든 출발건 `id`를 보낸 줄 순서대로. 같은 키의 재시도도 처음 만든 `id`를 같은 순서로 돌려준다
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `ids` | 목록(정수) | 출발건 `id`. `departures[]`와 같은 순서 |
+
+```json
+{ "ids": [306, 307] }
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 입력 검사에 걸렸다. 칸 이름은 `departures[3].departureDate`·`departures[3].prices[0].price` 모양이라 미리 보기의 그 줄·칸 옆에 이유를 보인다. 줄 수가 범위를 벗어나면 `departures` |
+| 404 | `PRODUCT_NOT_FOUND` | 상품이 없다 |
+| 409 | `DEPARTURE_BULK_REQUEST_MISMATCH` | 같은 `requestId`로 처음과 다른 내용(`openNow`·상품·줄·칸·가격 중 하나라도)을 보냈다. 처음 제출이 이미 저장됐을 수 있다. 화면은 "처음 등록이 이미 저장됐을 수 있습니다. 출발일 목록에서 먼저 확인해 주세요"라고 안내하고 [출발일 목록](#a-20-출발일-목록--get-apiadmindepartures)으로 가는 링크를 보인다. 다시 등록하려면 미리 보기를 새로 만든다(새 키 — 이미 있는 날짜는 미리 보기에서 빠진다) |
+
+[미확정] 목록(A-20)에서 여러 출발건을 골라 한 번에 모객 시작하는 기능은 두지 않는다. 일괄 등록의 `openNow`로 부족하면 회의에서 정한다.
 
 ### A-24 출발건 행사취소 — `POST /api/admin/departures/{id}/cancel`
 

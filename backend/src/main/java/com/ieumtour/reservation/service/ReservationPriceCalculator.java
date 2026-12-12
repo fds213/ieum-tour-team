@@ -14,6 +14,9 @@ import java.util.Map;
 
 @Component
 public class ReservationPriceCalculator {
+    // 예약 총액 상한(reservation.md 1.5). 화면 estimate.js의 MAX_TOTAL_AMOUNT와 같은 값
+    private static final long MAX_TOTAL_AMOUNT = 100_000_000_000L;
+
     // 청구 금액은 DeparturePrice.price(1인 판매가)로 계산한다(erd.md 3.6). DB list_price(정가)는 청구에 쓰지 않는다.
 
     // 화면의 총액과 서버의 계산 총액이 같은지 확인
@@ -64,6 +67,11 @@ public class ReservationPriceCalculator {
             long amount = Math.multiplyExact(price, count);
             totalAmount = Math.addExact(totalAmount, amount);
             appliedPrices.put(ageType, price);
+        }
+
+        // 1인실 추가 요금(#141)이 들어오면 총액에 더한 뒤에 검사한다.
+        if (totalAmount > MAX_TOTAL_AMOUNT) {
+            throw BusinessException.invalidField("travelers", "예약 총액은 1,000억 원을 넘을 수 없습니다. 인원을 줄여 주세요.");
         }
 
         long calculateDeposit = 0;

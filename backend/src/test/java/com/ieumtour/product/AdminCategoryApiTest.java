@@ -188,6 +188,15 @@ class AdminCategoryApiTest {
     }
 
     @Test
+    @DisplayName("카테고리 수정 본문에서 이름이 비면 이름 칸 오류를 돌려준다")
+    void invalidNameInUpdateBody() throws Exception {
+        send(put("/api/admin/categories/12"), "{\"name\": \" \", \"parentId\": 1, \"visible\": true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("name")));
+    }
+
+    @Test
     @DisplayName("parentId 칸을 빼고 보내면 최상위로 옮기지 않고 400이다(만들기·고치기 모두)")
     void missingParentIdKey() throws Exception {
         send(put("/api/admin/categories/12"), "{\"name\": \"제주도\", \"visible\": true}")

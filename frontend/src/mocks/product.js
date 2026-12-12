@@ -17,7 +17,7 @@ import { homeMockProducts, sampleProductImage, HOME_MOCK_CATEGORIES } from './ho
 
 // ── 카테고리 (erd.md CATEGORY) ──────────────────────────────────
 
-const CATEGORIES = [
+const SAMPLE_CATEGORIES = [
   { id: 1, parentId: null, name: '국내여행', displayOrder: 1, visible: true },
   { id: 2, parentId: null, name: '해외여행', displayOrder: 2, visible: true },
   { id: 3, parentId: 1, name: '체험', displayOrder: 6, visible: true },
@@ -30,6 +30,10 @@ const CATEGORIES = [
   { id: 23, parentId: 2, name: '몽골', displayOrder: 3, visible: true },
   ...HOME_MOCK_CATEGORIES,
 ]
+
+// A-16에서 고친 카테고리는 이번 브라우저 탭에 보관한다(상품과 같은 방식). 고객 메뉴·상품 목록도 이 값을 본다
+const CATEGORY_STORE_KEY = 'ieum-admin-category-mock-v1'
+const CATEGORIES = loadMockCategories()
 
 // ── 상품 (erd.md TRAVEL_PRODUCT·PRODUCT_IMAGE·PRODUCT_ITINERARY) ──
 
@@ -1073,6 +1077,44 @@ export function adminCategoriesMock() {
         sorted.filter((c) => c.parentId === top.id).map((c) => toItem(c, [])),
       ),
     )
+}
+
+/** 이번 브라우저 탭에서 가짜로 바꾼 카테고리를 읽는다. */
+function loadMockCategories() {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(CATEGORY_STORE_KEY))
+    if (Array.isArray(stored) && stored.every((category) => Number.isSafeInteger(category?.id))) return stored
+  } catch {
+    // sessionStorage를 쓸 수 없으면 이 실행에서만 값을 유지한다.
+  }
+  return structuredClone(SAMPLE_CATEGORIES)
+}
+
+/** 바꾼 카테고리를 이번 탭에 보관한다. */
+function storeCategories() {
+  try {
+    sessionStorage.setItem(CATEGORY_STORE_KEY, JSON.stringify(CATEGORIES))
+  } catch {
+    // sessionStorage가 없는 실행에서는 메모리에만 보관한다.
+  }
+}
+
+/** PATCH /api/admin/categories/order — 한 단계의 번호를 모두 받아 노출순서를 1부터 다시 매기고 전체 나무를 돌려준다. */
+export function reorderAdminCategoriesMock(request) {
+  const parentId = request?.parentId ?? null
+  const ids = request?.categoryIds ?? []
+  const level = CATEGORIES.filter((c) => c.parentId === parentId)
+  const matches = ids.length === level.length && new Set(ids).size === ids.length && level.every((c) => ids.includes(c.id))
+  if (!ids.length || !matches) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [
+      { field: 'categoryIds', reason: '그 단계의 카테고리와 맞지 않습니다. 나무를 다시 불러와 주세요.' },
+    ])
+  }
+  ids.forEach((categoryId, index) => {
+    level.find((c) => c.id === categoryId).displayOrder = index + 1
+  })
+  storeCategories()
+  return adminCategoriesMock()
 }
 
 const BASIC_FIELDS = [

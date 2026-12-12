@@ -37,6 +37,7 @@ function AdminReservationList() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [loaded, setLoaded] = useState(null)
   const [retry, setRetry] = useState(0)
+  const [filterReset, setFilterReset] = useState(0)
   const [products, setProducts] = useState([])
   const filters = useMemo(() => readFilters(searchParams), [searchParams])
   const page = Math.max(intParam(searchParams, 'page') ?? 1, 1)
@@ -75,17 +76,23 @@ function AdminReservationList() {
     else setSearchParams(next)
   }
 
+  /** 주소에 아직 조건이 없어도 입력 중인 검색 양식을 비운다. */
+  function handleReset() {
+    if (searchParams.size === 0) setFilterReset((value) => value + 1)
+    else setSearchParams({})
+  }
+
   return (
     <div>
       <h1 className={styles.heading}>예약</h1>
       <ReservationFilters
-        key={searchParams.toString()}
+        key={`${searchParams}:${filterReset}`}
         filters={filters}
         codeFilters={CODE_FILTERS}
         products={products}
         errors={fieldErrors}
         onSubmit={handleSearch}
-        resetTo={PATH}
+        onReset={handleReset}
       />
       {error ? (
         <ErrorMessage error={error} onRetry={invalid ? undefined : () => setRetry((value) => value + 1)} />

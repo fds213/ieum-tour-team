@@ -21,6 +21,7 @@ import com.ieumtour.product.dto.BookingDeparture;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.entity.DepartureStatus;
 import com.ieumtour.product.entity.DepositType;
+import com.ieumtour.product.entity.ProductType;
 import com.ieumtour.product.entity.RegionType;
 import com.ieumtour.product.service.DepartureService;
 import com.ieumtour.product.service.ProductErrorCode;
@@ -61,6 +62,7 @@ class DepartureServiceTest {
 
         assertThat(result.productId()).isEqualTo(101);
         assertThat(result.productName()).isEqualTo("제주 오름 3일");
+        assertThat(result.productType()).isEqualTo(ProductType.PACKAGE);
         assertThat(result.thumbnailUrl()).isEqualTo("https://cdn.test/101/t1.jpg");
         assertThat(result.regionType()).isEqualTo(RegionType.DOMESTIC);
         assertThat(result.nights()).isEqualTo(2);

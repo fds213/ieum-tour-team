@@ -271,7 +271,7 @@ erDiagram
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | parent_id | FK → CATEGORY | | 비면 상위 카테고리. 2단계까지 |
-| name | 문자열 | ✓ | 국내여행, 제주 … [미확정: 국내 지역 목록] |
+| name | 문자열 | ✓ | 국내여행, 제주 … 국내여행 아래는 화성·제주·서울·강원도·남부·체험([requirements.md](requirements.md) 4.3, #240). 개발용 예시는 `db/16_product_experience_values_sample.sql`에서 맞춘다 |
 | display_order | 정수 | ✓ | 같은 단계 안의 순서(오름차순) |
 | visible | 참/거짓 | ✓ | 상위가 숨김이면 하위도 보내지 않는다 |
 
@@ -359,7 +359,7 @@ erDiagram
 
 - **마감**: 정원이 차거나 마감일시가 지나 닫히는 것은 상태를 바꾸지 않고 계산으로 막는다("예약할 수 있는 출발건", product.md 1장). `CLOSED`는 관리자가 일찍 닫은 것이다. 다시 열려면 `CLOSED` → `OPEN` 또는 `GUARANTEED`로 바꾼다(관리자가 고른다 — 닫기 전 상태는 저장하지 않는다). 정원·마감일시로 닫힌 것은 정원·마감일시를 고친다.
 - **`DEPARTED`**: 출발일이 지나고 칸 값이 `OPEN`·`GUARANTEED`·`CLOSED`인 출발건은 출발완료로 본다. `READY`·`CANCELLED`는 떠난 적이 없으므로 칸 값 그대로 본다(고객 화면은 "출발일이 오늘 이후" 조건으로 이미 걸러 낸다). 칸 값을 정기 작업으로 `DEPARTED`로 바꿀지는 서버를 만들 때 정한다 [미확정].
-- 같은 날 항공편이 다른 출발건이 있을 수 있어 (상품, 출발일) 유일 제약을 두지 않는다. 체험은 날짜당 출발건 하나로 운영하되 등록을 막지는 않는다 [가정](#240).
+- 같은 날 항공편이 다른 출발건이 있을 수 있어 (상품, 출발일) 유일 제약을 두지 않는다. 체험은 날짜당 출발건 하나로 운영하되 등록을 막지는 않는다 [가정]([#240 출발건 담당 리뷰](https://github.com/fds213/ieum-tour-team/pull/240#pullrequestreview-6255721089)).
 - **고객 신청 한도**: 최대 인원에 홈페이지에서 받을 인원을 넣는다 [가정](requirements.md 4.3). 고객 신청은 `max_pax`가 있을 때만 `reserved_pax + 신청 인원 ≤ max_pax`일 때 받고, 비어 있으면 인원을 견주지 않는다. `reserved_pax`에는 대리 등록(네이버 경로 포함)까지 자리를 잡는 모든 예약을 세므로(#110), 네이버 예약을 대신 등록하면 홈페이지 남은 자리도 준다 — 고객 신청 한도에 어느 경로의 예약까지 셀지 [미확정]. 관리자 대리 등록은 최대 인원을 넘길 수 있다(5.2).
 
 ### 3.6 DEPARTURE_PRICE (MVP)
@@ -431,13 +431,15 @@ erDiagram
 | payment_type | 코드 | ✓ | `DEPOSIT`(예약금) / `BALANCE`(잔금) / `FULL`(전액) / `EXTRA`(추가요금) |
 | method | 코드 | ✓ | MVP는 `BANK_TRANSFER`(무통장입금)만. P2(결제대행)에서 카드·실시간 계좌이체·간편결제를 더한다. 가상계좌는 하지 않는다 |
 | amount | 금액 | ✓ | 0보다 크다 |
-| depositor_name | 문자열 | | 입금자명(예약자와 다를 수 있다) |
+| depositor_name | `text` | | 입금자명(예약자와 다를 수 있다). DB에 길이 제한을 두지 않는다 |
 | paid_at | 일시 | ✓ | 실제 입금 일시 |
+| request_id | UUID | | A-32 등록 재시도 키. 기존 행은 비워 둔다. 같은 예약에서 같은 키는 한 번만 사용하고 정정한 행에도 키를 남긴다 |
 | recorded_by | FK → ADMIN_USER | | 입금을 확인한 관리자. 결제대행 자동 기록(P2)이면 비운다 |
-| memo | 문자열 | | |
-| pg_tid | 문자열 | | 결제대행 거래번호(P2) |
-| voided_at, voided_by, void_reason | 일시, FK, 문자열 | | **정정**. 잘못 넣은 입금은 지우지 않고 이 칸을 채운다 |
+| memo | `text` | | DB에 길이 제한을 두지 않는다 |
+| pg_tid | `text` | | 결제대행 거래번호(P2). DB에 길이 제한을 두지 않는다 |
+| voided_at, voided_by, void_reason | 일시, FK, `text` | | **정정**. 잘못 넣은 입금은 지우지 않고 이 칸을 채운다 |
 
+- [17_reservation_payment_table.sql](../db/17_reservation_payment_table.sql)에서 표를 만들고, [18_reservation_payment_request_id.sql](../db/18_reservation_payment_request_id.sql)에서 예약별 키 유일 제약 `UNIQUE (reservation_id, request_id)`를 더한다. 기존 키 없는 입금은 그대로 두며 A-32에서는 새 등록의 키를 필수로 받는다. 예약별 입금 이력은 `paid_at`·`id` 내림차순 색인을 사용한다.
 - 예약 한 건에 여러 행. 정정된 행(`voided_at`이 있는 행)은 합계·결제상태·고객 응답에서 뺀다.
 - `EXTRA`는 총액(`total_amount`)에 들지 않으므로 결제상태와 잔금 계산에서 뺀다(user-flow.md 4.2, reservation.md 1.5.1).
 

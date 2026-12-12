@@ -41,19 +41,12 @@ export class ApiError extends Error {
  * 같은 마디인데 서버에 생기는 때가 다르면 화면 공통 담당이 API 담당자와 정해 묶음을 나눈다. 나눈 묶음은 주소의 마디를 하나 더 붙여 부른다
  * (/api/admin/me/password → admin/me/password — /api/admin/me 의 내 정보와 따로 바꾼다).
  * 서버 API 담당자는 자기 묶음의 호출이 모두 준비되면 그 API PR에서 해당 줄을 지운다. 작성자가 아닌 화면 공통 담당 한 명이 승인한다.
- * 서로의 데이터를 쓰는 묶음은 담당자끼리 맞춰 한 PR에서 함께 바꾼다(신청서용 출발건·고객 예약·약관은 화면 공통 담당이 #219에서 함께 전환한다).
+ * 서로의 데이터를 쓰는 묶음은 담당자끼리 시점을 맞춰 함께 전환한다.
  * 가짜 데이터(src/mocks/)는 지우지 않는다 — 서버 없이 화면을 볼 때(npm run dev:mock) 쓴다.
  */
 const MOCK_API_GROUPS = [
-  // 콘텐츠(docs/api/content.md) — 사이트 설정과 공지는 실제 서버를 부른다
-  'terms', // GET /api/terms — 서버에 있지만 가짜 예약 신청이 가짜 약관 번호를 검사하므로 departures·reservations와 함께 전환한다
-  'faqs', // GET /api/faqs
-  'company-histories', // GET /api/company-histories
   // 상품(docs/api/product.md) — 상품의 다른 API는 서버에 있고 이것만 없다
   'main', // GET /api/main — 메인(C-01) 묶음
-  // 예약(docs/api/reservation.md)
-  'departures', // GET /api/departures/{id} — 신청서용 출발건
-  'reservations', // 예약 신청·조회 확인·예약 상세·취소 요청. 조회 확인 토큰을 주고받아 넷을 함께 바꾼다. 지울 때 terms도 함께 지운다
 ]
 
 /**
