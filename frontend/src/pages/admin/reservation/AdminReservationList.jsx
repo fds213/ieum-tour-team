@@ -1,6 +1,6 @@
 // A-30 예약 목록(관리자). 명세: docs/api/reservation.md 「A-30 예약 목록」
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { getAdminProducts } from '../../../api/product.js'
 import { getAdminReservations } from '../../../api/reservation.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
@@ -10,6 +10,7 @@ import { formatCount, formatDate, formatDateTime, formatPrice } from '../../../u
 import { PAYMENT_STATUS_LABEL, RESERVATION_CHANNEL_LABEL, RESERVATION_STATUS_LABEL } from '../../../utils/labels.js'
 import { intParam, linkWith } from '../../../utils/query.js'
 import { ReservationFilters } from './ReservationFilters.jsx'
+import { StatusBadge } from './StatusBadge.jsx'
 import styles from './AdminReservationList.module.css'
 
 const PATH = '/admin/reservations'
@@ -161,10 +162,14 @@ function ReservationResults({ result, toPage }) {
 
 /** 서버 목록 한 행을 표시한다. 휴대폰은 받은 표시값을 그대로 쓴다. */
 function ReservationRow({ row, now }) {
+  const { pathname, search } = useLocation()
+  const from = `${pathname}${search}`
   const elapsed = elapsedTime(row.requestedAt, now)
   return (
     <tr>
-      <th scope="row" className="num">{row.reservationNo}</th>
+      <th scope="row" className="num">
+        <Link className={styles.link} to={`${PATH}/${row.id}`} state={{ from }}>{row.reservationNo}</Link>
+      </th>
       <td>
         <time dateTime={row.requestedAt} className="num">{formatDateTime(row.requestedAt)}</time>
         {elapsed && <span className={styles.sub}>{elapsed}</span>}
@@ -182,11 +187,6 @@ function ReservationRow({ row, now }) {
       <td>{RESERVATION_CHANNEL_LABEL[row.channel] ?? row.channel}</td>
     </tr>
   )
-}
-
-/** 상태는 공통 한글 이름으로 표시한다. */
-function StatusBadge({ code, labels }) {
-  return <span className={`${styles.badge} ${styles[code] ?? ''}`}>{labels[code] ?? code}</span>
 }
 
 /** 신청 시각과 지금의 차이를 분·시간·일로 표시한다. */
