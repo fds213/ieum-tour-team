@@ -44,7 +44,7 @@ function AdminLayout() {
   }, [redirect, retry])
 
   let content
-  if (me) content = <Outlet />
+  if (me) content = <Outlet context={me} />
   else if (error)
     content = (
       <ErrorMessage
