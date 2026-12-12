@@ -1,0 +1,35 @@
+/* A-31 관리자 예약 상세 */
+.link { color: var(--brand-700); }
+.link:hover { text-decoration: underline; }
+.page { font-size: 0.875rem; overflow-wrap: anywhere; }
+.page h1 { margin: 0.5rem 0 1rem; font-size: 1.5rem; }
+.page h2 { margin-bottom: 0.875rem; font-size: 1rem; }
+.columns, .content { display: grid; min-width: 0; gap: 1rem; align-items: start; }
+@media (min-width: 80rem) {
+  .columns { grid-template-columns: minmax(0, 1fr) 24rem; }
+}
+
+.page section, .status {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--gray-200);
+  border-radius: 0.75rem;
+  background: #fff;
+}
+.status { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; color: var(--gray-600); }
+.page dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.625rem 1rem; }
+.page dt { color: var(--gray-600); }
+.text { white-space: pre-wrap; }
+.page li + li, .page section > div + div { margin-top: 0.625rem; }
+.page li { padding-left: 0.75rem; border-left: 2px solid var(--brand-200); }
+.payments dl { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--gray-200); }
+.payments dd { text-align: right; }
+.payments dd:last-child { color: var(--brand-700); font-weight: 700; }
+
+.tableBox { overflow-x: auto; }
+.tableBox table { width: 100%; white-space: nowrap; text-align: left; }
+.tableBox th { background: var(--gray-50); color: var(--gray-700); }
+.tableBox :is(th, td) { padding: 0.625rem 0.5rem; border-bottom: 1px solid var(--gray-100); }
+.tableBox .wrap { min-width: 4rem; max-width: 14rem; white-space: normal; }
+.payments table { font-size: 0.8125rem; }
+.payments td[colspan] { white-space: normal; color: var(--gray-600); background: var(--gray-50); }
