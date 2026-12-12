@@ -7,7 +7,9 @@ import {
   DEMO_PHONE,
   DEMO_RESERVATIONS,
   lookupReservationMock,
+  registerAdminPaymentMock,
   reservationDetailMock,
+  voidAdminPaymentMock,
 } from '../mocks/reservation.js'
 import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
@@ -38,6 +40,14 @@ export const RESERVATION_PRICE_CHANGED = 'RESERVATION_PRICE_CHANGED'
 export const RESERVATION_LOOKUP_FAILED = 'RESERVATION_LOOKUP_FAILED'
 /** 관리자 상세에서 예약을 찾을 수 없다(404) */
 export const RESERVATION_NOT_FOUND = 'RESERVATION_NOT_FOUND'
+/** 이 예약의 입금이 아니다(404) */
+export const PAYMENT_NOT_FOUND = 'PAYMENT_NOT_FOUND'
+/** 입금을 등록하거나 정정할 수 없는 상태다(409) */
+export const PAYMENT_NOT_EDITABLE = 'PAYMENT_NOT_EDITABLE'
+/** 같은 요청 번호로 다른 입금을 등록했다(409) */
+export const PAYMENT_REQUEST_CONFLICT = 'PAYMENT_REQUEST_CONFLICT'
+/** 이미 정정한 입금이다(409) */
+export const PAYMENT_ALREADY_VOIDED = 'PAYMENT_ALREADY_VOIDED'
 /** 조회 시도 횟수를 넘었다(429) */
 export const RESERVATION_LOOKUP_LIMITED = 'RESERVATION_LOOKUP_LIMITED'
 /** 조회 확인이 없거나 만료됐다(403) */
@@ -158,4 +168,23 @@ export function getAdminReservations({
 export function getAdminReservation(id) {
   if (isMocked('admin/reservations')) return mockResponse(() => adminReservationDetailMock(id))
   return api.get(`/api/admin/reservations/${id}`)
+}
+
+/**
+ * 입금 등록(A-32). request: { paymentType, amount, depositorName, paidAt, requestId } — 재전송도 같은 요청 번호를 쓴다.
+ * 응답(AdminPaymentResult): id, reservationId, voidedAt, paidAmount, balanceAmount, paymentStatus
+ * 오류: 400 INVALID_INPUT, 404 RESERVATION_NOT_FOUND, 409 PAYMENT_NOT_EDITABLE · PAYMENT_REQUEST_CONFLICT
+ */
+export function registerAdminPayment(id, request) {
+  if (isMocked('admin/reservations')) return mockResponse(() => registerAdminPaymentMock(id, request))
+  return api.post(`/api/admin/reservations/${id}/payments`, request)
+}
+
+/**
+ * 입금 정정(A-32). reason 은 정정 사유(1–500자). 응답은 입금 등록과 같은 AdminPaymentResult.
+ * 오류: 400 INVALID_INPUT, 404 RESERVATION_NOT_FOUND · PAYMENT_NOT_FOUND, 409 PAYMENT_NOT_EDITABLE · PAYMENT_ALREADY_VOIDED
+ */
+export function voidAdminPayment(id, paymentId, reason) {
+  if (isMocked('admin/reservations')) return mockResponse(() => voidAdminPaymentMock(id, paymentId, reason))
+  return api.patch(`/api/admin/reservations/${id}/payments/${paymentId}/void`, { reason })
 }
