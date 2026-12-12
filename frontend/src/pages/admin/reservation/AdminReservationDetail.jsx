@@ -1,5 +1,5 @@
-// A-31 관리자 예약 상세 · A-32 입금 내역
-import { Fragment, useEffect, useState } from 'react'
+// A-31 관리자 예약 상세
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { getAdminReservation, RESERVATION_NOT_FOUND } from '../../../api/reservation.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
@@ -9,10 +9,13 @@ import { safeReturnPath } from '../../../layouts/adminAuth.js'
 import { formatBirthDate, formatDate, formatDateTime, formatPhone, formatPrice } from '../../../utils/format.js'
 import {
   ADMIN_DEPARTURE_STATUS_LABEL, AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL, PAYMENT_STATUS_LABEL,
-  PAYMENT_TYPE_LABEL, RESERVATION_CHANNEL_LABEL, RESERVATION_STATUS_LABEL,
+  RESERVATION_CHANNEL_LABEL, RESERVATION_STATUS_LABEL,
 } from '../../../utils/labels.js'
 import { idParam } from '../../../utils/query.js'
+import { AdminPaymentPanel } from './AdminPaymentPanel.jsx'
+import { unconfirmedPayment } from './pendingPayment.js'
 import { StatusBadge } from './StatusBadge.jsx'
+import { Table } from './Table.jsx'
 import styles from './AdminReservationDetail.module.css'
 
 const LIST = '/admin/reservations'
@@ -22,33 +25,52 @@ export function AdminReservationDetail() {
   const id = idParam(useParams().id)
   const from = safeReturnPath(useLocation().state?.from)
   const back = from?.split(/[?#]/)[0] === LIST ? from : LIST
-  const [loaded, setLoaded] = useState(null)
-  const [retry, setRetry] = useState(0)
-  const key = `${id}:${retry}`
-  const current = loaded?.key === key ? loaded : null
-  useEffect(() => {
-    if (!id) return
-    let ignore = false
-    getAdminReservation(id)
-      .then((data) => { if (!ignore) setLoaded({ key, data }) })
-      .catch((error) => { if (!ignore) setLoaded({ key, error }) })
-    return () => { ignore = true }
-  }, [id, key])
-
   if (!id) return <NotFound linkTo={LIST} linkText="예약 목록으로" />
-  const missing = current?.error?.code === RESERVATION_NOT_FOUND || current?.error?.status === 404
+  return <Reservation key={id} id={id} back={back} />
+}
+
+/** 같은 예약을 다시 읽을 때만 앞서 받은 내용과 입금 양식을 유지한다. */
+function Reservation({ id, back }) {
+  const [loaded, setLoaded] = useState({})
+  const [retry, setRetry] = useState(0)
+  const pending = loaded.retry !== retry
+  const missing = loaded.error?.code === RESERVATION_NOT_FOUND || loaded.error?.status === 404
+
+  // 같은 요청을 다시 보낸 뒤에는 앞선 조회 결과를 무시한다.
+  function reload() {
+    setRetry((n) => n + 1)
+  }
+
+  useEffect(() => {
+    let ignore = false
+    const sent = unconfirmedPayment(id)
+    getAdminReservation(id)
+      .then((data) => {
+        if (ignore) return
+        // 읽는 사이에 결과를 모르던 등록이 끝났거나 새로 생겼으면 이 응답에는 그 입금이 없을 수 있어 다시 읽는다.
+        if (unconfirmedPayment(id) !== sent) setRetry((n) => n + 1)
+        else setLoaded({ retry, data })
+      })
+      .catch((error) => { if (!ignore) setLoaded((prev) => ({ ...prev, retry, error })) })
+    return () => { ignore = true }
+  }, [id, retry])
+
   return (
     <div className={styles.page}>
       <Link className={styles.link} to={back}>← 예약 목록</Link>
-      {!current ? <Loading /> : current.error ? (
-        <ErrorMessage error={current.error} onRetry={missing ? undefined : () => setRetry(retry + 1)} />
-      ) : <Detail reservation={current.data} />}
+      {loaded.data && loaded.error && !pending && (
+        <p role="alert" className={styles.failure}>
+          최신 내용을 불러오지 못했습니다. <button onClick={reload}>다시 불러오기</button>
+        </p>
+      )}
+      {loaded.data ? <Detail reservation={loaded.data} blocked={pending || !!loaded.error} reload={reload} />
+        : pending ? <Loading /> : <ErrorMessage error={loaded.error} onRetry={missing ? undefined : reload} />}
     </div>
   )
 }
 
 /** 예약 상태와 신청 내역, 입금 내역을 나란히 보여 준다. */
-function Detail({ reservation: r }) {
+function Detail({ reservation: r, blocked, reload }) {
   return (
     <>
       <h1>예약 {r.reservationNo}</h1>
@@ -92,7 +114,7 @@ function Detail({ reservation: r }) {
             </section>
           )}
         </div>
-        <Payments reservation={r} />
+        <AdminPaymentPanel reservation={r} blocked={blocked} reload={reload} />
       </div>
     </>
   )
@@ -146,18 +168,6 @@ function Summary({ reservation: r }) {
   )
 }
 
-/** 키보드로도 가로로 움직일 수 있게 표를 감싼다. */
-function Table({ name, columns, children }) {
-  return (
-    <div className={styles.tableBox} tabIndex={0} role="region" aria-label={`${name} 표, 가로 스크롤 가능`}>
-      <table className="num">
-        <thead><tr>{columns.map((column) => <th scope="col" key={column}>{column}</th>)}</tr></thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
-  )
-}
-
 /** 변경 전후의 상태와 담당자, 사유를 한 건씩 보여 준다. */
 function HistoryEntry({ entry }) {
   const { field, fromValue, toValue, changedByType, changedByName, createdAt, reason } = entry
@@ -169,37 +179,5 @@ function HistoryEntry({ entry }) {
       {formatDateTime(createdAt)} · {booking ? '예약상태' : '결제상태'} {fromValue && `${labels[fromValue]} → `}{labels[toValue]} · {actor}
       {reason && <p className={styles.text}>{reason}</p>}
     </li>
-  )
-}
-
-/** 정정 이력까지 표시하고, 받은 돈과 잔금은 서버가 계산한 값을 쓴다. */
-function Payments({ reservation: r }) {
-  const extra = r.payments.filter((p) => !p.voidedAt && p.paymentType === 'EXTRA').reduce((sum, p) => sum + p.amount, 0)
-  return (
-    <section className={styles.payments}>
-      <h2>입금</h2>
-      {r.payments.length === 0 ? <p>입금 기록이 없습니다.</p> : (
-        <Table name="입금" columns={['유형', '금액', '입금자', '입금일시']}>
-          {r.payments.map((p) => (
-            <Fragment key={p.id}>
-              <tr>
-                <td>{PAYMENT_TYPE_LABEL[p.paymentType]}</td>
-                <td>{p.voidedAt ? <del>{formatPrice(p.amount)}</del> : formatPrice(p.amount)}</td>
-                <td className={styles.wrap}>{p.depositorName || '–'}</td>
-                <td className={styles.wrap}>{formatDateTime(p.paidAt)}</td>
-              </tr>
-              {p.voidedAt && (
-                <tr><td colSpan={4}>정정됨 · {formatDateTime(p.voidedAt)}{p.voidReason && ` · ${p.voidReason}`}</td></tr>
-              )}
-            </Fragment>
-          ))}
-        </Table>
-      )}
-      <dl className="num">
-        <dt>받은 돈</dt><dd>{formatPrice(r.paidAmount)}{extra > 0 && ` (추가요금 ${formatPrice(extra)} 포함)`}</dd>
-        <dt>총액</dt><dd>{formatPrice(r.totalAmount)}</dd>
-        <dt>남은 잔금</dt><dd>{formatPrice(r.balanceAmount)}</dd>
-      </dl>
-    </section>
   )
 }
