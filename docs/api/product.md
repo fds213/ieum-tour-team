@@ -6,8 +6,8 @@
 |---|---|---|
 | [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 명세 |
 | [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories) | C-50, C-01, C-02 | 서버 |
-| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 명세 |
-| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 (`collectionId`는 명세) |
+| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 서버 |
+| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 |
 | [`GET /api/products/{id}`](#c-04-상품-상세--get-apiproductsid) | C-04 | 서버 |
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
@@ -204,7 +204,7 @@
 | 화면 | C-50 (머리글 기획전 메뉴), C-02 (묶음 이름) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 관리자가 노출한(`visible=true`) 상품 묶음의 `id`와 `name`을 돌려준다. 보이는 상품이 없는 묶음도 포함한다.
@@ -214,7 +214,7 @@
 
 **요청**: 없음
 
-**응답 `data`**: 배열. 노출한 묶음이 없으면 `[]`.
+**응답 `data`**: `ProductCollectionResponse[]`. 노출한 묶음이 없으면 `[]`.
 
 | 칸 | 형식 | 설명 |
 |---|---|---|
@@ -235,7 +235,7 @@
 | 화면 | C-02 (카테고리·기획전 묶음 목록), C-03 (검색 결과 — 같은 화면) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 서버 (`collectionId`는 명세) |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 보이는 상품을 조건에 맞춰 쪽을 나눠 돌려준다. 조건을 여러 개 보내면 모두 맞는 상품만.
