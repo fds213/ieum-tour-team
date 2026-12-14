@@ -191,7 +191,7 @@ public class AdminDepartureService {
         Departure departure = departureRepository.save(Departure.register(product, toInfo(request), adminId));
         departurePriceRepository.saveAll(request.prices().stream()
                 .map(price -> DeparturePrice.of(
-                        departure, price.ageType(), price.price(), price.listPrice(), price.ageRuleText()))
+                        departure, price.ageType(), price.won(), price.listWon(), price.ageRuleText()))
                 .toList());
         return new AdminDepartureSaveResponse(departure.getId());
     }
@@ -229,7 +229,7 @@ public class AdminDepartureService {
         departurePriceRepository.deleteAllOfDeparture(id);
         departurePriceRepository.saveAll(request.prices().stream()
                 .map(price -> DeparturePrice.of(
-                        departure, price.ageType(), price.price(), price.listPrice(), price.ageRuleText()))
+                        departure, price.ageType(), price.won(), price.listWon(), price.ageRuleText()))
                 .toList());
     }
 
@@ -249,21 +249,23 @@ public class AdminDepartureService {
         }
     }
 
-    /** 일괄 등록 한 번(트랜잭션 안): 상품 확인 → 줄마다 검사 → 같은 키 확인 → 출발건·가격 저장. */
+    /** 일괄 등록 한 번(트랜잭션 안): 상품 확인 → 같은 키 확인 → 줄마다 검사 → 출발건·가격 저장. */
     private AdminDepartureBulkResponse saveBulk(AdminDepartureBulkRequest request, long adminId) {
-        // ① 상품 → ② 줄마다 A-21과 같은 검사(칸 이름은 departures[i].…)
+        // ① 상품
         Product product = productRepository.findById(request.productId())
                 .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND));
-        List<AdminDepartureSaveRequest> rows = request.departures();
-        for (int i = 0; i < rows.size(); i++) {
-            validate(rows.get(i), "departures[" + i + "].");
-        }
 
-        // ③ 같은 키로 이미 만들었으면 지문만 견준다
+        // ② 같은 키로 이미 만들었으면 지문만 견준다. 오늘 날짜를 보는 검사보다 먼저 해야 자정을 넘긴 재시도도 처음 번호를 받는다
         String requestHash = fingerprint(request);
         Optional<AdminDepartureBulkResponse> existing = findBulkResult(request.requestId(), requestHash);
         if (existing.isPresent()) {
             return existing.get();
+        }
+
+        // ③ 줄마다 A-21과 같은 검사(칸 이름은 departures[i].…)
+        List<AdminDepartureSaveRequest> rows = request.departures();
+        for (int i = 0; i < rows.size(); i++) {
+            validate(rows.get(i), "departures[" + i + "].");
         }
 
         // ④ 출발건을 한 번에 저장 → ⑤ 가격 줄을 한 번에 저장
@@ -282,7 +284,7 @@ public class AdminDepartureService {
         for (int i = 0; i < rows.size(); i++) {
             Departure departure = departures.get(i);
             rows.get(i).prices().forEach(price -> prices.add(DeparturePrice.of(
-                    departure, price.ageType(), price.price(), price.listPrice(), price.ageRuleText())));
+                    departure, price.ageType(), price.won(), price.listWon(), price.ageRuleText())));
         }
         departurePriceRepository.saveAll(prices);
         return new AdminDepartureBulkResponse(departures.stream().map(Departure::getId).toList());
@@ -326,8 +328,8 @@ public class AdminDepartureService {
                     .sorted(Comparator.comparing(AdminDepartureSaveRequest.Price::ageType))
                     .forEach(price -> {
                         appendPart(text, price.ageType());
-                        appendPart(text, price.price());
-                        appendPart(text, price.listPrice());
+                        appendPart(text, price.won());
+                        appendPart(text, price.listWon());
                         appendPart(text, price.ageRuleText());
                     });
         }
@@ -379,7 +381,7 @@ public class AdminDepartureService {
         }
         for (int i = 0; i < prices.size(); i++) {
             AdminDepartureSaveRequest.Price price = prices.get(i);
-            if (price.listPrice() != null && price.listPrice() <= price.price()) {
+            if (price.listWon() != null && price.listWon() <= price.won()) {
                 throw BusinessException.invalidField(
                         fieldPrefix + "prices[" + i + "].listPrice", "정가는 판매가보다 커야 합니다. 할인이 없으면 비워 주세요.");
             }

@@ -11,14 +11,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.product.dto.AdminDepartureBulkRequest;
 import com.ieumtour.product.dto.AdminDepartureBulkResponse;
 import com.ieumtour.product.service.AdminDepartureService;
 import com.ieumtour.product.service.ProductErrorCode;
-import com.ieumtour.support.FixedClockConfig;
+import com.ieumtour.support.MovableClockConfig;
+import com.ieumtour.support.MovableClockConfig.MovableClock;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
 import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -26,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,7 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 출발일 일괄 등록(A-22, POST /api/admin/departures/bulk). 시험마다 데이터를 새로 넣고 지운다. 시계 2026-12-01 12:00. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import({TestcontainersConfig.class, FixedClockConfig.class})
+@Import({TestcontainersConfig.class, MovableClockConfig.class})
 @Sql({"/member/fixtures.sql", "/product/fixtures.sql"})
 @Sql(scripts = {"/product/cleanup.sql", "/member/cleanup.sql"}, executionPhase = AFTER_TEST_METHOD)
 @WithLoginAdmin
@@ -66,6 +70,15 @@ class AdminDepartureBulkApiTest {
 
     @Autowired
     JsonMapper jsonMapper;
+
+    @Autowired
+    MovableClock clock;
+
+    /** 시험마다 서버 시계를 처음 시각(한국 2026-12-01 12:00)으로 되돌린다. */
+    @AfterEach
+    void resetClock() {
+        clock.reset();
+    }
 
     static final String KEY = "6f1c2b9e-3d4a-4e8f-9b7c-0a1d2e3f4a5b";
 
@@ -163,6 +176,10 @@ class AdminDepartureBulkApiTest {
         bulk(with("$.departures[0].prices[0].price", -1))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("departures[0].prices[0].price")));
+        bulk(with("$.departures[0].prices[0].price", 65000.5))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("departures[0].prices[0].price")));
 
         assertThat(departureCount()).isEqualTo(before);
     }
@@ -210,6 +227,30 @@ class AdminDepartureBulkApiTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("DEPARTURE_BULK_REQUEST_MISMATCH"));
 
+        assertThat(departureCount()).isEqualTo(after);
+    }
+
+    @Test
+    @DisplayName("오늘 출발건을 만든 뒤 자정을 넘겨 같은 요청을 다시 보내면 처음 번호를, 내용을 바꾸면 409를, 새 요청 키면 지난 출발일 400을 돌려준다")
+    void retryAfterMidnight() throws Exception {
+        String today = with("$.departures[0].departureDate", "2026-12-01");
+        List<Long> first = ids(bulk(today).andExpect(status().isOk()));
+        int after = departureCount();
+        // 시험 관리자 세션은 로그인 12시간 뒤 끝나므로, 자정 뒤의 재시도는 서비스를 바로 부른다(concurrentSameKey와 같다)
+        clock.advance(Duration.ofDays(1));
+        AdminDepartureBulkRequest same = jsonMapper.readValue(today, AdminDepartureBulkRequest.class);
+        AdminDepartureBulkRequest changed = jsonMapper.readValue(
+                JsonPath.parse(today).set("$.departures[0].prices[0].price", 690000).jsonString(), AdminDepartureBulkRequest.class);
+        AdminDepartureBulkRequest newKey = new AdminDepartureBulkRequest(
+                UUID.randomUUID(), same.productId(), same.openNow(), same.departures());
+
+        assertThat(adminDepartureService.createBulk(same, 9001L).ids()).isEqualTo(first);
+        assertThatThrownBy(() -> adminDepartureService.createBulk(changed, 9001L))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(ProductErrorCode.DEPARTURE_BULK_REQUEST_MISMATCH));
+        assertThatThrownBy(() -> adminDepartureService.createBulk(newKey, 9001L))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getFieldErrors())
+                        .extracting(ApiResponse.FieldErrorDetail::field).containsExactly("departures[0].departureDate"));
         assertThat(departureCount()).isEqualTo(after);
     }
 

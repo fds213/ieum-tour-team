@@ -2,12 +2,14 @@ package com.ieumtour.product.dto;
 
 import com.ieumtour.product.entity.AgeType;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -32,10 +34,24 @@ public record AdminDepartureSaveRequest(
         String adminNote,
         @NotEmpty List<@NotNull @Valid Price> prices) {
 
-    /** 연령별 1인 가격 한 줄. */
+    /**
+     * 연령별 1인 가격 한 줄. 금액을 Long으로 받으면 JSON의 65000.5가 오류 없이 65000으로 잘리므로,
+     * 소수 그대로 받아 {@code @Digits}로 거절하고(칸 이름이 남는다) 원 단위 값은 {@link #won()}으로 꺼낸다.
+     */
     public record Price(
             @NotNull AgeType ageType,
-            @NotNull @PositiveOrZero Long price,
-            @Positive Long listPrice,
-            @Size(max = 100) String ageRuleText) {}
+            @NotNull @PositiveOrZero @Digits(integer = 15, fraction = 0, message = "원 단위 정수로 입력해 주세요.") BigDecimal price,
+            @Positive @Digits(integer = 15, fraction = 0, message = "원 단위 정수로 입력해 주세요.") BigDecimal listPrice,
+            @Size(max = 100) String ageRuleText) {
+
+        /** 판매가(원). */
+        public long won() {
+            return price.longValueExact();
+        }
+
+        /** 정가(원). 없으면 null. */
+        public Long listWon() {
+            return listPrice == null ? null : listPrice.longValueExact();
+        }
+    }
 }
