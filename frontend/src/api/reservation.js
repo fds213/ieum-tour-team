@@ -65,7 +65,8 @@ export const ACCESS_TOKEN_HEADER = 'X-Reservation-Token'
  * 응답(BookingDeparture): 출발건 한 줄(ProductDeparture)의 모든 칸 — id, departureDate, returnDate, startTime, departurePlace,
  *   flightInfo, status, remainingPax, bookable, bookingDeadline, prices — 에 더해
  *   productId, productName, thumbnailUrl, regionType, nights, days, depositType, depositAmount, depositRate, balanceDueDays,
- *   paymentPlans(["FULL"] 또는 ["FULL", "DEPOSIT"] — 지금 고를 수 있는 결제 방식)
+ *   paymentPlans(["FULL"] 또는 ["FULL", "DEPOSIT"] — 입금 기한에 따른 결제 방식),
+ *   paymentLimitAmount(국내 상품의 전액 결제 기준 금액. 해외 상품이거나 기준 미설정이면 null)
  */
 export function getBookingDeparture(id) {
   if (isMocked('departures')) return mockResponse(() => bookingDepartureMock(id))

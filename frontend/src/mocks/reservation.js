@@ -27,6 +27,8 @@ import { adminDeparturesMock, adminProductListMock, departuresMock, departureWit
 const ACCESS_TTL_MS = 30 * 60 * 1000 // 조회 확인 유효 시간 (명세 1.2)
 const LOOKUP_MAX_FAILURES = 5 // 연속으로 틀릴 수 있는 횟수 (명세 C-12)
 const LOOKUP_BLOCK_MS = 10 * 60 * 1000 // 넘으면 막는 시간
+// 국내 기준은 10만 원으로 둔다. 성인 5만 9천 원 상품은 한 명이면 전액만, 두 명이면 예약금도 가능하다.
+const DOMESTIC_FULL_PAYMENT_LIMIT = 100_000
 
 const PHONE_REASON = '휴대폰 번호를 확인해 주세요. 예: 010-1234-5678'
 const EMAIL_REASON = '이메일 주소를 확인해 주세요. 예: ieum@example.com'
@@ -160,6 +162,7 @@ export function bookingDepartureMock(id, now = new Date()) {
     depositRate: product.depositRate,
     balanceDueDays: product.balanceDueDays,
     paymentPlans: paymentPlansOf(departure.departureDate, product.balanceDueDays, koreaToday(now)),
+    paymentLimitAmount: product.regionType === 'DOMESTIC' ? DOMESTIC_FULL_PAYMENT_LIMIT : null,
   }
 }
 
@@ -398,6 +401,9 @@ export function createReservationMock(body, now = new Date()) {
       'RESERVATION_PRICE_CHANGED',
       '총액이나 예약금이 바뀌었습니다. 새 금액을 확인하고 다시 신청해 주세요.',
     )
+  }
+  if (input.paymentPlan === 'DEPOSIT' && departure.paymentLimitAmount != null && totalAmount <= departure.paymentLimitAmount) {
+    throw invalidInput([{ field: 'paymentPlan', reason: '예약 총액이 기준 금액 이하여서 전액 결제만 가능합니다.' }])
   }
 
   const s = mockStore()

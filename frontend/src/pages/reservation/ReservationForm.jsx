@@ -19,6 +19,7 @@ import { formatDate, formatPrice } from '../../utils/format.js'
 import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
 import { isValidEmail, isValidPhone, normalizeBirthDate } from '../../utils/validation.js'
 import { DepartureSummary } from './DepartureSummary.jsx'
+import { fullPaymentOnlyReason } from './paymentPlan.js'
 import { saveAccess } from './reservationAccess.js'
 import { Section } from './ReservationSection.jsx'
 import sharedStyles from './Reservation.module.css'
@@ -54,9 +55,8 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
   const ageTypes = AGE_TYPES.flatMap((ageType) => Array.from({ length: pax[ageType] }, () => ageType))
   const estimate = estimateAmount(departure.prices, pax, departure)
   const overLimit = estimate.totalAmount > MAX_TOTAL_AMOUNT
-  // 서버가 정한 결제 방식(paymentPlans) 가운데, 예약금이 총액 이상이면 나눠 낼 잔금이 없어 서버가 예약금 방식을 받지 않는다(명세 1.5)
-  // — 그래서 선택지를 보이지 않는다
-  const depositChoosable = departure.paymentPlans.includes('DEPOSIT') && estimate.depositAmount < estimate.totalAmount
+  const fullOnlyReason = fullPaymentOnlyReason(departure, estimate)
+  const depositChoosable = fullOnlyReason === null
 
   const [agreed, setAgreed] = useState(() => new Set())
   const [booker, setBooker] = useState({ name: '', phone: '', email: '' })
@@ -399,7 +399,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
         </Section>
 
         <Section title="결제 방식" description="무통장입금입니다. 입금 계좌와 기한은 신청 직후 알려 드립니다.">
-          {err('paymentPlan') && (
+          {depositChoosable && err('paymentPlan') && (
             <p role="alert" className={styles.planError}>
               {err('paymentPlan')}
             </p>
@@ -424,11 +424,9 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
               />
             </div>
           ) : (
-            <p className={styles.fullOnly}>
+            <p className={styles.fullOnly} role={err('paymentPlan') ? 'alert' : undefined}>
               <strong>{PAYMENT_PLAN_LABEL.FULL}</strong>로 진행합니다.{' '}
-              {departure.paymentPlans.includes('DEPOSIT')
-                ? '예약금이 총액과 같습니다.'
-                : '출발이 가까워 예약금과 잔금을 나누어 낼 수 없습니다.'}
+              {fullOnlyReason}
             </p>
           )}
           {/* 신청 여부만 받는다. 발급은 담당자가 사이트 밖에서 한다(명세 C-10, ui/customer.md C-10) */}
