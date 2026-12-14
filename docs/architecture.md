@@ -1,7 +1,7 @@
 # 아키텍처
 
 > - 기준: 팀 스택(2026-12-02). 프로그램이 어떻게 나뉘고 요청이 어디로 흐르는지 한 장에 모은다. 작업 규칙은 [AGENTS.md](../AGENTS.md), 실행 방법은 [README.md](../README.md).
-> - 지금 있는 것(서버 뼈대 + 상품 조회 본보기)과 아직 정하지 않은 것을 나눠 적는다. 정하지 않은 것은 **[미확정]**, 정해 두고 확인받지 않은 것은 **[가정]**이다.
+> - 지금 있는 것과 아직 정하지 않은 것을 나눠 적는다. 정하지 않은 것은 **[미확정]**, 정해 두고 확인받지 않은 것은 **[가정]**이다.
 > - 그림은 Mermaid로 그렸다. GitHub에서 그림으로 보인다.
 
 ## 1. 한눈에 보기
@@ -75,7 +75,7 @@ flowchart LR
 
 ### 3.1 패키지 — 영역 안에 계층
 
-패키지는 `com.ieumtour.<영역>.<계층>`이다([AGENTS.md](../AGENTS.md) 「폴더·이름」). 영역은 `product`·`reservation`·`member`·`content`이고, 여럿이 함께 쓰는 것은 `common`에 둔다. 지금 있는 영역은 `product`(본보기)와 `member`의 관리자 로그인 부분이다.
+패키지는 `com.ieumtour.<영역>.<계층>`이다([AGENTS.md](../AGENTS.md) 「폴더·이름」). 영역은 `product`·`reservation`·`member`·`content`이고, 여럿이 함께 쓰는 것은 `common`에 둔다. 네 영역이 모두 있고, 아래 그림은 본보기인 `product`다.
 
 ```mermaid
 flowchart TB
@@ -102,7 +102,7 @@ flowchart TB
     svc -.-> dto
   end
 
-  next["다음 영역<br/>reservation · member · content"] -. "같은 모양으로" .-> p
+  others["다른 영역<br/>reservation · member · content"] -. "같은 모양으로" .-> p
   p --> c
 ```
 
@@ -161,7 +161,7 @@ flowchart LR
 |---|---|---|---|
 | 내 컴퓨터 개발 | `docker compose`의 PostgreSQL(`localhost:5433`) | DB 컨테이너를 처음 만들 때 `db/` 스크립트 | `db/*_sample.sql` |
 | 시험(`./gradlew build`) | Testcontainers가 띄우는 PostgreSQL(`support/TestcontainersConfig`) | 시험 DB를 띄울 때 `db/` 스크립트 | API 시험은 넣지 않고 시험마다 자기 데이터를 넣는다. 스크립트 시험(`DbScriptsTest`)만 예시 데이터까지 돌려 본다 |
-| 운영 | [미확정] 6장 | [미확정] | 넣지 않는다 |
+| 테스트 서버(6장) | 서버 안 도커의 PostgreSQL(밖으로 포트를 열지 않는다) | DB 볼륨을 처음 만들 때 `db/` 스크립트 | 가짜 데이터를 넣는다. 공개된 예시 관리자(`db/03_admin_sample.sql`)는 넣지 않는다 |
 
 - 시험도 진짜 PostgreSQL로 돈다. 좌석 잠금처럼 DB마다 동작이 다른 부분이 핵심이라서다. 그래서 `./gradlew build`에는 도커가 켜져 있어야 한다.
 - 호스트 포트가 5432가 아니라 5433인 것은 PC에 따로 설치한 PostgreSQL과 겹치지 않게 하려는 것이다.
@@ -192,28 +192,71 @@ flowchart LR
 - 저장소 맨 위 `.env` 하나를 Docker Compose와 서버가 같이 읽는다(`.env.example`을 복사). 값은 커밋하지 않는다.
 - 판 고정: Java 21, PostgreSQL 18(이미지 태그).
 - 끝났다고 보고하기 전에 서버는 `./gradlew build`(시험 포함), 화면은 `npm run lint`와 `npm run build`를 통과시킨다([AGENTS.md](../AGENTS.md) 「실행·확인」).
-- PR마다 도는 자동 검사(CI)는 [미확정: 준비 중].
+- 자동 검사(CI, `.github/workflows/ci.yml`)가 PR마다, 그리고 `main`에 병합될 때 돈다. 서버는 `./gradlew build`, 화면은 `npm run lint`·`npm test`·`npm run build`다. `main`이 대상인 PR에서는 바뀐 쪽만 빌드한다. PR이 이미 병합된 `db/` 스크립트를 고치거나 지웠는지도 본다.
 
-## 6. 배포 [미확정]
+## 6. 배포
 
-아직 배포 방법을 정하지 않았다.
+테스트 서버 한 대가 있다(2026-12-14). AWS EC2 리눅스 서버(Ubuntu 24.04, ARM)에 도커 컨테이너 네 개를 띄웠다. 화면과 API가 한 주소를 써서 세션 쿠키(`SameSite=Lax`)가 그대로 오가고 CORS 설정이 필요 없다.
 
-- 화면은 빌드하면 정적 파일(HTML·JS)만 남는다. 어디서 내줄지, 화면과 API를 한 도메인에 묶을지는 배포를 정할 때 정한다.
-- 서버는 국내 지역 [가정: 개인정보 국외 이전 고지를 피한다], DB는 매일 자동 백업([requirements.md](requirements.md) 6장).
-- 올린 그림은 서버 디스크의 폴더(`FILE_STORAGE_DIR`)에 있다. 서버를 새로 만들거나 여러 대로 늘릴 때는 그 폴더를 옮기거나 오브젝트 스토리지로 바꾸고, DB와 함께 백업한다(7장).
-- HTTPS를 어디서 받을지 정하면, 그 주소로 관리자 로그인을 해 보고 응답의 세션 쿠키(`JSESSIONID`)와 CSRF 쿠키(`XSRF-TOKEN`)에 `Secure`가 붙는지 브라우저 개발자 도구에서 확인한다. 서버는 사설망 주소(도커 안쪽 등)에서 온 앞단의 `X-Forwarded-Proto`로 https인지 보므로([api/member.md](api/member.md) 1.1) 앞단을 어떻게 두느냐에 따라 달라진다. 지금 `frontend/nginx.conf`는 80번(http)만 받고 이 머리글을 자기가 받은 방식(`$scheme`)으로 덮어써 넘긴다. 그래서 nginx 설정을 고쳐 HTTPS를 직접 받게 하면 붙고, nginx 앞에 HTTPS를 받는 곳을 하나 더 두면 nginx가 `http`로 넘겨 붙지 않는다.
-- 앞에 하나 더 두는 구성을 고르면, [api/member.md](api/member.md) 1.1이 앞단에 맡긴 일(브라우저가 보낸 `X-Forwarded-Proto`를 덮어써 넘기기)은 가장 바깥 HTTPS 앞단이 하고, nginx는 그 값을 이어 넘기되 그 앞단에서만 닿게 막는다. 밖에서 nginx에 바로 닿으면 이 머리글을 꾸며 보낼 수 있다.
+```mermaid
+flowchart LR
+  browser(["브라우저"])
+
+  subgraph server["서버 한 대 — 도커"]
+    caddy["Caddy<br/>HTTPS 앞단"]
+    nginx["nginx<br/>화면(정적 파일)"]
+    boot["Spring Boot"]
+    db[("PostgreSQL")]
+    dbvol[("DB 볼륨")]
+    files[("올린 그림 볼륨")]
+    caddy --> nginx
+    nginx -- "/api · /files · /dev-images" --> boot
+    boot -- "JPA" --> db
+    db --> dbvol
+    boot --> files
+  end
+
+  browser -- "443 — 허락한 주소만<br/>80 — 인증서 확인 · https로 넘기기" --> caddy
+```
+
+### 6.1 앞단과 HTTPS
+
+- 밖으로 포트를 연 컨테이너는 Caddy(80·443)뿐이다. nginx·서버·DB는 도커 안쪽에서만 닿는다.
+- 443번은 클라우드 방화벽(보안 그룹)에서 허락한 인터넷 주소에서만 닿는다. 누구나 들어오게 여는 것은 보안 점검 뒤다. 서버 관리 접속(SSH)은 팀장만 한다.
+- Caddy가 Let's Encrypt 인증서를 저절로 받고 갱신한다. 80번은 인증서 확인에 답하고 https로 넘기기(308)만 한다.
+- 서버는 앞단이 넘긴 `X-Forwarded-Proto`로 https인지 보고 세션 쿠키(`JSESSIONID`)와 CSRF 쿠키(`XSRF-TOKEN`)에 `Secure`를 붙인다([api/member.md](api/member.md) 1.1). Caddy는 브라우저가 보낸 값을 버리고 자기가 받은 방식을 적어 넘긴다.
+- 저장소의 `frontend/nginx.conf`는 이 머리글을 nginx가 받은 방식(`$scheme`)으로 덮어쓴다. Caddy 뒤에 그대로 두면 `http`가 넘어가 쿠키에 `Secure`가 붙지 않는다. 그래서 서버에는 Caddy가 준 값을 이어 넘기게(`$http_x_forwarded_proto`) 바꾼 설정을 올린다. 밖에서 nginx에 바로 닿으면 이 머리글을 꾸며 보낼 수 있어 nginx 포트는 열지 않는다.
+
+### 6.2 DB와 예시 데이터
+
+- DB 볼륨을 처음 만들 때 `db/` 스크립트가 차례로 돈다. DB 비밀번호는 서버의 `.env`에만 둔다.
+- 시험에 쓸 가짜 데이터를 넣는다. 공개된 예시 관리자(`db/03_admin_sample.sql`)는 넣지 않는다. 비밀번호가 공개 저장소에 있어 누구나 로그인할 수 있기 때문이다. 대신 무작위로 만든 비밀번호의 BCrypt 해시로 첫 관리자(`SUPER`)를 넣는 스크립트를 따로 만들어, DB를 처음 만들 때 함께 돌린다. 이 비밀번호와 스크립트는 저장소에 두지 않는다.
+- 예시 상품 그림의 주소는 `http://localhost:8080/dev-images/…`라 다른 컴퓨터에서는 보이지 않는다. DB를 만들 때 마지막에 도는 SQL로 `/dev-images/…`로 바꾸고, 서버에 올리는 nginx 설정에 이 주소도 Spring Boot로 넘기게 더했다.
+- 이 서버에는 가짜 데이터만 넣는다. 화면을 시험할 때도 실제 이름·전화번호를 적지 않는다.
+- 서버가 국외(호주) 지역에 있다. 서버를 국내 지역에 두는 것은 개인정보 국외 이전 고지를 피하려는 [가정]이다([requirements.md](requirements.md) 6장).
+- 리눅스 서버와 Spring Boot·PostgreSQL 컨테이너의 시간대는 한국(`Asia/Seoul`)이다.
+
+### 6.3 올리는 방법
+
+- 팀장이 자기 컴퓨터에서 `main`의 한 커밋으로 서버·화면 이미지(각 폴더 `Dockerfile`의 `prod` 단계)를 ARM용으로 만들어 SSH로 보내고, 서버에서 Docker Compose로 켠다. 서버에서는 빌드하지 않는다. 이미지 태그는 커밋 번호 앞 7자다.
+- 올리는 스크립트와 서버용 Compose 파일은 이 저장소에 없다. 저장소의 `prod` 프로필은 내 컴퓨터에서 돌려 보는 확인용이라 구성이 다르다([README.md](../README.md)).
+- 다시 올려도 DB와 올린 그림은 각각의 도커 볼륨에 남는다. `db/`에 새 스크립트가 생겼으면 올리기가 멈춘다. 그 파일만 DB에 돌리고 서버의 스크립트 폴더에도 넣어 두거나, DB를 새로 만든다.
+- 이 서버에서 DB를 새로 만들 때는 DB 볼륨과 올린 그림 볼륨을 함께 지운다. 그래서 예약과 올린 그림이 모두 없어지고 예시 데이터로 돌아간다. DB 볼륨만 지우면 그림 파일은 남지만, 어느 상품의 그림인지 적은 기록이 사라져 화면에 나오지 않는다.
+- 올린 뒤마다 상품 목록 → 예약 신청 → 관리자 확인이 되는지, 로그인 없이 부른 관리자 예약 목록(`GET /api/admin/reservations`)이 `401`인지, 6.1의 두 쿠키에 `Secure`가 붙는지 본다.
+
+### 6.4 아직 없는 것
+
+- 매일 자동 백업([requirements.md](requirements.md) 6장), 오류 알림, 자동 배포가 없다. `main`에 병합해도 서버는 그대로다.
+- 올린 그림은 서버 디스크에 있다. 서버를 새로 만들거나 여러 대로 늘릴 때는 그 폴더를 옮기거나 오브젝트 스토리지로 바꾼다(7장).
 
 ## 7. 아직 정하지 않은 것
 
 | 항목 | 지금 | 근거 |
 |---|---|---|
-| 파일 저장(그림 업로드) | 지금은 서버 디스크의 폴더 하나에 두고 `common/storage/FileStorage` 인터페이스 뒤에 숨긴다. 배포 때 오브젝트 스토리지 + CDN으로 바꿀지 [미확정] | [mvp-scope.md](mvp-scope.md) T4, [api/README.md](api/README.md) 3.7 |
-| 호스팅·배포 | [미확정] 6장 | mvp-scope T5 |
+| 파일 저장(그림 업로드) | 지금은 서버 디스크의 폴더 하나(테스트 서버에서는 도커 볼륨)에 두고 `common/storage/FileStorage` 인터페이스 뒤에 숨긴다. 서버를 새로 만들거나 늘릴 때 오브젝트 스토리지 + CDN으로 바꿀지 [미확정] | [mvp-scope.md](mvp-scope.md) T4, [api/README.md](api/README.md) 3.7 |
 | 리치텍스트 편집기 | [미확정] 저장 때 허용 태그만 남긴다 | mvp-scope T7 |
 | 좌석 동시성 제어 | 조건부 UPDATE / 비관적 잠금 중 예약 담당이 골라 PR에 쓴다 | mvp-scope T9, [erd.md](erd.md) 5.2 |
-| 백업·오류 알림 | 매일 백업. 오류 알림 방법은 [미확정] | mvp-scope T10 |
+| 백업·오류 알림 | 요구는 매일 백업이고, 테스트 서버에는 둘 다 아직 없다(6.4). 오류 알림 방법은 [미확정] | mvp-scope T10 |
 | 외부 연동 | 소셜 로그인(카카오·네이버·구글), 카드결제 테스트 연동, 알림톡. 개발 중에는 시험 API로 확인한다 | [mvp-scope.md](mvp-scope.md) 0장·2장 |
 | 비회원 조회 확인 토큰을 화면이 둘 곳 | [미확정] | 2장 |
 | 상품 화면 검색 노출 | [미확정] | 2장 |
-| 자동 검사(CI) | [미확정: 준비 중] | 5장 |

@@ -6,7 +6,7 @@ import org.springframework.core.io.Resource;
 
 /**
  * 올린 그림을 저장·읽기·지우기 한다(AGENTS.md 「로그인·보안」, docs/api/README.md 3.7). 지금은 서버 디스크의 폴더 하나에
- * 두고({@link LocalFileStorage}), 배포 방식이 정해지면 오브젝트 스토리지 구현으로 바꾼다 — 영역 코드는 이 인터페이스만 쓴다.
+ * 둔다({@link LocalFileStorage}). 나중에 오브젝트 스토리지 구현으로 바꿀 수 있게 영역 코드는 이 인터페이스만 쓴다.
  *
  * <p>사용(상품 이미지 A-13 예):
  * <pre>
