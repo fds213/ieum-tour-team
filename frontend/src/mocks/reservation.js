@@ -9,6 +9,7 @@ import {
   normalizeReservationNo,
 } from '../utils/validation.js'
 import { termsMock } from './content.js'
+import { meMock } from './member.js'
 import { adminDeparturesMock, adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
 
 /*
@@ -463,7 +464,7 @@ export function maskEmail(email) {
 }
 
 /** 지금 낼 돈 (명세 1.5.1). 낼 것이 없으면 null */
-function nextPaymentOf(r) {
+function nextPaymentOf(r, balanceAmount) {
   if (r.status !== 'REQUESTED' && r.status !== 'CONFIRMED') return null
   if (r.paymentStatus === 'UNPAID') {
     return r.paymentPlan === 'FULL'
@@ -471,11 +472,9 @@ function nextPaymentOf(r) {
       : { paymentType: 'DEPOSIT', amount: r.depositAmount, dueAt: r.depositDueAt }
   }
   if (r.paymentStatus === 'DEPOSIT_PAID') {
-    // 추가요금(EXTRA)은 총액에 들지 않으므로 잔금에서 빼지 않는다
-    const paidTowardTotal = r.payments.filter((p) => p.paymentType !== 'EXTRA').reduce((sum, p) => sum + p.amount, 0)
     return {
       paymentType: 'BALANCE',
-      amount: Math.max(0, r.totalAmount - paidTowardTotal),
+      amount: balanceAmount,
       dueAt: r.balanceDueAt ?? r.depositDueAt,
     }
   }
@@ -484,7 +483,7 @@ function nextPaymentOf(r) {
 
 /** 저장한 예약 → 응답(ReservationDetail). 연락처는 가리고, 화면이 다시 계산하지 않게 계산해 보낸다 */
 function toDetail(r) {
-  const paidAmount = r.payments.reduce((sum, p) => sum + p.amount, 0)
+  const { active, paidAmount, balanceAmount } = paymentTotals(r)
   return {
     reservationNo: r.reservationNo,
     status: r.status,
@@ -504,8 +503,9 @@ function toDetail(r) {
     paidAmount,
     depositDueAt: r.depositDueAt,
     balanceDueAt: r.balanceDueAt,
-    nextPayment: nextPaymentOf(r),
-    payments: r.payments.map(({ paymentType, amount, paidAt }) => ({ paymentType, amount, paidAt })),
+    nextPayment: nextPaymentOf(r, balanceAmount),
+    payments: active.sort((a, b) => Date.parse(a.paidAt) - Date.parse(b.paidAt))
+      .map(({ paymentType, amount, paidAt }) => ({ paymentType, amount, paidAt })),
     bookerName: r.bookerName,
     bookerPhone: maskPhone(r.bookerPhone),
     bookerEmail: maskEmail(r.bookerEmail),
@@ -542,6 +542,10 @@ export function cancelRequestMock(reservationNo, accessToken, reason, now = new 
     )
   }
   // 서버의 지금 시각이 접수 시각이다 — 수수료를 가르는 기준 (명세 C-14)
+  reservation.statusHistory?.unshift({
+    field: 'STATUS', fromValue: reservation.status, toValue: 'CANCEL_REQUESTED', createdAt: koreaIso(now),
+    changedByType: 'CUSTOMER', changedById: null, changedByName: null, reason: cleaned,
+  })
   reservation.status = 'CANCEL_REQUESTED'
   reservation.cancelRequestedAt = koreaIso(now)
   reservation.cancelReason = cleaned
@@ -767,7 +771,13 @@ function adminRows(now) {
     s.adminSamples = adminSamples(now)
     saveStore()
   }
-  const submitted = [...s.reservations.values()].map((item, index) => ({ ...item, id: 1000 + index, channel: 'WEB' }))
+  // 고객 상세와 같은 예약에 입금·이력을 남긴다. 예전 입금에도 처음부터 같은 번호를 쓴다.
+  const submitted = [...s.reservations.values()]
+  submitted.forEach((item, index) => {
+    item.id = 1000 + index
+    item.channel = 'WEB'
+    item.payments.forEach((p, i) => { p.id ??= item.id * 10 + i })
+  })
   return [...submitted, ...s.adminSamples]
 }
 
@@ -785,16 +795,28 @@ function adminDeparture({ departure, travelers }, now) {
   }
 }
 
-/** A-31 관리자 상세. 정정한 입금은 합계에서 빼고 추가요금은 받은 돈에만 넣는다. */
-export function adminReservationDetailMock(id, now = new Date()) {
+/** 목록에서 받은 번호로 저장된 예약을 찾는다. */
+function adminReservation(id, now) {
   const r = adminRows(now).find((row) => row.id === id)
   if (!r) throw new ApiError(404, 'RESERVATION_NOT_FOUND', '예약을 찾을 수 없습니다.')
-  const payments = r.payments.map((p, i) => ({
-    id: id * 10 + i, depositorName: r.bookerName, voidedAt: null, voidReason: null, ...p,
-  })).sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt) || b.id - a.id)
-  const active = payments.filter((p) => !p.voidedAt)
+  return r
+}
+
+/** 정정한 입금은 합계에서 빼고 추가요금은 받은 돈에만 넣는다. */
+function paymentTotals(r) {
+  const active = r.payments.filter((p) => !p.voidedAt)
   const paidAmount = active.reduce((sum, p) => sum + p.amount, 0)
   const regular = active.filter((p) => p.paymentType !== 'EXTRA').reduce((sum, p) => sum + p.amount, 0)
+  return { active, paidAmount, regular, balanceAmount: Math.max(0, r.totalAmount - regular) }
+}
+
+/** A-31 관리자 상세. 입금 기록에 요청 번호와 처리자 번호는 내보내지 않는다. */
+export function adminReservationDetailMock(id, now = new Date()) {
+  const r = adminReservation(id, now)
+  const payments = r.payments.map(({ id, paymentType, amount, depositorName = r.bookerName, paidAt, voidedAt = null, voidReason = null }) =>
+    ({ id, paymentType, amount, depositorName, paidAt, voidedAt, voidReason })
+  ).sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt) || b.id - a.id)
+  const { paidAmount, balanceAmount } = paymentTotals(r)
   return {
     id, reservationNo: r.reservationNo, channel: r.channel, requestedAt: r.requestedAt, confirmedAt: r.confirmedAt,
     status: r.status, paymentStatus: r.paymentStatus, paymentPlan: r.paymentPlan,
@@ -804,7 +826,7 @@ export function adminReservationDetailMock(id, now = new Date()) {
     bookerName: r.bookerName, bookerPhone: r.bookerPhone, bookerEmail: r.bookerEmail,
     customerRequest: r.customerRequest, cashReceiptRequested: r.cashReceiptRequested ?? null,
     totalAmount: r.totalAmount, depositAmount: r.depositAmount, depositDueAt: r.depositDueAt, balanceDueAt: r.balanceDueAt,
-    options: r.options ?? [], payments, paidAmount, balanceAmount: Math.max(0, r.totalAmount - regular),
+    options: r.options ?? [], payments, paidAmount, balanceAmount,
     statusHistory: r.statusHistory ?? adminHistory(r), memos: r.memos ?? [], cancelPolicyHtml: r.cancelPolicyHtml,
   }
 }
@@ -859,4 +881,76 @@ export function adminReservationListMock(params = {}, now = new Date()) {
     })),
     page: { size: pageSize, number, totalElements: matching.length, totalPages: Math.ceil(matching.length / pageSize) },
   }
+}
+
+/** 새 등록·정정만 상태를 검사하고, 변경 전 이력과 로그인 관리자를 확보한다. */
+function paymentEditor(r) {
+  if (!['REQUESTED', 'CONFIRMED'].includes(r.status) || ['REFUND_PENDING', 'REFUNDED'].includes(r.paymentStatus)) {
+    throw new ApiError(409, 'PAYMENT_NOT_EDITABLE', '이 예약은 입금을 등록하거나 정정할 수 없습니다.')
+  }
+  r.statusHistory ??= adminHistory(r)
+  return meMock()
+}
+
+/** 입금이 바뀐 경우에만 저장한다. 같은 키를 다시 받으면 현재 상태와 합계만 돌려준다. */
+function paymentResult(r, payment, now, admin) {
+  const { paidAmount, regular, balanceAmount } = paymentTotals(r)
+  if (admin) {
+    const fromValue = r.paymentStatus
+    const toValue = regular === 0 ? 'UNPAID' : balanceAmount > 0 ? 'DEPOSIT_PAID' : 'PAID'
+    if (fromValue !== toValue) {
+      r.paymentStatus = toValue
+      r.statusHistory.unshift({
+        field: 'PAYMENT_STATUS', fromValue, toValue, changedByType: 'ADMIN', changedById: admin.id,
+        changedByName: admin.name, reason: null, createdAt: koreaIso(now),
+      })
+    }
+    saveStore()
+  }
+  return { id: payment.id, reservationId: r.id, voidedAt: payment.voidedAt, paidAmount, balanceAmount, paymentStatus: r.paymentStatus }
+}
+
+/** A-32 등록. 형식을 확인하고 예약에서 같은 키를 먼저 찾아, 취소·정정 뒤에도 원래 결과를 알려 준다. */
+export function registerAdminPaymentMock(id, request, now = new Date()) {
+  const { paymentType, amount, paidAt, requestId } = request ?? {}
+  const depositorName = text(request?.depositorName)
+  const errors = []
+  if (!['DEPOSIT', 'BALANCE', 'FULL'].includes(paymentType)) errors.push({ field: 'paymentType', reason: '입금 유형을 확인해 주세요.' })
+  if (!Number.isSafeInteger(amount) || amount < 1) errors.push({ field: 'amount', reason: '1원 이상 정수로 입력해 주세요.' })
+  if (!depositorName) errors.push({ field: 'depositorName', reason: '입금자명을 입력해 주세요.' })
+  const timeWithZone = /^T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/
+  if (typeof paidAt !== 'string' || !isDate(paidAt.slice(0, 10)) || !timeWithZone.test(paidAt.slice(10))
+    || !Number.isFinite(Date.parse(paidAt))) errors.push({ field: 'paidAt', reason: '입금일시를 확인해 주세요.' })
+  if (typeof requestId !== 'string' || !/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestId)) {
+    errors.push({ field: 'requestId', reason: '요청 번호를 확인해 주세요.' })
+  }
+  if (errors.length) throw invalidInput(errors)
+  const r = adminReservation(id, now)
+  const prior = r.payments.find((p) => p.requestId === requestId.toLowerCase())
+  if (prior) {
+    if (prior.paymentType !== paymentType || prior.amount !== amount || prior.depositorName !== depositorName
+      || Date.parse(prior.paidAt) !== Date.parse(paidAt)) {
+      throw new ApiError(409, 'PAYMENT_REQUEST_CONFLICT', '같은 요청 번호로 다른 입금이 등록돼 있습니다.')
+    }
+    return paymentResult(r, prior, now)
+  }
+  const admin = paymentEditor(r)
+  const nextId = 1 + Math.max(0, ...adminRows(now).flatMap((row) => row.payments.map((p) => p.id)))
+  const payment = { id: nextId, paymentType, amount, depositorName, paidAt, requestId: requestId.toLowerCase(),
+    recordedBy: admin.id, voidedAt: null, voidReason: null }
+  r.payments.push(payment)
+  return paymentResult(r, payment, now, admin)
+}
+
+/** A-32 정정. 원래 입금에 처리 시각·관리자·사유를 남긴다. */
+export function voidAdminPaymentMock(id, paymentId, reason, now = new Date()) {
+  const voidReason = text(reason)
+  if (!voidReason || voidReason.length > 500) throw invalidInput([{ field: 'reason', reason: '정정 사유를 1–500자로 입력해 주세요.' }])
+  const r = adminReservation(id, now)
+  const payment = r.payments.find((p) => p.id === paymentId)
+  if (!payment) throw new ApiError(404, 'PAYMENT_NOT_FOUND', '입금 기록을 찾을 수 없습니다.')
+  if (payment.voidedAt) throw new ApiError(409, 'PAYMENT_ALREADY_VOIDED', '이미 정정된 입금입니다.')
+  const admin = paymentEditor(r)
+  Object.assign(payment, { voidedAt: koreaIso(now), voidedBy: admin.id, voidReason })
+  return paymentResult(r, payment, now, admin)
 }
