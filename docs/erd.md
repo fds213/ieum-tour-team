@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -447,17 +447,26 @@ erDiagram
 
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| reservation_id | FK | ✓ | |
-| reason_type | 코드 | ✓ | `CUSTOMER`(고객 사정) / `AGENCY`(여행사 사정) / `MIN_PAX_NOT_MET`(인원 미달) / `ETC` |
+| reservation_id | FK → RESERVATION | ✓ | 환불할 예약 |
+| reason_type | `varchar(20)` | ✓ | `CUSTOMER`(고객 사정) / `AGENCY`(여행사 사정) / `MIN_PAX_NOT_MET`(인원 미달) / `ETC`(기타) |
 | paid_total | 금액 | ✓ | 환불을 정하는 시점에 실제로 받은 돈 — 정정되지 않은 입금 기록의 합, **추가요금(`EXTRA`) 포함**. 결제상태의 "입금 합계"(추가요금 제외)와 다르다. 고객 API의 `paidAmount`와 같은 값 |
-| cancel_fee | 금액 | ✓ | 고객 사정 등으로 직접 취소할 때 관리자가 넣는 수수료(규정은 참고로 보여 준다). 거절·여행사 사정(`AGENCY`) 취소·행사취소는 0원 |
+| cancel_fee | 금액 | ✓ | 고객 사정 등으로 직접 취소할 때 관리자가 넣는 수수료(규정은 참고로 보여 준다). 0원 이상이며 기본값은 없다. 거절·여행사 사정(`AGENCY`) 취소·행사취소는 0원 |
 | compensation_amount | 금액 | | 여행사 사정 취소의 배상액 [조건부] — 이번 범위에서는 쓰지 않고 환불액 계산에 넣지 않는다. 배상 기준을 정할 때 함께 정한다 |
 | refund_amount | 금액 | ✓ | 직접 취소·거절은 `paid_total` − `cancel_fee`, 행사취소는 `paid_total` 전액 |
-| refund_bank, refund_account, refund_holder | 문자열 | | [제안] 대기 등록 때는 비워 둔다. 송금 직전에 확인한 계좌 정보는 완료 시 가린 값만 저장한다(5.4) |
-| status | 코드 | ✓ | `PENDING` / `DONE` |
-| refunded_at | 일시 | | |
-| processed_by | FK → ADMIN_USER | | |
-| memo | 문자열 | | |
+| refund_bank, refund_account, refund_holder | 각각 `varchar(50)` | | [제안] 대기 등록 때는 비워 둔다. 송금 직전에 확인한 계좌 정보는 완료 시 가린 값만 저장한다(5.4) |
+| status | `varchar(10)` | ✓ | `PENDING`(대기) / `DONE`(완료). 기본값은 없다 |
+| refunded_at | 일시 | | 환불 완료를 기록할 때의 서버 시각 |
+| processed_by | FK → ADMIN_USER | | 환불 완료를 기록한 관리자 |
+| memo | `varchar(500)` | | 환불 메모. 취소·거절 사유는 예약 상태 이력(3.11)에 남으므로 여기에 다시 적지 않는다 |
+| created_at, updated_at | 일시 | ✓ | 등록·수정 시각. 기본값은 각각 `now()`다 |
+| created_by, updated_by | FK → ADMIN_USER | | 등록·수정한 관리자 |
+
+- [20_reservation_refund_table.sql](../db/20_reservation_refund_table.sql)에서 표를 만든다. 예약 한 건에 환불을 여러 건 기록할 수 있다.
+- 환불액이 0원이면 행을 만들지 않는다. 따라서 받은 돈(`paid_total`)과 환불액(`refund_amount`)은 모두 0보다 크다.
+- `refund_amount = paid_total - cancel_fee`다. 받은 돈이 35,000원이고 수수료가 5,000원이면 환불액은 30,000원이다.
+- 대기(`PENDING`)일 때는 `refunded_at`·`processed_by`와 계좌 세 칸을 모두 비워 둔다. 완료(`DONE`)할 때는 `refunded_at`·`processed_by`를 반드시 채운다. 나중에 행은 남기고 개인정보만 파기할 수 있도록(5.3) 완료 후에도 계좌 세 칸은 비울 수 있다.
+- 여행사 사정(`AGENCY`)과 인원 미달(`MIN_PAX_NOT_MET`)일 때 수수료가 0원인지는 서버가 검사한다.
+- 예약별 환불 상태를 찾을 때는 `(reservation_id, status)` 색인을 쓴다. 대기 목록은 `(status, id)` 색인으로 생성 순으로, 완료 목록은 `(status, refunded_at desc, id desc)` 색인으로 완료 시각이 늦은 순으로 읽는다. 완료 시각이 같으면 `id`가 큰 행이 먼저다.
 
 ### 3.11 RESERVATION_STATUS_HISTORY (MVP)
 
