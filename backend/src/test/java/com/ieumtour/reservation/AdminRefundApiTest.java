@@ -207,6 +207,20 @@ class AdminRefundApiTest {
 
     @Test
     @WithLoginAdmin
+    @DisplayName("금액·수수료 확인이 좌석 반환보다 먼저다 — 좌석을 풀 수 없는 상황에서도 어긋난 요청은 REFUND_AMOUNT_CHANGED·400이고 상태·좌석이 그대로다")
+    void amountChecksComeBeforeSeatRelease() throws Exception {
+        pay(CONFIRMED_ID, "DEPOSIT", 20_000);
+        jdbc.update("update travel_departure set reserved_pax = 0 where id = 1051"); // 풀면 IllegalStateException 이 나는 상태
+
+        send(create(CONFIRMED_ID, "CONFIRMED", "CANCELLED", "CUSTOMER", 35_000, 0))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("REFUND_AMOUNT_CHANGED"));
+        send(create(CONFIRMED_ID, "CONFIRMED", "CANCELLED", "CUSTOMER", 20_000, 30_000)).andExpect(invalidInput("cancelFee"));
+
+        assertNothingChanged(CONFIRMED_ID, "CONFIRMED", "DEPOSIT_PAID", 1051, 0);
+    }
+
+    @Test
+    @WithLoginAdmin
     @DisplayName("허용되지 않은 전이와 화면이 본 상태와 다른 요청은 409 RESERVATION_INVALID_STATUS이고 아무것도 바꾸지 않는다")
     void invalidTransitionsAreRejected() throws Exception {
         pay(CONFIRMED_ID, "DEPOSIT", 35_000);
