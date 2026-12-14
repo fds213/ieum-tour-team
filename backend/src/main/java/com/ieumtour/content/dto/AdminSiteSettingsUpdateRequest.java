@@ -35,10 +35,7 @@ public record AdminSiteSettingsUpdateRequest(JsonNode body) {
         var values = new LinkedHashMap<String, String>();
         for (String field : FIELDS) {
             JsonNode node = body.get(field);
-            if (field.equals("bankAccount")) {
-                bankAccount(node, values);
-                continue;
-            }
+            if (field.equals("bankAccount")) continue;
             String key = field.replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT);
             values.put(key, switch (field) {
                 case "unpaidReleaseDays" -> number(node, field, Integer.MAX_VALUE);
@@ -49,6 +46,7 @@ public record AdminSiteSettingsUpdateRequest(JsonNode body) {
                 default -> text(node, field, field.equals("companyName"));
             });
         }
+        bankAccount(body.get("bankAccount"), values);
         String lunch = values.get("lunch_hours");
         if (!body.get("lunchHours").isNull() && (lunch == null || !lunch.matches(TIME + "~" + TIME))) {
             throw invalidField("lunchHours", "점심시간을 12:00~13:00 형식으로 입력해 주세요.");
@@ -91,20 +89,21 @@ public record AdminSiteSettingsUpdateRequest(JsonNode body) {
                 bank.isNull() ? null : text(bank.get(name), "bankAccount." + name, true)));
     }
 
-    /** 주소는 호스트가 있는 HTTP·HTTPS만 허용한다. */
+    /** URL은 생략한 포트와 직접 쓴 -1을 구분하지 않으므로 원래 주소에서도 포트 형식을 확인한다. */
     private static String url(JsonNode node, String field) {
         String value = text(node, field, true);
         try {
             URI uri = URI.create(value);
             if ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme())) {
                 var url = uri.toURL();
-                if (url.getUserInfo() == null && url.getPort() <= 65535 && !url.getHost().isBlank()
+                if (url.getUserInfo() == null && !url.getHost().isBlank() && url.getPort() <= 65535
+                        && (url.getHost().equals(url.getAuthority()) || url.getAuthority().matches(".*:[0-9]*"))
                         && (uri.getHost() != null || IDN.toASCII(url.getHost()).matches("[a-zA-Z0-9_.-]+"))) return value;
             }
         } catch (IllegalArgumentException | MalformedURLException ignored) {
             // 주소를 해석하지 못한 경우도 같은 안내를 보낸다.
         }
-        throw invalidField(field, "계정 정보 없이 http:// 또는 https://로 시작하는 전체 주소를 입력해 주세요.");
+        throw invalidField(field, "계정 정보 없이 http:// 또는 https://로 시작하는 주소를 입력해 주세요. 포트 번호는 0부터 65535까지입니다.");
     }
 
     /** 각 항목의 이름 또는 SNS 코드와 주소를 확인하고 배열 순서대로 저장한다. */
@@ -112,9 +111,8 @@ public record AdminSiteSettingsUpdateRequest(JsonNode body) {
         if (!nodes.isArray()) throw invalidField(field, "목록으로 보내 주세요.");
         boolean sns = field.equals("snsLinks");
         var result = JsonNodeFactory.instance.arrayNode();
-        for (int i = 0; i < nodes.size(); i++) {
-            String prefix = field + "[" + i + "].";
-            JsonNode item = nodes.get(i);
+        for (JsonNode item : nodes) {
+            String prefix = field + "[" + result.size() + "].";
             checkFields(item, List.of(sns ? "type" : "name", "url"), prefix);
             var link = result.addObject();
             link.put("url", url(item.get("url"), prefix + "url"));

@@ -90,7 +90,7 @@
 
 #### 예약 신청용 국내 상품 전액 결제 기준 금액(서버 내부)
 
-- 예약 검증은 `SiteSettingService.getDomesticFullPaymentLimitAmount()`로 `domestic_full_payment_limit_amount`를 읽는다(#94, #108). 값은 원 단위 정수로 반환하고 금액의 국내 상품 적용과 예약금 허용 판단은 예약 영역에서 한다.
+- 국내 상품의 신청서용 출발건 조회는 `SiteSettingService.getDomesticFullPaymentLimitAmount()`로 `domestic_full_payment_limit_amount`를 읽어 `paymentLimitAmount`로 보낸다(#94, #108). 고객의 결제 방식 선택과 예약 등록에는 아직 이 기준을 적용하지 않는다.
 - 반환형은 `OptionalLong`이다. 설정 행이 없거나 값이 비면 `OptionalLong.empty()`이며, `0`은 설정된 금액으로 돌려준다. 음수·정수가 아닌 값·`bigint` 범위를 벗어난 값은 서버 설정 오류로 처리한다.
 - 이 값은 고객용 `GET /api/site-settings` 응답에서 제외한다.
 
@@ -107,7 +107,7 @@
 
 - 저장 화면을 열 때 [SITE_SETTING](../erd.md#320-site_setting-mvp)의 값을 한 번에 읽는다. 고객용 `GET /api/site-settings`와 공통인 칸은 같은 이름과 형식을 쓴다.
 - 아래 표는 A-49의 조회 필드다. 비어 있는 선택 값은 `null`, 비어 있는 링크 목록은 `[]`로 돌려준다. 은행명·계좌번호·예금주 중 하나라도 없으면 `bankAccount`는 `null`이다.
-- `unpaidReleaseDays`, `infantOccupiesSeat`, `domesticFullPaymentLimitAmount`는 관리자 조회와 서버 내부 운영 설정에서만 읽는다. 기본값 `2`, `true`는 ERD 5.7의 가정이다.
+- `unpaidReleaseDays`와 `infantOccupiesSeat`는 관리자 조회와 서버 내부 운영 설정에서만 읽는다. 기본값 `2`, `true`는 ERD 5.7의 가정이다.
 
 **요청**: 없음
 
@@ -169,7 +169,7 @@
 - `domesticFullPaymentLimitAmount`는 브라우저가 정확히 표현할 수 있는 0~9,007,199,254,740,991원의 JSON 정수 또는 `null`이다. 범위 밖의 값·소수·문자열은 `400 INVALID_INPUT`과 해당 칸 오류를 돌려준다.
 - `companyName`은 공백만으로 저장할 수 없다. 입금 계좌는 세 칸을 모두 채우거나 `bankAccount`를 `null`로 보낸다. 관련 링크와 SNS의 항목 순서는 요청 배열 순서를 유지한다.
 - `lunchHours`는 24시 표기 `HH:mm~HH:mm` 또는 `null`로 보낸다. 비우면 점심시간 설정을 해제하고, 형식이 틀리면 `400 INVALID_INPUT`의 `lunchHours` 칸 오류를 반환한다.
-- `logoUrl`, `kakaoChannelUrl`, `relatedLinks[].url`, `snsLinks[].url`에 입력한 주소는 호스트가 있는 `http` 또는 `https` 절대 URL이어야 한다. 고객에게 공개될 주소이므로 사용자 이름이나 비밀번호를 포함한 주소는 거절한다. `snsLinks[].type`은 `INSTAGRAM`·`FACEBOOK`·`THREADS`·`YOUTUBE`·`BLOG` 중 하나여야 한다. 형식이나 코드가 잘못되면 `400 INVALID_INPUT`을 반환한다.
+- `logoUrl`, `kakaoChannelUrl`, `relatedLinks[].url`, `snsLinks[].url`에 입력한 주소는 호스트가 있는 `http` 또는 `https` 절대 URL이어야 한다. 포트 번호는 생략하거나 0부터 65535까지 숫자로 쓴다. `:-1`처럼 부호가 붙거나 사용자 이름·비밀번호가 들어간 주소는 거절한다. `snsLinks[].type`은 `INSTAGRAM`·`FACEBOOK`·`THREADS`·`YOUTUBE`·`BLOG` 중 하나여야 한다. 형식이나 코드가 잘못되면 `400 INVALID_INPUT`을 반환한다.
 - 편집을 시작할 때 읽은 `version`과 편집 가능한 필드만 받는다. 회사 소개 글(`companyIntroHtml`)은 A-51에서 편집한다. `cityTourUrl`은 전용 입력 위치가 확인되면 편집 범위에 넣을지 정한다.
 - 저장 잠금을 얻은 뒤 버전을 비교하고 일치할 때만 설정과 버전을 함께 갱신한다. 바뀐 키에만 수정자와 수정 시각을 기록한다.
 

@@ -103,7 +103,7 @@ class AdminSiteSettingApiTest {
     @DisplayName("0원과 미설정을 구분하고 계좌와 점심시간을 해제한다")
     void clearFields() throws Exception {
         var body = mapper.readTree(BODY).asObject();
-        body.put("domesticFullPaymentLimitAmount", 0).put("logoUrl", "https://이음여행.한국/로고");
+        body.put("domesticFullPaymentLimitAmount", 0).put("logoUrl", "https://이음여행.한국:65535/로고");
         body.set("version", data(save(body.toString())).get("version"));
         assertThat(settings.getDomesticFullPaymentLimitAmount()).hasValue(0);
         body.putNull("domesticFullPaymentLimitAmount").putNull("lunchHours").putNull("bankAccount");
@@ -120,7 +120,9 @@ class AdminSiteSettingApiTest {
         invalid(BODY.replace("이음여행(예시)", "  "), "companyName");
         invalid(BODY.replace("예시은행", ""), "bankAccount.bankName");
         invalid(BODY.replace("12:00", "24:60"), "lunchHours");
-        invalid(BODY.replace("https://example.com/logo", "javascript:void(0)"), "logoUrl");
+        for (String logo : List.of("javascript:void(0)", "https://example.com:-1/logo", "https://example.com:65536")) {
+            invalid(BODY.replace("https://example.com/logo", logo), "logoUrl");
+        }
         invalid(BODY.replace("https://example.com/y", "http:/missing"), "snsLinks[0].url");
         invalid(BODY.replaceFirst("https://example[.]com/b", "https://user@example.com/b"), "relatedLinks[0].url");
         invalid(BODY.replace("BLOG", "UNKNOWN"), "snsLinks[1].type");
