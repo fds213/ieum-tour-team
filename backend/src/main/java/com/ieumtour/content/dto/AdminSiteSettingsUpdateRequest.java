@@ -20,8 +20,9 @@ public record AdminSiteSettingsUpdateRequest(JsonNode body) {
             "companyName", "ceoName", "businessNo", "tourismBusinessNo", "mailOrderBusinessNo",
             "guaranteeInsurance", "address", "phone", "email", "businessHours", "lunchHours",
             "logoUrl", "kakaoChannelUrl", "bankAccount", "relatedLinks", "snsLinks",
-            "unpaidReleaseDays", "domesticFullPaymentLimitAmount");
-    private static final List<String> BANK = List.of("bankName", "accountNo", "accountHolder");
+            "unpaidReleaseDays", "domesticFullPaymentLimitAmount", "version");
+    private static final Map<String, String> BANK = Map.of(
+            "bankName", "bank_name", "accountNo", "bank_account_no", "accountHolder", "bank_account_holder");
     private static final String TIME = "(?:[01][0-9]|2[0-3]):[0-5][0-9]";
 
     /** 요청 전체를 한 객체로 읽는다. */
@@ -41,7 +42,8 @@ public record AdminSiteSettingsUpdateRequest(JsonNode body) {
             String key = field.replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT);
             values.put(key, switch (field) {
                 case "unpaidReleaseDays" -> number(node, field, Integer.MAX_VALUE);
-                case "domesticFullPaymentLimitAmount" -> node.isNull() ? null : number(node, field, Long.MAX_VALUE);
+                case "version" -> number(node, field, Long.MAX_VALUE);
+                case "domesticFullPaymentLimitAmount" -> node.isNull() ? null : number(node, field, 9_007_199_254_740_991L);
                 case "relatedLinks", "snsLinks" -> links(node, field);
                 case "logoUrl", "kakaoChannelUrl" -> node.isNull() ? null : url(node, field);
                 default -> text(node, field, field.equals("companyName"));
@@ -74,7 +76,7 @@ public record AdminSiteSettingsUpdateRequest(JsonNode body) {
         return value.isEmpty() ? null : value;
     }
 
-    /** 금액은 bigint, 일수는 예약 날짜 계산에서 받는 int까지 허용한다. */
+    /** 금액은 브라우저에서 정확한 정수, 일수는 예약 날짜 계산에서 받는 int까지 허용한다. */
     private static String number(JsonNode node, String field, long max) {
         if (!node.isIntegralNumber() || !node.canConvertToLong() || node.longValue() < 0 || node.longValue() > max) {
             throw invalidField(field, "0부터 " + max + "까지 정수로 입력해 주세요.");
@@ -84,15 +86,9 @@ public record AdminSiteSettingsUpdateRequest(JsonNode body) {
 
     /** 계좌는 한 묶음으로 등록하거나 해제한다. */
     private static void bankAccount(JsonNode bank, Map<String, String> values) {
-        if (!bank.isNull()) checkFields(bank, BANK, "bankAccount.");
-        for (String name : BANK) {
-            String key = switch (name) {
-                case "bankName" -> "bank_name";
-                case "accountNo" -> "bank_account_no";
-                default -> "bank_account_holder";
-            };
-            values.put(key, bank.isNull() ? null : text(bank.get(name), "bankAccount." + name, true));
-        }
+        if (!bank.isNull()) checkFields(bank, List.copyOf(BANK.keySet()), "bankAccount.");
+        BANK.forEach((name, key) -> values.put(key,
+                bank.isNull() ? null : text(bank.get(name), "bankAccount." + name, true)));
     }
 
     /** 주소는 호스트가 있는 HTTP·HTTPS만 허용한다. */

@@ -2,6 +2,7 @@ package com.ieumtour.content.service;
 
 import static com.ieumtour.content.service.SiteSettingService.DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT;
 
+import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.content.dto.AdminSiteSettingsResponse;
 import com.ieumtour.content.dto.AdminSiteSettingsUpdateRequest;
 import com.ieumtour.content.entity.SiteSetting;
@@ -25,7 +26,7 @@ public class AdminSiteSettingService {
     @Transactional(readOnly = true)
     public AdminSiteSettingsResponse get() {
         var keys = new ArrayList<>(SiteSettingService.PUBLIC_KEYS);
-        keys.addAll(List.of("unpaid_release_days", "infant_occupies_seat", DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT));
+        keys.addAll(List.of("version", "unpaid_release_days", "infant_occupies_seat", DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT));
         var values = settings.readValues(keys);
         var site = settings.publicFields(values);
         var limit = SiteSettingService.paymentLimit(values.get(DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT));
@@ -36,16 +37,20 @@ public class AdminSiteSettingService {
                 site.logoUrl(), site.bankAccount(), site.kakaoChannelUrl(), site.relatedLinks(), site.snsLinks(),
                 Integer.parseInt(values.getOrDefault("unpaid_release_days", "2")),
                 Boolean.parseBoolean(values.getOrDefault("infant_occupies_seat", "true")),
-                limit.isPresent() ? limit.getAsLong() : null);
+                limit.isPresent() ? limit.getAsLong() : null, Long.parseLong(values.getOrDefault("version", "0")));
     }
 
-    /** 전체를 검사한 뒤 편집 대상만 갱신하고 없는 키는 새로 만든다. */
+    /** 잠금을 얻은 뒤 조회 당시 버전과 비교하고 설정과 버전을 한 번에 갱신한다. */
     @Transactional
     public AdminSiteSettingsResponse update(AdminSiteSettingsUpdateRequest request, Long adminId) {
         var changes = request.validatedValues();
         repository.lockForUpdate();
         var existing = repository.findBySettingKeyIn(changes.keySet()).stream()
                 .collect(Collectors.toMap(SiteSetting::getSettingKey, Function.identity()));
+        var version = existing.get("version");
+        String current = version == null ? "0" : version.getSettingValue();
+        if (!changes.get("version").equals(current)) throw new BusinessException(ContentErrorCode.SITE_SETTINGS_CHANGED);
+        changes.put("version", Long.toString(Math.incrementExact(Long.parseLong(current))));
         changes.forEach((key, value) -> {
             var setting = existing.computeIfAbsent(key, name -> new SiteSetting(name, adminId));
             setting.update(value, adminId);

@@ -9,4 +9,4 @@ public record AdminSiteSettingsResponse(
         String phone, String email, String businessHours, String lunchHours,
         String logoUrl, SiteSettings.BankAccount bankAccount, String kakaoChannelUrl,
         List<SiteSettings.RelatedLink> relatedLinks, List<SiteSettings.SnsLink> snsLinks,
-        int unpaidReleaseDays, boolean infantOccupiesSeat, Long domesticFullPaymentLimitAmount) {}
+        int unpaidReleaseDays, boolean infantOccupiesSeat, Long domesticFullPaymentLimitAmount, long version) {}

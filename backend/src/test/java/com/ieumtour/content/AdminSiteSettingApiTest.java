@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ieumtour.content.service.SiteSettingService;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +44,7 @@ class AdminSiteSettingApiTest {
               "bankAccount":{"bankName":"예시은행","accountNo":"000-0000-0000-00","accountHolder":"이음여행(예시)"},
               "relatedLinks":[{"name":"하","url":"https://example.com/b"},{"name":"가","url":"http://example.com/a"}],
               "snsLinks":[{"type":"YOUTUBE","url":"https://example.com/y"},{"type":"BLOG","url":"https://example.com/b"}],
-              "unpaidReleaseDays":0, "domesticFullPaymentLimitAmount":500000
+              "unpaidReleaseDays":0, "domesticFullPaymentLimitAmount":500000, "version":0
             }
             """;
 
@@ -71,19 +72,22 @@ class AdminSiteSettingApiTest {
 
     @Test
     @WithLoginAdmin
-    @DisplayName("새 키와 기존 행을 함께 저장하고 공개 설정만 순서 그대로 고객에게 보낸다")
+    @DisplayName("상한 금액과 계좌 저장 뒤 이전 버전은 거절하고 공개 설정만 순서 그대로 고객에게 보낸다")
     void saveAndRead() throws Exception {
         jdbc.update("update site_setting set updated_by = 9002, updated_at = '2020-01-01' where setting_key in ('company_name','bank_account_no')");
-        var expected = mapper.readTree(BODY).asObject();
-        expected.put("infantOccupiesSeat", true);
-        assertThat(data(save(BODY))).isEqualTo(expected);
+        String first = BODY.replace("500000", "9007199254740991");
+        var expected = mapper.readTree(first).asObject().put("infantOccupiesSeat", true).put("version", 1);
+        assertThat(data(save(first))).isEqualTo(expected);
+        assertThat(jdbc.queryForObject("""
+                select exists(select 1 from pg_locks where pid = pg_backend_pid() and relation = 'site_setting'::regclass
+                and mode = 'ShareRowExclusiveLock' and granted)
+                """, Boolean.class)).isTrue();
+        save(first.replace("예시은행", "시험 은행").replace("09:00", "10:00")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("SITE_SETTINGS_CHANGED"));
         assertThat(data(mvc.perform(get(URL)))).isEqualTo(expected);
-        assertThat(settings.getDomesticFullPaymentLimitAmount()).hasValue(500000);
-        expected.remove("unpaidReleaseDays");
-        expected.remove("infantOccupiesSeat");
-        expected.remove("domesticFullPaymentLimitAmount");
-        expected.putNull("cityTourUrl");
-        expected.putNull("companyIntroHtml");
+        assertThat(settings.getDomesticFullPaymentLimitAmount()).hasValue(9_007_199_254_740_991L);
+        expected.remove(List.of("version", "unpaidReleaseDays", "infantOccupiesSeat", "domesticFullPaymentLimitAmount"));
+        expected.putNull("cityTourUrl").putNull("companyIntroHtml");
         assertThat(data(mvc.perform(get("/api/site-settings")))).isEqualTo(expected);
         assertThat(jdbc.queryForObject("""
                 select count(*) from site_setting where setting_key in ('company_name', 'lunch_hours')
@@ -100,10 +104,10 @@ class AdminSiteSettingApiTest {
     void clearFields() throws Exception {
         var body = mapper.readTree(BODY).asObject();
         body.put("domesticFullPaymentLimitAmount", 0).put("logoUrl", "https://이음여행.한국/로고");
-        save(body.toString()).andExpect(status().isOk());
+        body.set("version", data(save(body.toString())).get("version"));
         assertThat(settings.getDomesticFullPaymentLimitAmount()).hasValue(0);
         body.putNull("domesticFullPaymentLimitAmount").putNull("lunchHours").putNull("bankAccount");
-        assertThat(data(save(body.toString()))).isEqualTo(body.put("infantOccupiesSeat", true));
+        assertThat(data(save(body.toString()))).isEqualTo(body.put("version", 2).put("infantOccupiesSeat", true));
         assertThat(settings.getDomesticFullPaymentLimitAmount()).isEmpty();
     }
 
@@ -124,7 +128,8 @@ class AdminSiteSettingApiTest {
         for (String field : new String[]{"infantOccupiesSeat", "companyIntroHtml", "cityTourUrl"}) {
             invalid(BODY.replaceFirst("\\{", "{\"" + field + "\":null,"), field);
         }
-        for (String amount : new String[]{"-1", "1.0", "\"100\"", "9223372036854775808"}) {
+        invalid(BODY.replace(", \"version\":0", ""), "version");
+        for (String amount : new String[]{"-1", "1.0", "\"100\"", "9007199254740992", "9223372036854775808"}) {
             invalid(BODY.replace("500000", amount), "domesticFullPaymentLimitAmount");
         }
         assertThat(data(mvc.perform(get(URL)))).isEqualTo(before);
