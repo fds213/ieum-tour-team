@@ -7,7 +7,8 @@ import {
   registerAdminPaymentMock as register, reservationDetailMock, resetReservationMock, voidAdminPaymentMock as correct,
 } from '../src/mocks/reservation.js'
 import {
-  clearPendingPayment, paymentAmount, paymentRequestId, paymentTime, readPendingPayment, savePendingPayment, unconfirmedPayment,
+  clearPendingPayment, markPaymentConflict, paymentAmount, paymentRequestId, paymentTime, readPendingPayment,
+  savePendingPayment, unconfirmedPayment,
 } from '../src/pages/admin/reservation/pendingPayment.js'
 
 const originals = ['sessionStorage', 'localStorage'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
@@ -104,7 +105,7 @@ test('고객에게 세 칸만 보이고 정정분은 목록과 받은 돈에서 
 })
 
 test('보관한 값은 같은 관리자가 읽고 같은 요청 번호로만 지운다', () => {
-  savePendingPayment(1, 7, request)
+  assert.equal(savePendingPayment(1, 7, request), true)
   clearPendingPayment(1, paymentRequestId())
   assert.deepEqual(readPendingPayment(1, 7), request)
   clearPendingPayment(1, request.requestId)
@@ -114,11 +115,23 @@ test('보관한 값은 같은 관리자가 읽고 같은 요청 번호로만 지
   assert.equal(sessionStorage.getItem(key), null)
 })
 
+test('충돌한 요청의 입력을 버려도 대조하기 전에는 새 번호로 덮어쓸 수 없다', () => {
+  savePendingPayment(1, 7, request)
+  const copy = sessionStorage.getItem(key)
+  markPaymentConflict(1, request.requestId)
+  assert.equal(sessionStorage.getItem(key), null)
+  sessionStorage.setItem(key, copy)
+  assert.equal(readPendingPayment(1, 7), null)
+  assert.equal(savePendingPayment(1, 7, { ...request, requestId: paymentRequestId() }), false)
+  clearPendingPayment(1, request.requestId)
+  assert.equal(unconfirmedPayment(1), 'conflict:' + request.requestId)
+})
+
 test('깨진 글이나 잘못된 유형·금액·이름·날짜·키는 복구하지 않고 지운다', () => {
+  savePendingPayment(1, 7, request)
   for (const bad of [null, { paymentType: 'EXTRA' }, { amount: '1' }, { depositorName: ' ' },
     { paidAt: '2026-02-30T14:10:00+09:00' }, { requestId: '123' }]) {
-    if (bad) savePendingPayment(1, 7, { ...request, ...bad })
-    else sessionStorage.setItem(key, '{')
+    sessionStorage.setItem(key, bad ? JSON.stringify({ adminId: 7, request: { ...request, ...bad } }) : '{')
     assert.equal(readPendingPayment(1, 7), null)
     assert.equal(sessionStorage.getItem(key), null)
   }
@@ -146,11 +159,31 @@ test('새 탭이나 새 세션에는 이름·금액 없이 결과를 모르는 �
   assert.equal(unconfirmedPayment(1), null)
 })
 
-test('저장소가 없어도 보관·읽기·삭제·로그인에서 예외가 나지 않는다', () => {
+for (const name of ['sessionStorage', 'localStorage']) {
+  test(`${name}에 쓰지 못하거나 쓴 값이 다르면 전송할 수 없고 새 요청이 남지 않는다`, () => {
+    const storage = globalThis[name]
+    storage.setItem = () => { throw new Error('저장 공간 부족') }
+    assert.equal(savePendingPayment(1, 7, request), false)
+    storage.setItem = () => {}
+    assert.equal(savePendingPayment(1, 7, request), false)
+    assert.equal(sessionStorage.getItem(key), null)
+    assert.equal(unconfirmedPayment(1), null)
+  })
+}
+
+test('재전송 준비가 실패해도 앞서 보낸 요청과 대조 표식은 남는다', () => {
+  savePendingPayment(1, 7, request)
+  sessionStorage.setItem = () => { throw new Error('저장 공간 부족') }
+  assert.equal(savePendingPayment(1, 7, request), false)
+  assert.deepEqual(readPendingPayment(1, 7), request)
+  assert.equal(unconfirmedPayment(1), request.requestId)
+})
+
+test('저장소가 없으면 전송할 수 없고 읽기·삭제·로그인에서 예외가 나지 않는다', () => {
   globalThis.sessionStorage = undefined
   globalThis.localStorage = undefined
   assert.equal(unconfirmedPayment(1), undefined)
-  savePendingPayment(1, 7, request)
+  assert.equal(savePendingPayment(1, 7, request), false)
   assert.equal(readPendingPayment(1, 7), null)
   clearPendingPayment(1, request.requestId)
   startNewAdminSession()
