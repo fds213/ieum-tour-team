@@ -18,6 +18,9 @@ public enum ReservationErrorCode implements ErrorCode {
     PAYMENT_NOT_EDITABLE(CONFLICT, "현재 예약의 입금을 등록하거나 정정할 수 없습니다."),
     PAYMENT_REQUEST_CONFLICT(CONFLICT, "같은 요청 키로 등록한 입금 내용이 다릅니다."),
     PAYMENT_ALREADY_VOIDED(CONFLICT, "이미 정정된 입금입니다."),
+    REFUND_NOT_FOUND(HttpStatus.NOT_FOUND, "환불 기록을 찾을 수 없습니다."),
+    REFUND_AMOUNT_CHANGED(CONFLICT, "받은 돈이 달라졌습니다. 예약을 다시 확인해 주세요."),
+    REFUND_INVALID_STATUS(CONFLICT, "이미 처리된 환불입니다."),
     RESERVATION_ACCESS_DENIED(FORBIDDEN, "조회 확인이 끝났습니다. 다시 확인해 주세요.");
 
     private final HttpStatus status;
