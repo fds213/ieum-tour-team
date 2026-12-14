@@ -2,6 +2,10 @@ import {
   adminCategoriesMock,
   adminDepartureMock,
   adminDeparturesMock,
+  adminProductImagesMock,
+  uploadAdminProductImageMock,
+  saveAdminProductImagesMock,
+  deleteAdminProductImageMock,
   adminItinerariesMock,
   changeAdminDepartureStatusMock,
   adminProductListMock,
@@ -151,6 +155,33 @@ export function updateAdminProduct(id, request) {
 export function updateAdminProductDetail(id, request) {
   if (isMocked('admin/products')) return mockResponse(() => updateAdminProductDetailMock(id, request))
   return api.put(`/api/admin/products/${id}/detail`, request)
+}
+
+/** A-13 대표·상세 사진을 편집 순서대로 읽는다. */
+export function getAdminProductImages(id) {
+  if (isMocked('admin/products')) return mockResponse(() => adminProductImagesMock(id))
+  return api.get(`/api/admin/products/${id}/images`)
+}
+
+/** A-13 한 요청에 사진 한 장만 올린다. */
+export function uploadAdminProductImage(id, file) {
+  if (isMocked('admin/products')) return mockResponse(() => uploadAdminProductImageMock(id, file))
+  const data = new FormData()
+  data.append('file', file)
+  return api.post(`/api/admin/products/${id}/images`, data)
+}
+
+/** A-13 표시 순서대로 사진 번호·종류·대체 글만 보낸다. */
+export function saveAdminProductImages(id, images) {
+  const body = images.map(({ id, imageType, altText }) => ({ id, imageType, altText }))
+  if (isMocked('admin/products')) return mockResponse(() => saveAdminProductImagesMock(id, body))
+  return api.put(`/api/admin/products/${id}/images`, body)
+}
+
+/** A-13 선택한 사진 한 장을 바로 지운다. */
+export function deleteAdminProductImage(id, imageId) {
+  if (isMocked('admin/products')) return mockResponse(() => deleteAdminProductImageMock(id, imageId))
+  return api.delete(`/api/admin/products/${id}/images/${imageId}`)
 }
 
 /**

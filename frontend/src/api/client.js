@@ -81,6 +81,9 @@ async function request(path, { method = 'GET', body, form, headers = {} } = {}) 
     // 폼 값(username=…&password=…). 관리자 로그인이 이 모양으로 받는다(docs/api/member.md A-01 로그인)
     sendHeaders['Content-Type'] = 'application/x-www-form-urlencoded;charset=UTF-8'
     sendBody = new URLSearchParams(form).toString()
+  } else if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    // A-13 사진 한 장을 보낸다. 파일을 구분할 경계 문자열과 Content-Type은 브라우저가 함께 붙인다.
+    sendBody = body
   } else if (body !== undefined) {
     sendHeaders['Content-Type'] = 'application/json'
     sendBody = JSON.stringify(body)
@@ -209,7 +212,7 @@ function readCookie(name) {
 }
 
 /**
- * 요청 방식별로 부르는 함수. body 는 객체를 넘기면 JSON 으로 바꿔 보낸다.
+ * 요청 방식별로 부르는 함수. body 는 FormData 면 그대로, 다른 객체는 JSON 으로 바꿔 보낸다.
  * get·post 의 마지막 값 options 로 요청 머리글을 더할 수 있다: { headers: { 'X-Reservation-Token': … } }
  * (비회원 예약의 조회 확인 — docs/api/reservation.md 1.2)
  * postForm 은 JSON 대신 폼 값으로 보낸다: postForm('/api/admin/login', { username, password })
