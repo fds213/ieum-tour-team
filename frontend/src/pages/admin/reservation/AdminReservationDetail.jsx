@@ -13,6 +13,7 @@ import {
 } from '../../../utils/labels.js'
 import { idParam } from '../../../utils/query.js'
 import { AdminPaymentPanel } from './AdminPaymentPanel.jsx'
+import { ReservationConfirmation } from './ReservationConfirmation.jsx'
 import { lastPayment, unconfirmedPayment } from './pendingPayment.js'
 import { StatusBadge } from './StatusBadge.jsx'
 import { Table } from './Table.jsx'
@@ -83,6 +84,7 @@ function Detail({ reservation: r, blocked, reload, marker }) {
               {r.confirmedAt && ` · 확정 ${formatDateTime(r.confirmedAt)}`}
             </span>
           </div>
+          <ReservationConfirmation reservation={r} blocked={blocked} reload={reload} />
           <Summary reservation={r} />
           <section>
             <h2>여행자</h2>

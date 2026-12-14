@@ -117,6 +117,13 @@ public class Reservation extends BaseTimeEntity {
         this.updatedBy = adminId;
     }
 
+    /** 신청 때 잡은 좌석과 입금 상태는 유지하고 확정 시각과 담당자를 기록한다. */
+    public void confirm(long adminId, Instant now) {
+        status = ReservationStatus.CONFIRMED;
+        confirmedAt = now;
+        updatedBy = adminId;
+    }
+
     /** 서버에서 검증한 웹 신청과 가격 스냅샷으로 처음 저장할 예약을 만든다. */
     public Reservation(ReservationSaveCommand command, Departure departure, Instant requestedAt) {
         this.reservationNo = command.reservationNo();

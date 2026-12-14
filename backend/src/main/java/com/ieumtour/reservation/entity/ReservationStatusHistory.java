@@ -76,6 +76,18 @@ public class ReservationStatusHistory {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** 예약접수에서 확정된 순간과 사유를 관리자 이력에 남긴다. */
+    public ReservationStatusHistory(Reservation reservation, String reason, long adminId) {
+        this.reservation = reservation;
+        this.field = Field.STATUS;
+        this.fromValue = ReservationStatus.REQUESTED.name();
+        this.toValue = ReservationStatus.CONFIRMED.name();
+        this.reason = reason;
+        this.changedByType = Actor.ADMIN;
+        this.changedById = adminId;
+        this.createdAt = reservation.getConfirmedAt();
+    }
+
     /** 관리자가 입금을 처리해 바뀐 결제상태를 기록한다. */
     public ReservationStatusHistory(Reservation reservation, PaymentStatus previous, PaymentStatus next,
                                     long adminId, Instant now) {

@@ -35,3 +35,7 @@
 .payments td[colspan] { white-space: normal; color: var(--gray-600); background: var(--gray-50); }
 .failure { margin-top: 0.75rem; color: var(--accent-700); }
 .failure button { background: none; border: 0; text-decoration: underline; }
+.confirmation { display: grid; gap: 0.75rem; }
+.confirmation textarea { resize: vertical; }
+.confirmation button { justify-self: end; }
+.confirmation button:disabled { cursor: default; opacity: 0.55; }

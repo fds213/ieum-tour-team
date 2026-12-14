@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { after, beforeEach, test } from 'node:test'
 import { startNewAdminSession } from '../src/api/client.js'
 import { meMock } from '../src/mocks/member.js'
+import { confirmationRequest } from '../src/pages/admin/reservation/confirmation.js'
 import {
+  changeAdminReservationStatusMock as changeStatus,
   adminReservationDetailMock as detail, adminReservationListMock, cancelRequestMock, DEMO_PHONE, lookupReservationMock,
   registerAdminPaymentMock as register, reservationDetailMock, resetReservationMock, voidAdminPaymentMock as correct,
 } from '../src/mocks/reservation.js'
@@ -37,6 +39,29 @@ after(() => {
     if (original) Object.defineProperty(globalThis, name, original)
     else delete globalThis[name]
   }
+})
+
+test('입금 정정 뒤 옛 확정은 거절하고 최신 상세에서 확인을 거친 한 건만 저장한다', () => {
+  const payment = register(1, request)
+  const stale = confirmationRequest(detail(1), '예약금 확인', () => assert.fail('입금 후에 확인 창이 떴습니다.'))
+  correct(1, payment.id, '중복')
+  const latest = detail(1)
+  const seats = latest.departure.reservedPax
+  const count = latest.statusHistory.length
+  assert.throws(() => changeStatus(1, stale), { status: 409, code: 'RESERVATION_INVALID_STATUS' })
+  assert.equal(detail(1).confirmedAt, null)
+  assert.equal(detail(1).statusHistory.length, count)
+  assert.equal(latest.paymentStatus, 'UNPAID')
+  assert.equal(confirmationRequest(latest, '입금 일정 확인', () => false), null)
+  assert.equal(confirmationRequest({ ...latest, paidAmount: 5000 }, '추가요금만 입금', () => false), null)
+  const fresh = confirmationRequest(latest, ' 입금 일정 확인 ', () => true)
+  assert.deepEqual(changeStatus(1, fresh), { id: 1, status: 'CONFIRMED', paymentStatus: 'UNPAID' })
+  assert.throws(() => changeStatus(1, fresh), { status: 409 })
+  const confirmed = detail(1)
+  assert.equal(confirmed.departure.reservedPax, seats)
+  assert.equal(confirmed.statusHistory.length, count + 1)
+  assert.equal(confirmed.statusHistory[0].createdAt, confirmed.confirmedAt)
+  assert.equal(confirmed.statusHistory[0].reason, '입금 일정 확인')
 })
 
 test('같은 키와 입력은 새로고침하거나 시간대 표기가 달라도 한 건이고 다른 내용은 거절한다', async () => {

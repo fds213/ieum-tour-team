@@ -837,6 +837,33 @@ export function adminReservationDetailMock(id, now = new Date()) {
   }
 }
 
+/** A-31 확정은 신청 때 잡은 좌석과 입금 상태를 유지한다. */
+export function changeAdminReservationStatusMock(id, request, now = new Date()) {
+  const { fromStatus, fromPaymentStatus, status } = request ?? {}
+  const reason = text(request?.reason)
+  if (!reason || reason.length > 500) throw invalidInput([{ field: 'reason', reason: '확정 사유를 1–500자로 입력해 주세요.' }])
+  const statuses = ['REQUESTED', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'CANCEL_REQUESTED', 'COMPLETED']
+  const payments = ['UNPAID', 'DEPOSIT_PAID', 'PAID', 'REFUND_PENDING', 'REFUNDED']
+  if (!statuses.includes(status) || !statuses.includes(fromStatus)
+      || ((status === 'CONFIRMED' || fromPaymentStatus != null) && !payments.includes(fromPaymentStatus))) {
+    throw invalidInput([{ field: 'status', reason: '예약상태와 결제상태를 확인해 주세요.' }])
+  }
+  const r = adminReservation(id, now)
+  if (status !== 'CONFIRMED' || r.status !== 'REQUESTED' || r.status !== fromStatus || r.paymentStatus !== fromPaymentStatus) {
+    throw new ApiError(409, 'RESERVATION_INVALID_STATUS', '현재 예약 상태에서 이 작업을 할 수 없습니다.')
+  }
+  const admin = meMock()
+  r.statusHistory ??= adminHistory(r)
+  r.status = status
+  r.confirmedAt = koreaIso(now)
+  r.statusHistory.unshift({
+    field: 'STATUS', fromValue: fromStatus, toValue: status, changedByType: 'ADMIN', changedById: admin.id,
+    changedByName: admin.name, reason, createdAt: r.confirmedAt,
+  })
+  saveStore()
+  return { id, status, paymentStatus: r.paymentStatus }
+}
+
 /** A-30 필터를 검증하고 일치하는 행의 필요한 값만 돌려준다. */
 export function adminReservationListMock(params = {}, now = new Date()) {
   const { q = '', status = [], paymentStatus = [], productId, channel = [], page = 0, size = 20 } = params
