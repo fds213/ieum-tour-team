@@ -7,6 +7,7 @@ import { ChevronIcon, SearchIcon } from '../../components/Icons.jsx'
 import { addDays, addMonths, dayOfWeek, daysInMonth, koreaToday } from '../../utils/dates.js'
 import { formatMonth, formatShortDate } from '../../utils/format.js'
 import { linkWith } from '../../utils/query.js'
+import { HeroScene } from './HeroScene.jsx'
 import { HOME_CATEGORY_ID } from './homeCategories.js'
 import styles from './Home.module.css'
 
@@ -77,54 +78,48 @@ function HomeHero({ categories, activityCategory }) {
   }
 
   return (
-    <div className={styles.frame}>
-      <section className={styles.hero} aria-labelledby="home-title">
-        <img src="/home/a/jeju-hero.webp" alt="" fetchPriority="high" />
-        <div className={styles.heroContent}>
-          <h1 id="home-title">가고 싶은 때,<br />내 방식대로.</h1>
-          <p>가벼운 주말부터 길게 머무는 여행까지.<br />내 일정에 맞는 자유여행을 찾아보세요.</p>
-        </div>
-        <span className={styles.location}>제주 성산</span>
-      </section>
-      <form id="travel-search" aria-label="여행 상품 검색" className={styles.searchForm} onSubmit={submit}>
-        <div className={styles.searchBar}>
-          <div className={styles.categoryTabs} aria-label="여행 종류">
-            <button type="button" aria-pressed={categoryId === null} onClick={() => changeGroup(null)}>전체</button>
-            {roots.map(({ id, name }) => <button key={id} type="button"
-              aria-pressed={categoryId === id || (id === HOME_CATEGORY_ID.domestic && activity)} onClick={() => changeGroup(id)}>{name}</button>)}
+    <>
+      <HeroScene>
+        <form id="travel-search" aria-label="여행 상품 검색" className={styles.searchForm} onSubmit={submit}>
+          <div className={styles.searchBar}>
+            <div className={styles.categoryTabs} aria-label="여행 종류">
+              <button type="button" aria-pressed={categoryId === null} onClick={() => changeGroup(null)}>전체</button>
+              {roots.map(({ id, name }) => <button key={id} type="button"
+                aria-pressed={categoryId === id || (id === HOME_CATEGORY_ID.domestic && activity)} onClick={() => changeGroup(id)}>{name}</button>)}
+            </div>
+            {activityCategory && (selected?.id === HOME_CATEGORY_ID.domestic || activity) && <div className={styles.trip} aria-label="국내여행 분류">
+              {domestic && <button type="button"
+                aria-pressed={!activity} onClick={() => changeGroup(HOME_CATEGORY_ID.domestic)}>{domestic.name} 전체</button>}
+              <button type="button" aria-pressed={activity} onClick={() => changeGroup(activityCategory.id)}>{activityCategory.name}</button>
+            </div>}
+            {mock && !activity && <div className={styles.trip} aria-label="왕복 또는 편도">
+              <button type="button" aria-pressed={trip === 'round'} onClick={() => setTrip('round')}>왕복</button>
+              <button type="button" aria-pressed={trip === 'oneway'} onClick={() => { setTrip('oneway'); setArrival('') }}>편도</button>
+            </div>}
           </div>
-          {activityCategory && (selected?.id === HOME_CATEGORY_ID.domestic || activity) && <div className={styles.trip} aria-label="국내여행 분류">
-            {domestic && <button type="button"
-              aria-pressed={!activity} onClick={() => changeGroup(HOME_CATEGORY_ID.domestic)}>{domestic.name} 전체</button>}
-            <button type="button" aria-pressed={activity} onClick={() => changeGroup(activityCategory.id)}>{activityCategory.name}</button>
-          </div>}
-          {mock && !activity && <div className={styles.trip} aria-label="왕복 또는 편도">
-            <button type="button" aria-pressed={trip === 'round'} onClick={() => setTrip('round')}>왕복</button>
-            <button type="button" aria-pressed={trip === 'oneway'} onClick={() => { setTrip('oneway'); setArrival('') }}>편도</button>
-          </div>}
-        </div>
-        <div className={`${styles.fields} ${mock ? '' : styles.liveFields}`}>
-          {mock && <label className={styles.field}><span>출발지</span><select value={from} onChange={(event) => setFrom(event.target.value)}>
-            <option value="">어디서든</option>{(activity ? ['현지 집결'] : DEPART_FROM).map((place) => <option key={place}>{place}</option>)}
-          </select></label>}
-          <label className={styles.field}><span>도착지</span><input type="search" list="home-destinations" placeholder="어디든지" value={destination} onChange={(event) => setDestination(event.target.value)} />
-            <datalist id="home-destinations">{[...new Set([...regions.map((region) => region.name), ...popular])].map((name) => <option key={name} value={name} />)}</datalist>
-          </label>
-          <button type="button" className={styles.field} aria-haspopup="dialog" onClick={(event) => { setAnchor(event.currentTarget); setPicker('departure') }}>
-            <span>{!mock ? '출발월' : activity ? '체험 날짜' : '가는 편'}</span><strong>{departure ? (mock ? formatShortDate(departure) : formatMonth(departure.slice(0, 7))) : '날짜 선택'}</strong>
-          </button>
-          {mock && <>
-            <button type="button" className={styles.field} disabled={activity || trip === 'oneway'} aria-haspopup="dialog" onClick={(event) => { setAnchor(event.currentTarget); setPicker('arrival') }}>
-              <span>오는 편</span><strong>{activity || trip === 'oneway' ? '선택 없음' : arrival ? formatShortDate(arrival) : '날짜 선택'}</strong>
+          <div className={`${styles.fields} ${mock ? '' : styles.liveFields}`}>
+            {mock && <label className={styles.field}><span>출발지</span><select value={from} onChange={(event) => setFrom(event.target.value)}>
+              <option value="">어디서든</option>{(activity ? ['현지 집결'] : DEPART_FROM).map((place) => <option key={place}>{place}</option>)}
+            </select></label>}
+            <label className={styles.field}><span>도착지</span><input type="search" list="home-destinations" placeholder="어디든지" value={destination} onChange={(event) => setDestination(event.target.value)} />
+              <datalist id="home-destinations">{[...new Set([...regions.map((region) => region.name), ...popular])].map((name) => <option key={name} value={name} />)}</datalist>
+            </label>
+            <button type="button" className={styles.field} aria-haspopup="dialog" onClick={(event) => { setAnchor(event.currentTarget); setPicker('departure') }}>
+              <span>{!mock ? '출발월' : activity ? '체험 날짜' : '가는 편'}</span><strong>{departure ? (mock ? formatShortDate(departure) : formatMonth(departure.slice(0, 7))) : '날짜 선택'}</strong>
             </button>
-            <button type="button" className={styles.field} aria-haspopup="dialog" onClick={(event) => { setAnchor(event.currentTarget); setPicker('party') }}>
-              <span>{hasCabin ? '여행자·좌석' : '여행자'}</span><strong>여행자 {count}명{hasCabin && ` · ${SEATS.find(([key]) => key === party.seat)?.[1]}`}</strong>
-            </button>
-          </>}
-          <button type="submit" className={styles.primary} disabled={!canSearch}><SearchIcon size={17} />여행 검색</button>
-        </div>
-        {popular.length > 0 && <div className={styles.popular}><span>추천 여행지</span>{popular.map((name) => <button type="button" key={name} aria-pressed={destination === name} onClick={() => setDestination(name)}>{name}</button>)}</div>}
-      </form>
+            {mock && <>
+              <button type="button" className={styles.field} disabled={activity || trip === 'oneway'} aria-haspopup="dialog" onClick={(event) => { setAnchor(event.currentTarget); setPicker('arrival') }}>
+                <span>오는 편</span><strong>{activity || trip === 'oneway' ? '선택 없음' : arrival ? formatShortDate(arrival) : '날짜 선택'}</strong>
+              </button>
+              <button type="button" className={styles.field} aria-haspopup="dialog" onClick={(event) => { setAnchor(event.currentTarget); setPicker('party') }}>
+                <span>{hasCabin ? '여행자·좌석' : '여행자'}</span><strong>여행자 {count}명{hasCabin && ` · ${SEATS.find(([key]) => key === party.seat)?.[1]}`}</strong>
+              </button>
+            </>}
+            <button type="submit" className={styles.primary} disabled={!canSearch}><SearchIcon size={17} />여행 검색</button>
+          </div>
+          {popular.length > 0 && <div className={styles.popular}><span>추천 여행지</span>{popular.map((name) => <button type="button" key={name} aria-pressed={destination === name} onClick={() => setDestination(name)}>{name}</button>)}</div>}
+        </form>
+      </HeroScene>
       {(picker === 'departure' || picker === 'arrival') && <DatePicker key={picker} monthOnly={!mock}
         title={picker === 'arrival' ? '오는 편 날짜 선택' : !mock ? '출발월 선택' : activity ? '체험 날짜 선택' : '가는 편 날짜 선택'}
         minimum={picker === 'arrival' && departure ? departure : koreaToday()}
@@ -134,7 +129,7 @@ function HomeHero({ categories, activityCategory }) {
           closePicker()
         }} />}
       {picker === 'party' && <PartyPicker initial={party} hasCabin={hasCabin} onDismiss={closePicker} onApply={(value) => { setParty(value); closePicker() }} />}
-    </div>
+    </>
   )
 }
 
