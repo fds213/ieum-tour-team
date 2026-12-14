@@ -33,3 +33,5 @@
 .tableBox .wrap { min-width: 4rem; max-width: 14rem; white-space: normal; }
 .payments table { font-size: 0.8125rem; }
 .payments td[colspan] { white-space: normal; color: var(--gray-600); background: var(--gray-50); }
+.failure { margin-top: 0.75rem; color: var(--accent-700); }
+.failure button { background: none; border: 0; text-decoration: underline; }
