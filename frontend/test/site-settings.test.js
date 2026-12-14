@@ -3,6 +3,19 @@ import test from 'node:test'
 import { adminSiteSettingsMock, siteSettingsMock, updateAdminSiteSettingsMock } from '../src/mocks/content.js'
 import { siteSettingsRequest } from '../src/pages/admin/content/siteSettingsForm.js'
 
+test('전액 결제 기준 상한은 상담 시간만 바꿔도 그대로 보내고 1원 초과는 거절한다', () => {
+  const form = { ...adminSiteSettingsMock(), domesticFullPaymentLimitAmount: '9007199254740991' }
+  const { request, errors } = siteSettingsRequest(form)
+  assert.deepEqual(errors, {})
+  assert.equal(request.domesticFullPaymentLimitAmount, Number.MAX_SAFE_INTEGER)
+  const saved = updateAdminSiteSettingsMock(request)
+  const next = siteSettingsRequest({ ...saved, businessHours: '평일 10:00–17:00' })
+  assert.deepEqual(next.errors, {})
+  assert.equal(next.request.domesticFullPaymentLimitAmount, Number.MAX_SAFE_INTEGER)
+  form.domesticFullPaymentLimitAmount = '9007199254740992'
+  assert.ok(siteSettingsRequest(form).errors.domesticFullPaymentLimitAmount)
+})
+
 test('계좌를 해제하고 운영 설정은 관리자에게만 보여 준다', () => {
   const form = adminSiteSettingsMock()
   form.bankAccount = { bankName: ' ', accountNo: '', accountHolder: '' }
