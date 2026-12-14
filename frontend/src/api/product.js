@@ -1,6 +1,7 @@
 import {
   adminCategoriesMock,
   adminDepartureMock,
+  createAdminDeparturesBulkMock,
   adminDeparturesMock,
   adminProductImagesMock,
   uploadAdminProductImageMock,
@@ -12,6 +13,7 @@ import {
   categoriesMock,
   collectionsMock,
   createAdminCategoryMock,
+  deleteAdminCategoryMock,
   reorderAdminCategoriesMock,
   updateAdminCategoryMock,
   createAdminProductMock,
@@ -251,6 +253,17 @@ export function createAdminDeparture(request) {
 }
 
 /**
+ * A-22 출발일 일괄 등록. 명세: docs/api/product.md 「A-22 출발일 일괄 등록」.
+ * request: { requestId(UUID — 같은 미리 보기의 재시도는 같은 값), productId, openNow, departures: [A-21 등록 모양에서 productId 뺀 것] }.
+ * 응답 { ids } — 보낸 줄 순서. 같은 키에 다른 내용이면 ApiError(409, DEPARTURE_BULK_REQUEST_MISMATCH).
+ * 칸 오류 이름은 departures[3].prices[0].price 모양.
+ */
+export function createAdminDeparturesBulk(request) {
+  if (isMocked('admin/departures')) return mockResponse(() => createAdminDeparturesBulkMock(request))
+  return api.post('/api/admin/departures/bulk', request)
+}
+
+/**
  * A-21 출발일 수정(가격까지 통째로). request 는 등록과 같고 productId 는 보내도 무시한다. 응답 null.
  * 정원을 예약 인원보다 작게 줄이면 ApiError(409, DEPARTURE_MAX_PAX_TOO_SMALL),
  * 행사취소했거나 지난 출발건이면 ApiError(409, DEPARTURE_NOT_EDITABLE).
@@ -269,8 +282,9 @@ export function getAdminCategories() {
   return api.get('/api/admin/categories')
 }
 
-/** A-16 없는 카테고리 오류 코드(404). */
+/** A-16 없는 카테고리(404) · 하위나 상품이 있어 지울 수 없는 카테고리(409)의 오류 코드 */
 export const CATEGORY_NOT_FOUND = 'CATEGORY_NOT_FOUND'
+export const CATEGORY_IN_USE = 'CATEGORY_IN_USE'
 
 /**
  * A-16 카테고리 등록. 같은 단계의 맨 뒤에 붙는다. 명세: docs/api/product.md 「A-16 카테고리 등록」.
@@ -300,4 +314,13 @@ export function updateAdminCategory(id, request) {
 export function reorderAdminCategories(request) {
   if (isMocked('admin/categories')) return mockResponse(() => reorderAdminCategoriesMock(request))
   return api.patch('/api/admin/categories/order', request)
+}
+
+/**
+ * A-16 카테고리 삭제. 하위도 상품도 없는 카테고리만 지운다. 응답 data 는 null.
+ * 하위나 상품이 있으면 ApiError(409, CATEGORY_IN_USE), 없으면 ApiError(404, CATEGORY_NOT_FOUND).
+ */
+export function deleteAdminCategory(id) {
+  if (isMocked('admin/categories')) return mockResponse(() => deleteAdminCategoryMock(id))
+  return api.delete(`/api/admin/categories/${id}`)
 }
