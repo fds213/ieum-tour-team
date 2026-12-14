@@ -1383,11 +1383,27 @@ export function createAdminDeparturesBulkMock({ requestId, productId, openNow, d
     throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [{ field: 'departures', reason: '1줄부터 366줄까지 등록할 수 있습니다.' }])
   }
   if (!PRODUCTS.some((p) => p.id === Number(productId))) throw productNotFound()
+  // 서버(AdminDepartureSaveRequest·AdminDepartureService.validate)와 같은 검사 — 하나라도 틀리면 아무것도 만들지 않는다
+  const today = koreaToday()
+  const wholeWon = (n) => Number.isInteger(n) && n >= 0
   const errors = departures.flatMap((d, i) => {
     const row = []
-    if (d.returnDate < d.departureDate) row.push({ field: `departures[${i}].returnDate`, reason: '귀국일은 출발일과 같거나 뒤여야 합니다.' })
-    if (d.maxPax != null && d.maxPax < d.minPax) row.push({ field: `departures[${i}].maxPax`, reason: '최대 인원은 최소 인원 이상이어야 합니다.' })
-    if (!d.prices.some((p) => p.ageType === 'ADULT')) row.push({ field: `departures[${i}].prices`, reason: '성인 가격을 입력해 주세요.' })
+    const at = (field, reason) => row.push({ field: `departures[${i}].${field}`, reason })
+    if (d.returnDate < d.departureDate) at('returnDate', '귀국일은 출발일과 같거나 뒤여야 합니다.')
+    if (d.departureDate < today) at('departureDate', '지난 날짜에는 출발건을 만들 수 없습니다.')
+    if (!Number.isInteger(d.minPax) || d.minPax < 1) at('minPax', '1 이상의 정수로 입력해 주세요.')
+    if (d.maxPax != null && (!Number.isInteger(d.maxPax) || d.maxPax < 1)) at('maxPax', '1 이상의 정수로 입력해 주세요.')
+    else if (d.maxPax != null && d.maxPax < d.minPax) at('maxPax', '최대 인원은 최소 인원보다 작을 수 없습니다.')
+    if (d.bookingDeadline != null && new Date(d.bookingDeadline) >= new Date(`${d.departureDate}T00:00:00+09:00`)) {
+      at('bookingDeadline', '예약 마감은 출발일 0시보다 앞이어야 합니다.')
+    }
+    if (!d.prices.some((p) => p.ageType === 'ADULT')) at('prices', '성인 가격을 꼭 하나 넣어 주세요.')
+    d.prices.forEach((p, k) => {
+      if (!wholeWon(p.price)) at(`prices[${k}].price`, '0 이상의 원 단위 정수로 입력해 주세요.')
+      if (p.listPrice != null && (!wholeWon(p.listPrice) || p.listPrice <= p.price)) {
+        at(`prices[${k}].listPrice`, '정가는 판매가보다 커야 합니다. 할인이 없으면 비워 주세요.')
+      }
+    })
     return row
   })
   if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)

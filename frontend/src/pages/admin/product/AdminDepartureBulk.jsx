@@ -73,6 +73,7 @@ function BulkEditor({ product }) {
     const from = form.get('from')
     const to = form.get('to')
     const weekdays = form.getAll('weekday').map(Number)
+    setPreview(null) // 새 미리 보기가 다 만들어지기 전에는 등록할 수 없다 — 예전 공통 값(openNow 등)이 나가지 않게
     setMessage(null)
     setRowErrors({})
     if (!from || !to || to < from) return setMessage({ text: '기간을 시작일 ~ 종료일 순서로 넣어 주세요.' })
@@ -114,8 +115,9 @@ function BulkEditor({ product }) {
 
   // 「N건 등록」: 고른 줄만 같은 요청 키로 보낸다. 칸 오류는 보낸 줄 번호를 출발일로 바꿔 그 줄에 붙인다
   async function handleSubmit() {
+    if (!preview || busy) return
     const sent = preview.rows.filter((r) => r.include)
-    if (sent.length === 0 || busy) return
+    if (sent.length === 0) return
     setBusy(true)
     setMessage(null)
     setRowErrors({})
@@ -136,7 +138,11 @@ function BulkEditor({ product }) {
         else others.push(reason)
       }
       setRowErrors(byRow)
-      setMessage({ text: [e.message, ...others].join(' '), mismatch: e.code === 'DEPARTURE_BULK_REQUEST_MISMATCH' })
+      setMessage({
+        text: [e.message, ...others].join(' '),
+        mismatch: e.code === 'DEPARTURE_BULK_REQUEST_MISMATCH',
+        month: sent[0].departureDate.slice(0, 7), // 409 안내 링크는 처음 보낸 첫 줄의 달을 연다
+      })
       setBusy(false)
     }
   }
@@ -163,12 +169,13 @@ function BulkEditor({ product }) {
           {message.mismatch
             ? '처음 등록이 이미 저장됐을 수 있습니다. 출발일 목록에서 먼저 확인해 주세요. 다시 등록하려면 미리 보기를 새로 만드세요. '
             : `${message.text} `}
-          {message.mismatch && <Link to={listLink}>출발일 목록으로</Link>}
+          {message.mismatch && <Link to={`${listLink}&month=${message.month}`}>출발일 목록으로</Link>}
         </Notice>
       )}
 
       <div className={styles.layout}>
-        <form className={formStyles.card} onSubmit={handlePreview}>
+        {/* 기간·요일·공통 값을 바꾸면 미리 보기를 지운다 — 다시 「미리 보기」를 눌러야 등록할 수 있다 */}
+        <form className={formStyles.card} onSubmit={handlePreview} onChange={() => setPreview(null)}>
           <fieldset className={formStyles.fields} disabled={busy}>
             <div className={formStyles.details}>
               <Field id="bulk-from" label="시작일" required>
@@ -210,7 +217,9 @@ function BulkEditor({ product }) {
 
         <div className={styles.preview}>
           {!preview ? (
-            <p className={listStyles.sub}>기간·요일·공통 값을 넣고 「미리 보기」를 누르면 만들어질 출발건이 보입니다.</p>
+            <p className={listStyles.sub}>
+              기간·요일·공통 값을 넣고 「미리 보기」를 누르면 만들어질 출발건이 보입니다. 값을 바꾸면 미리 보기를 다시 만듭니다.
+            </p>
           ) : (
             <>
               <h2>
