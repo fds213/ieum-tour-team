@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { cancelRequestEnabled } from './api/reservation.js'
 import { ComingSoon } from './components/ComingSoon.jsx'
 import { NotFound, PageNotFound } from './components/NotFound.jsx'
 import { AdminLayout } from './layouts/AdminLayout.jsx'
@@ -65,7 +66,10 @@ function App() {
           <Route path="/reservations/lookup" element={<ReservationLookup />} />
           <Route path="/reservations/:reservationNo" element={<ReservationDetail />} />
           <Route path="/reservations/:reservationNo/complete" element={<ReservationComplete />} />
-          <Route path="/reservations/:reservationNo/cancel" element={<ReservationCancel />} />
+          <Route
+            path="/reservations/:reservationNo/cancel"
+            element={cancelRequestEnabled ? <ReservationCancel /> : <ComingSoon screenId="C-14" title="취소 요청" />}
+          />
           {/* 아직 만들지 않은 화면 */}
           {CUSTOMER_TODO.map((todo) => (
             <Route

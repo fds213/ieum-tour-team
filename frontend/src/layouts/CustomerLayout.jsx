@@ -8,8 +8,9 @@ import { ExternalIcon, SearchIcon } from '../components/Icons.jsx'
 import { Logo } from '../components/Logo.jsx'
 import { PageErrorBoundary } from '../components/PageErrorBoundary.jsx'
 import { PhoneText } from '../components/PhoneText.jsx'
-import { SNS_LABEL, TERMS_TYPE_FOOTER_LABEL } from '../utils/labels.js'
+import { PRODUCT_TYPE_LABEL, SNS_LABEL, TERMS_TYPE_FOOTER_LABEL } from '../utils/labels.js'
 import { linkWith } from '../utils/query.js'
+import { findHomeActivity, HOME_CATEGORY_ID } from '../pages/product/homeCategories.js'
 import styles from './CustomerLayout.module.css'
 
 const FOOTER_LINKS = [
@@ -57,19 +58,22 @@ function CustomerLayout() {
 
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 
+  const domesticCategory = categories?.find(({ id }) => id === HOME_CATEGORY_ID.domestic)
+  const activityCategory = findHomeActivity(categories, domesticCategory)
+
   return (
     <div ref={pageRef} className={styles.page}>
       <a href="#main-content" className={styles.skipLink}>본문 바로가기</a>
-      <SiteHeader settings={settings} categories={categories ?? []} headerRef={headerRef} />
+      <SiteHeader settings={settings} headerRef={headerRef} domesticCategory={domesticCategory} activityCategory={activityCategory} />
       <main id="main-content" tabIndex={-1} className={styles.main}>
-        <PageErrorBoundary resetKey={pathname}><Outlet context={{ categories, categoryError, settings }} /></PageErrorBoundary>
+        <PageErrorBoundary resetKey={pathname}><Outlet context={{ categories, categoryError, settings, domesticCategory, activityCategory }} /></PageErrorBoundary>
       </main>
       <SiteFooter settings={settings} home={pathname === '/'} />
     </div>
   )
 }
 
-function SiteHeader({ settings, categories, headerRef }) {
+function SiteHeader({ settings, headerRef, domesticCategory, activityCategory }) {
   const [open, setOpen] = useState(false)
   const opener = useRef(null)
   const [params] = useSearchParams()
@@ -82,7 +86,10 @@ function SiteHeader({ settings, categories, headerRef }) {
       <div className={`${styles.inner} ${styles.mainBar}`}>
         <Logo name={settings?.companyName ?? '이음여행'} imageUrl={settings?.logoUrl} />
         <nav aria-label="상품 메뉴" className={styles.productNav}>
-          {categories.map(({ id, name }) => <Link key={id} to={`/products?categoryId=${id}`}>{name}</Link>)}
+          {['FREE', 'PACKAGE'].map((type) => (
+            <Link key={type} to={`/products?productType=${type}`}>{PRODUCT_TYPE_LABEL[type]}</Link>
+          ))}
+          {activityCategory && <Link to={`/products?categoryId=${activityCategory.id}`}>{[domesticCategory?.name, activityCategory.name].filter(Boolean).join(' › ')}</Link>}
           {settings?.cityTourUrl && <a href={settings.cityTourUrl} target="_blank" rel="noopener noreferrer">시티투어 <ExternalIcon size={14} /><span className="sr-only">(새 창)</span></a>}
         </nav>
         <nav aria-label="고객 메뉴" className={styles.utility}>

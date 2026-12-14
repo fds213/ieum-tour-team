@@ -2,7 +2,11 @@ package com.ieumtour.product.repository;
 
 import com.ieumtour.common.util.Like;
 import com.ieumtour.product.entity.Product;
+import com.ieumtour.product.entity.ProductCollection;
+import com.ieumtour.product.entity.ProductCollectionItem;
 import com.ieumtour.product.entity.ProductStatus;
+import com.ieumtour.product.entity.ProductType;
+import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -24,9 +28,10 @@ public final class ProductSpecs {
      * @param q 상품명·지역·상품코드에 들어간 글자(대소문자 무시). 앞뒤 빈칸을 지운 값
      * @param daysFrom 여행 일수 이상
      * @param daysTo 여행 일수 이하
+     * @param productType 고객 메뉴의 상품 유형
      */
     public static Specification<Product> customerSearch(
-            Collection<Long> categoryIds, String q, Integer daysFrom, Integer daysTo) {
+            Collection<Long> categoryIds, String q, Integer daysFrom, Integer daysTo, ProductType productType) {
         return (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
             where.add(cb.equal(root.get("status"), ProductStatus.ON_SALE));
@@ -41,6 +46,9 @@ public final class ProductSpecs {
                         cb.like(cb.lower(root.get("countryRegion")), pattern, Like.ESCAPE),
                         cb.like(cb.lower(root.get("productCode")), pattern, Like.ESCAPE)));
             }
+            if (productType != null) {
+                where.add(cb.equal(root.get("productType"), productType));
+            }
             if (daysFrom != null) {
                 where.add(cb.greaterThanOrEqualTo(root.get("days"), daysFrom));
             }
@@ -48,6 +56,18 @@ public final class ProductSpecs {
                 where.add(cb.lessThanOrEqualTo(root.get("days"), daysTo));
             }
             return cb.and(where.toArray(Predicate[]::new));
+        };
+    }
+
+    /** 노출한 묶음의 상품에 한해 찾고, 기획전 추천순이면 묶음 안 순서로 정렬한다. */
+    public static Specification<Product> inVisibleCollection(long collectionId, boolean collectionOrder) {
+        return (root, query, cb) -> {
+            Join<Product, ProductCollectionItem> item = root.join("collectionItems");
+            Join<ProductCollectionItem, ProductCollection> collection = item.join("collection");
+            if (collectionOrder) {
+                query.orderBy(cb.asc(item.get("displayOrder")), cb.asc(item.get("id")));
+            }
+            return cb.and(cb.equal(collection.get("id"), collectionId), cb.isTrue(collection.get("visible")));
         };
     }
 

@@ -1,8 +1,12 @@
 import {
   adminCategoriesMock,
+  adminDeparturesMock,
   adminItinerariesMock,
+  changeAdminDepartureStatusMock,
   adminProductListMock,
   categoriesMock,
+  collectionsMock,
+  reorderAdminCategoriesMock,
   createAdminProductMock,
   adminProductEditMock,
   departuresMock,
@@ -51,17 +55,28 @@ export function getCategories() {
   return api.get('/api/categories')
 }
 
+/** 기획전 메뉴와 상품 목록의 제목에 쓸 노출 묶음 [{ id, name }]. */
+export function getCollections() {
+  if (isMocked('collections')) return mockResponse(() => collectionsMock())
+  return api.get('/api/collections')
+}
+
 /**
  * 상품 목록·검색(C-02, C-03).
- * params(모두 선택): categoryId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
- *   page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
+ * params(모두 선택): categoryId, collectionId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
+ *   productType, soon, page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
  * 응답: { content: [ProductListItem], page: { size, number, totalElements, totalPages } }
  *   ProductListItem: id, productCode, name, summary, thumbnailUrl, regionType, countryRegion, nights, days,
  *   minPrice(없으면 null), nextDepartureDate(없으면 null), guaranteed
  */
 export function getProducts(params = {}) {
-  if (isMocked('products')) return mockResponse(() => productListMock(params))
+  if (usesProductMock()) return mockResponse(() => productListMock(params))
   return api.get(`/api/products${toQueryString(params)}`)
+}
+
+// 공개 상품 mock에서만 상세 여행 검색 조건을 적용한다.
+export function usesProductMock() {
+  return isMocked('products')
 }
 
 /**
@@ -158,10 +173,44 @@ export function saveAdminItineraries(id, request) {
 }
 
 /**
+ * A-20 한 상품의 한 달 치 출발건(상태와 상관없이 모두). 명세: docs/api/product.md 「A-20 출발일 목록」.
+ * params: productId, month("2026-12") — 둘 다 필수.
+ * 응답(AdminDepartureListItem[]): id, departureCode, departureDate, returnDate, startTime, flightInfo,
+ *   status("READY"·"OPEN"·"GUARANTEED"·"CLOSED"·"CANCELLED"·"DEPARTED"), reservedPax, minPax, maxPax(비면 null — 인원 제한 없음),
+ *   remainingPax(인원 제한 없으면 null), bookable, adultPrice, bookingDeadline
+ */
+export function getAdminDepartures(params) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDeparturesMock(params))
+  return api.get(`/api/admin/departures${toQueryString(params)}`)
+}
+
+/**
+ * A-20 출발건 상태 바꾸기. request: { fromStatus(화면이 본 지금 상태), status("OPEN"·"GUARANTEED"·"CLOSED") }.
+ * 응답 null. 다른 관리자가 먼저 바꿨거나 갈 수 없는 방향이면 ApiError(409, DEPARTURE_INVALID_STATUS).
+ */
+export function changeAdminDepartureStatus(id, request) {
+  if (isMocked('admin/departures')) return mockResponse(() => changeAdminDepartureStatusMock(id, request))
+  return api.patch(`/api/admin/departures/${id}/status`, request)
+}
+
+/**
  * 관리자 카테고리 나무(A-10 카테고리로 찾기, A-16). 숨긴 카테고리도 담는다.
  * 응답(AdminCategory[]): [{ id, name, visible, displayOrder, children: [...] }]
  */
 export function getAdminCategories() {
   if (isMocked('admin/categories')) return mockResponse(() => adminCategoriesMock())
   return api.get('/api/admin/categories')
+}
+
+/** A-16 없는 카테고리 오류 코드(404). */
+export const CATEGORY_NOT_FOUND = 'CATEGORY_NOT_FOUND'
+
+/**
+ * A-16 한 단계(같은 상위 아래, 또는 최상위끼리) 안의 순서 바꾸기. 명세: 「A-16 카테고리 순서 바꾸기」.
+ * request: { parentId(최상위끼리면 null), categoryIds: 그 단계의 번호를 새 순서대로 모두 }
+ * 응답(AdminCategory[]): 바뀐 뒤의 전체 나무. 번호가 그 단계와 맞지 않으면 ApiError(400, INVALID_INPUT) — 나무를 다시 불러온다.
+ */
+export function reorderAdminCategories(request) {
+  if (isMocked('admin/categories')) return mockResponse(() => reorderAdminCategoriesMock(request))
+  return api.patch('/api/admin/categories/order', request)
 }

@@ -1,12 +1,14 @@
 package com.ieumtour.reservation.repository;
 
 import com.ieumtour.product.entity.Departure;
+import com.ieumtour.reservation.dto.ReservationDetail.Traveler;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatusHistory;
 import com.ieumtour.reservation.entity.ReservationTraveler;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -19,6 +21,47 @@ public class ReservationRepository {
     /** 상품 ID를 출발건에서 얻을 수 있도록 출발건을 읽는다. 좌석 잠금은 상품 서비스가 맡는다. */
     public Departure findDeparture(long id) {
         return entityManager.find(Departure.class, id);
+    }
+
+    /** 토큰 대조에 쓰는 예약 ID만 먼저 읽는다. */
+    public Long findIdByReservationNo(String reservationNo) {
+        return entityManager.createQuery("""
+                        select r.id from Reservation r where r.reservationNo = :reservationNo
+                        """, Long.class)
+                .setParameter("reservationNo", reservationNo)
+                .getSingleResultOrNull();
+    }
+
+    /** 예약과 상세에 표시할 상품·출발건을 함께 읽는다. */
+    public Reservation findDetail(long id) {
+        return entityManager.createQuery("""
+                        select r from Reservation r join fetch r.departure join fetch r.product where r.id = :id
+                        """, Reservation.class)
+                .setParameter("id", id)
+                .getSingleResultOrNull();
+    }
+
+    /** 여행자 연락처를 제외하고 연령·신청 순서로 읽는다. */
+    public List<Traveler> findDetailTravelers(long reservationId) {
+        return entityManager.createQuery("""
+                        select t.ageType, t.name, t.birthDate, t.gender, t.price
+                        from ReservationTraveler t where t.reservation.id = :reservationId
+                        order by case when t.ageType = ADULT then 0 when t.ageType = CHILD then 1 else 2 end, t.id
+                        """, Traveler.class)
+                .setParameter("reservationId", reservationId)
+                .getResultList();
+    }
+
+    /** 상품 상세와 같은 노출 순서로 첫 대표 이미지를 읽는다. */
+    public String findThumbnailUrl(long productId) {
+        return entityManager.createQuery("""
+                        select i.fileUrl from ProductImage i
+                        where i.product.id = :productId and i.imageType = THUMBNAIL
+                        order by i.displayOrder, i.id
+                        """, String.class)
+                .setParameter("productId", productId)
+                .setMaxResults(1)
+                .getSingleResultOrNull();
     }
 
     /** 예약과 그 예약에 속한 여행자들을 현재 트랜잭션에 저장한다. */
@@ -47,5 +90,16 @@ public class ReservationRepository {
     /** 상태 이력을 현재 트랜잭션에 저장한다. */
     public void saveHistory(ReservationStatusHistory history) {
         entityManager.persist(history);
+    }
+
+    /** 예약번호와 예약자 휴대폰이 모두 맞는 예약의 ID를 읽는다(C-12). */
+    public Optional<Long> findIdByBooker(String reservationNo, String bookerPhone) {
+        return Optional.ofNullable(entityManager.createQuery("""
+                        select r.id from Reservation r
+                        where r.reservationNo = :reservationNo and r.bookerPhone = :bookerPhone
+                        """, Long.class)
+                .setParameter("reservationNo", reservationNo)
+                .setParameter("bookerPhone", bookerPhone)
+                .getSingleResultOrNull());
     }
 }

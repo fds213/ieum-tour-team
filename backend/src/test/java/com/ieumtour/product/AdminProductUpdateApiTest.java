@@ -103,6 +103,15 @@ class AdminProductUpdateApiTest {
     }
 
     @Test
+    @DisplayName("상품 수정 본문에서 상품코드가 비면 상품코드 칸 오류를 돌려준다")
+    void invalidProductCodeInUpdateBody() throws Exception {
+        save(101, request(" ", "ON_SALE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("productCode")));
+    }
+
+    @Test
     @DisplayName("수정 요청에 노출순서가 빠지면 저장하지 않고 노출순서 칸에 오류를 낸다")
     void displayOrderIsRequired() throws Exception {
         String body = JsonPath.parse(request("JJ-101", "ON_SALE")).delete("$.displayOrder").jsonString();
