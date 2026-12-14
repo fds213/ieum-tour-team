@@ -11,6 +11,7 @@ let prices
 
 mock.module('../src/mocks/product.js', {
   namedExports: {
+    adminDeparturesMock: () => [],
     adminProductListMock: () => [],
     departuresMock: () => [],
     departureWithProductMock: (id) => ({

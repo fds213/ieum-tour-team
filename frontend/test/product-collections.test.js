@@ -5,8 +5,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { createServer } from 'vite'
-import { getCollections, getProducts } from '../src/api/product.js'
-import { collectionsMock, productListMock } from '../src/mocks/product.js'
+import { getCollections, getMain, getProducts } from '../src/api/product.js'
+import { collectionsMock, mainMock, productListMock } from '../src/mocks/product.js'
 
 const vite = await createServer({
   configFile: false,
@@ -17,6 +17,25 @@ const vite = await createServer({
 after(() => vite.close())
 
 const { ProductList } = await vite.ssrLoadModule('/src/pages/product/ProductList.jsx')
+
+test('일반 실행에서는 메인 상품 묶음을 실제 서버에서 읽는다', async (t) => {
+  const data = { collections: [], upcomingDepartures: [], notices: [] }
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ success: true, data }))
+
+  assert.deepEqual(await getMain(), data)
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [path] }) => path), ['/api/main'])
+})
+
+test('가짜 메인도 묶음별 전체 보기와 같은 상품을 같은 순서로 보여 준다', () => {
+  const now = new Date('2026-12-01T03:00:00Z')
+  const main = mainMock(now)
+  const products = productListMock({ collectionId: 1, size: 8 }, now).content
+
+  assert.deepEqual(main.collections, [{ id: 1, name: '추천 상품', products }])
+  assert.deepEqual(products.map(({ id }) => id), [3, 1, 7])
+  assert.ok(main.upcomingDepartures.length <= 8)
+  assert.ok(main.notices.length <= 5)
+})
 
 test('기획전 목록과 상품 목록을 실제 API 주소로 각각 요청한다', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ success: true, data: [] }))

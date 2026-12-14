@@ -838,7 +838,7 @@ const UPCOMING_DAYS = 30
 
 /**
  * GET /api/main — 메인 묶음(MainResponse). 규칙은 명세(docs/api/product.md 「C-01 메인」)와 같다.
- * - 대표 상품: 보이는 상품을 노출순서 → 최근 등록 순으로 8개까지
+ * - 상품 묶음: 공개 상품이 있는 묶음마다 상품 목록(C-02)의 첫 8개
  * - 곧 출발하는 여행: 상품마다 30일 안의 예약할 수 있는 가장 이른 출발건 하나, 출발일·시작 시각 순으로 8개까지
  * - 공지: 공지 목록(C-30)과 같은 데이터·같은 순서에서 앞 5개(mocks/content.js)
  */
@@ -846,7 +846,9 @@ export function mainMock(now = new Date()) {
   const lastDate = addDays(koreaToday(now), UPCOMING_DAYS)
   const visible = PRODUCTS.filter(isVisible).sort(byRecommendation)
 
-  const featuredProducts = visible.slice(0, 8).map((product) => toListItem(product, summarize(departuresOf(product, now))))
+  const collections = collectionsMock()
+    .map(({ id, name }) => ({ id, name, products: productListMock({ collectionId: id, size: 8 }, now).content }))
+    .filter(({ products }) => products.length > 0)
 
   const upcomingDepartures = visible
     .flatMap((product) => {
@@ -875,7 +877,7 @@ export function mainMock(now = new Date()) {
     .slice(0, 8)
 
   const notices = noticeListMock({ page: 0, size: 5 }).content
-  return { featuredProducts, upcomingDepartures, notices }
+  return { collections, upcomingDepartures, notices }
 }
 
 /** GET /api/categories — 보이는 카테고리 2단계 나무(CategoryResponse[]) */
@@ -1114,6 +1116,82 @@ function storeCategories() {
   }
 }
 
+/** 고칠 카테고리 하나를 찾는다. 없으면 서버처럼 404. */
+function findCategory(id) {
+  const category = CATEGORIES.find((c) => c.id === Number(id))
+  if (!category) throw new ApiError(404, 'CATEGORY_NOT_FOUND', '카테고리가 없습니다. 나무를 다시 불러와 주세요.')
+  return category
+}
+
+/** 카테고리 하나를 AdminCategory 모양으로(하위가 있으면 노출순서대로 함께). */
+function toAdminCategory(category) {
+  const children = CATEGORIES.filter((c) => c.parentId === category.id).sort(byDisplayOrder)
+  return {
+    id: category.id,
+    name: category.name,
+    visible: category.visible,
+    displayOrder: category.displayOrder,
+    children: children.map((child) => ({ ...toAdminCategory(child), children: [] })),
+  }
+}
+
+/** 그 단계(parentId 아래, null 이면 최상위)의 맨 뒤 노출순서. */
+function nextCategoryOrder(parentId) {
+  return Math.max(0, ...CATEGORIES.filter((c) => c.parentId === parentId).map((c) => c.displayOrder)) + 1
+}
+
+/**
+ * 등록·수정 요청을 서버(AdminCategoryService)처럼 검사한다. self 는 수정할 카테고리(등록이면 없음).
+ * parentId 칸이 빠지면 400(값이 null 인 것과 다르다 — 명세 「A-16 카테고리 수정」). 이름은 앞뒤 빈칸을 지운다.
+ */
+function checkCategoryRequest(request, self) {
+  if (!Object.hasOwn(request ?? {}, 'parentId')) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
+  const errors = []
+  const name = request.name?.trim() ?? ''
+  if (!name) errors.push({ field: 'name', reason: '이름을 입력해 주세요.' })
+  else if (request.name.length > 50) errors.push({ field: 'name', reason: '50자까지 입력할 수 있습니다.' })
+  const parentId = request.parentId ?? null
+  if (parentId !== null) {
+    const parent = CATEGORIES.find((c) => c.id === parentId)
+    if (self && parentId === self.id) {
+      errors.push({ field: 'parentId', reason: '자기 자신을 상위 카테고리로 둘 수 없습니다.' })
+    } else if (!parent) {
+      errors.push({ field: 'parentId', reason: '존재하지 않는 카테고리입니다.' })
+    } else if (parent.parentId !== null) {
+      errors.push({ field: 'parentId', reason: '하위 카테고리 아래에는 둘 수 없습니다(2단계까지).' })
+    } else if (self && CATEGORIES.some((c) => c.parentId === self.id)) {
+      errors.push({ field: 'parentId', reason: '하위 카테고리가 있는 카테고리는 다른 카테고리 아래로 옮길 수 없습니다(3단계가 됩니다).' })
+    }
+  }
+  if (typeof request.visible !== 'boolean') errors.push({ field: 'visible', reason: '노출 여부를 골라 주세요.' })
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+  return { name, parentId, visible: request.visible }
+}
+
+/** POST /api/admin/categories — 같은 단계의 맨 뒤에 새 카테고리를 붙인다. */
+export function createAdminCategoryMock(request) {
+  const { name, parentId, visible } = checkCategoryRequest(request)
+  // 홈 화면 예시에서 쓰는 27번까지는 새 번호로 발급하지 않는다.
+  const id = Math.max(27, ...CATEGORIES.map((c) => c.id)) + 1
+  const category = { id, parentId, name, displayOrder: nextCategoryOrder(parentId), visible }
+  CATEGORIES.push(category)
+  storeCategories()
+  return toAdminCategory(category)
+}
+
+/** PUT /api/admin/categories/{id} — 이름·상위·노출을 바꾼다. 상위를 바꾸면 새 단계의 맨 뒤로 간다. */
+export function updateAdminCategoryMock(id, request) {
+  const category = findCategory(id)
+  const { name, parentId, visible } = checkCategoryRequest(request, category)
+  if (category.parentId !== parentId) {
+    category.displayOrder = nextCategoryOrder(parentId)
+    category.parentId = parentId
+  }
+  Object.assign(category, { name, visible })
+  storeCategories()
+  return toAdminCategory(category)
+}
+
 /** PATCH /api/admin/categories/order — 한 단계의 번호를 모두 받아 노출순서를 1부터 다시 매기고 전체 나무를 돌려준다. */
 export function reorderAdminCategoriesMock(request) {
   const parentId = request?.parentId ?? null
@@ -1130,6 +1208,20 @@ export function reorderAdminCategoriesMock(request) {
   })
   storeCategories()
   return adminCategoriesMock()
+}
+
+/** DELETE /api/admin/categories/{id} — 하위도 상품도 없는 카테고리만 지운다(상품은 판매상태·노출과 상관없이 센다). */
+export function deleteAdminCategoryMock(id) {
+  const category = findCategory(id)
+  if (CATEGORIES.some((c) => c.parentId === category.id)) {
+    throw new ApiError(409, 'CATEGORY_IN_USE', '하위 카테고리가 있어 지울 수 없습니다. 하위를 먼저 옮기거나 지우고, 감추려면 숨기기를 쓰세요.')
+  }
+  if (PRODUCTS.some((product) => product.categoryId === category.id)) {
+    throw new ApiError(409, 'CATEGORY_IN_USE', '이 카테고리에 상품이 있어 지울 수 없습니다. 감추려면 숨기기를 쓰세요.')
+  }
+  CATEGORIES.splice(CATEGORIES.indexOf(category), 1)
+  storeCategories()
+  return null
 }
 
 const BASIC_FIELDS = [
@@ -1451,4 +1543,57 @@ export function adminDepartureReservationsMock(id, { page = 0, size = 20 } = {})
     return row
   })
   return toPage(rows, Number(page), Number(size))
+}
+
+// ── 관리자 출발일 일괄 등록 (A-22) ─────────────────────────────────
+
+/** 요청 키 → { fingerprint, ids }. 같은 키의 재시도는 처음 id 를, 내용이 다르면 409 */
+const BULK_REQUESTS = new Map()
+
+/** POST /api/admin/departures/bulk — 줄을 모두 검사한 뒤 한꺼번에 만든다(하나라도 틀리면 아무것도 안 만든다) */
+export function createAdminDeparturesBulkMock({ requestId, productId, openNow, departures }) {
+  // shortcut: 지문은 JSON 문자열 비교 — 서버는 정리한 요청의 SHA-256. 칸 순서가 같은 화면에서만 맞다
+  const fingerprint = JSON.stringify({ productId, openNow: Boolean(openNow), departures })
+  const done = BULK_REQUESTS.get(requestId)
+  if (done) {
+    if (done.fingerprint !== fingerprint) {
+      throw new ApiError(409, 'DEPARTURE_BULK_REQUEST_MISMATCH', '같은 요청 키로 처음과 다른 내용을 보냈습니다.')
+    }
+    return { ids: done.ids }
+  }
+  if (!departures?.length || departures.length > 366) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [{ field: 'departures', reason: '1줄부터 366줄까지 등록할 수 있습니다.' }])
+  }
+  if (!PRODUCTS.some((p) => p.id === Number(productId))) throw productNotFound()
+  // 서버(AdminDepartureSaveRequest·AdminDepartureService.validate)와 같은 검사 — 하나라도 틀리면 아무것도 만들지 않는다
+  const today = koreaToday()
+  const wholeWon = (n) => Number.isInteger(n) && n >= 0
+  const errors = departures.flatMap((d, i) => {
+    const row = []
+    const at = (field, reason) => row.push({ field: `departures[${i}].${field}`, reason })
+    if (d.returnDate < d.departureDate) at('returnDate', '귀국일은 출발일과 같거나 뒤여야 합니다.')
+    if (d.departureDate < today) at('departureDate', '지난 날짜에는 출발건을 만들 수 없습니다.')
+    if (!Number.isInteger(d.minPax) || d.minPax < 1) at('minPax', '1 이상의 정수로 입력해 주세요.')
+    if (d.maxPax != null && (!Number.isInteger(d.maxPax) || d.maxPax < 1)) at('maxPax', '1 이상의 정수로 입력해 주세요.')
+    else if (d.maxPax != null && d.maxPax < d.minPax) at('maxPax', '최대 인원은 최소 인원보다 작을 수 없습니다.')
+    if (d.bookingDeadline != null && new Date(d.bookingDeadline) >= new Date(`${d.departureDate}T00:00:00+09:00`)) {
+      at('bookingDeadline', '예약 마감은 출발일 0시보다 앞이어야 합니다.')
+    }
+    if (!d.prices.some((p) => p.ageType === 'ADULT')) at('prices', '성인 가격을 꼭 하나 넣어 주세요.')
+    d.prices.forEach((p, k) => {
+      if (!wholeWon(p.price)) at(`prices[${k}].price`, '0 이상의 원 단위 정수로 입력해 주세요.')
+      if (p.listPrice != null && (!wholeWon(p.listPrice) || p.listPrice <= p.price)) {
+        at(`prices[${k}].listPrice`, '정가는 판매가보다 커야 합니다. 할인이 없으면 비워 주세요.')
+      }
+    })
+    return row
+  })
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+  const ids = departures.map((d) => {
+    const { id } = saveAdminDepartureMock(null, { ...d, productId })
+    if (openNow) ADMIN_DEPARTURES.get(id).status = 'OPEN'
+    return id
+  })
+  BULK_REQUESTS.set(requestId, { fingerprint, ids })
+  return { ids }
 }

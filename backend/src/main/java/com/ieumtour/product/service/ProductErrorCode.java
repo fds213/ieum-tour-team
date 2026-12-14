@@ -11,6 +11,12 @@ public enum ProductErrorCode implements ErrorCode {
     /** 이미 사용 중인 상품코드. */
     PRODUCT_CODE_DUPLICATE(HttpStatus.CONFLICT, "이미 등록된 상품코드입니다."),
 
+    /** 버려졌거나 없는 상품 임시저장. */
+    PRODUCT_DRAFT_NOT_FOUND(HttpStatus.NOT_FOUND, "상품 임시저장이 없습니다. 목록을 다시 불러와 주세요."),
+
+    /** 이미 상품이 연결된 임시저장은 쓰기를 할 수 없다. */
+    PRODUCT_DRAFT_REGISTERED(HttpStatus.CONFLICT, "이미 상품을 등록한 임시저장입니다."),
+
     /** 현재 판매상태에서 요청한 기본정보 수정을 저장할 수 없다. */
     PRODUCT_INVALID_STATUS(HttpStatus.CONFLICT, "현재 판매상태에서 요청한 수정을 저장할 수 없습니다."),
 
@@ -36,7 +42,11 @@ public enum ProductErrorCode implements ErrorCode {
     DEPARTURE_NOT_EDITABLE(HttpStatus.CONFLICT, "행사취소했거나 출발일이 지난 출발건은 고칠 수 없습니다."),
 
     /** 정원을 줄였는데 이미 받은 예약 인원보다 작다 */
-    DEPARTURE_MAX_PAX_TOO_SMALL(HttpStatus.CONFLICT, "최대 인원을 지금 예약 인원보다 적게 줄일 수 없습니다.");
+    DEPARTURE_MAX_PAX_TOO_SMALL(HttpStatus.CONFLICT, "최대 인원을 지금 예약 인원보다 적게 줄일 수 없습니다."),
+
+    /** 같은 일괄 등록 요청 키로 처음과 다른 내용을 보냈다(A-22). 처음 제출이 이미 저장됐을 수 있다. */
+    DEPARTURE_BULK_REQUEST_MISMATCH(HttpStatus.CONFLICT,
+            "처음 등록이 이미 저장됐을 수 있습니다. 출발일 목록에서 먼저 확인한 뒤 미리 보기를 다시 만들어 주세요.");
 
     private final HttpStatus status;
     private final String message;

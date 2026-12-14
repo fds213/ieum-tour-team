@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_CLASS;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_CLASS;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,6 +48,33 @@ class AdminPaymentApiTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired JdbcTemplate jdbc;
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("입금을 등록하고 정정하면 같은 예약 상세의 합계와 결제 이력에 반영된다")
+    void showsRegistrationAndVoidInReservationDetail() throws Exception {
+        UUID key = UUID.randomUUID();
+        send(register(key, "30000", PAID_AT)).andExpect(status().isOk());
+        long id = paymentId(key);
+
+        mockMvc.perform(get("/api/admin/reservations/{id}", RESERVATION_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentStatus").value("DEPOSIT_PAID"))
+                .andExpect(jsonPath("$.data.paidAmount").value(30000))
+                .andExpect(jsonPath("$.data.payments[0].id").value(id));
+
+        send(voidRequest(id)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/reservations/{id}", RESERVATION_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentStatus").value("UNPAID"))
+                .andExpect(jsonPath("$.data.paidAmount").value(0))
+                .andExpect(jsonPath("$.data.balanceAmount").value(1028000))
+                .andExpect(jsonPath("$.data.payments[0].id").value(id))
+                .andExpect(jsonPath("$.data.payments[0].voidedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.statusHistory[0].fromValue").value("DEPOSIT_PAID"))
+                .andExpect(jsonPath("$.data.statusHistory[0].toValue").value("UNPAID"))
+                .andExpect(jsonPath("$.data.statusHistory[0].changedByName").value("시험 관리자"));
+    }
 
     @Test
     @WithLoginAdmin

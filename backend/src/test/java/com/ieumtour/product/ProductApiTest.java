@@ -57,6 +57,121 @@ class ProductApiTest {
     }
 
     @Test
+    @Transactional
+    @DisplayName("로그인 없이 메인을 열고 표시할 내용이 없으면 세 목록을 모두 비워 보낸다")
+    void mainEmpty() throws Exception {
+        jdbc.update("update travel_product set visible = false");
+
+        getOk("/api/main")
+                .andExpect(jsonPath("$.data.collections", empty()))
+                .andExpect(jsonPath("$.data.upcomingDepartures", empty()))
+                .andExpect(jsonPath("$.data.notices", empty()));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("메인은 공개 상품이 있는 노출 묶음만 순서와 번호로 정렬하고, 같은 상품도 여러 묶음에 표시한다")
+    void mainCollections() throws Exception {
+        collectionFixtures();
+        jdbc.update("insert into product_collection (id, name, display_order) values (806, '여름', 1), (805, '봄', 1)");
+        jdbc.update("insert into product_collection_item (collection_id, product_id, display_order) values (806, 101, 1), (805, 101, 1)");
+
+        getOk("/api/main")
+                .andExpect(jsonPath("$.data.collections[*].id", contains(805, 806, 802)))
+                .andExpect(jsonPath("$.data.collections[*].name", contains("봄", "여름", "지역 추천")))
+                .andExpect(jsonPath("$.data.collections[2].products[*].id", contains(106, 101, 102)))
+                .andExpect(jsonPath("$.data.collections[2].products[1].thumbnailUrl").value("https://cdn.test/101/t1.jpg"))
+                .andExpect(jsonPath("$.data.collections[2].products[1].minPrice").value(450000))
+                .andExpect(jsonPath("$.data.collections[2].products[1].nextDepartureDate").value("2026-12-02"))
+                .andExpect(jsonPath("$.data.collections[2].products[1].guaranteed").value(true));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("묶음 맨 앞의 숨김·준비중 상품을 거른 뒤 연결 순서대로 여덟 개까지 담는다")
+    void mainCollectionLimit() throws Exception {
+        collectionFixtures();
+        addMainProducts();
+        jdbc.update("""
+                insert into product_collection_item (collection_id, product_id, display_order)
+                select 802, id, id from travel_product where id >= 201
+                """);
+
+        getOk("/api/main")
+                .andExpect(jsonPath("$.data.collections[0].products[*].id", contains(106, 101, 102, 201, 202, 203, 204, 205)))
+                .andExpect(jsonPath("$.data.collections[0].products[3].minPrice").value(nullValue()));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("예약 가능한 오늘부터 30일 뒤까지 상품별 첫 출발만 담고, 정원이 없으면 남은 자리도 없다")
+    void mainUpcomingDates() throws Exception {
+        jdbc.update("""
+                insert into travel_departure (id, product_id, departure_date, return_date, min_pax, max_pax, booking_deadline, status)
+                values (1031, 103, '2026-12-01', '2026-12-02', 1, null, '2026-12-01 13:00+09', 'GUARANTEED'),
+                       (1062, 106, '2026-12-31', '2027-01-04', 1, 12, null, 'OPEN')
+                """);
+        jdbc.update("insert into departure_price (departure_id, age_type, price) values (1031, 'ADULT', 7000), (1062, 'ADULT', 50000)");
+
+        getOk("/api/main")
+                .andExpect(jsonPath("$.data.upcomingDepartures[*].departureId", contains(1031, 1019, 1021, 1062)))
+                .andExpect(jsonPath("$.data.upcomingDepartures[0].remainingPax").value(nullValue()))
+                .andExpect(jsonPath("$.data.upcomingDepartures[0].status").value("GUARANTEED"))
+                .andExpect(jsonPath("$.data.upcomingDepartures[1].remainingPax").value(20))
+                .andExpect(jsonPath("$.data.upcomingDepartures[1].thumbnailUrl").value("https://cdn.test/101/t1.jpg"))
+                .andExpect(jsonPath("$.data.upcomingDepartures[1].adultPrice").value(600000))
+                .andExpect(jsonPath("$.data.upcomingDepartures[2].startTime").value("10:00"));
+
+        jdbc.update("update travel_departure set departure_date = '2027-01-01' where id = 1062");
+        jdbc.update("update travel_departure set reserved_pax = max_pax where id = 1019");
+        getOk("/api/main")
+                .andExpect(jsonPath("$.data.upcomingDepartures[*].departureId", contains(1031, 1011, 1021)));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("같은 상품의 여러 출발건을 하나로 고른 뒤 출발일과 시작 시각 순으로 여덟 건을 보낸다")
+    void mainUpcomingLimit() throws Exception {
+        addMainProducts();
+        jdbc.update("""
+                insert into travel_departure (id, product_id, departure_date, return_date, start_time, min_pax, status)
+                select id, id, '2026-12-20', '2026-12-20', time '15:00' - (id - 201) * interval '1 hour', 1, 'OPEN'
+                from travel_product where id >= 201
+                """);
+        jdbc.update("insert into departure_price (departure_id, age_type, price) select id, 'ADULT', 1000 from travel_departure where id between 201 and 208");
+
+        getOk("/api/main")
+                .andExpect(jsonPath("$.data.upcomingDepartures[*].productId", contains(101, 208, 207, 206, 205, 204, 203, 202)));
+    }
+
+    /** 묶음과 출발건의 개수 제한을 확인할 공개 상품 여덟 개를 넣는다. */
+    private void addMainProducts() {
+        jdbc.update("""
+                insert into travel_product (id, product_code, category_id, name, product_type, region_type,
+                                            nights, days, default_min_pax, deposit_type, deposit_amount, balance_due_days, status)
+                select n, 'MAIN-' || n, 11, '당일 여행 ' || n, 'PACKAGE', 'DOMESTIC', 0, 1, 1, 'FIXED', 0, 0, 'ON_SALE'
+                from generate_series(201, 208) n
+                """);
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("메인 공지는 숨긴 글을 제외하고 고정 글부터 등록이 늦은 순으로 다섯 개까지 보낸다")
+    void mainNotices() throws Exception {
+        jdbc.update("""
+                insert into notice (id, title, content_html, pinned, visible, created_at)
+                select n, '공지 ' || n, '본문', n in (1, 7), n <> 7, date '2026-11-01' + n
+                from generate_series(1, 7) n
+                """);
+
+        getOk("/api/main")
+                .andExpect(jsonPath("$.data.notices[*].id", contains(1, 6, 5, 4, 3)))
+                .andExpect(jsonPath("$.data.notices[0].pinned").value(true))
+                .andExpect(jsonPath("$.data.notices[0].title").value("공지 1"))
+                .andExpect(jsonPath("$.data.notices[0].contentHtml").doesNotExist());
+    }
+
+    @Test
     @DisplayName("보이는 카테고리만 2단계 나무로, 노출순서대로. 숨긴 상위의 하위도 빠진다")
     void visibleTree() throws Exception {
         getOk("/api/categories")

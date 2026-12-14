@@ -44,10 +44,7 @@ export class ApiError extends Error {
  * 서로의 데이터를 쓰는 묶음은 담당자끼리 시점을 맞춰 함께 전환한다.
  * 가짜 데이터(src/mocks/)는 지우지 않는다 — 서버 없이 화면을 볼 때(npm run dev:mock) 쓴다.
  */
-const MOCK_API_GROUPS = [
-  // 상품(docs/api/product.md) — 상품의 다른 API는 서버에 있고 이것만 없다
-  'main', // GET /api/main — 메인(C-01) 묶음
-]
+const MOCK_API_GROUPS = []
 
 /**
  * 이 API 묶음을 가짜 데이터로 돌릴지. group 은 묶음 이름이다(위 MOCK_API_GROUPS 의 설명).
@@ -145,10 +142,23 @@ export function isAdminAuthError(error) {
  * 돌아와도 알리지 않는다 — 다시 로그인한 뒤 옛 요청의 401 로 로그인 화면에 또 쫓겨나지 않게.
  */
 let adminSession = 0
+/** 관리자 세션이 바뀌면 지울 sessionStorage 값의 이름 앞부분. 결과를 모르는 입금 요청(A-32)을 여기에 보관한다 */
+export const ADMIN_SESSION_PREFIX = 'ieum-admin-session:'
 
-/** 로그인 차례를 넘긴다. 이 앞에 보낸 관리자 API 의 401·403 은 화면을 옮기지 않는다 */
+/**
+ * 로그인 차례를 넘긴다. 이 앞에 보낸 관리자 API 의 401·403 은 화면을 옮기지 않는다.
+ * 앞 관리자가 이 탭에 남긴 임시 값(ADMIN_SESSION_PREFIX 로 시작하는 것)도 지운다.
+ */
 export function startNewAdminSession() {
   adminSession += 1
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i)
+      if (key?.startsWith(ADMIN_SESSION_PREFIX)) sessionStorage.removeItem(key)
+    }
+  } catch {
+    // 탭 저장소를 쓸 수 없어도 로그인은 계속한다.
+  }
 }
 
 /** 관리자 API가 위 오류를 돌려줄 때 부를 함수들. 관리자 틀(src/layouts/adminAuth.js)이 화면을 옮기려고 등록한다 */
