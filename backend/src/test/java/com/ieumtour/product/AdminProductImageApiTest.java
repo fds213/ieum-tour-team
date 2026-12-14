@@ -16,15 +16,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ieumtour.product.service.AdminProductImageService;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import javax.imageio.ImageIO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -51,6 +47,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @WithLoginAdmin
 class AdminProductImageApiTest {
     private static final String URL = "/api/admin/products/201/images";
+    // 가로세로 한 점짜리 PNG. MockMultipartFile은 읽을 때마다 새 스트림을 준다.
+    private final MockMultipartFile png = new MockMultipartFile("file", "test.png", "image/png",
+            java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4XmNgYGAAAAAEAAEP0q3kAAAAAElFTkSuQmCC"));
     @TempDir static Path dir;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
@@ -61,13 +60,6 @@ class AdminProductImageApiTest {
     @DynamicPropertySource
     static void storage(DynamicPropertyRegistry registry) {
         registry.add("ieum.file-storage.dir", dir::toString);
-    }
-
-    /** 시험할 때마다 가로세로 한 점짜리 PNG를 만든다. */
-    private MockMultipartFile png() throws IOException {
-        var bytes = new ByteArrayOutputStream();
-        ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", bytes);
-        return new MockMultipartFile("file", "test.png", "image/png", bytes.toByteArray());
     }
 
     /** 파일을 관리자 API로 보낸다. */
@@ -86,13 +78,13 @@ class AdminProductImageApiTest {
     @Test
     @DisplayName("첫 장은 대표다. 대표를 지워도 다른 사진은 그대로이고, 커밋 뒤에만 파일이 사라진다")
     void deleteAfterCommit() throws Exception {
-        upload(png()).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].imageType").value("THUMBNAIL"));
+        upload(png).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].imageType").value("THUMBNAIL"));
         var cover = service.list(201).getFirst();
         assertThat(cover.fileUrl()).matches("/files/[a-f0-9-]{36}\\.png");
         Path file = dir.resolve(cover.fileUrl().substring(7));
-        assertThat(file).hasBinaryContent(png().getBytes());
+        assertThat(file).hasBinaryContent(png.getBytes());
         assertThat(db.queryForObject("select updated_by from travel_product where id=201", Long.class)).isEqualTo(9001);
-        upload(png()).andExpect(status().isOk());
+        upload(png).andExpect(status().isOk());
         mvc.perform(withCsrf(mvc, delete("/api/admin/products/202/images/{id}", cover.id())))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("PRODUCT_IMAGE_NOT_FOUND"));
         tx.executeWithoutResult(status -> {
@@ -111,7 +103,7 @@ class AdminProductImageApiTest {
     void failedInsert() throws Exception {
         db.update("insert into product_image(id,product_id,image_type,file_url) values (1,201,'GALLERY','/sample')");
         String[] before = dir.toFile().list();
-        assertThatThrownBy(() -> service.upload(201, List.of(png()), 9001))
+        assertThatThrownBy(() -> service.upload(201, List.of(png), 9001))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(dir.toFile().list()).containsExactlyInAnyOrder(before);
     }
@@ -120,23 +112,23 @@ class AdminProductImageApiTest {
     @DisplayName("SVG와 확장자를 바꾼 PNG는 400, 10MB 초과는 413, 한 요청에 두 장은 400")
     void invalidFiles() throws Exception {
         for (var file : List.of(new MockMultipartFile("file", "a.svg", "image/svg+xml", "<svg/>".getBytes()),
-                new MockMultipartFile("file", "a.jpg", "image/jpeg", png().getBytes()))) {
+                new MockMultipartFile("file", "a.jpg", "image/jpeg", png.getBytes()))) {
             upload(file).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_IMAGE"));
         }
         upload(new MockMultipartFile("file", "a.png", "image/png", new byte[10 * 1024 * 1024 + 1]))
                 .andExpect(status().is(413)).andExpect(jsonPath("$.error.code").value("FILE_TOO_LARGE"));
-        upload(png(), png()).andExpect(status().isBadRequest());
+        upload(png, png).andExpect(status().isBadRequest());
     }
 
     @Test
     @DisplayName("두 스레드가 동시에 올린 상세 사진의 순서가 겹치지 않는다")
     void concurrentUploads() throws Exception {
-        upload(png()).andExpect(status().isOk());
+        upload(png).andExpect(status().isOk());
         var start = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {
             java.util.concurrent.Callable<Integer> add = () -> {
                 start.await(5, TimeUnit.SECONDS);
-                return service.upload(201, List.of(png()), 9001).size();
+                return service.upload(201, List.of(png), 9001).size();
             };
             var a = pool.submit(add);
             var b = pool.submit(add);
@@ -170,9 +162,17 @@ class AdminProductImageApiTest {
     void archived() throws Exception {
         db.update("update travel_product set status='ARCHIVED' where id=201");
         mvc.perform(get(URL)).andExpect(status().isOk());
-        upload(png()).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("PRODUCT_INVALID_STATUS"));
+        upload(png).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("PRODUCT_INVALID_STATUS"));
         save("[]").andExpect(status().isConflict());
         mvc.perform(withCsrf(mvc, delete(URL + "/1"))).andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("로그인한 관리자도 CSRF 토큰이 없으면 사진 올리기·배치 저장·지우기가 모두 403이다")
+    void csrfRequired() throws Exception {
+        mvc.perform(multipart(URL).file(png)).andExpect(status().isForbidden());
+        mvc.perform(put(URL).contentType("application/json").content("[]")).andExpect(status().isForbidden());
+        mvc.perform(delete(URL + "/1")).andExpect(status().isForbidden());
     }
 
     @Test
@@ -180,7 +180,7 @@ class AdminProductImageApiTest {
     @DisplayName("관리자 권한이 없으면 네 요청 모두 403이다")
     void forbidden() throws Exception {
         mvc.perform(get(URL)).andExpect(status().isForbidden());
-        upload(png()).andExpect(status().isForbidden());
+        upload(png).andExpect(status().isForbidden());
         save("[]").andExpect(status().isForbidden());
         mvc.perform(withCsrf(mvc, delete(URL + "/1"))).andExpect(status().isForbidden());
     }
