@@ -94,10 +94,16 @@ public class ReservationService {
         reservation.changeStatus(target, adminId);
         repository.saveHistory(new ReservationStatusHistory(
                 reservation, previous, target, reason, adminId, Instant.now(clock)));
-        // 좌석을 잡는 인원은 성인+아동(+유아: 사이트 설정 infant_occupies_seat, ERD 5.2). 더 풀면 다른 예약 좌석까지 줄어든다.
-        int seats = reservation.getPaxAdult() + reservation.getPaxChild()
-                + (details.infantOccupiesSeat() ? reservation.getPaxInfant() : 0);
-        departureSeatService.releaseSeats(reservation.getDeparture().getId(), seats);
+        departureSeatService.releaseSeats(reservation.getDeparture().getId(), occupiedSeats(
+                reservation.getPaxAdult(), reservation.getPaxChild(), reservation.getPaxInfant()));
+    }
+
+    /**
+     * 좌석을 잡는 인원은 성인+아동(+유아: 사이트 설정 infant_occupies_seat, ERD 5.2). 신청(C-10)이 잡을 때와
+     * 환불·취소가 풀 때 같은 값을 써야 한다. 다르면 좌석이 남거나 다른 예약 좌석까지 줄어든다.
+     */
+    public int occupiedSeats(int adult, int child, int infant) {
+        return adult + child + (details.infantOccupiesSeat() ? infant : 0);
     }
 
     /**
