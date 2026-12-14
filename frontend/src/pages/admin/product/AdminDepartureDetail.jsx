@@ -91,6 +91,19 @@ function AdminDepartureDetail() {
     }
   }
 
+  // 없는 출발건(404)은 다시 시도해도 같으니 목록(A-20)으로 돌려보낸다(명세 오류 표)
+  if (head.key === headKey && head.error?.status === 404) {
+    return (
+      <div>
+        <ErrorMessage error={head.error} />
+        <p className={styles.goBack}>
+          <Link to="/admin/departures" className={listStyles.secondary}>
+            출발일 목록으로
+          </Link>
+        </p>
+      </div>
+    )
+  }
   if (head.key === headKey && head.error) return <ErrorMessage error={head.error} onRetry={() => setReload((n) => n + 1)} />
   if (head.key !== headKey && !head.departure) return <Loading />
 
@@ -105,7 +118,7 @@ function AdminDepartureDetail() {
 
   return (
     <div>
-      <div className={listStyles.header}>
+      <div className={`${listStyles.header} ${styles.noPrint}`}>
         <div>
           <p className={listStyles.sub}>
             <Link to={listLink}>출발일</Link> › 상세
@@ -131,9 +144,13 @@ function AdminDepartureDetail() {
         </div>
       </div>
 
-      {message && <Notice>{message}</Notice>}
+      {message && (
+        <div className={styles.noPrint}>
+          <Notice>{message}</Notice>
+        </div>
+      )}
 
-      <section className={styles.summary} aria-label="요약">
+      <section className={`${styles.summary} ${styles.noPrint}`} aria-label="요약">
         <span className={styles.badge}>{ADMIN_DEPARTURE_STATUS_LABEL[d.status]}</span>
         <span className="num">
           {formatDate(d.departureDate)} – {formatDate(d.returnDate)}
@@ -150,7 +167,7 @@ function AdminDepartureDetail() {
         </span>
       </section>
 
-      <section className={styles.section}>
+      <section className={`${styles.section} ${styles.noPrint}`}>
         <h2>
           예약 ({reservations ? reservations.page.totalElements : '…'}건 · 활성 {summary.reservationCount}건 {summary.travelerCount}명)
         </h2>

@@ -41,6 +41,12 @@
 .section {
   margin-bottom: 1.5rem;
 }
+/* 없는 출발건(404)에서 목록으로 가는 단추 */
+.goBack {
+  display: flex;
+  justify-content: center;
+  margin-top: 1rem;
+}
 .section h2 {
   margin-bottom: 0.75rem;
   font-size: 1rem;
@@ -49,8 +55,13 @@
 
 /* 명단 인쇄: 여행자 명단만 보인다(ui/admin.md A-23) — 관리자 틀·요약·예약 목록은 숨긴다 */
 @media print {
-  :global(body *) {
+  /* 빌드하면 CSS가 한 파일로 합쳐지므로 명단이 있는 화면에서만 숨긴다. :where 로 우선순위를 낮춰 명단이 다시 보이게 한다 */
+  :global(body):where(:has(.printArea)) * {
     visibility: hidden;
+  }
+  /* 숨긴 칸이 자리를 차지하면 뒤에 빈 종이가 나온다 */
+  .noPrint {
+    display: none;
   }
   .printArea,
   .printArea * {
