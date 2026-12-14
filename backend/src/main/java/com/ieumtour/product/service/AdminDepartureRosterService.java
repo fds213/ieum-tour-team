@@ -1,0 +1,69 @@
+package com.ieumtour.product.service;
+
+import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.common.util.KoreaTime;
+import com.ieumtour.product.dto.AdminDepartureReservationItem;
+import com.ieumtour.product.dto.AdminDepartureRoster;
+import com.ieumtour.product.dto.AdminDepartureRosterTraveler;
+import com.ieumtour.product.dto.DepartureReservationTotals;
+import com.ieumtour.product.repository.DepartureRepository;
+import com.ieumtour.product.repository.DepartureRosterRepository;
+import com.ieumtour.reservation.entity.ReservationStatus;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 출발건 상세·명단(A-23)의 읽기 전용 조회. 예약 쪽 표를 읽기만 하고 예약 Service는 부르지 않는다.
+ * 명세: docs/api/product.md 「A-23 출발건 명단·합계」·「A-23 출발건 예약 목록」.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class AdminDepartureRosterService {
+
+    /** 명단·합계에서 빼는 예약상태(user-flow.md 4.1). */
+    static final Set<ReservationStatus> INACTIVE = EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.REJECTED);
+
+    private final DepartureRepository departureRepository;
+    private final DepartureRosterRepository rosterRepository;
+
+    /** 활성 예약의 여행자 전체와 출발건 전체의 활성 예약 합계. */
+    public AdminDepartureRoster getRoster(long departureId) {
+        requireDeparture(departureId);
+        List<AdminDepartureRosterTraveler> travelers = rosterRepository.findTravelers(departureId, INACTIVE);
+        DepartureReservationTotals totals = rosterRepository.sumActive(departureId, INACTIVE);
+        // shortcut: 입금 합계는 payment 엔티티(#316)가 main에 들어오면 더한다. 그 전까지 0, #316 병합 뒤 이 PR에서 채운다
+        AdminDepartureRoster.Summary summary = new AdminDepartureRoster.Summary(
+                totals.reservationCount(), travelers.size(), totals.totalAmount(), 0, 0);
+        return new AdminDepartureRoster(departureId, travelers, summary);
+    }
+
+    /** 이 출발건의 예약(취소·거절 포함)을 신청 시각 → 번호 순으로 한 쪽. */
+    public Page<AdminDepartureReservationItem> getReservations(long departureId, int page, int size) {
+        requireDeparture(departureId);
+        // shortcut: 예약별 입금 합계도 #316 병합 뒤 채운다(getRoster와 같음)
+        return rosterRepository.findReservations(departureId, PageRequest.of(page, size)).map(r ->
+                new AdminDepartureReservationItem(
+                        r.getId(), r.getReservationNo(), KoreaTime.toApi(r.getRequestedAt()), r.getBookerName(),
+                        maskPhone(r.getBookerPhone()), r.getPaxAdult(), r.getPaxChild(), r.getPaxInfant(),
+                        r.getStatus(), r.getPaymentStatus(), r.getTotalAmount(), 0, 0));
+    }
+
+    /** 출발건이 없으면 404 DEPARTURE_NOT_FOUND. */
+    private void requireDeparture(long departureId) {
+        if (!departureRepository.existsById(departureId)) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
+        }
+    }
+
+    /** A-30과 같은 모양으로 앞 3자리와 뒤 4자리만 보인다(예약 쪽 maskPhone은 private이라 같은 규칙을 둔다). */
+    private static String maskPhone(String phone) {
+        return phone.substring(0, 3) + "-****-" + phone.substring(phone.length() - 4);
+    }
+}
