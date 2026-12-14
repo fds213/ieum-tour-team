@@ -73,7 +73,10 @@ public class AdminRefundService {
         if (refundAmount > 0) {
             refund = refunds.save(new Refund(reservationId, request.reasonType(), paidTotal, cancelFee, adminId));
         }
-        PaymentStatus paymentStatus = reservationService.refreshPaymentStatus(reservationId, adminId, request.reason());
+        // 환불 행이 없으면(전액 수수료) 결제상태는 그대로다 — 다시 계산하지 않는다
+        PaymentStatus paymentStatus = refund == null
+                ? reservation.getPaymentStatus()
+                : reservationService.refreshPaymentStatus(reservationId, adminId, request.reason());
         return new AdminRefundCreateResult(refund == null ? null : refund.getId(),
                 refund == null ? null : refund.getStatus(), reservationId, reservation.getStatus(),
                 paymentStatus, refundAmount);
@@ -94,7 +97,7 @@ public class AdminRefundService {
         if (refund.getStatus() != RefundStatus.PENDING) {
             throw new BusinessException(REFUND_INVALID_STATUS);
         }
-        refund.complete(request.refundBank(), maskAccount(request.refundAccount()), maskHolder(request.refundHolder()),
+        refund.complete(maskFirst(request.refundBank()), maskAccount(request.refundAccount()), maskFirst(request.refundHolder()),
                 adminId, clock.instant().truncatedTo(ChronoUnit.MICROS));
         PaymentStatus paymentStatus = reservationService.refreshPaymentStatus(reservationId, adminId, null);
         return new AdminRefundCompleteResult(refund.getId(), refund.getStatus(),
@@ -123,8 +126,8 @@ public class AdminRefundService {
         return "*".repeat(account.length() - 4) + account.substring(account.length() - 4);
     }
 
-    // 예금주는 첫 글자만 남기고, 한 글자면 모두 가린다.
-    private static String maskHolder(String holder) {
-        return holder.length() == 1 ? "*" : holder.charAt(0) + "*".repeat(holder.length() - 1);
+    // 은행명·예금주는 첫 글자만 남기고, 한 글자면 모두 가린다. 명세는 세 칸 모두 가린 값만 저장하라고 한다(erd.md 5.4). [미확정] 남길 글자 수
+    private static String maskFirst(String text) {
+        return text.length() == 1 ? "*" : text.charAt(0) + "*".repeat(text.length() - 1);
     }
 }

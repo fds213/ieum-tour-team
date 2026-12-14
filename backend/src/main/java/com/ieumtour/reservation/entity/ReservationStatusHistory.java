@@ -43,9 +43,6 @@ public class ReservationStatusHistory {
     @Column(name = "changed_by_id")
     private Long changedById;
 
-    @Column(name = "reason")
-    private String reason;
-
     /** 관리자가 예약상태를 바꾼 이력. 사유는 고객에게 보이는 취소 사유와 구분해 여기에만 남긴다. */
     public ReservationStatusHistory(Reservation reservation, ReservationStatus previous, ReservationStatus next,
                                     String reason, long adminId, Instant now) {

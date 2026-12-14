@@ -113,6 +113,36 @@ class AdminRefundApiTest {
 
     @Test
     @WithLoginAdmin
+    @DisplayName("유아가 좌석을 잡지 않는 설정이면 성인·아동만 풀고 같은 출발건 다른 예약의 좌석은 그대로 둔다")
+    void infantNotOccupyingSeatReleasesOnlyAdultsAndChildren() throws Exception {
+        jdbc.update("update travel_departure set reserved_pax = 7 where id = 1011"); // 이 예약 2 + 다른 예약 5
+        jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', 'false')");
+        try {
+            pay(REQUESTED_ID, "EXTRA", 5_000); // 7101: 성인 2·유아 1
+
+            send(create(REQUESTED_ID, "REQUESTED", "REJECTED", "ETC", 5_000, 0)).andExpect(status().isOk());
+
+            assertThat(reservedPax(1011)).isEqualTo(5);
+        } finally {
+            jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
+        }
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("CSRF 토큰 없이 환불 API를 부르면 403이고 아무것도 바뀌지 않는다")
+    void missingCsrfIsRejected() throws Exception {
+        pay(CONFIRMED_ID, "DEPOSIT", 35_000);
+
+        mockMvc.perform(create(CONFIRMED_ID, "CONFIRMED", "CANCELLED", "CUSTOMER", 35_000, 0))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(complete(1, "PENDING", "DONE", "예시은행", "123456", "홍길동"))
+                .andExpect(status().isForbidden());
+        assertNothingChanged(CONFIRMED_ID, "CONFIRMED", "DEPOSIT_PAID", 1051, 1);
+    }
+
+    @Test
+    @WithLoginAdmin
     @DisplayName("추가요금만 받은 입금대기 예약을 거절해도 받은 돈 전액이 환불대기가 되고, 정정한 입금은 뺀다")
     void extraOnlyRejectRefundsEverythingExceptVoided() throws Exception {
         pay(REQUESTED_ID, "EXTRA", 5_000);
@@ -264,9 +294,12 @@ class AdminRefundApiTest {
         assertThat(jdbc.queryForMap("""
                 select status, refund_bank, refund_account, refund_holder, processed_by, updated_by
                 from refund where id = ?
-                """, refundId)).containsEntry("status", "DONE").containsEntry("refund_bank", "예시은행")
+                """, refundId)).containsEntry("status", "DONE").containsEntry("refund_bank", "예***")
                 .containsEntry("refund_account", "********9012").containsEntry("refund_holder", "홍**")
                 .containsEntry("processed_by", 9001L).containsEntry("updated_by", 9001L);
+        // 은행명·계좌번호·예금주 원문은 어느 칸에도 남지 않는다
+        assertThat(jdbc.queryForObject("select refund::text from refund where id = ?", String.class, refundId))
+                .doesNotContain("예시은행", "123456789012", "홍길동");
         assertThat(reservationRow(CONFIRMED_ID)).containsEntry("status", "CANCELLED")
                 .containsEntry("payment_status", "REFUNDED");
         assertThat(history(CONFIRMED_ID)).hasSize(3).last().isEqualTo("PAYMENT_STATUS:REFUND_PENDING:REFUNDED:9001:null");
