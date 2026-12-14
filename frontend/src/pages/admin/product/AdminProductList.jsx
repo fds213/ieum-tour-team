@@ -224,7 +224,7 @@ function AdminProductList() {
             모두 <strong className="num">{formatCount(result.page.totalElements)}</strong>개
           </p>
           <div className={styles.tableBox}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.products}`}>
               <thead>
                 <tr>
                   {sortHeader('displayOrder', '노출순서', styles.right)}

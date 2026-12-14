@@ -17,7 +17,7 @@ const DETAIL_FIELDS = [
 ]
 
 /** 상세내용 여섯 칸을 리치텍스트로 고쳐 한 번에 저장한다(기본정보는 따로 저장한다). */
-function AdminProductDetailForm({ productId, product, onBack, locked }) {
+function AdminProductDetailForm({ productId, product, onBack, locked, onStatusConflict }) {
   const [fieldErrors, setFieldErrors] = useState({})
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState(false)
@@ -37,6 +37,10 @@ function AdminProductDetailForm({ productId, product, onBack, locked }) {
       await updateAdminProductDetail(productId, request)
       setSaved(true)
     } catch (error) {
+      if (error.code === 'PRODUCT_INVALID_STATUS') {
+        await onStatusConflict()
+        return
+      }
       setFieldErrors(Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason])))
       setMessage(error.message)
     } finally {

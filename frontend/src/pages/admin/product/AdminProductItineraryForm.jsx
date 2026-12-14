@@ -26,7 +26,7 @@ function toDay(entry, key = ++lastKey) {
 }
 
 /** 일정을 읽어 일차 카드로 고치고, 순서 바꾸기·추가·삭제까지 「저장」 한 번에 통째로 저장한다. */
-function AdminProductItineraryForm({ productId, onBack, locked }) {
+function AdminProductItineraryForm({ productId, onBack, locked, onStatusConflict }) {
   const [days, setDays] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [retry, setRetry] = useState(0)
@@ -119,6 +119,10 @@ function AdminProductItineraryForm({ productId, onBack, locked }) {
       setDays(response.map((entry, index) => toDay(entry, response.length === days.length ? days[index].key : undefined)))
       setSaved(true)
     } catch (error) {
+      if (error.code === 'PRODUCT_INVALID_STATUS') {
+        await onStatusConflict()
+        return
+      }
       setFieldErrors(Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason])))
       setMessage(error.message)
     } finally {

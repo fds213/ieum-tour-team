@@ -13,6 +13,13 @@ import styles from './AdminProductForm.module.css'
 import listStyles from './AdminProductList.module.css'
 
 const INITIAL_STATUSES = ['DRAFT', 'ON_SALE']
+const BASIC_FIELDS = {
+  productCode: '상품코드', name: '상품명', summary: '한 줄 소개', categoryId: '카테고리',
+  productType: '상품 유형', regionType: '국내·해외', countryRegion: '지역', nights: '숙박', days: '여행 기간',
+  defaultMinPax: '기본 최소 인원', defaultMaxPax: '기본 최대 인원', depositType: '예약금 방식',
+  depositAmount: '예약금', depositRate: '예약금 비율', balanceDueDays: '잔금 기한',
+  visible: '고객 화면에 노출', displayOrder: '노출순서',
+}
 const INTEGER_MAX = 2_147_483_647
 const EMPTY_PRODUCT = {
   status: 'DRAFT',
@@ -77,6 +84,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   const [displayOrder, setDisplayOrder] = useState(product.displayOrder ?? '')
   const [fieldErrors, setFieldErrors] = useState({})
   const [message, setMessage] = useState('')
+  const [statusNotice, setStatusNotice] = useState('')
   const [saving, setSaving] = useState(false)
   const [tab, setTab] = useState('basic')
   // 한 번이라도 연 탭 — 기본정보 말고는 처음 열 때 그린다
@@ -91,12 +99,17 @@ function ProductFields({ product, categories, onBack, onSaved }) {
 
   /** 다른 관리자가 먼저 바꾼 상태만 다시 읽고 아직 저장하지 않은 입력은 그대로 둔다. */
   async function refreshStatus() {
-    setMessage('그사이 다른 관리자가 바꿨습니다. 현재 판매상태를 확인해 주세요.')
+    setStatusNotice('그사이 다른 관리자가 바꿨습니다. 현재 판매상태를 확인해 주세요.')
     try {
       const current = await getAdminProductForEdit(productId)
-      setSaved({ ...visibleProduct, status: current.status, visible: current.visible, confirmed: false })
+      // 입력은 그대로 두되, 다시 저장하면 덮어쓸 수 있는 기본정보를 알려 준다.
+      setSaved((previous) => {
+        const basic = previous?.basic ?? product
+        const changed = Object.keys(BASIC_FIELDS).filter((key) => basic[key] !== current[key])
+        return { ...current, basic, changed, confirmed: false }
+      })
     } catch (error) {
-      setMessage(`판매상태를 다시 읽지 못했습니다. ${error.message}`)
+      setStatusNotice(`판매상태를 다시 읽지 못했습니다. ${error.message}`)
     }
   }
 
@@ -105,6 +118,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     if (saving) return
     setSaving(true)
     setMessage('')
+    setStatusNotice('')
     try {
       await changeAdminProductStatus(productId, { fromStatus: visibleProduct.status, status })
       setSaved({ ...visibleProduct, status, confirmed: false })
@@ -124,6 +138,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     const errors = checkForm(request)
     setFieldErrors(errors)
     setMessage('')
+    setStatusNotice('')
     setSaved((previous) => previous ? { ...previous, confirmed: false } : previous)
     if (Object.keys(errors).length) return
 
@@ -132,7 +147,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
       const response = productId == null
         ? await createAdminProduct(request)
         : await updateAdminProduct(productId, request)
-      setSaved({ ...response, confirmed: true })
+      setSaved({ ...response, basic: { displayOrder: 0, ...request }, confirmed: true })
       setDisplayOrder(request.displayOrder ?? 0)
       onSaved?.(response)
     } catch (error) {
@@ -222,6 +237,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           <Link to={`/products/${productId}`} className={listStyles.secondary}>사이트에서 보기</Link>
         )}
       </header>
+      {statusNotice && <Notice>{statusNotice}</Notice>}
       {archived && <Notice>보관한 상품은 고칠 수 없습니다. 보관을 풀면 고칠 수 있습니다.</Notice>}
       <div className={styles.tabs} role="tablist" aria-label="상품 편집 항목" onKeyDown={handleTabKey}>
         {TABS.map((item) => (
@@ -245,6 +261,12 @@ function ProductFields({ product, categories, onBack, onSaved }) {
       <div id="product-panel-basic" role="tabpanel" aria-labelledby="product-tab-basic" className={styles.panel}
         hidden={tab !== 'basic'}>
         {saved?.confirmed && <Notice tone="info">상품을 저장했습니다.</Notice>}
+        {saved?.changed?.length > 0 && (
+          <Notice>
+            다른 관리자가 기본정보도 바꿨습니다. 지금 저장하면 변경한 값을 덮어쓸 수 있습니다.
+            {' '}저장 전에 {saved.changed.map((key) => BASIC_FIELDS[key]).join(', ')} 항목을 확인해 주세요.
+          </Notice>
+        )}
         {message && <Notice>{message}</Notice>}
 
         <form className={styles.form} onSubmit={handleSave}>
@@ -328,7 +350,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           hidden={tab !== 'detail'}>
           {opened.detail && (
             <Suspense fallback={<Loading />}>
-              <AdminProductDetailForm productId={productId} product={product} onBack={onBack} locked={archived || saving} />
+              <AdminProductDetailForm productId={productId} product={product} onBack={onBack}
+                locked={archived || saving} onStatusConflict={refreshStatus} />
             </Suspense>
           )}
         </div>
@@ -338,7 +361,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           className={styles.panel} hidden={tab !== 'itineraries'}>
           {opened.itineraries && (
             <Suspense fallback={<Loading />}>
-              <AdminProductItineraryForm productId={productId} onBack={onBack} locked={archived || saving} />
+              <AdminProductItineraryForm productId={productId} onBack={onBack}
+                locked={archived || saving} onStatusConflict={refreshStatus} />
             </Suspense>
           )}
         </div>
