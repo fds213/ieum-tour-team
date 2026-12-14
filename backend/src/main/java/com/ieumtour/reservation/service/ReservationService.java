@@ -1,12 +1,17 @@
 package com.ieumtour.reservation.service;
 
+import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.product.entity.Departure;
+import com.ieumtour.product.service.DepartureSeatService;
 import com.ieumtour.reservation.dto.ReservationSaveCommand;
+import com.ieumtour.reservation.entity.PaymentStatus;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationChannel;
 import com.ieumtour.reservation.entity.ReservationStatus;
 import com.ieumtour.reservation.entity.ReservationStatusHistory;
 import com.ieumtour.reservation.entity.ReservationTraveler;
+import com.ieumtour.reservation.entity.RefundStatus;
+import com.ieumtour.reservation.repository.RefundRepository;
 import com.ieumtour.reservation.repository.ReservationRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -21,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReservationService {
 
     private final ReservationRepository repository;
+    private final RefundRepository refunds;
+    private final DepartureSeatService departureSeatService;
     private final Clock clock;
 
     /** 좌석 확보와 가격 계산 뒤 예약·여행자를 저장하고 약관 동의에 쓸 예약 키를 돌려준다. */
@@ -49,5 +56,58 @@ public class ReservationService {
             throw new IllegalStateException("예약 상태 이력이 이미 있습니다.");
         }
         repository.saveHistory(new ReservationStatusHistory(reservation));
+    }
+
+    /**
+     * 출발건 → 예약 순서로 잠그고 최신 예약을 돌려준다(행사취소 A-24와 같은 순서, #253). 출발건 번호만 잠금 없이 먼저 읽는다.
+     * 없는 예약은 RESERVATION_NOT_FOUND, 없는 출발건은 DEPARTURE_NOT_FOUND.
+     */
+    public Reservation lockForRefund(long reservationId) {
+        Long departureId = repository.findDepartureId(reservationId);
+        if (departureId == null) {
+            throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_FOUND);
+        }
+        departureSeatService.lockDeparture(departureId);
+        return lockReservation(reservationId);
+    }
+
+    /** 예약 행만 잠그고 최신 값을 돌려준다. 좌석을 바꾸지 않는 환불 완료처럼 출발건이 필요 없을 때 쓴다. */
+    public Reservation lockReservation(long reservationId) {
+        Reservation reservation = repository.findForUpdate(reservationId);
+        if (reservation == null) {
+            throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_FOUND);
+        }
+        return reservation;
+    }
+
+    /** 직접 거절·취소로 예약상태를 바꾸고 이력을 남기며 좌석을 한 번 푼다. 잠근 예약과 허용 전이 확인은 호출하는 쪽이 끝냈다. */
+    public void changeForRefund(Reservation reservation, ReservationStatus target, String reason, long adminId) {
+        ReservationStatus previous = reservation.getStatus();
+        reservation.changeStatus(target, adminId);
+        repository.saveHistory(new ReservationStatusHistory(
+                reservation, previous, target, reason, adminId, Instant.now(clock)));
+        departureSeatService.releaseSeats(reservation.getDeparture().getId(),
+                reservation.getPaxAdult() + reservation.getPaxChild() + reservation.getPaxInfant());
+    }
+
+    /**
+     * 환불 기록으로 결제상태를 다시 계산한다. 양수인 대기 환불이 있으면 환불대기, 없고 완료가 있으면 환불완료,
+     * 환불 기록이 없으면(전액 수수료) 그대로 둔다. 값이 바뀔 때만 이력을 남기고 바뀐 뒤의 결제상태를 돌려준다.
+     */
+    public PaymentStatus refreshPaymentStatus(long reservationId, long adminId, String reason) {
+        Reservation reservation = lockReservation(reservationId);
+        PaymentStatus previous = reservation.getPaymentStatus();
+        PaymentStatus next = previous;
+        if (refunds.countByReservationIdAndStatus(reservationId, RefundStatus.PENDING) > 0) {
+            next = PaymentStatus.REFUND_PENDING;
+        } else if (refunds.countByReservationIdAndStatus(reservationId, RefundStatus.DONE) > 0) {
+            next = PaymentStatus.REFUNDED;
+        }
+        if (next != previous) {
+            reservation.updatePaymentStatus(next, adminId);
+            repository.saveHistory(new ReservationStatusHistory(
+                    reservation, previous, next, reason, adminId, Instant.now(clock)));
+        }
+        return next;
     }
 }

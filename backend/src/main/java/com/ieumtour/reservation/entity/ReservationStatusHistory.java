@@ -54,8 +54,31 @@ public class ReservationStatusHistory {
         this.createdAt = now;
     }
 
+    /** 관리자가 예약상태를 바꾼 이력. 사유는 고객에게 보이는 취소 사유와 구분해 여기에만 남긴다. */
+    public ReservationStatusHistory(Reservation reservation, ReservationStatus previous, ReservationStatus next,
+                                    String reason, long adminId, Instant now) {
+        this.reservation = reservation;
+        this.field = Field.STATUS;
+        this.fromValue = previous.name();
+        this.toValue = next.name();
+        this.reason = reason;
+        this.changedByType = Actor.ADMIN;
+        this.changedById = adminId;
+        this.createdAt = now;
+    }
+
+    /** 관리자가 결제상태를 바꾼 이력에 사유를 함께 남긴다. */
+    public ReservationStatusHistory(Reservation reservation, PaymentStatus previous, PaymentStatus next,
+                                    String reason, long adminId, Instant now) {
+        this(reservation, previous, next, adminId, now);
+        this.reason = reason;
+    }
+
     @Column(name = "to_value", nullable = false, length = 20)
     private String toValue;
+
+    @Column(name = "reason")
+    private String reason;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "changed_by_type", nullable = false, length = 10)
