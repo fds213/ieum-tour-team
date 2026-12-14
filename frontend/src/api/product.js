@@ -1,6 +1,7 @@
 import {
   adminCategoriesMock,
   adminDepartureMock,
+  createAdminDeparturesBulkMock,
   adminDeparturesMock,
   adminItinerariesMock,
   changeAdminDepartureStatusMock,
@@ -218,6 +219,17 @@ export function getAdminDeparture(id) {
 export function createAdminDeparture(request) {
   if (isMocked('admin/departures')) return mockResponse(() => saveAdminDepartureMock(null, request))
   return api.post('/api/admin/departures', request)
+}
+
+/**
+ * A-22 출발일 일괄 등록. 명세: docs/api/product.md 「A-22 출발일 일괄 등록」.
+ * request: { requestId(UUID — 같은 미리 보기의 재시도는 같은 값), productId, openNow, departures: [A-21 등록 모양에서 productId 뺀 것] }.
+ * 응답 { ids } — 보낸 줄 순서. 같은 키에 다른 내용이면 ApiError(409, DEPARTURE_BULK_REQUEST_MISMATCH).
+ * 칸 오류 이름은 departures[3].prices[0].price 모양.
+ */
+export function createAdminDeparturesBulk(request) {
+  if (isMocked('admin/departures')) return mockResponse(() => createAdminDeparturesBulkMock(request))
+  return api.post('/api/admin/departures/bulk', request)
 }
 
 /**
