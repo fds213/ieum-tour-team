@@ -23,8 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Transactional(readOnly = true)
 public class SiteSettingService {
 
-    private static final String DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT = "domestic_full_payment_limit_amount";
-    private static final List<String> PUBLIC_KEYS =
+    static final String DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT = "domestic_full_payment_limit_amount";
+    static final List<String> PUBLIC_KEYS =
             Arrays.stream(PublicKey.values()).map(PublicKey::settingKey).toList();
 
     private final SiteSettingRepository siteSettingRepository;
@@ -32,20 +32,28 @@ public class SiteSettingService {
 
     /** 공개 설정만 읽어 고객 응답으로 묶는다. */
     public SiteSettings getPublicSettings() {
+        SiteSettings settings = publicFields(readValues(PUBLIC_KEYS));
+        if (settings.companyName() == null) {
+            throw new IllegalStateException("필수 사이트 설정 company_name이 비어 있습니다.");
+        }
+        return settings;
+    }
+
+    /** 요청한 키를 한 번에 읽고 빈 문자열은 미설정으로 취급한다. */
+    Map<String, String> readValues(List<String> keys) {
         Map<String, String> values = new HashMap<>();
-        siteSettingRepository.findBySettingKeyIn(PUBLIC_KEYS).forEach(setting -> {
+        siteSettingRepository.findBySettingKeyIn(keys).forEach(setting -> {
             if (StringUtils.hasText(setting.getSettingValue())) {
                 values.put(setting.getSettingKey(), setting.getSettingValue());
             }
         });
+        return values;
+    }
 
-        String companyName = values.get(PublicKey.COMPANY_NAME.settingKey());
-        if (companyName == null) {
-            throw new IllegalStateException("필수 사이트 설정 company_name이 비어 있습니다.");
-        }
-
+    /** 관리자도 같은 방식으로 계좌와 링크를 읽는다. */
+    SiteSettings publicFields(Map<String, String> values) {
         return new SiteSettings(
-                companyName,
+                values.get(PublicKey.COMPANY_NAME.settingKey()),
                 values.get(PublicKey.CEO_NAME.settingKey()),
                 values.get(PublicKey.BUSINESS_NO.settingKey()),
                 values.get(PublicKey.TOURISM_BUSINESS_NO.settingKey()),
@@ -55,6 +63,7 @@ public class SiteSettingService {
                 values.get(PublicKey.PHONE.settingKey()),
                 values.get(PublicKey.EMAIL.settingKey()),
                 values.get(PublicKey.BUSINESS_HOURS.settingKey()),
+                values.get(PublicKey.LUNCH_HOURS.settingKey()),
                 values.get(PublicKey.LOGO_URL.settingKey()),
                 bankAccount(values),
                 values.get(PublicKey.KAKAO_CHANNEL_URL.settingKey()),
@@ -67,6 +76,11 @@ public class SiteSettingService {
     /** 국내 예약 검증에 쓸 전액 결제 기준 금액을 읽는다. */
     public OptionalLong getDomesticFullPaymentLimitAmount() {
         String stored = siteSettingRepository.findValueBySettingKey(DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT).orElse(null);
+        return paymentLimit(stored);
+    }
+
+    /** 미설정과 0원을 구분해 관리자와 예약에 같은 기준을 적용한다. */
+    static OptionalLong paymentLimit(String stored) {
         if (!StringUtils.hasText(stored)) {
             return OptionalLong.empty();
         }
@@ -119,6 +133,7 @@ public class SiteSettingService {
         PHONE,
         EMAIL,
         BUSINESS_HOURS,
+        LUNCH_HOURS,
         LOGO_URL,
         BANK_NAME,
         BANK_ACCOUNT_NO,

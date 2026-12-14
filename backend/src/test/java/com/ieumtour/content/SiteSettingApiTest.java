@@ -83,6 +83,7 @@ class SiteSettingApiTest {
                             "phone": "031-000-0000",
                             "email": "help@example.com",
                             "businessHours": "평일 09:00–18:00",
+                            "lunchHours": null,
                             "logoUrl": "https://example.com/logo.png",
                             "bankAccount": {
                               "bankName": "시험 은행",
