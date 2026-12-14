@@ -1,0 +1,65 @@
+/* 메인 첫 화면. --head 머리글 높이 · --stick 붙는 자리(둘 다 HeroScene.jsx가 잰 값으로 바꾼다) · --run 화면에 붙어 있는 길이 · --frame 내용 칸 너비(Home.module.css 의 .frame 과 같다) */
+.track { --head: 4.5625rem; --run: 60svh; --frame: min(76.25rem, 100% - 3rem); }
+.track::after { content: ''; display: block; height: var(--run); }
+.stage {
+  position: sticky;
+  top: var(--stick, var(--head));
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: calc(100svh - var(--head));
+  overflow: clip;
+  background: var(--brand-800);
+}
+
+/* 층 자리: 16:9 그림이 칸을 꽉 채운다. --zoom 크기 배수 · --fit-y 남는 높이에서 어디를 보일지(0 위, 1 아래) */
+.scene { position: absolute; inset: 0; grid-area: 1 / 1 / 3 / 2; overflow: hidden; container-type: size; pointer-events: none; }
+.scene picture { display: contents; }
+.behind { z-index: -1; }
+.ahead { z-index: 1; }
+.layer {
+  --w: calc(max(100cqw, 177.78cqh) * var(--zoom, 1));
+  position: absolute;
+  left: calc((100cqw - var(--w)) * .5);
+  top: calc((100cqh - var(--w) * .5625) * var(--fit-y, .5));
+  width: var(--w);
+  max-width: none;
+  aspect-ratio: 16 / 9;
+  will-change: transform;
+}
+.shade { position: absolute; inset: 0; background: linear-gradient(90deg, #0e2547ef, #133153ba 36%, #17324925 69%, transparent); }
+
+.copy { grid-area: 1 / 1; align-self: center; width: var(--frame); margin-inline: auto; padding-block: 2.6rem; }
+.copy h1 { color: white; font: 800 clamp(2.3rem, 6.2vw, 5.6rem)/1.13 var(--font-sans); letter-spacing: -.075em; }
+.copy p { margin-top: .85rem; color: #edf5ff; font-size: clamp(.85rem, 1.25vw, 1.15rem); line-height: 1.6; }
+.place { z-index: 2; grid-area: 1 / 1; place-self: end; margin: 0 calc((100% - var(--frame)) / 2 + 1.375rem) .75rem 0; padding: .3rem .55rem; border-radius: .45rem; background: #102541ba; color: white; font-size: .72rem; white-space: nowrap; }
+.search { z-index: 3; grid-area: 2 / 1; width: var(--frame); margin: 0 auto 1.5rem; }
+
+@media (min-width: 69rem) and (max-width: 86rem) { .track { --frame: calc(100% - 9.4rem); } }
+/* 빠른 메뉴가 아래에 눕는 폭 — 검색 칸과 겹치지 않게 */
+@media (max-width: 68.99rem) { .search { margin-bottom: 4rem; } }
+/* 낮은 화면(휴대폰 가로)에서는 사진을 붙여 두지 않는다 — 붙어 있는 동안 여행 종류 단추가 머리글 뒤에 가린다 */
+@media (max-height: 30rem) { .track::after { content: none; } }
+@media (max-width: 42rem) { .track { --head: 6.43rem; } }
+/* 휴대폰: 작은 사진. 상품이 바로 보여야 해서 화면에 붙여 두지 않는다 */
+@media (max-width: 39rem) {
+  .track { --frame: 100%; width: calc(100% - 1.75rem); margin-inline: auto; padding-top: .65rem; }
+  .track::after { content: none; }
+  .stage { position: relative; top: auto; grid-template-rows: minmax(13rem, auto) auto; min-height: 0; overflow: visible; background: none; }
+  .scene { grid-row: 1 / 2; border-radius: .95rem; }
+  .behind { background: var(--brand-800); }
+  .copy { display: grid; align-self: stretch; align-content: center; padding: 2.05rem 1rem; }
+  .shade { background: linear-gradient(90deg, #0e2547ef, #133153d9 45%, #17324990 68%, transparent); }
+  .copy h1 { font-size: clamp(1.8rem, 8vw, 2.48rem); }
+  .copy p { font-size: .75rem; }
+  .place { margin: 0 .5rem .5rem 0; font-size: .65rem; }
+  .search { margin: .6rem 0 0; }
+  /* 폭이 좁아 그림을 오른쪽으로 옮긴다 — 성산일출봉이 글 옆에 보이고 꽃이 글을 가리지 않게 */
+  .bg, .mid { left: 0; }
+  /* 13.6rem 은 소개 글의 끝, .44 는 앞 층에서 꽃이 시작하는 자리 — 아주 좁은 폭에서도 꽃이 소개 글 뒤에서 시작한다 */
+  .front { left: max((100cqw - var(--w)) * .5 + 22cqw, 13.6rem - var(--w) * .44); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .track::after { content: none; }
+  .layer { will-change: auto; }
+}
