@@ -1,4 +1,4 @@
-// C-01 메인 배너와 여행 검색. 그림은 하늘 · 지구본과 명소 · 비행기 · 꽃 네 층이고, 스크롤과 마우스에 층마다 다르게 움직인다(heroMotion.js).
+// C-01 메인 배너와 여행 검색. 그림은 하늘 · 지구본과 명소 · 비행기 세 층이고, 스크롤과 마우스에 층마다 다르게 움직인다(heroMotion.js).
 import { useEffect, useRef } from 'react'
 import { approach, followScroll, HERO_LAYERS, HERO_START, heroProgress, layerStyle } from './heroMotion.js'
 import styles from './HeroScene.module.css'
@@ -23,7 +23,7 @@ function HeroScene({ children }) {
     let frame = 0
     let before = 0
 
-    // 지금 값(now)으로 네 층을 그린다
+    // 지금 값(now)으로 층을 모두 그린다
     const draw = () => {
       for (const name of HERO_LAYERS) Object.assign(layerRefs.current[name]?.style ?? {}, layerStyle(name, now, narrow.matches))
     }

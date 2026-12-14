@@ -3,15 +3,12 @@
 // 뒤에서 앞 순서. 처음 → 배너가 머리글 뒤로 다 지나갔을 때.
 // x·y 는 층 크기의 %, scale 은 배율, mouse 는 마우스를 화면 끝까지 옮겼을 때 움직이는 %의 두 배, origin 은 커지는 기준점(층 크기의 %).
 // y 가 클수록 화면보다 늦게 올라가 멀리 있는 것처럼, 음수면 빨리 올라가 가까이 있는 것처럼 보인다.
-// right 는 오른쪽 끝에 붙은 층이다 — 왼쪽으로 옮기면 잘린 끝이 보이니 오른쪽으로만 옮긴다.
 // fill 은 가장자리까지 그림이 찬 층이다 — 마우스로 옮긴 만큼 더 키워 가장자리가 비지 않게 한다. 처음 배율은 1이라 그림 그대로다.
-// narrow 는 휴대폰 폭에서 바꿔 쓰는 값이다. 휴대폰 그림은 왼쪽이 잘려 비행기 꼬리가 잘린 채 시작하니 오른쪽으로 옮기지 않는다.
-// 꽃은 꽃 덩어리의 오른쪽 아래(그림 높이의 81%)를 기준으로 제자리에서 커진다 — 위로 옮기면 꽃 아래를 메운 자리가 드러난다.
+// narrow 는 휴대폰 폭에서 바꿔 쓰는 값이다. 휴대폰 그림은 왼쪽이 잘려 비행기 꼬리가 잘린 채 시작하니 오른쪽으로 옮기지 않는다(left).
 const LAYERS = {
   sky: { x: [0, 0], y: [0, 24], scale: [1.04, 1.1], mouse: 0.4, origin: [50, 100] },
   mid: { x: [0, 0], y: [0, 12], scale: [1, 1.08], mouse: 1.1, origin: [62, 70], fill: true },
   plane: { x: [0, 26], y: [0, -4], scale: [1, 1.14], mouse: 1.8, origin: [35, 18], narrow: { x: [0, 0], y: [0, -12], left: true } },
-  flowers: { x: [0, 2], y: [0, 0], scale: [1, 1.3], mouse: 1.6, origin: [100, 81], right: true },
 }
 
 // 그리는 순서(뒤 → 앞)
@@ -38,13 +35,12 @@ function ramp(value, from, to) {
 // 층 하나의 transform. narrow 는 휴대폰 폭인지다
 export function layerStyle(layer, { scroll, mouseX, mouseY }, narrow = false) {
   const base = LAYERS[layer]
-  const { x, y, scale, mouse, origin, right, left, fill } = narrow && base.narrow ? { ...base, ...base.narrow } : base
+  const { x, y, scale, mouse, origin, left, fill } = narrow && base.narrow ? { ...base, ...base.narrow } : base
   const passed = ramp(scroll, 0, 1)
   const at = ([start, end]) => start + (end - start) * passed
   const mx = mouseX * mouse
   const my = mouseY * mouse
   let moveX = at(x) - mx
-  if (right) moveX = Math.max(0, moveX)
   if (left) moveX = Math.min(0, moveX)
   // 기준점에서 가장 가까운 가장자리도 마우스로 옮긴 만큼은 넘치게 키운다
   const extra = fill

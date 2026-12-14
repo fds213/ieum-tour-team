@@ -15,19 +15,19 @@ const skyGap = (scroll) => {
   return y - (scale - 1) * 100
 }
 
-test('처음에는 지구본·비행기·꽃이 그림 그대로의 자리와 크기다', () => {
+test('처음에는 지구본·비행기가 그림 그대로의 자리와 크기다', () => {
   for (const layer of HERO_LAYERS) {
     const { x, y } = read(layer, {})
     assert.equal(x, 0)
     assert.equal(y, 0)
   }
-  for (const layer of ['mid', 'plane', 'flowers']) assert.equal(read(layer, {}).scale, 1)
+  for (const layer of ['mid', 'plane']) assert.equal(read(layer, {}).scale, 1)
 })
 
-test('다 내리면 하늘이 지구본보다 늦게 올라가고, 맨 앞의 꽃이 가장 크게 다가오며, 비행기는 오른쪽으로 날아간다', () => {
+test('다 내리면 하늘이 지구본보다 늦게 올라가고, 맨 앞의 비행기가 가장 크게 다가오며 오른쪽으로 날아간다', () => {
   const end = Object.fromEntries(HERO_LAYERS.map((layer) => [layer, read(layer, { scroll: 1 })]))
   assert.ok(end.sky.y > end.mid.y && end.mid.y > 0)
-  assert.ok(Math.max(...HERO_LAYERS.map((layer) => end[layer].scale)) === end.flowers.scale)
+  assert.ok(Math.max(...HERO_LAYERS.map((layer) => end[layer].scale)) === end.plane.scale)
   assert.ok(end.plane.x > 0)
 })
 
@@ -56,11 +56,8 @@ test('가장자리까지 찬 지구본은 마우스를 어디로 옮겨도 가�
   }
 })
 
-test('잘린 끝이 있는 층은 그쪽으로 떨어지지 않는다 — 꽃은 왼쪽으로, 휴대폰의 비행기는 오른쪽으로 옮기지 않는다', () => {
-  for (const mouseX of [-0.5, 0, 0.5]) for (const scroll of [0, 0.5, 1]) {
-    assert.ok(read('flowers', { scroll, mouseX }).x >= 0)
-    assert.ok(read('plane', { scroll, mouseX }, true).x <= 0)
-  }
+test('휴대폰에서는 꼬리가 잘린 비행기를 오른쪽으로 옮기지 않고 위로 올린다', () => {
+  for (const mouseX of [-0.5, 0, 0.5]) for (const scroll of [0, 0.5, 1]) assert.ok(read('plane', { scroll, mouseX }, true).x <= 0)
   assert.ok(read('plane', { scroll: 1 }, true).y < read('plane', { scroll: 1 }).y)
 })
 
