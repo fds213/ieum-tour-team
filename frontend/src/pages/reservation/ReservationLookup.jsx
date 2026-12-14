@@ -29,7 +29,7 @@ function ReservationLookup() {
       <meta name="robots" content="noindex, nofollow" />
       <h1 className={styles.pageTitle}>예약 조회</h1>
       <p className={styles.lead}>
-        예약번호와 예약자 휴대폰번호를 입력하면 예약 내용을 확인하고 취소를 요청할 수 있습니다.
+        예약번호와 예약자 휴대폰번호를 입력하면 예약 내용을 확인할 수 있습니다.
       </p>
       <div className={`${styles.pageBodyLoose} ${styles.stack}`}>
         {expired && (

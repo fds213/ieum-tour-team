@@ -11,7 +11,7 @@
 | [`GET /api/notices`](#c-30-공지-목록--get-apinotices) | C-30 | 서버 |
 | [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 서버 |
 | [`GET /api/faqs`](#c-31-faq--get-apifaqs) | C-31 | 서버 |
-| [`GET /api/company-histories`](#c-40-회사-연혁--get-apicompany-histories) | C-40 | 명세 |
+| [`GET /api/company-histories`](#c-40-회사-연혁--get-apicompany-histories) | C-40 | 서버 |
 
 약관은 예약 신청서(C-10)의 약관 동의도 쓴다. 카카오톡 상담(C-32)은 따로 API가 없고 사이트 설정의 `kakaoChannelUrl`을 쓴다.
 
@@ -374,17 +374,17 @@
 | 화면 | C-40 (회사 소개 글은 `GET /api/site-settings`의 `companyIntroHtml`) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
-- 관리자가 A-51에 넣은 연혁을 **관리자가 정한 순서대로** 돌려준다. [가정: 기본은 최근 것 먼저] 개수가 정해진 목록이라 쪽을 나누지 않는다(배열).
+- 관리자가 A-51에 넣은 연혁을 `displayOrder` 오름차순으로 돌려준다. 같은 순서의 항목은 `id` 오름차순이다. [가정: 기본은 최근 것 먼저] 개수가 정해진 목록이라 쪽을 나누지 않는다(배열).
 - 화면은 `year`가 처음 나온 순서대로 연도별로 묶고, 안에서는 받은 순서를 그대로 쓴다. 정렬은 화면이 다시 하지 않는다.
 - `month`가 `null`이면 그 해의 일(월을 특정하지 않는 일)이다.
 - 표는 COMPANY_HISTORY([erd.md](../erd.md) 3.19).
 
 **요청**: 없음
 
-**응답 `data`**: `CompanyHistory[]`
+**응답 `data`**: `CompanyHistoryResponse[]`
 
 | 칸 | 형식 | 설명 |
 |---|---|---|

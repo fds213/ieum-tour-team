@@ -1,5 +1,6 @@
 // C-13 예약 상세. 명세: docs/api/reservation.md 「C-11, C-13 예약 상세」 · 모양: docs/ui/customer.md C-13
 import { Link, useParams } from 'react-router-dom'
+import { cancelRequestEnabled } from '../../api/reservation.js'
 import { Notice } from '../../components/FormField.jsx'
 import { RichText } from '../../components/RichText.jsx'
 import { AGE_TYPES } from '../../utils/estimate.js'
@@ -109,7 +110,7 @@ function DetailView({ reservation, bankAccount }) {
       )}
 
       <div className={styles.buttonRow}>
-        {reservation.cancelable && (
+        {cancelRequestEnabled && reservation.cancelable && (
           <Link to={`/reservations/${reservation.reservationNo}/cancel`} className={detailStyles.cancelButton}>
             취소 요청하기
           </Link>
