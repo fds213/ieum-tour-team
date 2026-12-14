@@ -36,7 +36,11 @@ public enum ProductErrorCode implements ErrorCode {
     DEPARTURE_NOT_EDITABLE(HttpStatus.CONFLICT, "행사취소했거나 출발일이 지난 출발건은 고칠 수 없습니다."),
 
     /** 정원을 줄였는데 이미 받은 예약 인원보다 작다 */
-    DEPARTURE_MAX_PAX_TOO_SMALL(HttpStatus.CONFLICT, "최대 인원을 지금 예약 인원보다 적게 줄일 수 없습니다.");
+    DEPARTURE_MAX_PAX_TOO_SMALL(HttpStatus.CONFLICT, "최대 인원을 지금 예약 인원보다 적게 줄일 수 없습니다."),
+
+    /** 같은 일괄 등록 요청 키로 처음과 다른 내용을 보냈다(A-22). 처음 제출이 이미 저장됐을 수 있다. */
+    DEPARTURE_BULK_REQUEST_MISMATCH(HttpStatus.CONFLICT,
+            "처음 등록이 이미 저장됐을 수 있습니다. 출발일 목록에서 먼저 확인한 뒤 미리 보기를 다시 만들어 주세요.");
 
     private final HttpStatus status;
     private final String message;
