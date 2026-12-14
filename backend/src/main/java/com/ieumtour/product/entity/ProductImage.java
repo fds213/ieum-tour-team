@@ -44,4 +44,28 @@ public class ProductImage extends BaseTimeEntity {
 
     @Column(name = "display_order")
     private int displayOrder;
+
+    @Column(name = "created_by")
+    private Long createdBy;
+
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
+    /** 한 파일을 한 상품에만 연결한다. */
+    public static ProductImage create(Product product, String url, ImageType type, int order, long adminId) {
+        ProductImage image = new ProductImage();
+        image.product = product;
+        image.fileUrl = url;
+        image.createdBy = adminId;
+        image.arrange(type, order, null, adminId);
+        return image;
+    }
+
+    /** 파일과 상품은 그대로 두고 표시 정보만 바꾼다. */
+    public void arrange(ImageType type, int order, String text, long adminId) {
+        imageType = type;
+        displayOrder = order;
+        altText = text;
+        updatedBy = adminId;
+    }
 }
