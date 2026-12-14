@@ -1,5 +1,6 @@
 import { samePhotos } from '../api/productImageSnapshot.js'
 import { ApiError } from '../api/client.js'
+import { PRODUCT_STATUS_MOVES } from '../api/productStatus.js'
 import { addDays, dayOfWeek, koreaIso, koreaToday } from '../utils/dates.js'
 import { noticeListMock } from './content.js'
 import { homeMockProducts, sampleProductImage, HOME_MOCK_CATEGORIES } from './homepageProducts.js'
@@ -1242,6 +1243,30 @@ function findProductForEdit(id) {
   return product
 }
 
+/** PATCH /api/admin/products/{id}/status — 화면이 본 상태와 같을 때만 판매상태를 바꾼다. */
+export function changeAdminProductStatusMock(id, { fromStatus, status } = {}) {
+  if (![fromStatus, status].every((value) => Object.hasOwn(PRODUCT_STATUS_MOVES, value))) {
+    throw new ApiError(400, 'INVALID_INPUT', '판매상태를 확인해 주세요.')
+  }
+  const product = findProductForEdit(id)
+  if (product.status !== fromStatus || !PRODUCT_STATUS_MOVES[fromStatus].includes(status)) {
+    throw new ApiError(409, 'PRODUCT_INVALID_STATUS', '현재 판매상태에서 요청한 변경을 할 수 없습니다.')
+  }
+  product.status = status
+  product.updatedAt = koreaIso()
+  persistMockProducts(PRODUCTS)
+  return null
+}
+
+/** 보관 상품은 편집할 수 없고 기본정보 저장으로 판매상태를 바꿀 수 없다. */
+function editableProduct(id, basicInfo) {
+  const product = findProductForEdit(id)
+  if (product.status === 'ARCHIVED' || (basicInfo && product.status !== basicInfo.status)) {
+    throw new ApiError(409, 'PRODUCT_INVALID_STATUS', '현재 판매상태에서 요청한 수정을 저장할 수 없습니다.')
+  }
+  return product
+}
+
 /** GET /api/admin/products/{id} — 관리자 수정 폼의 기존 값. */
 export function adminProductEditMock(id) {
   const product = findProductForEdit(id)
@@ -1255,7 +1280,7 @@ export function createAdminProductMock(request) {
 
 /** PUT /api/admin/products/{id} — 기존 상품의 기본정보만 바꾼다. */
 export function updateAdminProductMock(id, request) {
-  return saveAdminProductMock(request, findProductForEdit(id))
+  return saveAdminProductMock(request, editableProduct(id, request))
 }
 
 /** 등록·수정의 입력을 확인하고 가짜 서버의 상품에 반영한다. */
@@ -1293,7 +1318,7 @@ export function updateAdminProductDetailMock(id, request) {
   if (DETAIL_FIELDS.some((field) => !Object.hasOwn(request ?? {}, field))) {
     throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
   }
-  const product = findProductForEdit(id)
+  const product = editableProduct(id)
   DETAIL_FIELDS.forEach((field) => { product[field] = request[field]?.trim() || null })
   product.updatedAt = koreaIso()
   return storeAndRespond(product)
@@ -1386,7 +1411,7 @@ export function adminItinerariesMock(id) {
  * 글은 앞뒤 빈칸을 지우고, 제목 말고는 남는 것이 없으면 null 로 둔다. HTML 거르기는 서버(HtmlSanitizer)만 한다.
  */
 export function saveAdminItinerariesMock(id, request) {
-  const product = findProductForEdit(id)
+  const product = editableProduct(id)
   if (!Array.isArray(request?.days)) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
   const errors = request.days.flatMap((entry, index) => [
     ...(entry?.title?.trim() ? [] : [{ field: `days[${index}].title`, reason: '제목을 입력해 주세요.' }]),

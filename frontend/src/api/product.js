@@ -12,6 +12,7 @@ import {
   deleteAdminProductImageMock,
   adminItinerariesMock,
   changeAdminDepartureStatusMock,
+  changeAdminProductStatusMock,
   adminProductListMock,
   categoriesMock,
   collectionsMock,
@@ -128,6 +129,12 @@ export function getProductDepartures(id, month) {
 export function getAdminProducts(params = {}) {
   if (isMocked('admin/products')) return mockResponse(() => adminProductListMock(params))
   return api.get(`/api/admin/products${toQueryString(params)}`)
+}
+
+/** A-10·A-11 판매상태 변경. 화면에서 본 fromStatus와 바꿀 status를 보내며 성공 응답은 null이다. */
+export function changeAdminProductStatus(id, request) {
+  if (isMocked('admin/products')) return mockResponse(() => changeAdminProductStatusMock(id, request))
+  return api.patch(`/api/admin/products/${id}/status`, request)
 }
 
 /** A-11 등록·수정 화면은 실제 서버와 가짜 데이터 모드에서 모두 열린다. */
