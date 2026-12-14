@@ -28,6 +28,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -152,6 +153,16 @@ class AdminProductUpdateApiTest {
                 .isEqualTo("ON_SALE");
     }
 
+    @Test
+    @Transactional
+    @DisplayName("보관한 상품은 같은 판매상태를 보내도 기본정보를 고칠 수 없다")
+    void archived() throws Exception {
+        jdbc.update("update travel_product set status = 'ARCHIVED' where id = 101");
+        save(101, request("JJ-101", "ARCHIVED"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("PRODUCT_INVALID_STATUS"));
+    }
+
     /** 로그인한 관리자의 CSRF 헤더를 포함해 상품 수정 요청을 보낸다. */
     private ResultActions save(long id, String body) throws Exception {
         return mockMvc.perform(withCsrf(mockMvc, put("/api/admin/products/{id}", id)
@@ -177,7 +188,7 @@ class AdminProductUpdateApiTest {
     }
 
     /** A-11 수정 폼의 요청을 만든다. 한 줄 소개와 지역 설명은 비운다. */
-    private static String request(String productCode, String status) {
+    static String request(String productCode, String status) {
         return """
                 {
                   "productCode": "%s",

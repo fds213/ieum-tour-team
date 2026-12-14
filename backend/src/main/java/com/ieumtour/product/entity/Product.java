@@ -26,8 +26,7 @@ import org.hibernate.annotations.DynamicUpdate;
  *
  * <p>기본정보(A-11)는 등록·수정할 때 한 번에 채운다. 상세내용(A-12)은 따로 저장한다.
  *
- * <p>{@code @DynamicUpdate}: 고칠 때 바뀐 칸만 UPDATE한다. 없으면 Hibernate가 읽어 둔 모든 칸을 다시 쓰므로, 두 관리자가 같은 상품의
- * 기본정보(A-11)와 상세내용(A-12)을 동시에 저장하면 나중에 커밋한 쪽이 읽어 둔 옛 값으로 다른 쪽 칸을 되돌린다.
+ * <p>{@code @DynamicUpdate}: 고칠 때 바뀐 칸만 UPDATE한다. 기본정보·상세내용 저장과 판매상태 변경은 상품 행을 먼저 잠가 순서대로 처리한다.
  */
 @Entity
 @Table(name = "travel_product")
@@ -130,6 +129,12 @@ public class Product extends BaseTimeEntity {
 
     @Column(name = "updated_by")
     private Long updatedBy;
+
+    /** 판매상태와 수정자만 바꾼다. 수정 시각은 BaseTimeEntity가 갱신한다. */
+    public void changeStatus(ProductStatus status, long adminId) {
+        this.status = status;
+        this.updatedBy = adminId;
+    }
 
     /** 처음 저장할 판매상태와 작성자를 넣어 상품을 만든다. */
     public static Product register(BasicInfo info, ProductStatus status, Long adminId) {

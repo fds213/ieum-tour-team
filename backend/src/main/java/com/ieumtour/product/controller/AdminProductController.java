@@ -6,6 +6,7 @@ import com.ieumtour.product.dto.AdminProductEditResponse;
 import com.ieumtour.product.dto.AdminProductListItem;
 import com.ieumtour.product.dto.AdminProductSearchCondition;
 import com.ieumtour.product.dto.AdminProductSaveResponse;
+import com.ieumtour.product.dto.AdminProductStatusRequest;
 import com.ieumtour.product.dto.ProductBasicInfoRequest;
 import com.ieumtour.product.dto.ProductDetailUpdateRequest;
 import com.ieumtour.product.service.AdminProductService;
@@ -16,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -50,6 +52,16 @@ public class AdminProductController {
     public ApiResponse<AdminProductSaveResponse> create(
             @AuthenticationPrincipal LoginAdmin admin, @Valid @RequestBody ProductBasicInfoRequest request) {
         return ApiResponse.ok(adminProductService.create(request, admin.getId()));
+    }
+
+    /** 상품 목록과 수정 화면에서 판매상태만 바꾼다(A-10·A-11). */
+    @PatchMapping("/api/admin/products/{id}/status")
+    public ApiResponse<Void> changeStatus(
+            @PathVariable @Positive long id,
+            @AuthenticationPrincipal LoginAdmin admin,
+            @Valid @RequestBody AdminProductStatusRequest request) {
+        adminProductService.changeStatus(id, request, admin.getId());
+        return ApiResponse.ok();
     }
 
     /** 상품 기본정보 수정(A-11). 주소의 상품만 수정하고 로그인한 관리자를 수정자로 기록한다. */
