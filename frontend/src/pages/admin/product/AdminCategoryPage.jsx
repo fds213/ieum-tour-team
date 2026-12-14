@@ -22,6 +22,8 @@ import listStyles from './AdminProductList.module.css'
  */
 
 const NAME_MAX = 50
+// 저장·삭제는 됐는데 나무를 다시 읽지 못했을 때 뒤에 붙이는 안내
+const REFRESH_FAILED = '카테고리 나무를 다시 불러오지 못했습니다. 페이지를 새로고침해 주세요.'
 // 새 카테고리 칸을 열 때마다 붙이는 번호 — 「+ 하위 추가」를 다시 누르면 칸을 비우고 새로 연다
 let lastNewKey = 0
 
@@ -142,7 +144,13 @@ function AdminCategoryPage() {
 
   /** 저장한 뒤: 나무를 다시 읽고, 새로 만들었으면 그 카테고리를 고른다. 상위가 접혀 있으면 편다. */
   async function handleSaved(saved, parentId, created) {
-    await refresh()
+    const savedText = created ? `「${saved.name}」 카테고리를 만들었습니다.` : '저장했습니다.'
+    if (!(await refresh())) {
+      // 새로 만든 것은 옛 나무에 없다. 칸을 열어 두면 「만들기」를 다시 눌러 같은 이름이 둘 생길 수 있어 닫는다
+      if (created) setSelection(null)
+      setNotice({ tone: 'error', text: `${savedText} ${REFRESH_FAILED}` })
+      return
+    }
     if (parentId != null) {
       setCollapsed((current) => {
         const next = new Set(current)
@@ -154,14 +162,14 @@ function AdminCategoryPage() {
       focusAfter.current = `category-${saved.id}-name`
       setSelection({ id: saved.id })
     }
-    setNotice({ tone: 'info', text: created ? `「${saved.name}」 카테고리를 만들었습니다.` : '저장했습니다.' })
+    setNotice({ tone: 'info', text: savedText })
   }
 
   /** 지운 뒤 또는 고르던 카테고리가 그사이 없어졌을 때: 나무를 다시 읽고 고른 것을 비운다. */
   async function handleGone(text, tone) {
-    await refresh()
+    const refreshed = await refresh()
     setSelection(null)
-    setNotice({ tone, text })
+    setNotice(refreshed ? { tone, text } : { tone: 'error', text: `${text} ${REFRESH_FAILED}` })
   }
 
   /** 끌어 놓기: 같은 단계 안에서만 놓을 수 있다. 놓으면 놓은 줄의 자리로 옮긴다. */
@@ -366,10 +374,10 @@ function CategoryEditor({ tree, selection, onSaved, onGone }) {
     setFieldErrors((current) => (current[field] ? { ...current, [field]: undefined } : current))
   }
 
-  /** 오류를 칸과 안내로 나눈다. 없는 카테고리(404)면 화면이 나무를 다시 읽는다(서버 문장의 「다시 불러와 주세요」 대신 알린다). */
+  /** 오류를 칸과 안내로 나눈다. 없는 카테고리(404)면 화면이 나무를 다시 읽는다(서버 문장의 「다시 불러와 주세요」는 쓰지 않는다). */
   function showError(error) {
     if (error.code === CATEGORY_NOT_FOUND) {
-      onGone('그사이 다른 관리자가 지운 카테고리입니다. 나무를 다시 불러왔습니다.', 'error')
+      onGone('그사이 다른 관리자가 지운 카테고리입니다.', 'error')
       return
     }
     setFieldErrors(Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason])))
