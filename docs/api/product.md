@@ -4,7 +4,7 @@
 
 | API | 화면 | 상태 |
 |---|---|---|
-| [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 명세 |
+| [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 서버 |
 | [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories) | C-50, C-01, C-02 | 서버 |
 | [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 서버 |
 | [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 |
@@ -61,7 +61,7 @@
 | 화면 | C-01 |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 메인 화면의 상품 묶음·출발건·공지 요약을 한 번에 돌려준다.
