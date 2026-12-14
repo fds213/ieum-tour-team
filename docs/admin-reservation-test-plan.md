@@ -27,7 +27,7 @@
 
 ### 여행완료와 되돌리기(#357)
 
-같은 PATCH로 `CONFIRMED → COMPLETED`와 되돌리기 [제안] `COMPLETED → CONFIRMED`를 처리한다. 이력·환불 건수는 요청 앞뒤의 차이로 본다. 시계를 고정해 귀국일 경계를 한국 날짜로 확인한다. [여행완료 명세](api/reservation.md#a-31-예약-상태-변경--patch-apiadminreservationsidstatus)
+같은 PATCH로 `CONFIRMED → COMPLETED`와 되돌리기 [제안] `COMPLETED → CONFIRMED`를 처리한다. 이력·환불 건수는 요청 앞뒤의 차이로 본다. 시계를 고정해 귀국일과 되돌리기 기한의 경계를 한국 날짜로 확인한다. [여행완료 명세](api/reservation.md#a-31-예약-상태-변경--patch-apiadminreservationsidstatus)
 
 | 검증 | 기대 결과 |
 |---|---|
@@ -42,7 +42,10 @@
 | 여행완료 전에 저장한 입금을 같은 요청 키와 같은 내용으로 다시 보냄 | 200, 기존 입금 ID. 입금이 늘지 않음 |
 | 여행완료 뒤 직접 취소 PATCH, A-35 환불 등록 | `409 RESERVATION_INVALID_STATUS` |
 | 행사취소 출발건에 남은 예약확정·결제완료 예약(시험 데이터로 만든다) | 409, 무변경 |
-| [제안] 여행완료를 되돌림 | 200, `status: CONFIRMED`. 상태 이력이 1건 늘어난다(`COMPLETED → CONFIRMED`). 결제상태·`confirmedAt`·`reservedPax`는 그대로. 이어서 A-32 입금 정정이 된다 |
+| [제안] 한국 시각 2026-12-20 00:10에 여행완료하고 같은 날 23:59:59에 되돌림 | 200, `status: CONFIRMED`. 상태 이력이 1건 늘어난다(`COMPLETED → CONFIRMED`). 결제상태·`confirmedAt`·`reservedPax`는 그대로. 이어서 A-32 입금 정정이 된다 |
+| [제안] 한국 시각 2026-12-20 00:10에 여행완료하고 그대로 둔 다른 예약을 2026-12-21 00:00에 되돌림 | `409 RESERVATION_INVALID_STATUS`. 예약은 `COMPLETED` 그대로이고 이력·결제상태·`confirmedAt`·`reservedPax`도 바뀌지 않음 |
+| [제안] 귀국일 2026-12-20인 예약을 2026-12-22에 여행완료하고 그날 되돌림 | 200. 기한을 귀국일로 세지 않는다 |
+| [제안] 2026-12-20에 여행완료하고 되돌린 예약을 2026-12-22에 다시 여행완료하고 그날 되돌림 | 200. 가장 최근 여행완료 이력의 날짜로 본다 |
 | [제안] 여행완료가 아닌 예약에 되돌리기(`fromStatus: COMPLETED`) | 409, 무변경 |
 | 없는 예약 | `404 RESERVATION_NOT_FOUND` |
 
