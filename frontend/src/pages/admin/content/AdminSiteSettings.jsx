@@ -132,7 +132,7 @@ function SettingsForm({ initial }) {
           <h2>운영 설정</h2>
           {input('domesticFullPaymentLimitAmount', '국내 상품 전액 결제 기준 금액(원)', {
             inputMode: 'numeric', placeholder: '미설정',
-            hint: '기준 금액은 저장할 수 있지만 아직 예약에 적용되지 않습니다. 비우면 기준 금액이 해제됩니다.',
+            hint: '국내 상품의 예약 총액이 기준 금액 이하면 전액 결제만 가능합니다. 비우면 이 기준을 적용하지 않습니다.',
           })}
           {input('unpaidReleaseDays', '미입금 자리 해제 기간(일)', {
             required: true, inputMode: 'numeric', hint: '0일부터 30일까지 입력해 주세요. 0일은 신청 당일입니다. 현재 예약에는 저장한 값과 관계없이 2일이 적용됩니다.',
