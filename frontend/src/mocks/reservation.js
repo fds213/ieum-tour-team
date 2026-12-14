@@ -9,7 +9,7 @@ import {
   normalizeReservationNo,
 } from '../utils/validation.js'
 import { termsMock } from './content.js'
-import { adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
+import { adminDeparturesMock, adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
 
 /*
  * 예약 영역의 가짜 데이터(가짜 서버). 서버가 없을 때 src/api/reservation.js 의 함수가 이 값을 돌려준다.
@@ -54,6 +54,7 @@ function mockStore() {
     extraReserved: new Map(saved?.extraReserved ?? []),
     // 예약번호 → 저장한 예약(가리기 전 값 그대로)
     reservations: new Map(saved?.reservations ?? []),
+    adminSamples: saved?.adminSamples,
     // 조회 확인 토큰 → { reservationNo, expiresAtMs }
     tokens: new Map(saved?.tokens ?? []),
     // 예약번호 → { count(연속으로 틀린 횟수), blockedUntilMs }
@@ -72,6 +73,7 @@ function saveStore() {
       JSON.stringify({
         extraReserved: [...s.extraReserved],
         reservations: [...s.reservations],
+        adminSamples: s.adminSamples,
         tokens: [...s.tokens],
         lookupFailures: [...s.lookupFailures],
         seeded: s.seeded,
@@ -333,6 +335,7 @@ function buildReservation(reservationNo, departure, cancelPolicyHtml, request, n
     bookerPhone: normalizePhone(request.bookerPhone), // 숫자만
     bookerEmail: request.bookerEmail.trim(),
     customerRequest: text(request.customerRequest) || null,
+    cashReceiptRequested: request.cashReceiptRequested ?? null,
     // 연령 순(성인·아동·유아)으로 보인다. 같은 연령끼리는 신청한 순서 그대로(정렬이 안정적이다)
     travelers: request.travelers
       .map((t) => ({
@@ -340,6 +343,8 @@ function buildReservation(reservationNo, departure, cancelPolicyHtml, request, n
         name: t.name.trim(),
         birthDate: t.birthDate,
         gender: t.gender,
+        phone: normalizePhone(t.phone),
+        email: text(t.email) || null,
         price: priceOf(t.ageType),
       }))
       .sort((a, b) => AGE_TYPES.indexOf(a.ageType) - AGE_TYPES.indexOf(b.ageType)),
@@ -500,12 +505,12 @@ function toDetail(r) {
     depositDueAt: r.depositDueAt,
     balanceDueAt: r.balanceDueAt,
     nextPayment: nextPaymentOf(r),
-    payments: r.payments,
+    payments: r.payments.map(({ paymentType, amount, paidAt }) => ({ paymentType, amount, paidAt })),
     bookerName: r.bookerName,
     bookerPhone: maskPhone(r.bookerPhone),
     bookerEmail: maskEmail(r.bookerEmail),
     customerRequest: r.customerRequest,
-    travelers: r.travelers,
+    travelers: r.travelers.map(({ ageType, name, birthDate, gender, price }) => ({ ageType, name, birthDate, gender, price })),
     cancelPolicyHtml: r.cancelPolicyHtml,
   }
 }
@@ -670,23 +675,138 @@ function adminSamples(now) {
     const id = index + 1
     const [status, paymentStatus, channel] = states[index % states.length]
     const product = products[index % products.length]
-    const requestedAt = koreaIso(now.getTime() - id * 3_600_000)
-    return {
+    const completed = status === 'COMPLETED'
+    const requestedAt = koreaIso(now.getTime() - (id + (completed ? 30 * 24 : 0)) * 3_600_000)
+    // 신청 뒤 몇 분이 지났는지로 입금·확정 시각을 정한다.
+    const after = (minutes) => koreaIso(Date.parse(requestedAt) + minutes * 60_000)
+    const departureDate = addDays(koreaToday(now), completed ? -14 : 2 + id)
+    const partial = paymentStatus === 'DEPOSIT_PAID'
+    const row = {
       id, status, paymentStatus, channel, requestedAt,
       reservationNo: `IE-${requestedAt.slice(2, 10).replaceAll('-', '')}-A30${String(id).padStart(3, '0')}`,
       departure: {
+        id, departureDate, returnDate: addDays(departureDate, product.days - 1),
         productId: product.id,
         productName: product.name,
-        departureDate: addDays(koreaToday(now), 2 + id),
+        status: completed ? 'DEPARTED' : 'GUARANTEED', maxPax: 20, reservedPax: 18,
       },
       bookerName: `시험 예약자 ${id}`,
       bookerPhone: `0100000${String(id).padStart(4, '0')}`,
+      bookerEmail: `sample${id}@example.com`,
       paxAdult: 2,
       paxChild: index % 2,
       paxInfant: index % 3 === 0 ? 1 : 0,
-      totalAmount: (index + 2) * 49_000,
+      confirmedAt: ['CONFIRMED', 'COMPLETED', 'CANCEL_REQUESTED'].includes(status) ? after(30) : null,
+      paymentPlan: partial ? 'DEPOSIT' : 'FULL', payments: [],
+      depositDueAt: depositDueAtOf(requestedAt.slice(0, 10), departureDate),
+      balanceDueAt: partial ? balanceDueAtOf(departureDate, 1) : null,
+      cashReceiptRequested: id % 2 === 0, customerRequest: id === 2 ? '창가 자리 부탁드립니다.\n아이가 동행합니다.' : null,
+      options: id === 1 ? [{ name: '1인실 추가', qty: 1, price: 80000, amount: 80000 }] : [],
+      memos: id === 1 ? [{ id: 1, adminId: 1, adminName: '이담당', content: '1인실 요청 확인\n유아 좌석 안내', createdAt: after(5) }] : [],
+      cancelPolicyHtml: null,
     }
+    // 신청 당시 연령별 가격과 연락처를 여행자마다 보관한다.
+    const traveler = (ageType, name, birthDate, price, email = null) => ({
+      ageType, name, birthDate, price, gender: 'FEMALE', phone: row.bookerPhone, email,
+    })
+    row.travelers = [
+      traveler('ADULT', row.bookerName, '1985-03-02', 562000, row.bookerEmail),
+      traveler('ADULT', '박이음', '1983-07-19', 562000),
+    ]
+    if (row.paxChild) row.travelers.push(traveler('CHILD', '박아이', '2018-05-01', 390000))
+    if (row.paxInfant) row.travelers.push(traveler('INFANT', '박아기', '2025-05-01', 57000))
+    row.totalAmount = row.travelers.reduce((sum, t) => sum + t.price, 0) + row.options.reduce((sum, o) => sum + o.amount, 0)
+    row.depositAmount = row.travelers.reduce((sum, t) => sum + Math.min(t.price, 100000), 0)
+    if (paymentStatus !== 'UNPAID') {
+      const payment = {
+        id: id * 10, paymentType: row.paymentPlan, amount: partial ? row.depositAmount : row.totalAmount,
+        paidAt: after(10), depositorName: row.bookerName, voidedAt: null, voidReason: null,
+      }
+      row.payments.push(payment)
+      if (id === 2) {
+        row.payments.push({ ...payment, id: 21, voidedAt: after(15), voidReason: '중복 입력' })
+        row.payments.push({ ...payment, id: 22, paymentType: 'EXTRA', amount: 5000, paidAt: after(20) })
+      }
+    }
+    return { ...row, statusHistory: adminHistory(row) }
   })
+}
+
+/** 신청부터 현재 상태까지의 이력을 최신순으로 만든다. 서버처럼 신청 때는 예약상태만 남기고 결제상태는 바뀔 때부터 남긴다. */
+function adminHistory(r) {
+  const history = []
+  // 관리자만 이름과 번호를 남긴다.
+  function record(field, fromValue, toValue, createdAt, changedByType, reason = null) {
+    const admin = changedByType === 'ADMIN'
+    history.unshift({ field, fromValue, toValue, createdAt, changedByType, reason,
+      changedById: admin ? 1 : null, changedByName: admin ? '이담당' : null })
+  }
+  record('STATUS', null, 'REQUESTED', r.requestedAt, r.channel === 'WEB' ? 'CUSTOMER' : 'ADMIN')
+  if (r.payments.length) {
+    const paid = r.paymentStatus === 'REFUND_PENDING' ? 'PAID' : r.paymentStatus
+    record('PAYMENT_STATUS', 'UNPAID', paid, r.payments[0].paidAt, 'ADMIN')
+  }
+  if (r.confirmedAt) record('STATUS', 'REQUESTED', 'CONFIRMED', r.confirmedAt, 'ADMIN')
+  const previous = r.confirmedAt ? 'CONFIRMED' : 'REQUESTED'
+  const changedAt = r.cancelRequestedAt ?? koreaIso(Date.parse(r.requestedAt) + 45 * 60_000)
+  if (r.status === 'COMPLETED') record('STATUS', previous, r.status, endOfKoreaDay(r.departure.returnDate), 'ADMIN')
+  if (r.status === 'CANCEL_REQUESTED') record('STATUS', previous, r.status, changedAt, 'CUSTOMER', r.cancelReason ?? '일정 변경')
+  if (r.status === 'REJECTED') record('STATUS', previous, r.status, changedAt, 'ADMIN', '좌석 부족')
+  if (r.status === 'CANCELLED') {
+    record('STATUS', previous, r.status, changedAt, 'ADMIN', '고객 요청')
+    record('PAYMENT_STATUS', 'PAID', 'REFUND_PENDING', changedAt, 'SYSTEM')
+  }
+  return history
+}
+
+/** 이 탭의 신청과 시험용 예약 넷에 예시 24건을 더한다. 예시가 없던 탭도 처음 읽을 때 한 번만 채운다. */
+function adminRows(now) {
+  ensureSeeded(now)
+  const s = mockStore()
+  if (!s.adminSamples) {
+    s.adminSamples = adminSamples(now)
+    saveStore()
+  }
+  const submitted = [...s.reservations.values()].map((item, index) => ({ ...item, id: 1000 + index, channel: 'WEB' }))
+  return [...submitted, ...s.adminSamples]
+}
+
+/** 고객 신청은 저장 당시의 일정에 현재 출발건 상태와 이 탭에서 잡은 좌석을 반영한다. */
+function adminDeparture({ departure, travelers }, now) {
+  if (departure.status) return departure
+  const { id, productId, productName, departureDate, returnDate } = departure
+  const month = departureDate.slice(0, 7)
+  const current = adminDeparturesMock({ productId, month }, now).find((d) => d.id === id)
+  const extra = mockStore().extraReserved.get(id) ?? 0
+  return {
+    id, productId, productName, departureDate, returnDate,
+    status: current?.status ?? (departureDate < koreaToday(now) ? 'DEPARTED' : 'OPEN'),
+    maxPax: current?.maxPax ?? null, reservedPax: current ? current.reservedPax + extra : travelers.length,
+  }
+}
+
+/** A-31 관리자 상세. 정정한 입금은 합계에서 빼고 추가요금은 받은 돈에만 넣는다. */
+export function adminReservationDetailMock(id, now = new Date()) {
+  const r = adminRows(now).find((row) => row.id === id)
+  if (!r) throw new ApiError(404, 'RESERVATION_NOT_FOUND', '예약을 찾을 수 없습니다.')
+  const payments = r.payments.map((p, i) => ({
+    id: id * 10 + i, depositorName: r.bookerName, voidedAt: null, voidReason: null, ...p,
+  })).sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt) || b.id - a.id)
+  const active = payments.filter((p) => !p.voidedAt)
+  const paidAmount = active.reduce((sum, p) => sum + p.amount, 0)
+  const regular = active.filter((p) => p.paymentType !== 'EXTRA').reduce((sum, p) => sum + p.amount, 0)
+  return {
+    id, reservationNo: r.reservationNo, channel: r.channel, requestedAt: r.requestedAt, confirmedAt: r.confirmedAt,
+    status: r.status, paymentStatus: r.paymentStatus, paymentPlan: r.paymentPlan,
+    departure: adminDeparture(r, now), infantOccupiesSeat: true,
+    paxAdult: r.paxAdult, paxChild: r.paxChild, paxInfant: r.paxInfant,
+    travelers: r.travelers.map((t) => ({ phone: null, email: null, ...t })),
+    bookerName: r.bookerName, bookerPhone: r.bookerPhone, bookerEmail: r.bookerEmail,
+    customerRequest: r.customerRequest, cashReceiptRequested: r.cashReceiptRequested ?? null,
+    totalAmount: r.totalAmount, depositAmount: r.depositAmount, depositDueAt: r.depositDueAt, balanceDueAt: r.balanceDueAt,
+    options: r.options ?? [], payments, paidAmount, balanceAmount: Math.max(0, r.totalAmount - regular),
+    statusHistory: r.statusHistory ?? adminHistory(r), memos: r.memos ?? [], cancelPolicyHtml: r.cancelPolicyHtml,
+  }
 }
 
 /** A-30 필터를 검증하고 일치하는 행의 필요한 값만 돌려준다. */
@@ -712,11 +832,9 @@ export function adminReservationListMock(params = {}, now = new Date()) {
   }
   if (errors.length) throw invalidInput(errors)
 
-  ensureSeeded(now)
-  const submitted = [...mockStore().reservations.values()].map((item, index) => ({ ...item, id: 1000 + index, channel: 'WEB' }))
   const textQuery = q.trim().toLowerCase()
   const phoneQuery = /^[\d\s-]+$/.test(textQuery) ? normalizePhone(textQuery) : ''
-  const matching = [...submitted, ...adminSamples(now)].filter((row) => (
+  const matching = adminRows(now).filter((row) => (
     (!textQuery || [row.reservationNo, row.bookerName].some((text) => text.toLowerCase().includes(textQuery)) ||
       (phoneQuery && row.bookerPhone.includes(phoneQuery))) &&
     (!productId || String(row.departure.productId) === String(productId)) &&
