@@ -9,6 +9,9 @@ import java.time.LocalDate;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ReservationPaymentRule {
 
+    // shortcut: 사이트 설정(A-49)의 미입금 자리 해제 기간을 읽을 수 있게 되면 기본값 2일 대신 해당 값을 쓴다.
+    static final int UNPAID_RELEASE_DAYS = 2;
+
     /** 첫 입금 기한의 날짜 */
     static LocalDate depositDueDate(LocalDate requestedDate, LocalDate departureDate, int unpaidReleaseDays) {
         LocalDate byRelease = requestedDate.plusDays(unpaidReleaseDays);

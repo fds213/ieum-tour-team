@@ -8,6 +8,7 @@ import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TE
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -52,6 +54,9 @@ class DepartureSeatServiceTest {
     
     @Autowired
     PlatformTransactionManager txManager;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     /** 예약 쪽이 트랜잭션을 연 것처럼, 트랜잭션 안에서 부른다. */
     void inTx(Runnable work) {
@@ -236,6 +241,101 @@ class DepartureSeatServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> inTx(() -> seatService.releaseSeats(3002L, -1)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // ── 예약보다 먼저 잠그기 lockDeparture ──
+
+    @Test
+    @DisplayName("한 트랜잭션이 출발건을 잠그고 있으면 다른 신청은 DB 잠금에서 기다리다가, 그 트랜잭션이 끝난 뒤 잡는다")
+    void lockDepartureBlocksOthers() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch secondStarted = new CountDownLatch(1);
+        CountDownLatch finishFirst = new CountDownLatch(1);
+        try {
+            // 첫 트랜잭션: 잠근 채로 시험이 끝내라고 할 때까지 붙든다
+            Future<?> first = pool.submit(() -> {
+                inTx(() -> {
+                    seatService.lockDeparture(3002L);
+                    locked.countDown();
+                    await(finishFirst);
+                });
+                return null;
+            });
+            // 두 번째 트랜잭션: 같은 출발건의 좌석을 잡으려 한다
+            Future<?> second = pool.submit(() -> {
+                await(locked);
+                secondStarted.countDown();
+                inTx(() -> seatService.occupySeats(3002L, 1));
+                return null;
+            });
+
+            assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(secondStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            // 시간으로 짐작하지 않고, 두 번째가 DB 잠금에서 실제로 기다리는 것을 본다
+            assertThat(waitsOnRowLock()).isTrue();
+            assertThat(second.isDone()).isFalse();
+            assertThat(reservedPax(3002L)).isEqualTo(19);
+
+            finishFirst.countDown();
+            first.get(5, TimeUnit.SECONDS);     // 작업 안의 예외는 여기서 원인과 함께 드러난다
+            second.get(5, TimeUnit.SECONDS);
+            assertThat(reservedPax(3002L)).isEqualTo(20);
+        } finally {
+            finishFirst.countDown();            // 앞에서 실패해도 첫 트랜잭션이 끝나게 한다
+            pool.shutdownNow();
+        }
+    }
+
+    /** 이 DB에서 행 잠금을 기다리는 연결이 생길 때까지 최대 5초 본다(PostgreSQL pg_stat_activity — 시험 전용 확인). */
+    boolean waitsOnRowLock() throws InterruptedException {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < until) {
+            Integer waiting = jdbc.queryForObject(
+                    "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+                    Integer.class);
+            if (waiting != null && waiting > 0) {
+                return true;
+            }
+            Thread.sleep(20);
+        }
+        return false;
+    }
+
+    /** 래치를 최대 5초 기다리고, 넘기면 실패로 끝낸다(남은 스레드가 끝없이 기다리지 않게). */
+    static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("래치를 5초 안에 받지 못했습니다");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    @DisplayName("출발건을 잠근 같은 트랜잭션에서 좌석을 풀면 기다리지 않고 풀린다")
+    void lockDepartureThenRelease() {
+        inTx(() -> {
+            seatService.lockDeparture(3002L);
+            seatService.releaseSeats(3002L, 19);
+        });
+        assertThat(reservedPax(3002L)).isZero();
+    }
+
+    @Test
+    @DisplayName("lockDeparture는 상태를 보지 않아 행사취소 출발건도 잠그고, 없는 출발건은 DEPARTURE_NOT_FOUND")
+    void lockDepartureAnyStatus() {
+        inTx(() -> seatService.lockDeparture(3006L));
+        assertError(() -> inTx(() -> seatService.lockDeparture(9999L)), ProductErrorCode.DEPARTURE_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("lockDeparture를 트랜잭션 없이 부르면 IllegalTransactionStateException")
+    void lockDepartureWithoutTransaction() {
+        assertThatThrownBy(() -> seatService.lockDeparture(3002L))
+                .isInstanceOf(IllegalTransactionStateException.class);
     }
 
     @Test

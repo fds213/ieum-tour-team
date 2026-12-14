@@ -53,29 +53,9 @@ public class ReservationAccessStore {
 
     // 예약번호별로 시도 횟수를 세고, 통과한 요청만 폰번 확인. 정리한 예약번호(빈칸 제거·대문자)를 받는다
     public LookupResult lookup(String reservationNo, Supplier<Optional<Long>> phoneCheck) {
-        if (!attempts.containsKey(reservationNo) && attempts.size() >= MAX_ATTEMPT_RECORDS) {
-            cleanUp();
-            if (attempts.size() >= MAX_ATTEMPT_RECORDS) {
-                return new LookupResult(LookupStatus.LIMITED, null);
-            }
-        }
+        Attempt ticket = countAttempt(reservationNo);
 
-        Attempt ticket = attempts.compute(reservationNo, (no, old) -> {
-            Instant now = Instant.now(clock);
-
-            if(old != null && old.lockedUntil() != null && !now.isBefore(old.lockedUntil())) old = null;
-
-            int failures = (old == null ? 0 : old.failures()) + 1;
-
-            Instant lockedUntil = (old == null ? null : old.lockedUntil());
-            if (failures == MAX_FAILURES) {
-                lockedUntil = now.plus(LOCK_TIME);
-            }
-
-            return new Attempt(Math.min(failures, MAX_FAILURES +1), lockedUntil, now);
-        });
-
-        if (ticket.failures() > MAX_FAILURES) {
+        if (ticket == null || ticket.failures() > MAX_FAILURES) {
             return new LookupResult(LookupStatus.LIMITED, null);
         }
 
@@ -90,6 +70,32 @@ public class ReservationAccessStore {
 
     }
 
+
+    // 시도 1번을 센다. 상한이 차서 새 번호를 받을 수 없으면 null.
+    // synchronized: 상한 확인과 새 기록 추가 사이에 다른 번호가 끼어들면 상한을 넘는다
+    private synchronized Attempt countAttempt(String reservationNo) {
+        if (!attempts.containsKey(reservationNo) && attempts.size() >= MAX_ATTEMPT_RECORDS) {
+            cleanUp();
+            if (attempts.size() >= MAX_ATTEMPT_RECORDS) {
+                return null;
+            }
+        }
+
+        return attempts.compute(reservationNo, (no, old) -> {
+            Instant now = Instant.now(clock);
+
+            if(old != null && old.lockedUntil() != null && !now.isBefore(old.lockedUntil())) old = null;
+
+            int failures = (old == null ? 0 : old.failures()) + 1;
+
+            Instant lockedUntil = (old == null ? null : old.lockedUntil());
+            if (failures == MAX_FAILURES) {
+                lockedUntil = now.plus(LOCK_TIME);
+            }
+
+            return new Attempt(Math.min(failures, MAX_FAILURES +1), lockedUntil, now);
+        });
+    }
 
     //예약 하나에 쓸 조회 확인 토큰
     public IssuedToken issue(long reservationId) {

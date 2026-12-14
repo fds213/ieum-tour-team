@@ -1,7 +1,7 @@
 // C-04 상품 상세 — 인원 선택과 예상 금액(총액·예약금), 「예약 신청하기」. 명세: docs/api/product.md 「C-04 출발일」 인원 선택·예상 금액
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AGE_TYPES, canAddPax, canRemovePax, estimateAmount } from '../../utils/estimate.js'
+import { AGE_TYPES, canAddPax, canRemovePax, estimateAmount, MAX_TOTAL_AMOUNT } from '../../utils/estimate.js'
 import { formatPrice, formatPriceOrFree } from '../../utils/format.js'
 import { AGE_TYPE_LABEL } from '../../utils/labels.js'
 import styles from './PaxEstimate.module.css'
@@ -13,9 +13,22 @@ import styles from './PaxEstimate.module.css'
  */
 function PaxEstimate({ departure, depositRule, balanceDueDays }) {
   const [pax, setPax] = useState({ ADULT: 1, CHILD: 0, INFANT: 0 })
-  const estimate = estimateAmount(departure.prices, pax, depositRule)
-  // 연령 하나의 인원을 delta 만큼 바꾼다(단추가 규칙에 맞을 때만 눌린다)
   const change = (ageType, delta) => setPax((current) => ({ ...current, [ageType]: current[ageType] + delta }))
+  return (
+    <PaxEstimateForm
+      departure={departure}
+      depositRule={depositRule}
+      balanceDueDays={balanceDueDays}
+      pax={pax}
+      onPaxChange={change}
+    />
+  )
+}
+
+// 선택한 인원에 따라 예상 금액과 신청 가능 여부를 표시한다.
+function PaxEstimateForm({ departure, depositRule, balanceDueDays, pax, onPaxChange }) {
+  const estimate = estimateAmount(departure.prices, pax, depositRule)
+  const overLimit = estimate.totalAmount > MAX_TOTAL_AMOUNT
 
   // 예약 신청서(C-10)로 넘기는 주소 — 명세 「C-04 출발일」 예약하기
   const reserveHref = `/reservations/new?departureId=${departure.id}&adult=${pax.ADULT}&child=${pax.CHILD}&infant=${pax.INFANT}`
@@ -39,7 +52,7 @@ function PaxEstimate({ departure, depositRule, balanceDueDays }) {
                 <StepButton
                   label={`${label} 한 명 빼기`}
                   disabled={!canRemovePax(pax, ageType)}
-                  onClick={() => change(ageType, -1)}
+                  onClick={() => onPaxChange(ageType, -1)}
                 >
                   −
                 </StepButton>
@@ -49,7 +62,7 @@ function PaxEstimate({ departure, depositRule, balanceDueDays }) {
                 <StepButton
                   label={`${label} 한 명 더하기`}
                   disabled={!canAddPax(departure.prices, pax, ageType, departure.remainingPax)}
-                  onClick={() => change(ageType, 1)}
+                  onClick={() => onPaxChange(ageType, 1)}
                 >
                   +
                 </StepButton>
@@ -87,10 +100,23 @@ function PaxEstimate({ departure, depositRule, balanceDueDays }) {
         </p>
       </dl>
 
-      <Link to={reserveHref} className={styles.reserveButton}>
-        예약 신청하기
-      </Link>
-      <p className={styles.reserveNote}>신청 뒤 담당자가 확인하고 예약을 확정해 드립니다.</p>
+      {overLimit ? (
+        <>
+          <p role="alert" className={styles.limitNotice}>
+            예약 총액이 {formatPrice(MAX_TOTAL_AMOUNT)}을 넘어 신청할 수 없습니다. 인원을 줄여 주세요.
+          </p>
+          <button type="button" className={styles.reserveButton} disabled>
+            예약 신청하기
+          </button>
+        </>
+      ) : (
+        <>
+          <Link to={reserveHref} className={styles.reserveButton}>
+            예약 신청하기
+          </Link>
+          <p className={styles.reserveNote}>신청 뒤 담당자가 확인하고 예약을 확정해 드립니다.</p>
+        </>
+      )}
     </div>
   )
 }
@@ -104,4 +130,4 @@ function StepButton({ label, disabled, onClick, children }) {
   )
 }
 
-export { PaxEstimate }
+export { PaxEstimate, PaxEstimateForm }

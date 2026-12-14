@@ -1,8 +1,12 @@
 import {
   adminCategoriesMock,
+  adminDepartureMock,
+  adminDeparturesMock,
   adminItinerariesMock,
+  changeAdminDepartureStatusMock,
   adminProductListMock,
   categoriesMock,
+  collectionsMock,
   createAdminCategoryMock,
   reorderAdminCategoriesMock,
   updateAdminCategoryMock,
@@ -12,6 +16,7 @@ import {
   mainMock,
   productDetailMock,
   productListMock,
+  saveAdminDepartureMock,
   saveAdminItinerariesMock,
   updateAdminProductDetailMock,
   updateAdminProductMock,
@@ -54,17 +59,28 @@ export function getCategories() {
   return api.get('/api/categories')
 }
 
+/** 기획전 메뉴와 상품 목록의 제목에 쓸 노출 묶음 [{ id, name }]. */
+export function getCollections() {
+  if (isMocked('collections')) return mockResponse(() => collectionsMock())
+  return api.get('/api/collections')
+}
+
 /**
  * 상품 목록·검색(C-02, C-03).
- * params(모두 선택): categoryId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
- *   page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
+ * params(모두 선택): categoryId, collectionId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
+ *   productType, soon, page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
  * 응답: { content: [ProductListItem], page: { size, number, totalElements, totalPages } }
  *   ProductListItem: id, productCode, name, summary, thumbnailUrl, regionType, countryRegion, nights, days,
  *   minPrice(없으면 null), nextDepartureDate(없으면 null), guaranteed
  */
 export function getProducts(params = {}) {
-  if (isMocked('products')) return mockResponse(() => productListMock(params))
+  if (usesProductMock()) return mockResponse(() => productListMock(params))
   return api.get(`/api/products${toQueryString(params)}`)
+}
+
+// 공개 상품 mock에서만 상세 여행 검색 조건을 적용한다.
+export function usesProductMock() {
+  return isMocked('products')
 }
 
 /**
@@ -158,6 +174,59 @@ export function getAdminItineraries(id) {
 export function saveAdminItineraries(id, request) {
   if (isMocked('admin/products')) return mockResponse(() => saveAdminItinerariesMock(id, request))
   return api.put(`/api/admin/products/${id}/itineraries`, request)
+}
+
+/**
+ * A-20 한 상품의 한 달 치 출발건(상태와 상관없이 모두). 명세: docs/api/product.md 「A-20 출발일 목록」.
+ * params: productId, month("2026-12") — 둘 다 필수.
+ * 응답(AdminDepartureListItem[]): id, departureCode, departureDate, returnDate, startTime, flightInfo,
+ *   status("READY"·"OPEN"·"GUARANTEED"·"CLOSED"·"CANCELLED"·"DEPARTED"), reservedPax, minPax, maxPax(비면 null — 인원 제한 없음),
+ *   remainingPax(인원 제한 없으면 null), bookable, adultPrice, bookingDeadline
+ */
+export function getAdminDepartures(params) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDeparturesMock(params))
+  return api.get(`/api/admin/departures${toQueryString(params)}`)
+}
+
+/**
+ * A-20 출발건 상태 바꾸기. request: { fromStatus(화면이 본 지금 상태), status("OPEN"·"GUARANTEED"·"CLOSED") }.
+ * 응답 null. 다른 관리자가 먼저 바꿨거나 갈 수 없는 방향이면 ApiError(409, DEPARTURE_INVALID_STATUS).
+ */
+export function changeAdminDepartureStatus(id, request) {
+  if (isMocked('admin/departures')) return mockResponse(() => changeAdminDepartureStatusMock(id, request))
+  return api.patch(`/api/admin/departures/${id}/status`, request)
+}
+
+/**
+ * A-21 수정 양식을 채울 출발건 하나. 명세: docs/api/product.md 「A-21 출발건 하나」.
+ * 응답(AdminDeparture): 목록 칸 + productId, productCode, productName, departurePlace, adminNote, createdAt, updatedAt,
+ *   prices: [{ ageType, price, listPrice, ageRuleText }]. 없으면 ApiError(404, DEPARTURE_NOT_FOUND).
+ */
+export function getAdminDeparture(id) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDepartureMock(id))
+  return api.get(`/api/admin/departures/${id}`)
+}
+
+/**
+ * A-21 출발일 등록(첫 상태는 언제나 준비중). 명세: docs/api/product.md 「A-21 출발일 등록」.
+ * request(AdminDepartureSaveRequest): productId, departureCode, departureDate, returnDate, startTime, departurePlace, flightInfo,
+ *   minPax, maxPax(비우면 null), bookingDeadline(비우면 null — 서버가 출발 3일 전 23:59:59로 채운다), adminNote,
+ *   prices: [{ ageType, price, listPrice, ageRuleText }] — 비운 연령은 넣지 않는다.
+ * 응답: { id }. 칸 오류는 ApiError(400, INVALID_INPUT)의 fieldErrors — 가격 칸 이름은 `prices[0].price` 모양.
+ */
+export function createAdminDeparture(request) {
+  if (isMocked('admin/departures')) return mockResponse(() => saveAdminDepartureMock(null, request))
+  return api.post('/api/admin/departures', request)
+}
+
+/**
+ * A-21 출발일 수정(가격까지 통째로). request 는 등록과 같고 productId 는 보내도 무시한다. 응답 null.
+ * 정원을 예약 인원보다 작게 줄이면 ApiError(409, DEPARTURE_MAX_PAX_TOO_SMALL),
+ * 행사취소했거나 지난 출발건이면 ApiError(409, DEPARTURE_NOT_EDITABLE).
+ */
+export function updateAdminDeparture(id, request) {
+  if (isMocked('admin/departures')) return mockResponse(() => saveAdminDepartureMock(id, request))
+  return api.put(`/api/admin/departures/${id}`, request)
 }
 
 /**

@@ -13,13 +13,17 @@ import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 고객 화면의 상품 API(docs/api/product.md 2장)를 진짜 PostgreSQL로 시험한다.
@@ -34,6 +38,9 @@ class ProductApiTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     /** GET 을 보내고 200·success 를 확인한다. */
     ResultActions getOk(String url) throws Exception {
@@ -60,6 +67,88 @@ class ProductApiTest {
     }
 
     @Test
+    @Transactional
+    @DisplayName("기획전 메뉴는 노출 묶음을 순서와 번호로 정렬하고, 보이는 상품이 없는 묶음도 포함한다")
+    void visibleCollectionMenu() throws Exception {
+        collectionFixtures();
+
+        getOk("/api/collections")
+                .andExpect(jsonPath("$.data[*].id", contains(802, 801, 804)))
+                .andExpect(jsonPath("$.data[*].name", contains("지역 추천", "상품 숨김", "빈 기획전")));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("기획전 목록은 보이는 상품을 묶음 순서와 연결 번호로 정렬한 뒤 쪽을 나눈다")
+    void collectionOrderAndPaging() throws Exception {
+        collectionFixtures();
+
+        getOk("/api/products?collectionId=802&page=0&size=2")
+                .andExpect(jsonPath("$.data.content[*].id", contains(106, 101)))
+                .andExpect(jsonPath("$.data.page.totalElements").value(3));
+        getOk("/api/products?collectionId=802&page=1&size=2")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102)))
+                .andExpect(jsonPath("$.data.page.totalElements").value(3));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("묶음 조건에 지역과 출발월을 함께 적용한다")
+    void collectionCombinesWithOtherFilters() throws Exception {
+        collectionFixtures();
+
+        getOk("/api/products?collectionId=802&categoryId=1&month=2027-01")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)))
+                .andExpect(jsonPath("$.data.content[0].minPrice").value(520000));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("묶음에서 명시 정렬을 고르면 동점 상품끼리는 기존 상품 추천순을 유지한다")
+    void explicitCollectionSortKeepsProductTieBreaker() throws Exception {
+        collectionFixtures();
+        jdbc.update("update departure_price set price = ? where departure_id = ?", 450000L, 1061L);
+
+        getOk("/api/products?collectionId=802&sort=minPrice,asc")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 101, 106)))
+                .andExpect(jsonPath("$.data.content[1].minPrice").value(450000))
+                .andExpect(jsonPath("$.data.content[2].minPrice").value(450000));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {801, 803, 804, 999999})
+    @Transactional
+    @DisplayName("숨김·없는 묶음과 공개 상품이 없는 묶음은 200과 빈 목록을 돌려준다")
+    void unavailableCollectionIsEmpty(long collectionId) throws Exception {
+        collectionFixtures();
+
+        getOk("/api/products?collectionId=" + collectionId)
+                .andExpect(jsonPath("$.data.content", empty()))
+                .andExpect(jsonPath("$.data.page.totalElements").value(0));
+    }
+
+    /** 노출 여부, 상품 노출 여부, 묶음·연결의 동순위 정렬을 시험할 데이터를 넣는다. */
+    private void collectionFixtures() {
+        jdbc.update("""
+                insert into product_collection (id, name, display_order, visible) values
+                    (801, '상품 숨김', 5, true),
+                    (802, '지역 추천', 2, true),
+                    (803, '숨김 기획전', 1, false),
+                    (804, '빈 기획전', 5, true)
+                """);
+        jdbc.update("""
+                insert into product_collection_item (id, collection_id, product_id, display_order) values
+                    (8101, 802, 106, 1),
+                    (8102, 802, 101, 1),
+                    (8103, 802, 102, 2),
+                    (8104, 802, 104, 0),
+                    (8105, 802, 105, 0),
+                    (8106, 801, 104, 0),
+                    (8107, 803, 101, 0)
+                """);
+    }
+
+    @Test
     @DisplayName("보이는 상품만 추천순(노출순서)으로. 최저가·다음 출발일은 예약할 수 있는 출발건으로 계산한다")
     void defaultList() throws Exception {
         getOk("/api/products")
@@ -78,6 +167,40 @@ class ProductApiTest {
                 // 103: 출발건이 없어도 목록에 나온다
                 .andExpect(jsonPath("$.data.content[2].minPrice").value(nullValue()))
                 .andExpect(jsonPath("$.data.content[2].nextDepartureDate").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("상품 유형과 30일 이내 예약 가능한 출발 조건을 함께 적용한다")
+    void routeFilters() throws Exception {
+        getOk("/api/products?productType=ACTIVITY")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 103)))
+                .andExpect(jsonPath("$.data.content[*].productType", contains("ACTIVITY", "ACTIVITY")));
+        getOk("/api/products?productType=PACKAGE&soon=true")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)))
+                .andExpect(jsonPath("$.data.content[0].minPrice").value(450000));
+        getOk("/api/products?soon=true&month=2027-01")
+                .andExpect(jsonPath("$.data.content", empty()));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("곧 출발은 30일째 예약 가능 출발건까지 포함하고 31일째 출발건을 최저가에서 뺀다")
+    void soonUsesInclusiveThirtyDayWindow() throws Exception {
+        jdbc.update("""
+                update travel_departure
+                set departure_date = '2026-12-31', return_date = '2027-01-04', booking_deadline = null
+                where id = 1061
+                """);
+        jdbc.update("""
+                update travel_departure
+                set departure_date = '2027-01-01', return_date = '2027-01-03', booking_deadline = null
+                where id = 1017
+                """);
+        jdbc.update("update departure_price set price = 100000 where departure_id = 1017");
+
+        getOk("/api/products?soon=true")
+                .andExpect(jsonPath("$.data.content[?(@.id == 106)].nextDepartureDate", contains("2026-12-31")))
+                .andExpect(jsonPath("$.data.content[?(@.id == 101)].minPrice", contains(450000)));
     }
 
     @Test

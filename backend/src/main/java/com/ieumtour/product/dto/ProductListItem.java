@@ -1,5 +1,6 @@
 package com.ieumtour.product.dto;
 
+import com.ieumtour.product.entity.ProductType;
 import com.ieumtour.product.entity.RegionType;
 import java.time.LocalDate;
 
@@ -17,6 +18,7 @@ public record ProductListItem(
         String name,
         String summary,
         String thumbnailUrl,
+        ProductType productType,
         RegionType regionType,
         String countryRegion,
         int nights,

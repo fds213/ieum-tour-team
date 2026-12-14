@@ -1,6 +1,6 @@
-import { ApiError } from '../api/client.js'
+import { ApiError, isMocked } from '../api/client.js'
 import { addDays, addMonths, endOfKoreaDay, isDate, koreaIso, koreaToday } from '../utils/dates.js'
-import { AGE_TYPES, estimateAmount, totalPax } from '../utils/estimate.js'
+import { AGE_TYPES, estimateAmount, MAX_TOTAL_AMOUNT, totalPax } from '../utils/estimate.js'
 import {
   isReservationNo,
   isValidEmail,
@@ -128,7 +128,7 @@ export function paymentPlansOf(departureDate, balanceDueDays, today) {
 
 /** 출발건과 상품을 찾는다. 없거나 보이지 않으면 404 DEPARTURE_NOT_FOUND */
 function findDeparture(id, now) {
-  const found = departureWithProductMock(id, now)
+  const found = departureWithProductMock(id, now, !isMocked('products'))
   if (!found) throw new ApiError(404, 'DEPARTURE_NOT_FOUND', '신청할 수 없는 출발일입니다.')
   return found
 }
@@ -378,6 +378,9 @@ export function createReservationMock(body, now = new Date()) {
     )
   }
   const { totalAmount, depositAmount } = estimateAmount(departure.prices, pax, departure)
+  if (totalAmount > MAX_TOTAL_AMOUNT) {
+    throw invalidInput([{ field: 'travelers', reason: '예약 총액은 1,000억 원을 넘을 수 없습니다. 인원을 줄여 주세요.' }])
+  }
   if (input.paymentPlan === 'DEPOSIT' && depositAmount >= totalAmount) {
     // 예약금이 총액 이상이면 나눠 낼 잔금이 없다 (명세 1.5)
     throw invalidInput([{ field: 'paymentPlan', reason: '예약금이 총액과 같아 전액 결제만 선택할 수 있습니다.' }])

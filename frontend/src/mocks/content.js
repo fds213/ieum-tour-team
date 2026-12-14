@@ -234,7 +234,7 @@ export function noticeDetailMock(id) {
 
 // ── FAQ (GET /api/faqs) ────────────────────────────────────────────
 
-/** GET /api/faqs — 보이는 FAQ(Faq[]), 관리자가 정한 순서 */
+/** GET /api/faqs — 보이는 FAQ(FaqResponse[]), 관리자가 정한 순서 */
 export function faqsMock() {
   return [
     {
@@ -290,7 +290,7 @@ export function faqsMock() {
 
 // ── 회사 연혁 (GET /api/company-histories) ─────────────────────────
 
-/** GET /api/company-histories — 연혁(CompanyHistory[]). 최근 것 먼저 [가정: 명세의 기본 순서]. 화면은 다시 정렬하지 않는다 */
+/** GET /api/company-histories — 연혁(CompanyHistoryResponse[]). 최근 것 먼저 [가정: 명세의 기본 순서]. 화면은 다시 정렬하지 않는다 */
 export function companyHistoriesMock() {
   return [
     { id: 6, year: 2026, month: 11, content: '(예시) 홈페이지 오픈' },

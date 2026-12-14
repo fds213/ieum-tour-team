@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -271,7 +271,7 @@ erDiagram
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | parent_id | FK → CATEGORY | | 비면 상위 카테고리. 2단계까지 |
-| name | 문자열 | ✓ | 국내여행, 제주 … [미확정: 국내 지역 목록] |
+| name | 문자열 | ✓ | 국내여행, 제주 … 국내여행 아래는 화성·제주·서울·강원도·남부·체험([requirements.md](requirements.md) 4.3, #240). 개발용 예시는 `db/16_product_experience_values_sample.sql`에서 맞춘다 |
 | display_order | 정수 | ✓ | 같은 단계 안의 순서(오름차순) |
 | visible | 참/거짓 | ✓ | 상위가 숨김이면 하위도 보내지 않는다 |
 
@@ -356,10 +356,14 @@ erDiagram
 | booking_deadline | 일시 | | 예약 마감 일시. 등록할 때 보내지 않으면 서버가 출발 3일 전 23:59:59(한국 시간)로 채운다. 비어 있는 옛 출발건은 출발일 전날까지(한국 날짜) |
 | status | 코드 | ✓ | `READY` / `OPEN` / `GUARANTEED` / `CLOSED` / `CANCELLED` / `DEPARTED`(user-flow.md 4.3) |
 | admin_note | 긴 글 | | 내부 메모. 고객 API에 보내지 않는다 |
+| bulk_request_id | UUID | | 일괄 등록(A-22)의 요청 키. 개별 등록(A-21)·기존 출발건은 비운다 |
+| bulk_seq | 정수 | | 그 일괄 등록에서의 줄 번호(0부터) |
+| bulk_request_hash | 문자열(64) | | 그 일괄 등록 요청 전체의 SHA-256 지문(16진). 같은 키의 재시도가 같은 제출인지 견준다 |
 
+- **일괄 등록 재시도**([db/19_departure_bulk_request.sql](../db/19_departure_bulk_request.sql)): `bulk_` 세 칸은 셋 다 비거나 셋 다 차 있고, (`bulk_request_id`, `bulk_seq`)가 유일하다. 같은 키가 다시 오면 지문이 같을 때만 처음 만든 출발건을 돌려주고, 다르면 409다([product.md](api/product.md) A-22).
 - **마감**: 정원이 차거나 마감일시가 지나 닫히는 것은 상태를 바꾸지 않고 계산으로 막는다("예약할 수 있는 출발건", product.md 1장). `CLOSED`는 관리자가 일찍 닫은 것이다. 다시 열려면 `CLOSED` → `OPEN` 또는 `GUARANTEED`로 바꾼다(관리자가 고른다 — 닫기 전 상태는 저장하지 않는다). 정원·마감일시로 닫힌 것은 정원·마감일시를 고친다.
 - **`DEPARTED`**: 출발일이 지나고 칸 값이 `OPEN`·`GUARANTEED`·`CLOSED`인 출발건은 출발완료로 본다. `READY`·`CANCELLED`는 떠난 적이 없으므로 칸 값 그대로 본다(고객 화면은 "출발일이 오늘 이후" 조건으로 이미 걸러 낸다). 칸 값을 정기 작업으로 `DEPARTED`로 바꿀지는 서버를 만들 때 정한다 [미확정].
-- 같은 날 항공편이 다른 출발건이 있을 수 있어 (상품, 출발일) 유일 제약을 두지 않는다. 체험은 날짜당 출발건 하나로 운영하되 등록을 막지는 않는다 [가정](#240).
+- 같은 날 항공편이 다른 출발건이 있을 수 있어 (상품, 출발일) 유일 제약을 두지 않는다. 체험은 날짜당 출발건 하나로 운영하되 등록을 막지는 않는다 [가정]([#240 출발건 담당 리뷰](https://github.com/fds213/ieum-tour-team/pull/240#pullrequestreview-6255721089)).
 - **고객 신청 한도**: 최대 인원에 홈페이지에서 받을 인원을 넣는다 [가정](requirements.md 4.3). 고객 신청은 `max_pax`가 있을 때만 `reserved_pax + 신청 인원 ≤ max_pax`일 때 받고, 비어 있으면 인원을 견주지 않는다. `reserved_pax`에는 대리 등록(네이버 경로 포함)까지 자리를 잡는 모든 예약을 세므로(#110), 네이버 예약을 대신 등록하면 홈페이지 남은 자리도 준다 — 고객 신청 한도에 어느 경로의 예약까지 셀지 [미확정]. 관리자 대리 등록은 최대 인원을 넘길 수 있다(5.2).
 
 ### 3.6 DEPARTURE_PRICE (MVP)
@@ -431,13 +435,15 @@ erDiagram
 | payment_type | 코드 | ✓ | `DEPOSIT`(예약금) / `BALANCE`(잔금) / `FULL`(전액) / `EXTRA`(추가요금) |
 | method | 코드 | ✓ | MVP는 `BANK_TRANSFER`(무통장입금)만. P2(결제대행)에서 카드·실시간 계좌이체·간편결제를 더한다. 가상계좌는 하지 않는다 |
 | amount | 금액 | ✓ | 0보다 크다 |
-| depositor_name | 문자열 | | 입금자명(예약자와 다를 수 있다) |
+| depositor_name | `text` | | 입금자명(예약자와 다를 수 있다). DB에 길이 제한을 두지 않는다 |
 | paid_at | 일시 | ✓ | 실제 입금 일시 |
+| request_id | UUID | | A-32 등록 재시도 키. 기존 행은 비워 둔다. 같은 예약에서 같은 키는 한 번만 사용하고 정정한 행에도 키를 남긴다 |
 | recorded_by | FK → ADMIN_USER | | 입금을 확인한 관리자. 결제대행 자동 기록(P2)이면 비운다 |
-| memo | 문자열 | | |
-| pg_tid | 문자열 | | 결제대행 거래번호(P2) |
-| voided_at, voided_by, void_reason | 일시, FK, 문자열 | | **정정**. 잘못 넣은 입금은 지우지 않고 이 칸을 채운다 |
+| memo | `text` | | DB에 길이 제한을 두지 않는다 |
+| pg_tid | `text` | | 결제대행 거래번호(P2). DB에 길이 제한을 두지 않는다 |
+| voided_at, voided_by, void_reason | 일시, FK, `text` | | **정정**. 잘못 넣은 입금은 지우지 않고 이 칸을 채운다 |
 
+- [17_reservation_payment_table.sql](../db/17_reservation_payment_table.sql)에서 표를 만들고, [18_reservation_payment_request_id.sql](../db/18_reservation_payment_request_id.sql)에서 예약별 키 유일 제약 `UNIQUE (reservation_id, request_id)`를 더한다. 기존 키 없는 입금은 그대로 두며 A-32에서는 새 등록의 키를 필수로 받는다. 예약별 입금 이력은 `paid_at`·`id` 내림차순 색인을 사용한다.
 - 예약 한 건에 여러 행. 정정된 행(`voided_at`이 있는 행)은 합계·결제상태·고객 응답에서 뺀다.
 - `EXTRA`는 총액(`total_amount`)에 들지 않으므로 결제상태와 잔금 계산에서 뺀다(user-flow.md 4.2, reservation.md 1.5.1).
 
@@ -445,17 +451,26 @@ erDiagram
 
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| reservation_id | FK | ✓ | |
-| reason_type | 코드 | ✓ | `CUSTOMER`(고객 사정) / `AGENCY`(여행사 사정) / `MIN_PAX_NOT_MET`(인원 미달) / `ETC` |
+| reservation_id | FK → RESERVATION | ✓ | 환불할 예약 |
+| reason_type | `varchar(20)` | ✓ | `CUSTOMER`(고객 사정) / `AGENCY`(여행사 사정) / `MIN_PAX_NOT_MET`(인원 미달) / `ETC`(기타) |
 | paid_total | 금액 | ✓ | 환불을 정하는 시점에 실제로 받은 돈 — 정정되지 않은 입금 기록의 합, **추가요금(`EXTRA`) 포함**. 결제상태의 "입금 합계"(추가요금 제외)와 다르다. 고객 API의 `paidAmount`와 같은 값 |
-| cancel_fee | 금액 | ✓ | 취소 수수료. 관리자가 넣는다(규정은 참고로 보여 준다) |
-| compensation_amount | 금액 | | 여행사 사정 취소의 배상액 [조건부] |
-| refund_amount | 금액 | ✓ | = `paid_total` − `cancel_fee` + `compensation_amount` |
-| refund_bank, refund_account, refund_holder | 문자열 | | **환불할 때만 받고, 끝나면 가린다**(5.4) |
-| status | 코드 | ✓ | `PENDING` / `DONE` |
-| refunded_at | 일시 | | |
-| processed_by | FK → ADMIN_USER | | |
-| memo | 문자열 | | |
+| cancel_fee | 금액 | ✓ | 고객 사정 등으로 직접 취소할 때 관리자가 넣는 수수료(규정은 참고로 보여 준다). 0원 이상이며 기본값은 없다. 거절·여행사 사정(`AGENCY`) 취소·행사취소는 0원 |
+| compensation_amount | 금액 | | 여행사 사정 취소의 배상액 [조건부] — 이번 범위에서는 쓰지 않고 환불액 계산에 넣지 않는다. 배상 기준을 정할 때 함께 정한다 |
+| refund_amount | 금액 | ✓ | 직접 취소·거절은 `paid_total` − `cancel_fee`, 행사취소는 `paid_total` 전액 |
+| refund_bank, refund_account, refund_holder | 각각 `varchar(50)` | | [제안] 대기 등록 때는 비워 둔다. 송금 직전에 확인한 계좌 정보는 완료 시 가린 값만 저장한다(5.4) |
+| status | `varchar(10)` | ✓ | `PENDING`(대기) / `DONE`(완료). 기본값은 없다 |
+| refunded_at | 일시 | | 환불 완료를 기록할 때의 서버 시각 |
+| processed_by | FK → ADMIN_USER | | 환불 완료를 기록한 관리자 |
+| memo | `varchar(500)` | | 환불 메모. 취소·거절 사유는 예약 상태 이력(3.11)에 남으므로 여기에 다시 적지 않는다 |
+| created_at, updated_at | 일시 | ✓ | 등록·수정 시각. 기본값은 각각 `now()`다 |
+| created_by, updated_by | FK → ADMIN_USER | | 등록·수정한 관리자 |
+
+- [20_reservation_refund_table.sql](../db/20_reservation_refund_table.sql)에서 표를 만든다. 예약 한 건에 환불을 여러 건 기록할 수 있다.
+- 환불액이 0원이면 행을 만들지 않는다. 따라서 받은 돈(`paid_total`)과 환불액(`refund_amount`)은 모두 0보다 크다.
+- `refund_amount = paid_total - cancel_fee`다. 받은 돈이 35,000원이고 수수료가 5,000원이면 환불액은 30,000원이다.
+- 대기(`PENDING`)일 때는 `refunded_at`·`processed_by`와 계좌 세 칸을 모두 비워 둔다. 완료(`DONE`)할 때는 `refunded_at`·`processed_by`를 반드시 채운다. 나중에 행은 남기고 개인정보만 파기할 수 있도록(5.3) 완료 후에도 계좌 세 칸은 비울 수 있다.
+- 여행사 사정(`AGENCY`)과 인원 미달(`MIN_PAX_NOT_MET`)일 때 수수료가 0원인지는 서버가 검사한다.
+- 예약별 환불 상태를 찾을 때는 `(reservation_id, status)` 색인을 쓴다. 대기 목록은 `(status, id)` 색인으로 생성 순으로, 완료 목록은 `(status, refunded_at desc, id desc)` 색인으로 완료 시각이 늦은 순으로 읽는다. 완료 시각이 같으면 `id`가 큰 행이 먼저다.
 
 ### 3.11 RESERVATION_STATUS_HISTORY (MVP)
 
@@ -549,6 +564,8 @@ erDiagram
 | display_order | 정수 | ✓ | 오름차순 |
 | visible | 참/거짓 | ✓ | |
 
+- [15_content_faq_history_table.sql](../db/15_content_faq_history_table.sql)에서 만든다. 분류는 50자, 질문은 300자까지다 [가정]. 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`도 둔다. 개발용 예시(보이는 FAQ 셋·숨긴 FAQ 하나)는 `db/15_content_faq_history_values_sample.sql`이다.
+
 ### 3.19 COMPANY_HISTORY (MVP) — 회사 연혁
 
 | 칸 | 타입 | 필수 | 설명 |
@@ -558,6 +575,7 @@ erDiagram
 | content | 문자열 | ✓ | 한 줄 내용(글만, HTML 아님) |
 | display_order | 정수 | ✓ | 관리자가 정한 순서(오름차순). 새로 넣으면 맨 앞(최근 것 먼저) [가정] |
 
+- [15_content_faq_history_table.sql](../db/15_content_faq_history_table.sql)에서 만든다. `month`는 비우거나 1–12만 받는다(검사 제약). 내용은 300자까지다 [가정]. 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`도 둔다. 개발용 예시(월이 있는 줄 둘·없는 줄 하나)는 `db/15_content_faq_history_values_sample.sql`이다.
 - 회사 소개 글은 이 표가 아니라 SITE_SETTING의 `company_intro_html`이다(5.7).
 
 ### 3.20 SITE_SETTING (MVP)
@@ -697,7 +715,7 @@ erDiagram
 
 ### 5.4 개인정보 보호
 - 받는 개인정보: 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌. **여권번호 같은 고유식별정보는 받지 않는다.**
-- 암호화 후보: 환불계좌번호(환불이 끝나면 가린다). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
+- [제안] 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다. 다른 담당자에게 원문 인계가 필요하면 저장·열람 방식을 별도로 정한다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
 - 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록).
 
 ### 5.5 비회원 예약 조회

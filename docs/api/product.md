@@ -6,6 +6,7 @@
 |---|---|---|
 | [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 명세 |
 | [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories) | C-50, C-01, C-02 | 서버 |
+| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 서버 |
 | [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 |
 | [`GET /api/products/{id}`](#c-04-상품-상세--get-apiproductsid) | C-04 | 서버 |
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
@@ -31,6 +32,9 @@
 | [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 서버 |
 | [`POST /api/admin/departures`](#a-21-출발일-등록--post-apiadmindepartures) | A-21 | 서버 |
 | [`PUT /api/admin/departures/{id}`](#a-21-출발일-수정--put-apiadmindeparturesid) | A-21 | 서버 |
+| [`POST /api/admin/departures/bulk`](#a-22-출발일-일괄-등록--post-apiadmindeparturesbulk) | A-22 | 명세 [제안] |
+| [`GET /api/admin/departures/{id}/roster`](#a-23-출발건-명단합계--get-apiadmindeparturesidroster) | A-23 | 명세 [제안] |
+| [`GET /api/admin/departures/{id}/reservations`](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations) | A-23 | 명세 [제안] |
 | [`POST /api/admin/departures/{id}/cancel`](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel) | A-24 | 명세 [제안] |
 
 관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
@@ -60,8 +64,10 @@
 | 상태 | 명세 |
 
 **하는 일·업무 규칙**
-- 메인 화면의 상품·출발건·공지 묶음을 한 번에 돌려준다.
-- 대표 상품(`featuredProducts`): 보이는 상품을 노출순서(`display_order`) 오름차순으로 8개까지. 같으면 최근 등록 먼저. [가정: 대표 상품을 관리자가 따로 골라야 하면 `featured` 칸을 더한다([erd.md](../erd.md) 3.2)]
+- 메인 화면의 상품 묶음·출발건·공지 요약을 한 번에 돌려준다.
+- 상품 묶음(`collections`): 관리자가 노출한 묶음(`visible = true`) 중 보이는 상품이 있는 묶음만 보내고, 묶음의 노출순서(`display_order`) 오름차순으로 정렬한다. 같은 순서면 묶음 `id`가 작은 것이 먼저다.
+  - 묶음에 넣은 상품 중 1장의 「보이는 상품」만 묶음 안 순서(`product_collection_item.display_order` 오름차순, 같으면 연결 행 `id` 오름차순)로 최대 8개까지 보낸다 [가정: 묶음당 8개]. 상품을 먼저 거른 뒤 개수 제한을 적용한다.
+  - 보이는 상품이 있는 노출 묶음이 없으면 `collections: []`를 보낸다. 화면의 묶음별 「전체 보기」는 `/products?collectionId={id}`로 연결한다.
 - 곧 출발하는 여행(`upcomingDepartures`): 예약할 수 있는 출발건 중 출발일이 오늘부터 30일 안(오늘 ~ 오늘+30일, 양 끝 포함)인 것을 출발일·시작 시각 순으로 8개까지. 한 상품에서는 가장 이른 출발건 하나만 넣는다. 출발확정(`GUARANTEED`)인 출발건은 화면이 "출발확정" 배지를 붙인다. [가정: 30일]
 - 공지(`notices`): 보이는 공지를 상단고정 먼저, 그다음 최신 등록 순으로 5개까지.
 - 카테고리 바로가기와 상담 연락처는 머리글이 부르는 [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories)·[`GET /api/site-settings`](content.md#c-50-c-51-사이트-설정--get-apisite-settings) 값을 같이 쓴다. 이 API에는 넣지 않는다.
@@ -72,7 +78,10 @@
 
 | 칸 | 형식 | 설명 |
 |---|---|---|
-| `featuredProducts` | 목록 | `ProductListItem` — [상품 목록](#c-02-상품-목록검색--get-apiproducts)의 한 줄과 같은 모양 |
+| `collections` | 목록 | 메인에 표시하는 상품 묶음 |
+| `collections[].id` | 정수 | 묶음 번호. C-02 `collectionId`에 쓴다 |
+| `collections[].name` | 문자열 | 메인 묶음 제목 |
+| `collections[].products` | 목록 | `ProductListItem` — [상품 목록](#c-02-상품-목록검색--get-apiproducts)의 한 줄과 같은 모양 |
 | `upcomingDepartures` | 목록 | `UpcomingDeparture` |
 | `upcomingDepartures[].departureId` | 정수 | 출발건 `id` |
 | `upcomingDepartures[].productId` | 정수 | |
@@ -93,20 +102,27 @@
 
 ```json
 {
-  "featuredProducts": [
+  "collections": [
     {
-      "id": 3,
-      "productCode": "JJ-001",
-      "name": "제주 동쪽 오름과 우도 3일",
-      "summary": "다랑쉬오름 일출, 우도 자전거, 성산 해녀의 집까지",
-      "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
-      "regionType": "DOMESTIC",
-      "countryRegion": "제주 동부",
-      "nights": 2,
-      "days": 3,
-      "minPrice": 489000,
-      "nextDepartureDate": "2026-12-04",
-      "guaranteed": true
+      "id": 1,
+      "name": "추천 상품",
+      "products": [
+        {
+          "id": 3,
+          "productCode": "JJ-001",
+          "name": "제주 동쪽 오름과 우도 3일",
+          "summary": "다랑쉬오름 일출, 우도 자전거, 성산 해녀의 집까지",
+          "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
+          "productType": "PACKAGE",
+          "regionType": "DOMESTIC",
+          "countryRegion": "제주 동부",
+          "nights": 2,
+          "days": 3,
+          "minPrice": 489000,
+          "nextDepartureDate": "2026-12-04",
+          "guaranteed": true
+        }
+      ]
     }
   ],
   "upcomingDepartures": [
@@ -185,24 +201,61 @@
 
 **오류**: 없음
 
+### C-50 기획전 메뉴 — `GET /api/collections`
+
+| 화면 | C-50 (머리글 기획전 메뉴), C-02 (묶음 이름) |
+|---|---|
+| 권한 | 누구나 |
+| 상태 | 서버 |
+
+**하는 일·업무 규칙**
+- 관리자가 노출한(`visible=true`) 상품 묶음의 `id`와 `name`을 돌려준다. 보이는 상품이 없는 묶음도 포함한다.
+- 묶음의 노출순서(`display_order`) 오름차순으로 돌려준다. 순서가 같으면 묶음 `id` 오름차순으로 정렬한다.
+- 머리글은 [카테고리 메뉴](#c-50-카테고리-메뉴--get-apicategories)와 따로 불러온다. 불러오지 못하면 「기획전」 메뉴만 비운다.
+- 묶음 이름을 누르면 `/products?collectionId={id}`로 [상품 목록(C-02)](#c-02-상품-목록검색--get-apiproducts)을 연다.
+
+**요청**: 없음
+
+**응답 `data`**: `ProductCollectionResponse[]`. 노출한 묶음이 없으면 `[]`.
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 상품 목록의 `collectionId`에 쓴다 |
+| `name` | 문자열 | 기획전 메뉴와 묶음 목록 제목에 쓴다 |
+
+```json
+[
+  { "id": 1, "name": "추천 상품" },
+  { "id": 2, "name": "가성비 상품" }
+]
+```
+
+**오류**: 화면이 따로 처리하는 것 없음.
+
 ### C-02 상품 목록·검색 — `GET /api/products`
 
-| 화면 | C-02 (카테고리 목록), C-03 (검색 결과 — 같은 화면) |
+| 화면 | C-02 (카테고리·기획전 묶음 목록), C-03 (검색 결과 — 같은 화면) |
 |---|---|
 | 권한 | 누구나 |
 | 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 보이는 상품을 조건에 맞춰 쪽을 나눠 돌려준다. 조건을 여러 개 보내면 모두 맞는 상품만.
+- `collectionId`를 보내면 해당 묶음에 속한 보이는 상품만 돌려준다. 지역·출발월 같은 다른 조건과 함께 쓸 수 있다.
+- 묶음이 숨김이거나 없거나 보이는 상품이 없으면 `200`과 빈 목록을 돌려준다(`data.content`는 `[]`, `data.page.totalElements`는 `0`).
+- 기획전에서 연 목록의 제목에는 [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections)에서 찾은 묶음 이름을 쓴다. 이름을 찾지 못하면 「기획전 상품」을 쓴다.
 - 지역 필터는 하위 카테고리로 한다(국내여행 › 제주). 카테고리가 지역 역할을 한다. [가정]
-- `month`·`departureStatus`를 보내면 `minPrice`·`nextDepartureDate`·`guaranteed`도 **그 조건에 맞는 출발건으로** 계산한다. 예: `month=2027-01`이면 카드의 최저가와 출발일이 1월 출발건 기준이다.
-- `month`·`departureStatus`를 보내지 않으면 예약할 수 있는 출발건이 하나도 없는 상품도 목록에 나온다. 화면은 "출발일 준비 중"으로 보인다. 두 조건 중 하나라도 보내면 그 조건에 맞는 출발건이 있는 상품만 나온다.
+- `month`·`departureStatus`·`soon=true`를 보내면 `minPrice`·`nextDepartureDate`·`guaranteed`도 **그 조건에 맞는 출발건으로** 계산한다. 예: `month=2027-01`이면 카드의 최저가와 출발일이 1월 출발건 기준이다.
+- `month`·`departureStatus`·`soon=true` 조건이 없으면 예약할 수 있는 출발건이 하나도 없는 상품도 목록에 나온다. 화면은 "출발일 준비 중"으로 보인다. 세 조건 중 하나라도 보내면 그 조건에 맞는 출발건이 있는 상품만 나온다.
 
 **요청** (주소 뒤 값)
 
 | 이름 | 형식 | 필수 | 설명 |
 |---|---|---|---|
 | `categoryId` | 정수 | | 이 카테고리와 그 하위 카테고리의 상품 |
+| `collectionId` | 정수 | | 이 묶음에 속한 상품 |
+| `productType` | 코드(`PACKAGE`·`FREE`·`ACTIVITY`) | | 기존 상품 유형으로 거른다. |
+| `soon` | 참/거짓 | | `true`이면 한국 오늘부터 30일 뒤까지(양 끝 포함) 예약 가능한 출발건으로 거른다. |
 | `q` | 문자열 | | 상품명·지역(`countryRegion`)·상품코드에 이 글자가 들어간 상품. 대소문자를 가리지 않는다. 앞뒤 빈칸은 지우고, 지운 뒤 비면 조건 없음 |
 | `daysFrom`, `daysTo` | 정수 | | 여행 일수(`days`) 범위. 양 끝 포함 |
 | `month` | 달 | | 이 달에 예약할 수 있는 출발건이 있는 상품 |
@@ -212,11 +265,12 @@
 
 | `sort` | 순서 |
 |---|---|
-| (보내지 않음) | 추천순: 노출순서 오름차순, 같으면 최근 등록 먼저 |
+| (보내지 않음, `collectionId` 없음) | 추천순: 상품 노출순서 오름차순, 같으면 최근 등록 먼저 |
+| (보내지 않음, `collectionId` 있음) | 추천순: 묶음 안 상품의 `display_order` 오름차순, 같으면 연결 행 `id` 오름차순 [가정] |
 | `minPrice,asc` / `minPrice,desc` | 최저가. 최저가가 `null`인 상품은 맨 뒤 |
 | `nextDepartureDate,asc` | 가장 가까운 출발일. `null`인 상품은 맨 뒤 |
 
-- 값이 같으면 추천순(노출순서 → 최근 등록 → `id`)으로 잇는다. 둘째 기준이 없으면 쪽을 넘길 때 같은 상품이 두 번 나오거나 빠질 수 있다.
+- 명시한 정렬의 값이 같으면 기존 상품 순서(상품 노출순서 → 최근 등록 → 상품 `id`)로 잇는다. 둘째 기준이 없으면 쪽을 넘길 때 같은 상품이 두 번 나오거나 빠질 수 있다.
 - 위 표에 없는 `sort`는 `400`이다.
 
 **응답 `data`**: `PagedModel<ProductListItem>`
@@ -228,6 +282,7 @@
 | `name` | 문자열 | |
 | `summary` | 문자열? | 한 줄 소개 |
 | `thumbnailUrl` | URL? | 대표 이미지(`THUMBNAIL`)의 첫 장. 없으면 `null` — 화면이 빈 그림을 보인다 |
+| `productType` | 코드(`PACKAGE`·`FREE`·`ACTIVITY`) | 상품 유형. |
 | `regionType` | 코드(`DOMESTIC`·`OVERSEAS`) | 국내·해외. 둘 다 판다([requirements.md](../requirements.md) 7장 P1) |
 | `countryRegion` | 문자열? | 지역(자유 글) |
 | `nights` | 정수 | 박. 당일이면 `0` |
@@ -245,6 +300,7 @@
       "name": "제주 동쪽 오름과 우도 3일",
       "summary": "다랑쉬오름 일출, 우도 자전거, 성산 해녀의 집까지",
       "thumbnailUrl": "https://cdn.example.com/products/3/thumb.jpg",
+      "productType": "PACKAGE",
       "regionType": "DOMESTIC",
       "countryRegion": "제주 동부",
       "nights": 2,
@@ -585,7 +641,7 @@
 
 - 카테고리는 [관리자 카테고리 조회](#a-10-a-16-카테고리--get-apiadmincategories)로 고른다. 저장할 때 카테고리 존재 여부를 검사한다.
 - 상품 기본정보를 먼저 저장하고 새 상품 번호를 돌려준다. 화면은 이 번호로 이미지(A-13)·일정(A-14) 탭을 연다. 고객 상세(C-04)는 판매중·노출 상품에서 열 수 있다.
-- 상품이 `ON_SALE`이고 `visible`이 참이면 고객에게 보인다. 출발건은 A-21에서 등록한다. 예약할 수 있는 출발건이 없는 상품은 출발월·출발확정 필터를 쓰지 않은 목록에서 「출발일 준비 중」으로 표시된다.
+- 상품이 `ON_SALE`이고 `visible`이 참이면 고객에게 보인다. 출발건은 A-21에서 등록한다. 예약할 수 있는 출발건이 없는 상품은 출발월·출발확정·곧 출발 필터를 쓰지 않은 목록에서 「출발일 준비 중」으로 표시된다.
 - 상품 번호는 DB가 발급한다. 작성자·수정자 번호는 로그인한 관리자에서 가져오고, 기록 시각은 서버가 정한다. 관리자 번호를 가져오는 방식은 관리자 계정 작업과 맞춘다.
 - **임시저장에서 등록**: 본문에 `draftId`(정수?)를 더해 보낸다. 빼거나 `null`이면 임시저장 없이 등록한다. 있으면 한 트랜잭션에서 ① 그 임시저장 행을 잠가 읽고([임시저장 공통 규칙](#a-11-임시저장--공통-규칙)) ② 이미 등록됐으면 `409 PRODUCT_DRAFT_REGISTERED` ③ 아래 요청 본문으로 등록 검사를 거쳐 상품을 만들고 ④ 만든 상품 번호를 임시저장에 잇는다.
   - 등록은 요청 본문의 값(화면 폼에 있는 값)으로 한다. 임시저장에 저장된 값은 쓰지 않는다.
@@ -1450,14 +1506,14 @@
 
 ### A-21 출발건 하나 — `GET /api/admin/departures/{id}`
 
-| 화면 | A-21 (수정 양식 채우기). A-23 상세·명단을 만들 때 예약 쪽 칸을 더한다 |
+| 화면 | A-21 (수정 양식 채우기), A-23 (출발건 칸) |
 |---|---|
 | 권한 | 관리자 |
 | 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 출발건 하나의 모든 칸과 연령별 가격을 돌려준다. 수정 양식(A-21)이 이 값으로 칸을 채운다.
-- [screens.md](../screens.md)는 이 주소를 A-23(출발건 상세·명단)에 두었다. 첫 주에는 출발건 칸만 담고, A-23을 만들 때 소속 예약·명단·입금 합계 칸을 더한다 [가정: 제안 — 칸을 더하는 것은 이미 쓰는 화면을 깨지 않는다].
+- A-23(출발건 상세·명단)도 출발건 칸은 이 주소로 읽는다. 여행자 명단·금액 합계([A-23 명단·합계](#a-23-출발건-명단합계--get-apiadmindeparturesidroster))와 예약 목록([A-23 예약 목록](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations))은 이 응답에 더하지 않고 따로 읽는다(#254).
 
 **요청**
 
@@ -1641,6 +1697,248 @@
 | 와이어프레임(A-21)은 「가는 편」·「오는 편」을 따로 받지만 표([erd.md](../erd.md) 3.5)는 `flight_info` 한 칸이다. 이 명세는 한 칸(자유 글)으로 두었다. 칸을 나눌지 | DB 담당 · 첫 회의 |
 | 예약이 있는 출발건의 출발일·귀국일을 고칠 수 있는지 | 예약 담당(wishufeelthesame·jbjsw0716) |
 | 출발일이 지난 출발건의 칸 값을 `DEPARTED`로 바꿀지 | [erd.md](../erd.md) 3.5 [미확정] |
+
+### A-22 출발일 일괄 등록 — `POST /api/admin/departures/bulk`
+
+| 화면 | A-22 (출발일 일괄 등록) |
+|---|---|
+| 권한 | 관리자 |
+| 상태 | 명세 [제안] |
+
+**하는 일·업무 규칙**
+- 상품 하나에 출발건 여럿과 그 연령별 가격을 한꺼번에 만든다. 매일·매주 출발하는 상품을 한 시즌씩 넣는 데 쓴다. 성수기·비수기는 기간을 나눠 따로 등록한다(1장).
+- **줄은 화면이 만든다.** 화면이 기간(시작일~종료일)과 요일로 날짜를 뽑고, 공통 값(인원·가격·교통·마감일시)을 줄마다 채워 미리 보기로 보인다. 관리자는 줄마다 고치거나 뺀 뒤 등록한다. 서버는 받은 줄을 그대로 만든다.
+  - 귀국일은 화면이 상품의 `days`로 채운다(출발일 + `days` − 1). 상품의 `days`·기본 인원은 [상품 편집 조회](#a-11-상품-편집-조회--get-apiadminproductsid)로 읽는다.
+  - 같은 상품에 이미 출발건이 있는 날짜는 미리 보기에 표시하고 처음부터 뺀 채로 둔다. 화면은 기간의 달마다 [출발일 목록](#a-20-출발일-목록--get-apiadmindepartures)으로 읽는다. 서버는 같은 날 출발건을 막지 않는다(같은 날 항공편이 다른 출발건이 있을 수 있다 — [erd.md](../erd.md) 3.5).
+  - 미리 보기는 줄마다 예약 마감을 보인다. 마감일시를 비웠으면 서버가 채울 기본값(출발 3일 전 23:59:59)을 계산해 보인다. 마감이 이미 지난 줄은 "마감 지남 — 모객을 시작해도 신청할 수 없음"으로 표시한다(막지는 않는다).
+- 줄 하나하나는 [A-21 등록](#a-21-출발일-등록--post-apiadmindepartures)과 같은 규칙을 따른다: 입력 검사, `bookingDeadline`을 비우면 출발일 3일 전 23:59:59(한국 시간), `reservedPax`는 0.
+- **첫 상태**: `openNow`가 거짓(기본)이면 모두 `READY`(준비중), 참이면 모두 `OPEN`(모객중)으로 만든다. 참은 등록한 뒤 줄마다 「모객 시작」을 누르는 것과 같다([user-flow.md](../user-flow.md) 4.3). 미리 보기가 열기 전 확인을 대신한다. 화면의 「바로 모객 시작」 체크는 기본으로 꺼 둔다.
+- **모두 만들거나 하나도 만들지 않는다.** 한 트랜잭션에 저장하고, 줄 하나라도 검사에 걸리면 아무것도 저장하지 않는다.
+- 한 번에 1줄부터 366줄까지(1년 매일 출발) 받는다 [가정].
+- **같은 제출을 다시 보내도 한 번만 만든다(요청 키).** 저장은 끝났는데 응답이 끊겨 관리자가 「등록」을 다시 누르면, 미리 보기의 기존 날짜 확인을 다시 거치지 않아 같은 출발건이 한 묶음 더 생길 수 있다. `openNow`가 참이면 같은 출발편이 두 번 열려 각각 예약을 받는다. 그래서:
+  1. 화면은 미리 보기를 만들 때(기간·요일·공통 값을 바꿔 다시 만들 때마다) 새 `requestId`(UUID, `crypto.randomUUID()`)를 만들고, 그 미리 보기로 보내는 등록은 재시도를 포함해 모두 같은 키로 보낸다. 등록이 성공하면 키를 버린다.
+  2. 서버는 만든 출발건마다 요청 키, 줄 번호(0부터), **요청 지문**을 저장한다. 요청 지문은 검사·정리를 마친 요청 전체(`productId`, `openNow` — 비우면 거짓, 줄마다 모든 칸과 가격 — 가격은 `ADULT`·`CHILD`·`INFANT` 순)를 정해진 순서로 이어 만든 SHA-256 값이다. `requestId`는 넣지 않는다.
+  3. 같은 키가 다시 오면 새로 만들지 않고 지문을 비교한다. 같으면 처음 만든 출발건 `id`를 줄 순서대로 그대로 돌려준다(`200`, 응답 모양 같음). 하나라도 다르면(예: 같은 미리 보기에서 한 줄의 성인가만 65,000원 → 69,000원으로 고쳐 다시 보냄) `409 DEPARTURE_BULK_REQUEST_MISMATCH`이고 아무것도 만들지 않는다 — 처음 제출이 이미 저장됐을 수 있으니 고친 값이 적용된 것처럼 성공을 돌려주지 않는다.
+  4. 같은 키 두 요청이 동시에 와도 하나만 만든다 — 요청 키와 줄 번호의 묶음이 DB에서 유일하다. 늦은 쪽은 유일 제약에 걸려 되돌린 뒤 먼저 만든 출발건의 지문과 3번처럼 비교한다(같으면 그 `id`, 다르면 `409`).
+  - 지문은 저장할 때의 요청으로만 만든다. 그 뒤 출발건을 고치거나(A-21), 예약이 들어와 상태가 바뀌어도 같은 재시도는 같다고 판단한다.
+  - 같은 날 다른 항공편은 새 미리 보기(새 키)로 그대로 등록할 수 있다. 개별 등록(A-21)은 요청 키를 쓰지 않는다.
+  - 표 칸은 서버를 만들 때 `travel_departure`에 `bulk_request_id`(UUID)·`bulk_seq`(정수)·`bulk_request_hash`(SHA-256 16진 64자)로 더하고, 셋 다 비거나 셋 다 차 있으며 (`bulk_request_id`, `bulk_seq`)가 유일하다 [제안: [erd.md](../erd.md) 3.5·`db/` 스크립트는 구현 PR에서]. 같은 키와 다른 입력을 구분하는 것은 예약 쪽 입금 등록(A-32)과 같다.
+
+**요청** (본문): `AdminDepartureBulkRequest`
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `requestId` | 문자열(UUID) | ✓ | 요청 키. 같은 미리 보기의 재시도는 같은 값(위 규칙) |
+| `productId` | 정수 | ✓ | 상품 `id`. 모든 줄에 같다 |
+| `openNow` | 참/거짓 | | 참이면 모객중으로 만든다. 비우면 거짓 |
+| `departures` | 목록 | ✓ | 만들 출발건. 1–366줄 |
+| `departures[]` | | | [A-21 등록](#a-21-출발일-등록--post-apiadmindepartures)의 `AdminDepartureSaveRequest`에서 `productId`를 뺀 모양 |
+
+```json
+{
+  "requestId": "6f1c2b9e-3d4a-4e8f-9b7c-0a1d2e3f4a5b",
+  "productId": 2,
+  "openNow": false,
+  "departures": [
+    {
+      "departureCode": null,
+      "departureDate": "2027-01-02",
+      "returnDate": "2027-01-02",
+      "startTime": null,
+      "departurePlace": "전곡항 마리나",
+      "flightInfo": null,
+      "minPax": 2,
+      "maxPax": 12,
+      "bookingDeadline": null,
+      "adminNote": null,
+      "prices": [{ "ageType": "ADULT", "price": 65000, "listPrice": null, "ageRuleText": "만 12세 이상" }]
+    },
+    {
+      "departureCode": null,
+      "departureDate": "2027-01-03",
+      "returnDate": "2027-01-03",
+      "startTime": null,
+      "departurePlace": "전곡항 마리나",
+      "flightInfo": null,
+      "minPax": 2,
+      "maxPax": 12,
+      "bookingDeadline": null,
+      "adminNote": null,
+      "prices": [{ "ageType": "ADULT", "price": 65000, "listPrice": null, "ageRuleText": "만 12세 이상" }]
+    }
+  ]
+}
+```
+
+**응답 `data`**: `AdminDepartureBulkResponse` — 만든 출발건 `id`를 보낸 줄 순서대로. 같은 키의 재시도도 처음 만든 `id`를 같은 순서로 돌려준다
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `ids` | 목록(정수) | 출발건 `id`. `departures[]`와 같은 순서 |
+
+```json
+{ "ids": [306, 307] }
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 입력 검사에 걸렸다. 칸 이름은 `departures[3].departureDate`·`departures[3].prices[0].price` 모양이라 미리 보기의 그 줄·칸 옆에 이유를 보인다. 줄 수가 범위를 벗어나면 `departures` |
+| 404 | `PRODUCT_NOT_FOUND` | 상품이 없다 |
+| 409 | `DEPARTURE_BULK_REQUEST_MISMATCH` | 같은 `requestId`로 처음과 다른 내용(`openNow`·상품·줄·칸·가격 중 하나라도)을 보냈다. 처음 제출이 이미 저장됐을 수 있다. 화면은 "처음 등록이 이미 저장됐을 수 있습니다. 출발일 목록에서 먼저 확인해 주세요"라고 안내하고 [출발일 목록](#a-20-출발일-목록--get-apiadmindepartures)으로 가는 링크를 보인다. 다시 등록하려면 미리 보기를 새로 만든다(새 키 — 이미 있는 날짜는 미리 보기에서 빠진다) |
+
+[미확정] 목록(A-20)에서 여러 출발건을 골라 한 번에 모객 시작하는 기능은 두지 않는다. 일괄 등록의 `openNow`로 부족하면 회의에서 정한다.
+
+### A-23 출발건 명단·합계 — `GET /api/admin/departures/{id}/roster`
+
+| 화면 | A-23 (출발건 상세·명단) |
+|---|---|
+| 권한 | 관리자 |
+| 상태 | 명세 [제안] |
+
+**하는 일·업무 규칙** (#254에서 출발건 담당 `kddong991121`·예약 담당 `jbjsw0716`이 정했다)
+- A-23은 세 주소를 함께 부른다. 출발건 칸(날짜·교통·인원·상태)은 [A-21 출발건 하나](#a-21-출발건-하나--get-apiadmindeparturesid), 인쇄할 여행자 명단과 금액 합계는 이 주소, 예약 목록은 [A-23 출발건 예약 목록](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations)(쪽을 나눔)으로 읽는다. A-21 응답은 바꾸지 않는다.
+- 상품 쪽의 읽기 전용 조회다. 예약·여행자·입금 표를 읽기만 하고 예약 Service 메서드는 부르지 않는다([AGENTS.md](../../AGENTS.md) 「수정 범위」).
+- **활성 예약**: 취소완료(`CANCELLED`)·예약불가(`REJECTED`)를 뺀 예약이다(`REQUESTED`·`CONFIRMED`·`CANCEL_REQUESTED`·`COMPLETED` — [user-flow.md](../user-flow.md) 4.1). 여행자 명단과 합계는 같은 활성 예약만 쓴다.
+- **여행자 명단**(`travelers`): 활성 예약의 여행자를 **모두** 담는다. 쪽을 나누지 않는다 — 인쇄 명단은 예약 목록의 쪽과 상관없이 활성 여행자 전체다. 취소된 예약은 빠지므로 줄 수는 활성 예약의 인원 합이고, 좌석을 잡고 있는 예약만 남아 정원과 함께 묶인다(정원을 비운 출발건은 예약된 만큼). 순서는 신청 시각(`requestedAt`) 오름차순, 같으면 예약 `id` 오름차순, 같은 예약 안에서는 여행자 `id` 오름차순. 여행자 휴대폰·이메일은 넣지 않는다 [가정: 인쇄에 필요하다고 확인되면 더한다].
+- **합계**(`summary`): 출발건 전체의 활성 예약으로 센다. 예약 목록의 쪽과 상관없다.
+- **입금 금액**: [A-31 예약 상세](reservation.md#a-31-관리자-예약-상세--get-apiadminreservationsid)와 같은 뜻으로 쓴다. 입금이 없으면 0이다.
+  - `paidAmount`: 정정하지 않은 입금의 합(추가요금 `EXTRA` 포함) — 실제 받은 돈.
+  - `extraPaidAmount`: 그중 추가요금(`EXTRA`). 예약대금에 반영된 일반 입금은 `paidAmount − extraPaidAmount`이다(결제상태 기준 — [user-flow.md](../user-flow.md) 4.2).
+  - 정정된 입금(`voided_at`이 있는 행)은 어느 합에도 넣지 않는다.
+- **예약별로 먼저 합산한다.** 여행자와 입금을 한 번에 조인하면 여행자 2명·입금 2건인 예약의 입금이 두 번 더해진다. 입금은 예약별로 합한 뒤 더하고, 여행자는 따로 읽는다.
+
+**요청**
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `id` (주소) | 정수 | ✓ | 출발건 `id` |
+
+**응답 `data`**: `AdminDepartureRoster`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `departureId` | 정수 | |
+| `travelers` | 목록 | `AdminDepartureRosterTraveler`. 활성 예약의 여행자 전체. 없으면 `[]` |
+| `travelers[].reservationId` | 정수 | |
+| `travelers[].reservationNo` | 문자열 | |
+| `travelers[].name` | 문자열 | |
+| `travelers[].ageType` | 코드 | `ADULT`·`CHILD`·`INFANT` |
+| `travelers[].birthDate` | 날짜 | |
+| `travelers[].gender` | 코드 | `MALE`·`FEMALE` |
+| `summary` | 객체 | 출발건 전체의 활성 예약만 더한 합계 |
+| `summary.reservationCount` | 정수 | 활성 예약 수 |
+| `summary.travelerCount` | 정수 | 명단 줄 수(성인·아동·유아 모두) |
+| `summary.totalAmount` | 금액 | 활성 예약 총액의 합 |
+| `summary.paidAmount` | 금액 | 활성 예약 `paidAmount`의 합 |
+| `summary.extraPaidAmount` | 금액 | 활성 예약 `extraPaidAmount`의 합 |
+
+예시 — 예약 셋 가운데 활성 예약 둘(7번·12번). 7번은 입금 두 건 가운데 한 건(100,000원)을 정정했다. 9번은 취소완료라 명단·합계에서 빠진다(그 줄은 아래 예약 목록 예시에 있다).
+
+```json
+{
+  "departureId": 301,
+  "travelers": [
+    { "reservationId": 7, "reservationNo": "IE-261124-K7M3Q9", "name": "김이음", "ageType": "ADULT", "birthDate": "1990-03-01", "gender": "FEMALE" },
+    { "reservationId": 7, "reservationNo": "IE-261124-K7M3Q9", "name": "김하늘", "ageType": "ADULT", "birthDate": "1988-07-15", "gender": "MALE" },
+    { "reservationId": 12, "reservationNo": "IE-261126-Q4N7RT", "name": "이바다", "ageType": "ADULT", "birthDate": "1985-11-20", "gender": "MALE" },
+    { "reservationId": 12, "reservationNo": "IE-261126-Q4N7RT", "name": "이솔", "ageType": "CHILD", "birthDate": "2018-05-05", "gender": "FEMALE" }
+  ],
+  "summary": { "reservationCount": 2, "travelerCount": 4, "totalAmount": 1926000, "paidAmount": 205000, "extraPaidAmount": 5000 }
+}
+```
+
+예약이 없는 출발건:
+
+```json
+{ "departureId": 302, "travelers": [], "summary": { "reservationCount": 0, "travelerCount": 0, "totalAmount": 0, "paidAmount": 0, "extraPaidAmount": 0 } }
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없다. 목록(A-20)으로 돌아간다 |
+
+### A-23 출발건 예약 목록 — `GET /api/admin/departures/{id}/reservations`
+
+| 화면 | A-23 (출발건 상세·명단 — 예약 목록) |
+|---|---|
+| 권한 | 관리자 |
+| 상태 | 명세 [제안] |
+
+**하는 일·업무 규칙**
+- 이 출발건의 예약을 쪽으로 나눠 돌려준다. 취소완료·예약불가도 담는다(지난 입금과 처리 이력을 그 줄에서 확인한다). 취소와 새 예약이 쌓이면 정원보다 길어지므로 늘어나는 목록이다([README.md](README.md) 3.5).
+- 순서는 신청 시각(`requestedAt`) 오름차순, 같으면 예약 `id` 오름차순으로 정해 두고 `sort`는 받지 않는다. 보내면 `400 INVALID_INPUT`.
+- 입금 금액은 [명단·합계](#a-23-출발건-명단합계--get-apiadmindeparturesidroster)와 같은 뜻이다. 입금이 없으면 0. 입금은 예약별로 합한 뒤 줄에 붙인다.
+- 예약자 휴대폰은 A-30처럼 서버가 가려서 보낸다(`010-****-5678` — [reservation.md](reservation.md#13-연락처개인정보) 1.3). 예약자 이메일은 넣지 않는다.
+- 쪽을 바꿔도 합계와 인쇄 명단은 바뀌지 않는다(명단·합계 주소에서 읽는다).
+
+**요청**
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `id` (주소) | 정수 | ✓ | 출발건 `id` |
+| `page` | 정수 | | 0부터. 기본 `0` |
+| `size` | 정수 | | 기본 `20`, 최대 `100` |
+
+**응답 `data`**: `PagedModel<AdminDepartureReservationItem>`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `content[].id` | 정수 | 예약 `id`. 누르면 A-31 |
+| `content[].reservationNo` | 문자열 | |
+| `content[].requestedAt` | 날짜+시각 | |
+| `content[].bookerName` | 문자열 | |
+| `content[].bookerPhone` | 문자열 | 가린 값 |
+| `content[].paxAdult`, `paxChild`, `paxInfant` | 정수 | |
+| `content[].status` | 코드 | 예약상태 |
+| `content[].paymentStatus` | 코드 | 결제상태(예약 표에 저장된 값) |
+| `content[].totalAmount` | 금액 | |
+| `content[].paidAmount` | 금액 | 실제 받은 돈(정정 제외, 추가요금 포함) |
+| `content[].extraPaidAmount` | 금액 | 그중 추가요금 |
+| `page` | 객체 | `size`·`number`·`totalElements`·`totalPages` |
+
+예시 — 위 명단·합계 예시와 같은 출발건. 9번은 취소완료라 명단·합계에서는 빠졌지만 이 목록에는 있고, 지난 입금 200,000원이 그 줄에만 보인다.
+
+```json
+{
+  "content": [
+    {
+      "id": 7, "reservationNo": "IE-261124-K7M3Q9", "requestedAt": "2026-11-24T10:00:12+09:00",
+      "bookerName": "김이음", "bookerPhone": "010-****-5678",
+      "paxAdult": 2, "paxChild": 0, "paxInfant": 0,
+      "status": "CONFIRMED", "paymentStatus": "DEPOSIT_PAID",
+      "totalAmount": 978000, "paidAmount": 200000, "extraPaidAmount": 0
+    },
+    {
+      "id": 9, "reservationNo": "IE-261125-P2X8LA", "requestedAt": "2026-11-25T09:12:40+09:00",
+      "bookerName": "박여행", "bookerPhone": "010-****-1234",
+      "paxAdult": 1, "paxChild": 0, "paxInfant": 0,
+      "status": "CANCELLED", "paymentStatus": "REFUNDED",
+      "totalAmount": 489000, "paidAmount": 200000, "extraPaidAmount": 0
+    },
+    {
+      "id": 12, "reservationNo": "IE-261126-Q4N7RT", "requestedAt": "2026-11-26T14:30:05+09:00",
+      "bookerName": "이바다", "bookerPhone": "010-****-9012",
+      "paxAdult": 1, "paxChild": 1, "paxInfant": 0,
+      "status": "REQUESTED", "paymentStatus": "UNPAID",
+      "totalAmount": 948000, "paidAmount": 5000, "extraPaidAmount": 5000
+    }
+  ],
+  "page": { "size": 20, "number": 0, "totalElements": 3, "totalPages": 1 }
+}
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | `size`가 100을 넘거나 `sort`를 보냈다 |
+| 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없다. 목록(A-20)으로 돌아간다 |
+
+- 서버를 만들 때 넣을 시험(#254, 두 주소 함께): 예약이 없는 출발건, 정정된 입금이 있는 예약(정정분이 빠지는지), 취소·거절 예약(목록에는 있고 명단·합계에서 빠지는지), 여행자 2명·입금 2건인 예약(입금이 두 번 더해지지 않는지), 예약이 한 쪽보다 많을 때 둘째 쪽을 불러도 합계·명단이 출발건 전체인지, 로그인 없이·일반 사용자로 부르면 거절.
 
 ### A-24 출발건 행사취소 — `POST /api/admin/departures/{id}/cancel`
 

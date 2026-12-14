@@ -2,6 +2,7 @@ package com.ieumtour.product.controller;
 
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.product.dto.CategoryResponse;
+import com.ieumtour.product.dto.ProductCollectionResponse;
 import com.ieumtour.product.dto.ProductDeparture;
 import com.ieumtour.product.dto.ProductDetail;
 import com.ieumtour.product.dto.ProductListItem;
@@ -34,6 +35,12 @@ public class ProductController {
     @GetMapping("/api/categories")
     public ApiResponse<List<CategoryResponse>> categories() {
         return ApiResponse.ok(productService.getCategories());
+    }
+
+    /** 기획전 메뉴(C-50): 보이는 상품이 없어도 노출한 묶음은 보낸다. */
+    @GetMapping("/api/collections")
+    public ApiResponse<List<ProductCollectionResponse>> collections() {
+        return ApiResponse.ok(productService.getCollections());
     }
 
     /** 상품 목록·검색(C-02): {@code ?categoryId=12&month=2027-01&page=0&size=20&sort=minPrice,asc} */

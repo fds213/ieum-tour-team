@@ -1,6 +1,7 @@
 package com.ieumtour.reservation.repository;
 
 import com.ieumtour.product.entity.Departure;
+import com.ieumtour.reservation.dto.ReservationDetail.Traveler;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatusHistory;
 import com.ieumtour.reservation.entity.ReservationTraveler;
@@ -22,14 +23,55 @@ public class ReservationRepository {
         return entityManager.find(Departure.class, id);
     }
 
+    /** 토큰 대조에 쓰는 예약 ID만 먼저 읽는다. */
+    public Long findIdByReservationNo(String reservationNo) {
+        return entityManager.createQuery("""
+                        select r.id from Reservation r where r.reservationNo = :reservationNo
+                        """, Long.class)
+                .setParameter("reservationNo", reservationNo)
+                .getSingleResultOrNull();
+    }
+
+    /** 예약과 상세에 표시할 상품·출발건을 함께 읽는다. */
+    public Reservation findDetail(long id) {
+        return entityManager.createQuery("""
+                        select r from Reservation r join fetch r.departure join fetch r.product where r.id = :id
+                        """, Reservation.class)
+                .setParameter("id", id)
+                .getSingleResultOrNull();
+    }
+
+    /** 여행자 연락처를 제외하고 연령·신청 순서로 읽는다. */
+    public List<Traveler> findDetailTravelers(long reservationId) {
+        return entityManager.createQuery("""
+                        select t.ageType, t.name, t.birthDate, t.gender, t.price
+                        from ReservationTraveler t where t.reservation.id = :reservationId
+                        order by case when t.ageType = ADULT then 0 when t.ageType = CHILD then 1 else 2 end, t.id
+                        """, Traveler.class)
+                .setParameter("reservationId", reservationId)
+                .getResultList();
+    }
+
+    /** 상품 상세와 같은 노출 순서로 첫 대표 이미지를 읽는다. */
+    public String findThumbnailUrl(long productId) {
+        return entityManager.createQuery("""
+                        select i.fileUrl from ProductImage i
+                        where i.product.id = :productId and i.imageType = THUMBNAIL
+                        order by i.displayOrder, i.id
+                        """, String.class)
+                .setParameter("productId", productId)
+                .setMaxResults(1)
+                .getSingleResultOrNull();
+    }
+
     /** 예약과 그 예약에 속한 여행자들을 현재 트랜잭션에 저장한다. */
     public void save(Reservation reservation, List<ReservationTraveler> travelers) {
         entityManager.persist(reservation);
         travelers.forEach(entityManager::persist);
     }
 
-    /** 이력을 중복 기록하지 않도록 예약 행을 잠그고 조회한다. */
-    public Reservation findForHistory(long id) {
+    /** 이력과 결제 상태를 안전하게 바꾸도록 예약 행을 잠그고 조회한다. */
+    public Reservation findForUpdate(long id) {
         return entityManager.find(Reservation.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 

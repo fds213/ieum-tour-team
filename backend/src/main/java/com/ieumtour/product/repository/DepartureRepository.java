@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -46,6 +47,9 @@ public interface DepartureRepository extends JpaRepository<Departure, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from Departure d where d.id = :id")
     Optional<Departure> findByIdForUpdate(@Param("id") long id);
+
+    /** 일괄 등록(A-22) 하나로 만든 출발건을 줄 순서대로 읽는다. 없으면 빈 목록. */
+    List<Departure> findByBulkRequestIdOrderByBulkSeqAsc(UUID bulkRequestId);
 
     /**
      * 상품마다 예약할 수 있는 출발건의 요약(성인 최저가·가장 이른 출발일·출발확정 수). 그런 출발건이 없는 상품은 결과에 없다.
