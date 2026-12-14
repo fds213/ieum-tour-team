@@ -1,56 +1,102 @@
-/* 메인 첫 화면. --head 머리글 높이 · --stick 붙는 자리(둘 다 HeroScene.jsx가 잰 값으로 바꾼다) · --run 화면에 붙어 있는 길이 · --frame 내용 칸 너비(Home.module.css 의 .frame 과 같다) */
-.track { --head: 4.5625rem; --run: 60svh; --frame: min(76.25rem, 100% - 3rem); }
-.track::after { content: ''; display: block; height: var(--run); }
 .stage {
-  position: sticky;
-  top: var(--stick, var(--head));
+  --frame: min(76.25rem, 100% - 3rem);
+  --cloud: #e5e7f1;
+  --search-overlap: clamp(1.5rem, 3.1vw, 3.25rem);
+  --banner-height: clamp(28rem, 40.4vw, 42rem);
+  --search-space: 12.25rem;
+  min-height: var(--banner-height);
+}
+
+.visual {
+  position: relative;
   isolation: isolate;
-  display: grid;
-  grid-template-rows: 1fr auto;
-  min-height: calc(100svh - var(--head));
-  overflow: clip;
+  /* 기본 검색 칸을 포함한 목표 높이에서 사진 자리를 정한다. 검색 칸이 늘어나도 사진은 줄이지 않는다. */
+  min-height: max(15rem, calc(var(--banner-height) - var(--search-space) + var(--search-overlap)));
   background: var(--brand-800);
 }
 
-/* 층 자리: 16:9 그림이 칸을 꽉 채운다. --zoom 크기 배수 · --fit-y 남는 높이에서 어디를 보일지(0 위, 1 아래) */
-.scene { position: absolute; inset: 0; grid-area: 1 / 1 / 3 / 2; overflow: hidden; container-type: size; pointer-events: none; }
-.scene picture { display: contents; }
-.behind { z-index: -1; }
-.ahead { z-index: 1; }
-.layer {
-  --w: calc(max(100cqw, 177.78cqh) * var(--zoom, 1));
+.scene {
   position: absolute;
-  left: calc((100cqw - var(--w)) * .5);
-  top: calc((100cqh - var(--w) * .5625) * var(--fit-y, .5));
-  width: var(--w);
-  max-width: none;
-  aspect-ratio: 16 / 9;
-  will-change: transform;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  pointer-events: none;
 }
-.shade { position: absolute; inset: 0; background: linear-gradient(90deg, #0e2547ef, #133153ba 36%, #17324925 69%, transparent); }
 
-.copy { grid-area: 1 / 1; align-self: center; width: var(--frame); margin-inline: auto; padding-block: 2.6rem; }
-.copy h1 { color: white; font: 800 clamp(2.3rem, 6.2vw, 5.6rem)/1.13 var(--font-sans); letter-spacing: -.075em; }
-.copy p { margin-top: .85rem; color: #edf5ff; font-size: clamp(.85rem, 1.25vw, 1.15rem); line-height: 1.6; }
-.place { z-index: 2; grid-area: 1 / 1; place-self: end; margin: 0 calc((100% - var(--frame)) / 2 + 1.375rem) .75rem 0; padding: .3rem .55rem; border-radius: .45rem; background: #102541ba; color: white; font-size: .72rem; white-space: nowrap; }
-.search { z-index: 3; grid-area: 2 / 1; width: var(--frame); margin: 0 auto 1.5rem; }
+.scene img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 33%;
+}
 
-@media (min-width: 69rem) and (max-width: 86rem) { .track { --frame: calc(100% - 9.4rem); } }
-/* 빠른 메뉴가 아래에 눕는 폭 — 검색 칸과 겹치지 않게 */
-@media (max-width: 68.99rem) { .search { margin-bottom: 4rem; } }
-/* 낮은 화면(휴대폰 가로)에서는 사진을 붙여 두지 않는다 — 붙어 있는 동안 여행 종류 단추가 머리글 뒤에 가린다 */
-@media (max-height: 30rem) { .track::after { content: none; } }
-@media (max-width: 42rem) { .track { --head: 6.43rem; } }
-/* 휴대폰: 세로로 길어 글이 사진 위쪽에 오고, 그늘도 위에서 아래로 옅어진다 */
+.scene::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, var(--cloud), transparent 16%),
+    linear-gradient(90deg, #0e2547f2, #102c52bd 26%, #102c521a 67%, transparent);
+  content: '';
+}
+
+.copy {
+  width: var(--frame);
+  margin-inline: auto;
+  padding-block: clamp(2.6rem, 5.2vw, 5.25rem) calc(var(--search-overlap) + 1rem);
+}
+
+.copy h1 {
+  color: white;
+  font: 800 clamp(2.3rem, 4.4vw, 4.75rem)/1.13 var(--font-sans);
+  letter-spacing: -.075em;
+}
+
+.copy p {
+  margin-top: .85rem;
+  color: #edf5ff;
+  font-size: clamp(.85rem, 1.25vw, 1.15rem);
+  line-height: 1.6;
+}
+
+.searchArea {
+  position: relative;
+  margin-top: calc(-1 * var(--search-overlap));
+  padding-bottom: .75rem;
+  background: linear-gradient(transparent var(--search-overlap), var(--cloud) var(--search-overlap), white);
+}
+
+.search {
+  width: min(70rem, var(--frame));
+  margin-inline: auto;
+}
+
+/* 좁은 높이에서도 랜드마크가 보이도록 사진을 오른쪽에 맞추고 네이비 배경에 연결한다. */
+@media (width > 39rem) {
+  .scene {
+    container-type: size;
+    background: linear-gradient(125deg, #0e2547, #2e5577);
+  }
+
+  .scene img {
+    width: min(100%, 225cqh);
+    margin-left: auto;
+    mask-image: linear-gradient(90deg, transparent, black 23%);
+  }
+}
+
 @media (max-width: 39rem) {
-  .track { --frame: calc(100% - 1.75rem); }
-  .copy { align-self: start; padding-top: 2.2rem; }
-  .shade { background: linear-gradient(180deg, #0e2547e8, #133153c9 30%, #17324940 55%, transparent 75%); }
-  .place { margin-right: .875rem; font-size: .65rem; }
-  /* 좁은 폭에는 그림 가운데만 보인다 — 꽃이 더 들어오게 앞 층만 왼쪽으로 당긴다 */
-  .front { left: calc((100cqw - var(--w)) * .5 - var(--w) * .085); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .track::after { content: none; }
-  .layer { will-change: auto; }
+  .stage {
+    --frame: calc(100% - 1.75rem);
+    --banner-height: clamp(25rem, 114vw, 29rem);
+    --search-space: 13.5rem;
+  }
+  .scene img { object-position: 56% bottom; }
+  .scene::after {
+    background:
+      linear-gradient(0deg, var(--cloud), transparent 19%),
+      linear-gradient(130deg, #0e2547f2 6%, #102c52a0 46%, #102c521a 76%);
+  }
+  .copy { padding-inline: .5rem; }
+  .copy h1 { font-size: clamp(2rem, 8.6vw, 2.65rem); }
 }

@@ -61,7 +61,7 @@
 .helpList a:hover { color: var(--home-blue); }
 .helpList small { color: var(--gray-600); white-space: nowrap; }
 .empty { padding: .75rem; border-radius: .65rem; background: var(--home-wash); color: var(--brand-700); }
-.quick { position: fixed; z-index: 30; right: max(.55rem, calc((100vw - 90rem)/2)); bottom: 1.4rem; display: grid; gap: .25rem; width: 4.25rem; padding: .28rem; border: 1px solid var(--home-line); border-radius: .9rem; background: white; box-shadow: 0 .4rem 1.35rem #19315628; }
+.quick { position: fixed; z-index: 30; right: 0; bottom: 1.4rem; display: grid; gap: .25rem; width: 4.25rem; padding: .28rem; border: 1px solid var(--home-line); border-radius: .9rem; background: white; box-shadow: 0 .4rem 1.35rem #19315628; }
 .quick > * { display: grid; min-height: 2.85rem; place-content: center; justify-items: center; gap: .18rem; padding: .22rem; border-radius: .58rem; color: var(--brand-800); font-size: .66rem; font-weight: 730; white-space: nowrap; }
 .quick > *:hover { background: var(--home-wash); }
 .quick .kakao, .quick .kakao:hover { background: var(--kakao-yellow); color: var(--kakao-text); }
@@ -79,7 +79,7 @@
 
 @media (min-width: 69rem) and (max-width: 86rem) { .frame { width: calc(100% - 9.4rem); } }
 @media (max-width: 68.99rem) {
-  .quick { display: flex; width: auto; right: .5rem; bottom: .5rem; }
+  .quick { display: flex; width: auto; bottom: .5rem; }
   .quick > * { min-height: 2.4rem; min-width: 2.65rem; font-size: .6rem; }
   .quick svg { width: 1rem; height: 1rem; }
 }
