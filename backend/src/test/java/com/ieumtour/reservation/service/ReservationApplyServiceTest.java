@@ -6,6 +6,8 @@ import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TES
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
 
 import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.common.exception.CommonErrorCode;
+import com.ieumtour.common.response.ApiResponse.FieldErrorDetail;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.service.ProductErrorCode;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
@@ -23,6 +25,8 @@ import java.util.Map;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -33,6 +37,8 @@ import org.springframework.test.context.jdbc.Sql;
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
 @Sql(scripts = "/reservation/apply-fixtures.sql", executionPhase = BEFORE_TEST_METHOD)
 @Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql"}, executionPhase = AFTER_TEST_METHOD)
+@Sql(statements = "delete from site_setting where setting_key = 'domestic_full_payment_limit_amount'",
+        executionPhase = AFTER_TEST_METHOD)
 class ReservationApplyServiceTest {
 
     // 성인 2 × 50만 + 아동 1 × 45만, 예약금은 1인 10만 × 3
@@ -79,6 +85,60 @@ class ReservationApplyServiceTest {
         Map<String, Object> row = jdbc.queryForMap(
                 "select deposit_amount, balance_due_at from reservation where id = ?", applied.reservationId());
         assertThat(row).containsEntry("deposit_amount", DEPOSIT).containsEntry("balance_due_at", null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {TOTAL, TOTAL + 1})
+    @DisplayName("국내 총액이 기준과 같거나 작으면 예약금 신청을 거절하고 잡은 좌석을 되돌린다")
+    void rejectsDomesticDepositAtOrBelowLimit(long limit) {
+        setDomesticLimit(Long.toString(limit));
+
+        assertThatThrownBy(() -> service.apply(request(4001L, PaymentPlan.DEPOSIT, TOTAL, DEPOSIT, adultsAndChild())))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT);
+                    assertThat(e.getFieldErrors()).containsExactly(
+                            new FieldErrorDetail("paymentPlan", "예약 총액이 기준 금액 이하여서 전액 결제만 가능합니다."));
+                });
+        assertNothingSaved(4001L);
+    }
+
+    @Test
+    @DisplayName("국내 총액이 기준보다 1원 많으면 예약금 신청을 받는다")
+    void allowsDepositOneWonAboveLimit() {
+        setDomesticLimit(Long.toString(TOTAL - 1));
+        assertPaymentSaved(PaymentPlan.DEPOSIT);
+    }
+
+    @Test
+    @DisplayName("국내 기준 금액이 비어 있으면 예약금 신청을 받는다")
+    void allowsDepositWithoutLimit() {
+        setDomesticLimit(null);
+        assertPaymentSaved(PaymentPlan.DEPOSIT);
+    }
+
+    @Test
+    @DisplayName("해외 상품은 총액이 국내 기준 이하여도 예약금 신청을 받는다")
+    void allowsOverseasDeposit() {
+        jdbc.update("update travel_product set region_type = 'OVERSEAS' where id = 401");
+        jdbc.update("update terms set terms_type = 'OVERSEAS_TRAVEL' where id = 4103");
+        setDomesticLimit(Long.toString(TOTAL + 1));
+        assertPaymentSaved(PaymentPlan.DEPOSIT);
+    }
+
+    @Test
+    @DisplayName("국내 총액이 기준 이하일 때 전액 신청은 받는다")
+    void allowsDomesticFullPayment() {
+        setDomesticLimit(Long.toString(TOTAL + 1));
+        assertPaymentSaved(PaymentPlan.FULL);
+    }
+
+    @Test
+    @DisplayName("국내 예약금 신청에서 총액이 바뀌면 기준 금액 오류보다 가격 변경을 먼저 알린다")
+    void rejectsChangedTotalBeforeDomesticLimit() {
+        setDomesticLimit(Long.toString(TOTAL));
+        assertError(() -> service.apply(request(4001L, PaymentPlan.DEPOSIT, TOTAL + 1, DEPOSIT, adultsAndChild())),
+                ReservationErrorCode.RESERVATION_PRICE_CHANGED, null);
+        assertNothingSaved(4001L);
     }
 
     @Test
@@ -139,6 +199,20 @@ class ReservationApplyServiceTest {
         assertError(() -> service.apply(request(4003L, PaymentPlan.FULL, TOTAL, null, adultsAndChild())),
                 ProductErrorCode.DEPARTURE_NOT_FOUND, null);
         assertNothingSaved(4003L);
+    }
+
+    // 신청 시점에 읽을 국내 전액 결제 기준을 시험 DB에 넣는다.
+    private void setDomesticLimit(String amount) {
+        jdbc.update("insert into site_setting (setting_key, setting_value) values (?, ?)",
+                "domestic_full_payment_limit_amount", amount);
+    }
+
+    // 신청한 결제 방식이 그대로 저장됐는지 확인한다.
+    private void assertPaymentSaved(PaymentPlan plan) {
+        Applied applied = service.apply(request(4001L, plan, TOTAL,
+                plan == PaymentPlan.DEPOSIT ? DEPOSIT : null, adultsAndChild()));
+        assertThat(jdbc.queryForObject("select payment_plan from reservation where id = ?",
+                String.class, applied.reservationId())).isEqualTo(plan.name());
     }
 
     // 오류 코드(없으면 INVALID_INPUT 칸 오류로 보고 칸 이름)를 확인한다.

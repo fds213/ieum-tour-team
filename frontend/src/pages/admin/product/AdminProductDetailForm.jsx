@@ -17,10 +17,9 @@ const DETAIL_FIELDS = [
 ]
 
 /** 상세내용 여섯 칸을 리치텍스트로 고쳐 한 번에 저장한다(기본정보는 따로 저장한다). */
-function AdminProductDetailForm({ productId, product, onBack }) {
+function AdminProductDetailForm({ productId, product, onBack, onSaved }) {
   const [fieldErrors, setFieldErrors] = useState({})
   const [message, setMessage] = useState('')
-  const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
 
   /** 여섯 칸을 모두 담아 저장한다 — 빈 편집기('')는 명세대로 null 로 보낸다. */
@@ -31,11 +30,10 @@ function AdminProductDetailForm({ productId, product, onBack }) {
     const request = Object.fromEntries(DETAIL_FIELDS.map(({ name }) => [name, form.get(name) || null]))
     setFieldErrors({})
     setMessage('')
-    setSaved(false)
     setSaving(true)
     try {
       await updateAdminProductDetail(productId, request)
-      setSaved(true)
+      onSaved?.()
     } catch (error) {
       setFieldErrors(Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason])))
       setMessage(error.message)
@@ -46,7 +44,6 @@ function AdminProductDetailForm({ productId, product, onBack }) {
 
   return (
     <form className={styles.form} onSubmit={handleSave}>
-      {saved && <Notice tone="info">상세내용을 저장했습니다.</Notice>}
       {message && <Notice>{message}</Notice>}
       <section className={`${styles.card} ${styles.detailGrid}`} aria-label="상세내용">
         {DETAIL_FIELDS.map(({ name, label, wide }) => {

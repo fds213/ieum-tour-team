@@ -4,9 +4,9 @@
 
 | API | 화면 | 상태 |
 |---|---|---|
-| [`GET /api/site-settings`](#c-50-c-51-사이트-설정--get-apisite-settings) | C-50, C-51, C-01, C-32 | 서버 (`lunchHours`는 명세) |
-| [`GET /api/admin/site-settings`](#a-49-관리자-사이트-설정--get-apiadminsite-settings) | A-49 | 명세 [미확정] |
-| [`PUT /api/admin/site-settings`](#a-49-관리자-사이트-설정-저장--put-apiadminsite-settings) | A-49 | 명세 [미확정] |
+| [`GET /api/site-settings`](#c-50-c-51-사이트-설정--get-apisite-settings) | C-50, C-51, C-01, C-32 | 서버 |
+| [`GET /api/admin/site-settings`](#a-49-관리자-사이트-설정--get-apiadminsite-settings) | A-49 | 서버 |
+| [`PUT /api/admin/site-settings`](#a-49-관리자-사이트-설정-저장--put-apiadminsite-settings) | A-49 | 서버 |
 | [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 서버 |
 | [`GET /api/notices`](#c-30-공지-목록--get-apinotices) | C-30 | 서버 |
 | [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 서버 |
@@ -22,7 +22,7 @@
 | 화면 | C-50 (머리글: 로고·시티투어 메뉴), C-51 (바닥글: 사업자 정보·상담·입금 계좌·관련 링크), C-01·C-32 (상담 안내) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 서버 (`lunchHours`는 명세) |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 관리자가 사이트 설정(A-49)에 넣은 값 중 **고객에게 보여도 되는 것만** 한 묶음으로 돌려준다. 운영 설정값(미입금 자리 해제 기간, 유아 좌석 포함 여부 등)은 보내지 않는다.
@@ -90,18 +90,18 @@
 
 #### 예약 신청용 국내 상품 전액 결제 기준 금액(서버 내부)
 
-- 예약 검증은 `SiteSettingService.getDomesticFullPaymentLimitAmount()`로 `domestic_full_payment_limit_amount`를 읽는다(#94, #108). 값은 원 단위 정수로 반환하고 금액의 국내 상품 적용과 예약금 허용 판단은 예약 영역에서 한다.
+- 국내 상품의 신청서용 출발건 조회는 `SiteSettingService.getDomesticFullPaymentLimitAmount()`로 `domestic_full_payment_limit_amount`를 읽어 `paymentLimitAmount`로 보낸다(#94, #108). 고객의 결제 방식 선택과 예약 등록에는 아직 이 기준을 적용하지 않는다.
 - 반환형은 `OptionalLong`이다. 설정 행이 없거나 값이 비면 `OptionalLong.empty()`이며, `0`은 설정된 금액으로 돌려준다. 음수·정수가 아닌 값·`bigint` 범위를 벗어난 값은 서버 설정 오류로 처리한다.
 - 이 값은 고객용 `GET /api/site-settings` 응답에서 제외한다.
 
 ### A-49 관리자 사이트 설정 — `GET /api/admin/site-settings`
 
-> **사이트 설정 조회·저장 명세 초안.** #94에서 확정된 상담 시간과 점심시간의 구분을 반영했다. 추가로 확인할 사항은 아래에 정리했다.
+> #94에서 정한 국내 상품 전액 결제 기준 금액과 점심시간을 반영했다. 확인할 사항은 저장 규칙 아래에 적었다.
 
 | 화면 | A-49 ([화면 설계](../ui/admin.md#a-49-사이트-설정)) |
 |---|---|
 | 권한 | `SUPER`. MVP에서는 기존 단일 관리자 권한으로 확인한다. |
-| 상태 | 명세 [미확정] |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -124,7 +124,9 @@
 | 3. 입금 계좌 | `bankAccount` | 객체? · `bankName`, `accountNo`, `accountHolder`는 모두 문자열 |
 | 4. 관련 링크·SNS | `relatedLinks`, `snsLinks` | 목록 · 고객 설정과 같은 항목 형식과 코드. 목록 안의 순서 유지 |
 | 5. 운영 설정 | `unpaidReleaseDays` | 정수 · 미입금 자리 해제 기간(일). 값이 없으면 `2` [가정] |
+| 5. 운영 설정 | `domesticFullPaymentLimitAmount` | 0~9,007,199,254,740,991원 또는 `null`(기준 없음). 고객 사이트 설정에서는 공개하지 않는다 |
 | 5. 운영 설정 | `infantOccupiesSeat` | 참/거짓 · 유아 좌석 포함 여부. 읽기 전용 [가정]. 값이 없으면 `true` [가정] |
+| 저장 | `version` | 설정 전체의 버전(정수). 첫 저장 전에는 `0`이고 저장할 때마다 1씩 늘어난다. 관리자만 조회한다 |
 
 ```json
 {
@@ -145,6 +147,8 @@
   "relatedLinks": [],
   "snsLinks": [{ "type": "INSTAGRAM", "url": "https://example.com/instagram" }],
   "unpaidReleaseDays": 2,
+  "domesticFullPaymentLimitAmount": null,
+  "version": 0,
   "infantOccupiesSeat": true
 }
 ```
@@ -156,27 +160,29 @@
 | 화면 | A-49 저장 버튼 |
 |---|---|
 | 권한 | 조회와 같음 |
-| 상태 | 명세 [미확정] |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
 - 저장 버튼은 위 표의 편집 가능한 필드 전체를 `PUT`으로 한 번에 보낸다. 편집 가능한 필드가 하나라도 누락되면 `400 INVALID_INPUT`을 반환한다. 서버는 요청 전체가 검증을 통과했을 때 한 트랜잭션에서 저장한다.
 - [가정] `infantOccupiesSeat`는 읽기 전용이다. 값을 변경하면 [ERD 5.2](../erd.md#52-예약인원과-초과-예약-막기)에 따라 출발일이 지나지 않은 출발건의 예약 인원을 다시 계산해야 한다. 저장 요청에 이 필드가 포함되면 `400 INVALID_INPUT`을 반환한다.
-- `companyName`은 공백만으로 저장할 수 없다. 입금 계좌를 저장할 때는 세 칸을 모두 채운다. 관련 링크와 SNS의 항목 순서는 요청 배열 순서를 유지한다.
+- `domesticFullPaymentLimitAmount`는 브라우저가 정확히 표현할 수 있는 0~9,007,199,254,740,991원의 JSON 정수 또는 `null`이다. 범위 밖의 값·소수·문자열은 `400 INVALID_INPUT`과 해당 칸 오류를 돌려준다.
+- `unpaidReleaseDays`는 0일부터 30일까지의 JSON 정수다. 0일은 신청 당일을 뜻한다. 범위를 벗어나면 `400 INVALID_INPUT`을 반환한다. 현재 예약에는 저장한 값과 관계없이 2일을 쓴다.
+- `companyName`은 공백만으로 저장할 수 없다. 입금 계좌는 세 칸을 모두 채우거나 `bankAccount`를 `null`로 보낸다. 관련 링크와 SNS의 항목 순서는 요청 배열 순서를 유지한다.
 - `lunchHours`는 24시 표기 `HH:mm~HH:mm` 또는 `null`로 보낸다. 비우면 점심시간 설정을 해제하고, 형식이 틀리면 `400 INVALID_INPUT`의 `lunchHours` 칸 오류를 반환한다.
-- `logoUrl`, `kakaoChannelUrl`, `relatedLinks[].url`, `snsLinks[].url`에 입력한 주소는 호스트가 있는 `http` 또는 `https` 절대 URL이어야 한다. `snsLinks[].type`은 `INSTAGRAM`·`FACEBOOK`·`THREADS`·`YOUTUBE`·`BLOG` 중 하나여야 한다. 형식이나 코드가 잘못되면 `400 INVALID_INPUT`을 반환한다.
-- 저장 요청은 위 표에 정의한 편집 가능한 API 필드만 받는다. 회사 소개 글(`companyIntroHtml`)은 A-51에서 편집한다. `cityTourUrl`은 전용 입력 위치가 확인되면 편집 범위에 넣을지 정한다.
+- `logoUrl`, `kakaoChannelUrl`, `relatedLinks[].url`, `snsLinks[].url`에 입력한 주소는 호스트가 있는 `http` 또는 `https` 절대 URL이어야 한다. 포트 번호는 생략하거나 0부터 65535까지 숫자로 쓴다. `:-1`처럼 부호가 붙거나 사용자 이름·비밀번호가 들어간 주소는 거절한다. `snsLinks[].type`은 `INSTAGRAM`·`FACEBOOK`·`THREADS`·`YOUTUBE`·`BLOG` 중 하나여야 한다. 형식이나 코드가 잘못되면 `400 INVALID_INPUT`을 반환한다.
+- 편집을 시작할 때 읽은 `version`과 편집 가능한 필드만 받는다. 회사 소개 글(`companyIntroHtml`)은 A-51에서 편집한다. `cityTourUrl`은 전용 입력 위치가 확인되면 편집 범위에 넣을지 정한다.
+- 저장 잠금을 얻은 뒤 버전을 비교하고 일치할 때만 설정과 버전을 함께 갱신한다. 바뀐 키에만 수정자와 수정 시각을 기록한다.
 
 **요청**: `AdminSiteSettingsUpdateRequest` · 조회 표에서 읽기 전용인 `infantOccupiesSeat`를 제외한 필드의 JSON 객체. 선택 값을 비울 때는 `null`, 링크 목록을 비울 때는 `[]`를 보낸다. 저장 요청에는 공통 CSRF 헤더 `X-XSRF-TOKEN`을 사용한다.
 
 **응답 `data`**: `AdminSiteSettingsResponse` · 저장 후 읽기 전용 값을 포함한 관리자 조회 응답을 돌려준다(`200`). 응답 예시는 위 조회 명세와 같다.
 
-**오류**: 입력 오류는 `400 INVALID_INPUT`과 칸별 `fieldErrors`를 돌려준다. 미로그인은 `401 UNAUTHORIZED`, 권한 없음 또는 CSRF 오류는 공통 규칙을 따른다.
+**오류**: 버전이 다르면 계좌를 포함해 아무 값도 바꾸지 않고 `409 SITE_SETTINGS_CHANGED`를 돌려준다. 최신 설정을 다시 읽고 수정한다. 입력 오류는 `400 INVALID_INPUT`과 칸별 `fieldErrors`를 돌려준다. 미로그인은 `401 UNAUTHORIZED`, 권한 없음 또는 CSRF 오류는 공통 규칙을 따른다.
 
 **요구사항을 받은 뒤 확인할 항목**
 
-- [미확정] 화면의 필수 표시(대표·사업자등록번호·관광사업자 등록번호·주소·보증보험·입금 계좌)를 저장 API에서도 모두 적용할지 확인한다. ERD 5.7에는 상호 필수와 계좌 세 값의 묶음 규칙이 명시돼 있다.
-- [미확정] 미입금 자리 해제 기간의 허용 범위(`0`일 포함 여부)를 확인한다.
+- [가정] 대표·사업자등록번호·관광사업자 등록번호·주소·보증보험·입금 계좌는 비울 수 있다.
 - [미확정] 인원 미달 취소 결정 기한(`min_pax_cancel_notice`)의 값 형식과, 유아 좌석 포함을 편집 가능하게 할 때의 좌석 수 재계산 방식을 관련 영역과 정한다.
 - [미확정] 로고 파일 업로드 방식과 시티투어 주소의 편집 위치를 확인한다. 위 요청에는 로고의 저장된 URL만 들어간다. 회사 소개 글은 A-51에서 편집하며 저장 계약은 해당 명세에서 정한다.
 

@@ -26,13 +26,12 @@ function toDay(entry, key = ++lastKey) {
 }
 
 /** 일정을 읽어 일차 카드로 고치고, 순서 바꾸기·추가·삭제까지 「저장」 한 번에 통째로 저장한다. */
-function AdminProductItineraryForm({ productId, onBack }) {
+function AdminProductItineraryForm({ productId, onBack, onSaved }) {
   const [days, setDays] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [retry, setRetry] = useState(0)
   const [fieldErrors, setFieldErrors] = useState({})
   const [message, setMessage] = useState('')
-  const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
   // 카드를 옮기거나 더하거나 지운 뒤 초점을 둘 요소 id
   const focusAfter = useRef(null)
@@ -60,7 +59,6 @@ function AdminProductItineraryForm({ productId, onBack }) {
 
   /** 한 일차의 한 칸을 바꾼다. */
   function changeField(key, field, value) {
-    setSaved(false)
     setDays((current) => current.map((entry) => (entry.key === key ? { ...entry, [field]: value } : entry)))
   }
 
@@ -69,7 +67,6 @@ function AdminProductItineraryForm({ productId, onBack }) {
    * focusId 는 바꾼 뒤 초점을 둘 요소다 — 카드가 옮겨지면 누른 단추가 초점을 잃는다.
    */
   function reshape(nextDays, focusId) {
-    setSaved(false)
     setFieldErrors({})
     focusAfter.current = focusId
     setDays(nextDays)
@@ -111,13 +108,12 @@ function AdminProductItineraryForm({ productId, onBack }) {
     }
     setFieldErrors({})
     setMessage('')
-    setSaved(false)
     setSaving(true)
     try {
       const response = await saveAdminItineraries(productId, request)
       // 서버가 보낸 순서 그대로 돌려주므로 화면 번호를 이어 붙인다 — 편집기를 새로 만들지 않고 거른 HTML 만 다시 그린다
       setDays(response.map((entry, index) => toDay(entry, response.length === days.length ? days[index].key : undefined)))
-      setSaved(true)
+      onSaved?.()
     } catch (error) {
       setFieldErrors(Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason])))
       setMessage(error.message)
@@ -138,7 +134,6 @@ function AdminProductItineraryForm({ productId, onBack }) {
 
   return (
     <form className={styles.form} onSubmit={handleSave}>
-      {saved && <Notice tone="info">일정을 저장했습니다.</Notice>}
       {message && <Notice>{message}</Notice>}
       <p className={styles.tabHint}>순서 바꾸기·추가·삭제는 「저장」을 눌러야 반영됩니다.</p>
 

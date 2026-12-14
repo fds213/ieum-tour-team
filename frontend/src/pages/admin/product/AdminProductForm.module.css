@@ -130,7 +130,7 @@
   color: var(--gray-600);
 }
 
-.form, .fields, .identity, .details, .cards {
+.form, .fields, .details {
   display: grid;
   gap: 1rem;
 }
@@ -142,21 +142,8 @@
   border: 0;
 }
 
-.identity {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
 .details {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.double {
-  grid-column: span 2;
-}
-
-.cards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
 }
 
 .card {
@@ -211,6 +198,31 @@
   gap: 0.35rem;
 }
 
+/* 저장 완료 안내 — 긴 화면에서 저장을 눌러도 보이게 위쪽에 띄우고, 4초 뒤 스스로 사라진다 */
+.toast {
+  position: fixed;
+  top: 1rem;
+  left: 50%;
+  z-index: 100;
+  padding: 0.85rem 1.5rem;
+  border-radius: 0.6rem;
+  background: var(--green-700);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: toast-out 0.3s ease 3.7s forwards; /* saveToast.js 의 TOAST_MS(4초)에 맞춘다 */
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 .footer {
   display: flex;
   flex-wrap: wrap;
@@ -224,13 +236,13 @@
 }
 
 @media (max-width: 65rem) {
-  .identity, .details {
+  .details {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 48rem) {
-  .cards, .detailGrid {
+  .detailGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -260,11 +272,151 @@
 }
 
 @media (max-width: 34rem) {
-  .identity, .details {
+  .details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 상품 기본정보(A-11) — 카드 하나를 두 칸으로 나눈다(왼쪽 기본정보, 오른쪽 예약금·잔금 기한·판매·노출). 다른 화면이 쓰는 .card·.details·.form 은 건드리지 않는다 */
+.basicForm,
+.basicForm .fields {
+  gap: 0.75rem;
+}
+
+.basic {
+  gap: 0.7rem;
+  padding: 1rem 1.25rem;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 0.7rem 2rem;
+  align-items: start;
+}
+
+.column {
+  container-type: inline-size;
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.group {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.group + .group {
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--gray-200);
+}
+
+.group h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 56rem) {
+  .columns {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .double {
-    grid-column: auto;
+  .column + .column {
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--gray-200);
+  }
+}
+
+/* 한 칸을 한 줄에 — 이름표는 왼쪽, 입력은 오른쪽(도움말·틀린 이유는 입력 아래). 입력 칸은 조금 낮춘다 */
+.basic {
+  --label-width: 7.5rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--label-width) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.75rem;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.6rem 1rem;
+}
+
+.pair .row:last-child {
+  grid-template-columns: 6rem minmax(0, 1fr);
+}
+
+.pair .row > p {
+  grid-column: 1 / -1;
+}
+
+.row > label {
+  margin: 0;
+}
+
+.row > p {
+  grid-column: 2;
+  margin-top: 0.15rem;
+}
+
+.basic input:not([type='radio'], [type='checkbox']),
+.basic select {
+  min-height: 0;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.9rem;
+  line-height: 1.25rem;
+}
+
+.group .deposit legend {
+  float: left;
+  width: var(--label-width);
+  margin: 0 0.75rem 0 0;
+}
+
+.group .checkbox {
+  margin-left: calc(var(--label-width) + 0.75rem);
+}
+
+/* 칸이 좁으면 짝지은 두 칸을 한 줄씩으로 푼다 */
+@container (max-width: 31rem) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pair .row:last-child {
+    grid-template-columns: var(--label-width) minmax(0, 1fr);
+  }
+
+  .pair .row > p {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 34rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pair .row:last-child {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .row > p,
+  .group .checkbox {
+    grid-column: 1;
+    margin-left: 0;
+  }
+
+  .group .deposit legend {
+    float: none;
   }
 }
