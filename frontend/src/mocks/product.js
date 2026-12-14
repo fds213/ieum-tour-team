@@ -1,3 +1,4 @@
+import { samePhotos } from '../api/productImageSnapshot.js'
 import { ApiError } from '../api/client.js'
 import { addDays, dayOfWeek, koreaIso, koreaToday } from '../utils/dates.js'
 import { noticeListMock } from './content.js'
@@ -1347,13 +1348,15 @@ export function uploadAdminProductImageMock(id, file) {
 }
 
 /** 사진이 빠지거나 겹치면 배치 저장을 거절한다. */
-export function saveAdminProductImagesMock(id, body) {
-  const current = new Map(editablePhotos(id).map((image) => [image.id, image]))
-  const changed = new ApiError(400, 'INVALID_INPUT', '그사이 그림이 바뀌었습니다. 다시 불러와 주세요.')
-  if (current.size !== body.length) throw changed
-  return replacePhotos(id, body.map(({ id, imageType, altText }) => {
+export function saveAdminProductImagesMock(id, { base, images }) {
+  const photos = editablePhotos(id)
+  if (!samePhotos(photos, base)) throw new ApiError(409, 'PRODUCT_IMAGES_CHANGED', '사진이 바뀌었습니다. 다시 불러와 주세요.')
+  const current = new Map(photos.map((image) => [image.id, image]))
+  const invalid = new ApiError(400, 'INVALID_INPUT', '원본과 저장할 목록에 사진을 한 번씩 모두 넣어 주세요.')
+  if (current.size !== images.length) throw invalid
+  return replacePhotos(id, images.map(({ id, imageType, altText }) => {
     const image = current.get(id)
-    if (!current.delete(id) || altText === undefined) throw changed
+    if (!current.delete(id) || altText === undefined) throw invalid
     const text = altText?.trim() || null
     if (text && [...text].length > 200) throw new ApiError(400, 'INVALID_INPUT', '대체 글은 200자까지입니다.')
     return { ...image, imageType, altText: text }

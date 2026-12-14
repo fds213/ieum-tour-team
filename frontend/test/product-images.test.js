@@ -17,7 +17,9 @@ test('상품의 사진 주소를 사용하고 파일은 한 장씩, 배치는 �
   const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ success: true, data: [] }))
   await getAdminProductImages(3)
   await uploadAdminProductImage(3, file)
-  await saveAdminProductImages(3, [{ id: 7, imageType: 'GALLERY', fileUrl: '/a', altText: null, displayOrder: 1 }])
+  const photo = { id: 7, imageType: 'GALLERY', altText: null }
+  const original = { ...photo, fileUrl: '/a', displayOrder: 1 }
+  await saveAdminProductImages(3, { base: [original], images: [{ ...original, altText: '제주' }] })
   await deleteAdminProductImage(3, 7)
   await api.postForm('/api/admin/login', { username: 'a b' })
   const calls = request.mock.calls.map((call) => call.arguments)
@@ -30,7 +32,7 @@ test('상품의 사진 주소를 사용하고 파일은 한 장씩, 배치는 �
   assert.equal(upload.headers['Content-Type'], undefined)
   assert.equal(upload.headers['X-XSRF-TOKEN'], 'test')
   assert.equal(save.headers['Content-Type'], 'application/json')
-  assert.deepEqual(JSON.parse(save.body), [{ id: 7, imageType: 'GALLERY', altText: null }])
+  assert.deepEqual(JSON.parse(save.body), { base: [photo], images: [{ ...photo, altText: '제주' }] })
   assert.equal(login.headers['Content-Type'], 'application/x-www-form-urlencoded;charset=UTF-8')
   assert.equal(login.body, 'username=a+b')
 })
@@ -40,13 +42,15 @@ test('가짜 서버도 다른 상품과 중복 번호를 거절하고 대표를 
   const [other] = adminProductImagesMock(2)
   assert.throws(() => deleteAdminProductImageMock(3, other.id), { code: 'PRODUCT_IMAGE_NOT_FOUND' })
   for (const first of [other, rest[0]]) {
-    assert.throws(() => saveAdminProductImagesMock(3, [first, ...rest]), { status: 400 })
+    assert.throws(() => saveAdminProductImagesMock(3, { base: [cover, ...rest], images: [first, ...rest] }), { status: 400 })
   }
   assert.throws(() => uploadAdminProductImageMock(3, new File(['x'], 'sample.svg')), { code: 'INVALID_IMAGE' })
   assert.ok(deleteAdminProductImageMock(3, cover.id).every((item) => item.imageType === 'GALLERY'))
   const [photo, ...gallery] = uploadAdminProductImageMock(3, new File(['x'], 'sample.png'))
   assert.equal(photo.imageType, 'THUMBNAIL')
-  const saved = saveAdminProductImagesMock(3, [{ ...photo, altText: '   ' }, ...gallery.reverse()])
+  const request = { base: [photo, ...gallery], images: [{ ...photo, altText: '   ' }, ...gallery.reverse()] }
+  const saved = saveAdminProductImagesMock(3, request)
+  assert.throws(() => saveAdminProductImagesMock(3, request), { code: 'PRODUCT_IMAGES_CHANGED' })
   assert.equal(saved[0].altText, null)
   assert.equal(saved[1].id, rest.at(-1).id)
   deleteAdminProductImageMock(3, photo.id)

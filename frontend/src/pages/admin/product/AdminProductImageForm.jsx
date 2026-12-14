@@ -6,7 +6,7 @@ import {
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
-import { batch, isCover, keepEdits } from './productImageEdits.js'
+import { isCover, keepEdits } from './productImageEdits.js'
 import form from './AdminProductForm.module.css'
 import buttons from './AdminProductList.module.css'
 import styles from './AdminProductImageForm.module.css'
@@ -91,14 +91,13 @@ export function AdminProductImageForm({ productId, archived }) {
         setPhotos((state) => keepEdits(state, result, current.id))
         setSelected(result.length ? null : undefined)
         setMessage(result.length ? '사진을 지웠습니다. 편집할 사진을 선택하세요.' : '사진을 지웠습니다.')
-      } else if (batch(await getAdminProductImages(productId)) !== batch(base)) {
-        setPhotos({ images, base, conflict: true })
       } else {
-        setPhotos({ images: await saveAdminProductImages(productId, images) })
+        setPhotos({ images: await saveAdminProductImages(productId, { base, images }) })
         setMessage('사진을 저장했습니다.')
       }
     } catch (err) {
-      setError(err.fieldErrors?.[0]?.reason ?? err.message)
+      if (err.code === 'PRODUCT_IMAGES_CHANGED') setPhotos({ images, base, conflict: true })
+      else setError(err.fieldErrors?.[0]?.reason ?? err.message)
     } finally {
       setBusy(false)
     }

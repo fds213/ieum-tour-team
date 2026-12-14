@@ -1,3 +1,4 @@
+import { snapshot } from './productImageSnapshot.js'
 import {
   adminCategoriesMock,
   adminDepartureMock,
@@ -175,9 +176,9 @@ export function uploadAdminProductImage(id, file) {
   return api.post(`/api/admin/products/${id}/images`, data)
 }
 
-/** A-13 표시 순서대로 사진 번호·종류·대체 글만 보낸다. */
-export function saveAdminProductImages(id, images) {
-  const body = images.map(({ id, imageType, altText }) => ({ id, imageType, altText }))
+/** A-13 편집 전후의 사진 번호·종류·대체 글을 표시 순서대로 보낸다. */
+export function saveAdminProductImages(id, { base, images }) {
+  const body = { base: snapshot(base), images: snapshot(images) }
   if (isMocked('admin/products')) return mockResponse(() => saveAdminProductImagesMock(id, body))
   return api.put(`/api/admin/products/${id}/images`, body)
 }
