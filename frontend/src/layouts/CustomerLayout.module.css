@@ -60,6 +60,8 @@
 @media (max-width: 68.99rem) { .homeFooter { padding-bottom: 3.8rem; } }
 @media (max-width: 60rem) {
   .mainBar { display: grid; grid-template-columns: 1fr auto auto; gap: 0 .9rem; min-height: 0; padding-top: .4rem; }
+  /* 로고 옆 빈 곳을 눌러 메뉴를 닫을 때 첫 화면으로 이동하지 않게 한다. */
+  .mainBar > a { justify-self: start; }
   .productNav { grid-row: 2; grid-column: 1/-1; gap: .75rem; }
 }
 @media (max-width: 42rem) {
