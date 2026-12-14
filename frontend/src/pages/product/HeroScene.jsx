@@ -1,6 +1,5 @@
 // C-01 메인의 첫 화면 그림과 글. 사진 세 층(배경 · 가운데 · 앞)이 스크롤과 마우스에 서로 다르게 움직인다.
 // 화면 높이를 채운 채 잠시 붙어 있고(HeroScene.module.css의 .track), 그동안 앞 층이 크게 지나간다.
-// 휴대폰 폭에서는 작은 사진이고, 사진이 지나가는 동안 층이 조금씩 다르게 움직인다.
 import { useEffect, useRef } from 'react'
 import { approach, copyStyle, HERO_START, layerStyle, shadeStyle } from './heroMotion.js'
 import styles from './HeroScene.module.css'
@@ -8,8 +7,8 @@ import styles from './HeroScene.module.css'
 // 사진 속 장소. 실제 풍경 사진이 아니므로 AI로 만든 그림이라고 함께 적는다.
 const PLACE = '제주 성산 · AI로 만든 그림'
 
-// 작은 사진으로 보이는 폭. HeroScene.module.css의 같은 폭과 함께 바꾼다.
-const CARD_WIDTH = '(max-width: 39rem)'
+// 작은 그림 파일을 받는 폭
+const SMALL_IMAGE = '(max-width: 39rem)'
 
 // children은 검색 칸이다. 처음부터 사진 위에 보이고 스크롤하는 동안에도 쓸 수 있다.
 function HeroScene({ children }) {
@@ -27,7 +26,6 @@ function HeroScene({ children }) {
     if (!track || !stage) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const finePointer = window.matchMedia('(pointer: fine)')
-    const card = window.matchMedia(CARD_WIDTH)
     const now = { ...HERO_START }
     const aim = { ...HERO_START }
     let stick = 0
@@ -35,12 +33,11 @@ function HeroScene({ children }) {
     let before = 0
 
     const draw = () => {
-      const shape = card.matches ? 'card' : 'full'
-      Object.assign(bgRef.current?.style ?? {}, layerStyle('bg', now, shape))
-      Object.assign(midRef.current?.style ?? {}, layerStyle('mid', now, shape))
-      Object.assign(frontRef.current?.style ?? {}, layerStyle('front', now, shape))
-      Object.assign(copyRef.current?.style ?? {}, copyStyle(now, shape))
-      Object.assign(shadeRef.current?.style ?? {}, shadeStyle(now, shape))
+      Object.assign(bgRef.current?.style ?? {}, layerStyle('bg', now))
+      Object.assign(midRef.current?.style ?? {}, layerStyle('mid', now))
+      Object.assign(frontRef.current?.style ?? {}, layerStyle('front', now))
+      Object.assign(copyRef.current?.style ?? {}, copyStyle(now))
+      Object.assign(shadeRef.current?.style ?? {}, shadeStyle(now))
     }
 
     // 움직일 것이 남았을 때만 그린다(가만히 있으면 멈춘다)
@@ -66,9 +63,9 @@ function HeroScene({ children }) {
     }
 
     const readScroll = () => {
-      // 작은 사진은 사진 높이만큼 내리는 동안, 가득 찬 사진은 붙어 있는 동안
-      const run = card.matches ? (copyRef.current?.offsetHeight ?? 0) : track.offsetHeight - stage.offsetHeight
-      const passed = card.matches ? window.scrollY : stick - track.getBoundingClientRect().top
+      // 붙어 있는 동안 얼마나 내렸는지
+      const run = track.offsetHeight - stage.offsetHeight
+      const passed = stick - track.getBoundingClientRect().top
       aim.scroll = reduced.matches || run <= 0 ? 0 : Math.min(1, Math.max(0, passed / run))
     }
 
@@ -87,7 +84,7 @@ function HeroScene({ children }) {
       wake()
     }
     const onPointerMove = (event) => {
-      if (!finePointer.matches || reduced.matches || card.matches || track.getBoundingClientRect().bottom < 0) return
+      if (!finePointer.matches || reduced.matches || track.getBoundingClientRect().bottom < 0) return
       aim.mouseX = event.clientX / window.innerWidth - 0.5
       aim.mouseY = event.clientY / window.innerHeight - 0.5
       wake()
@@ -164,11 +161,11 @@ function HeroScene({ children }) {
 function Layer({ ref, name }) {
   return (
     <picture>
-      <source media={CARD_WIDTH} srcSet={`/home/hero/${name}-1600.avif`} />
+      <source media={SMALL_IMAGE} srcSet={`/home/hero/${name}-1600.avif`} />
       <img
         ref={ref}
         className={`${styles.layer} ${styles[name]}`}
-        style={layerStyle(name, HERO_START, 'full')}
+        style={layerStyle(name, HERO_START)}
         src={`/home/hero/${name}-2400.avif`}
         alt=""
         fetchPriority={name === 'bg' ? 'high' : undefined}

@@ -41,23 +41,14 @@
 /* 낮은 화면(휴대폰 가로)에서는 사진을 붙여 두지 않는다 — 붙어 있는 동안 여행 종류 단추가 머리글 뒤에 가린다 */
 @media (max-height: 30rem) { .track::after { content: none; } }
 @media (max-width: 42rem) { .track { --head: 6.43rem; } }
-/* 휴대폰: 작은 사진. 상품이 바로 보여야 해서 화면에 붙여 두지 않는다 */
+/* 휴대폰: 세로로 길어 글이 사진 위쪽에 오고, 그늘도 위에서 아래로 옅어진다 */
 @media (max-width: 39rem) {
-  .track { --frame: 100%; width: calc(100% - 1.75rem); margin-inline: auto; padding-top: .65rem; }
-  .track::after { content: none; }
-  .stage { position: relative; top: auto; grid-template-rows: minmax(13rem, auto) auto; min-height: 0; overflow: visible; background: none; }
-  .scene { grid-row: 1 / 2; border-radius: .95rem; }
-  .behind { background: var(--brand-800); }
-  .copy { display: grid; align-self: stretch; align-content: center; padding: 2.05rem 1rem; }
-  .shade { background: linear-gradient(90deg, #0e2547ef, #133153d9 45%, #17324990 68%, transparent); }
-  .copy h1 { font-size: clamp(1.8rem, 8vw, 2.48rem); }
-  .copy p { font-size: .75rem; }
-  .place { margin: 0 .5rem .5rem 0; font-size: .65rem; }
-  .search { margin: .6rem 0 0; }
-  /* 폭이 좁아 그림을 오른쪽으로 옮긴다 — 성산일출봉이 글 옆에 보이고 꽃이 글을 가리지 않게 */
-  .bg, .mid { left: 0; }
-  /* 13.6rem 은 소개 글의 끝, .44 는 앞 층에서 꽃이 시작하는 자리 — 아주 좁은 폭에서도 꽃이 소개 글 뒤에서 시작한다 */
-  .front { left: max((100cqw - var(--w)) * .5 + 22cqw, 13.6rem - var(--w) * .44); }
+  .track { --frame: calc(100% - 1.75rem); }
+  .copy { align-self: start; padding-top: 2.2rem; }
+  .shade { background: linear-gradient(180deg, #0e2547e8, #133153c9 30%, #17324940 55%, transparent 75%); }
+  .place { margin-right: .875rem; font-size: .65rem; }
+  /* 좁은 폭에는 그림 가운데만 보인다 — 꽃이 더 들어오게 앞 층만 왼쪽으로 당긴다 */
+  .front { left: calc((100cqw - var(--w)) * .5 - var(--w) * .085); }
 }
 @media (prefers-reduced-motion: reduce) {
   .track::after { content: none; }
