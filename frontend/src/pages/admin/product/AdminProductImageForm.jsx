@@ -6,29 +6,16 @@ import {
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
+import { batch, isCover, keepEdits } from './productImageEdits.js'
 import form from './AdminProductForm.module.css'
 import buttons from './AdminProductList.module.css'
 import styles from './AdminProductImageForm.module.css'
 
-const isCover = (image) => image.imageType === 'THUMBNAIL'
-
-/** 바로 반영된 올리기·지우기와 아직 저장하지 않은 순서·대표·대체 글을 합친다. */
-function keepEdits(images, result) {
-  const kept = images.filter((image) => result.some((item) => item.id === image.id))
-  const added = result.filter((item) => !kept.some((image) => image.id === item.id))
-  for (const image of added) {
-    if (isCover(image) && !kept.some(isCover)) kept.unshift(image)
-    else kept.push({ ...image, imageType: 'GALLERY' })
-  }
-  return kept
-}
-
 /** 한 상품의 사진 목록과 저장 전 편집 내용을 관리한다. */
 export function AdminProductImageForm({ productId, archived }) {
-  const [images, setImages] = useState(null)
-  // 처음에는 첫 사진을 보여 주고, 삭제 직후(null)에는 다시 고를 때까지 선택을 비운다.
+  const [{ images, base, conflict }, setPhotos] = useState({})
+  // 삭제 직후(null)에는 다시 고를 때까지 선택을 비운다.
   const [selected, setSelected] = useState()
-  const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState([])
   const [message, setMessage] = useState('')
@@ -42,7 +29,7 @@ export function AdminProductImageForm({ productId, archived }) {
     let stopped = false
     active.current = true
     getAdminProductImages(productId)
-      .then((data) => { if (!stopped) setImages(data) })
+      .then((data) => { if (!stopped) setPhotos({ images: data }) })
       .catch((err) => { if (!stopped) setError(err.message) })
     return () => {
       active.current = false
@@ -52,9 +39,8 @@ export function AdminProductImageForm({ productId, archived }) {
 
   /** 배치 저장 도중 다른 관리자가 사진을 바꿨을 때 다시 읽는다. */
   function reload() {
-    if (dirty && !window.confirm('저장하지 않은 변경을 버리고 다시 불러올까요?')) return
-    setDirty(false)
-    setImages(null)
+    if (base && !window.confirm('저장하지 않은 변경을 버리고 다시 불러올까요?')) return
+    setPhotos({})
     setSelected(undefined)
     setError('')
     setProgress([])
@@ -68,7 +54,7 @@ export function AdminProductImageForm({ productId, archived }) {
   const current = selected === undefined ? images[0] : images.find((image) => image.id === selected)
   const index = gallery.indexOf(current)
   const label = index < 0 ? '대표 사진' : `상세 사진 ${index + 1}`
-  const locked = busy || archived
+  const locked = busy || archived || conflict
 
   /** 한 장씩 보내고 실패한 장의 파일 이름과 이유를 남긴다. */
   async function upload(files) {
@@ -83,7 +69,7 @@ export function AdminProductImageForm({ productId, archived }) {
       setProgress([...rows])
       try {
         const result = await uploadAdminProductImage(productId, file)
-        setImages((before) => dirty ? keepEdits(before, result) : result)
+        setPhotos((state) => keepEdits(state, result))
         rows[i] = { name: file.name, state: '완료' }
       } catch (err) {
         rows[i] = { name: file.name, state: err.fieldErrors?.[0]?.reason ?? err.message, failed: true }
@@ -102,13 +88,13 @@ export function AdminProductImageForm({ productId, archived }) {
     try {
       if (remove) {
         const result = await deleteAdminProductImage(productId, current.id)
-        setImages(dirty ? keepEdits(images, result) : result)
+        setPhotos((state) => keepEdits(state, result, current.id))
         setSelected(result.length ? null : undefined)
-        if (!result.length) setDirty(false)
         setMessage(result.length ? '사진을 지웠습니다. 편집할 사진을 선택하세요.' : '사진을 지웠습니다.')
+      } else if (batch(await getAdminProductImages(productId)) !== batch(base)) {
+        setPhotos({ images, base, conflict: true })
       } else {
-        setImages(await saveAdminProductImages(productId, images))
-        setDirty(false)
+        setPhotos({ images: await saveAdminProductImages(productId, images) })
         setMessage('사진을 저장했습니다.')
       }
     } catch (err) {
@@ -120,10 +106,9 @@ export function AdminProductImageForm({ productId, archived }) {
 
   /** 순서·대표·대체 글을 바꾼 뒤에는 저장을 안내한다. */
   function edit(next) {
-    setDirty(true)
     setError('')
     setMessage('')
-    setImages(next)
+    setPhotos({ images: next, base: base ?? images })
   }
 
   /** 상세 사진을 끌거나 키보드로 옮긴 뒤 같은 사진에 초점을 둔다. */
@@ -184,7 +169,7 @@ export function AdminProductImageForm({ productId, archived }) {
               upload([...event.target.files])
               event.target.value = ''
             }} />
-          <button className={styles.drop} type="button" disabled={busy} onClick={() => input.current.click()}
+          <button className={styles.drop} type="button" disabled={locked} onClick={() => input.current.click()}
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => { event.preventDefault(); upload([...event.dataTransfer.files]) }}>
             <strong>사진을 끌어 놓거나 눌러서 선택하세요</strong>
@@ -211,20 +196,23 @@ export function AdminProductImageForm({ productId, archived }) {
           </Field>
           {!archived && <>
             {index >= 0 && <>
-              <button className={buttons.secondary} disabled={busy || !index} onClick={() => move(index, index - 1)}>↑ 위로</button>
-              <button className={buttons.secondary} disabled={busy || index === gallery.length - 1}
+              <button className={buttons.secondary} disabled={locked || !index} onClick={() => move(index, index - 1)}>↑ 위로</button>
+              <button className={buttons.secondary} disabled={locked || index === gallery.length - 1}
                 onClick={() => move(index, index + 1)}>↓ 아래로</button>
-              <button className={buttons.secondary} disabled={busy} onClick={promote}>대표로 지정</button>
+              <button className={buttons.secondary} disabled={locked} onClick={promote}>대표로 지정</button>
             </>}
-            <button className={form.danger} disabled={busy} onClick={() => apply(true)}>지우기</button>
+            <button className={form.danger} disabled={locked} onClick={() => apply(true)}>지우기</button>
           </>}
         </div>
       )}
-      {error && <Notice>{error} <button disabled={busy} onClick={reload}>다시 불러오기</button></Notice>}
-      {message && <Notice tone="info">{message}</Notice>}
+      {(conflict || error) && <Notice>
+        {conflict ? '사진이 변경되어 저장할 수 없습니다. 편집한 내용을 확인한 뒤 최신 목록을 다시 불러와 주세요.' : error}
+        <button disabled={busy} onClick={reload}>다시 불러오기</button>
+      </Notice>}
+      {!conflict && message && <Notice tone="info">{message}</Notice>}
       {!archived && <div className={form.footer}>
-        {dirty && <span className={styles.pending}>저장하지 않은 변경이 있습니다.</span>}
-        <button className={buttons.primary} disabled={!dirty || busy} onClick={() => apply(false)}>저장</button>
+        {base && <span className={styles.pending}>저장하지 않은 변경이 있습니다.</span>}
+        <button className={buttons.primary} disabled={!base || locked} onClick={() => apply(false)}>저장</button>
       </div>}
     </section>
   )

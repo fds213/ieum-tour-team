@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { keepEdits } from '../src/pages/admin/product/productImageEdits.js'
 import { api } from '../src/api/client.js'
 import {
   deleteAdminProductImage, getAdminProductImages, saveAdminProductImages, uploadAdminProductImage,
@@ -49,4 +50,15 @@ test('가짜 서버도 다른 상품과 중복 번호를 거절하고 대표를 
   assert.equal(saved[0].altText, null)
   assert.equal(saved[1].id, rest.at(-1).id)
   deleteAdminProductImageMock(3, photo.id)
+})
+
+test('올리기·삭제로 받은 목록에 다른 관리자의 수정이 있으면 내 편집본으로 덮어쓰지 않는다', () => {
+  const [a, b, c] = [1, 2, 3].map((id) => ({ id, imageType: 'GALLERY', altText: null }))
+  const draft = { base: [a, b], images: [{ ...a, altText: '내 글' }, b] }
+  const other = { ...b, altText: '다른 관리자' }
+  const uploaded = keepEdits(draft, [a, b, c])
+  assert.equal(uploaded.conflict, false)
+  assert.equal(uploaded.images[0].altText, '내 글')
+  assert.ok(keepEdits(draft, [a, other, c]).conflict)
+  assert.ok(keepEdits(uploaded, [a, other], c.id).conflict)
 })
