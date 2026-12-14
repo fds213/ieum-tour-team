@@ -1,4 +1,4 @@
-/* A-16 카테고리 관리 — 카테고리 나무·순서 변경 */
+/* A-16 카테고리 관리 — 왼쪽 나무, 오른쪽 수정 칸(UI설계서 A-16 그림의 배치) */
 
 .page {
   display: grid;
@@ -9,7 +9,7 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
 }
@@ -25,6 +25,10 @@
   padding: 1.5rem 0;
   color: var(--gray-500);
   text-align: center;
+}
+
+.placeholder {
+  color: var(--gray-600);
 }
 
 /* ── 나무 ── */
@@ -63,6 +67,12 @@
 
 .row[draggable='true'] {
   cursor: grab;
+}
+
+.selected,
+.selected:hover {
+  background: var(--brand-50);
+  border-color: var(--brand-100);
 }
 
 .dragging {
@@ -104,6 +114,11 @@
   cursor: pointer;
 }
 
+.name[aria-current='true'] {
+  color: var(--brand-800);
+  font-weight: 700;
+}
+
 .topName {
   font-weight: 600;
 }
@@ -141,4 +156,62 @@
 .moves button:disabled {
   color: var(--gray-300);
   cursor: default;
+}
+
+.addButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--gray-100);
+}
+
+.addButtons button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ── 수정 칸 ── */
+
+.editorForm,
+.fields {
+  display: grid;
+  gap: 1rem;
+  max-width: 28rem;
+}
+
+.fields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fields select:disabled {
+  background: var(--gray-50);
+  color: var(--gray-500);
+}
+
+.fieldError {
+  margin: -0.5rem 0 0;
+  color: var(--accent-700);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.buttons button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+@media (max-width: 52rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
