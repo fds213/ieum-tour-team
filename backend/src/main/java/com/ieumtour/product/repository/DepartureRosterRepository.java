@@ -1,11 +1,11 @@
 package com.ieumtour.product.repository;
 
 import com.ieumtour.product.dto.AdminDepartureRosterTraveler;
+import com.ieumtour.product.dto.DepartureReservationRow;
 import com.ieumtour.product.dto.DepartureReservationTotals;
 import com.ieumtour.product.dto.ReservationPaidTotals;
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.reservation.entity.Payment;
-import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatus;
 import java.util.Collection;
 import java.util.List;
@@ -66,8 +66,15 @@ public interface DepartureRosterRepository extends Repository<Departure, Long> {
             @Param("inactive") Collection<ReservationStatus> inactive,
             @Param("extra") Payment.Type extra);
 
-    /** 이 출발건의 예약 전체(취소·거절 포함)를 쪽으로. 신청 시각 → 번호 순으로 정해 두고 pageable의 정렬은 쓰지 않는다. */
-    @Query(value = "select r from Reservation r where r.departure.id = :departureId order by r.requestedAt, r.id",
+    /** 이 출발건의 예약 전체(취소·거절 포함)를 목록에 쓰는 칸만 쪽으로. 신청 시각 → 번호 순으로 정해 두고 pageable의 정렬은 쓰지 않는다. */
+    @Query(value = """
+            select new com.ieumtour.product.dto.DepartureReservationRow(
+                       r.id, r.reservationNo, r.requestedAt, r.bookerName, r.bookerPhone,
+                       r.paxAdult, r.paxChild, r.paxInfant, r.status, r.paymentStatus, r.totalAmount)
+            from Reservation r
+            where r.departure.id = :departureId
+            order by r.requestedAt, r.id
+            """,
             countQuery = "select count(r) from Reservation r where r.departure.id = :departureId")
-    Page<Reservation> findReservations(@Param("departureId") long departureId, Pageable pageable);
+    Page<DepartureReservationRow> findReservations(@Param("departureId") long departureId, Pageable pageable);
 }
