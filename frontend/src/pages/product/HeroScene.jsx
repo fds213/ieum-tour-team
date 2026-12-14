@@ -1,6 +1,6 @@
 // C-01 메인 배너와 여행 검색. 그림은 하늘 · 지구본과 명소 · 비행기 · 꽃 네 층이고, 스크롤과 마우스에 층마다 다르게 움직인다(heroMotion.js).
 import { useEffect, useRef } from 'react'
-import { approach, HERO_LAYERS, HERO_START, heroProgress, layerStyle } from './heroMotion.js'
+import { approach, followScroll, HERO_LAYERS, HERO_START, heroProgress, layerStyle } from './heroMotion.js'
 import styles from './HeroScene.module.css'
 
 // 휴대폰용 그림(그림의 가운데 오른쪽을 잘라 낸 것)을 받는 폭
@@ -16,21 +16,23 @@ function HeroScene({ children }) {
     if (!visual) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const finePointer = window.matchMedia('(pointer: fine)')
+    const narrow = window.matchMedia(SMALL_IMAGE)
     const now = { ...HERO_START }
     const aim = { ...HERO_START }
     let head = 0
     let frame = 0
     let before = 0
 
+    // 지금 값(now)으로 네 층을 그린다
     const draw = () => {
-      for (const name of HERO_LAYERS) Object.assign(layerRefs.current[name]?.style ?? {}, layerStyle(name, now))
+      for (const name of HERO_LAYERS) Object.assign(layerRefs.current[name]?.style ?? {}, layerStyle(name, now, narrow.matches))
     }
 
     // 움직일 것이 남았을 때만 그린다(가만히 있으면 멈춘다)
     const tick = (time) => {
       const elapsed = before ? Math.min(time - before, 100) : 1000 / 60
       before = time
-      now.scroll = approach(now.scroll, aim.scroll, 0.16, elapsed)
+      now.scroll = followScroll(now.scroll, aim.scroll, elapsed)
       now.mouseX = approach(now.mouseX, aim.mouseX, 0.06, elapsed)
       now.mouseY = approach(now.mouseY, aim.mouseY, 0.06, elapsed)
       const rest = Math.max(
@@ -42,6 +44,7 @@ function HeroScene({ children }) {
       draw()
       frame = rest < 0.0005 ? 0 : requestAnimationFrame(tick)
     }
+    // 멈춰 있으면 다음 장부터 다시 그리기 시작한다
     const wake = () => {
       if (frame) return
       before = 0
@@ -60,16 +63,21 @@ function HeroScene({ children }) {
       readScroll()
     }
 
+    // 진행률이 바뀌었을 때만 다시 그린다(배너가 다 지나갔거나 움직임 줄이기를 켰으면 그대로다)
     const onScroll = () => {
+      if (reduced.matches) return
+      const previous = aim.scroll
       readScroll()
-      wake()
+      if (aim.scroll !== previous || aim.scroll !== now.scroll) wake()
     }
+    // 마우스를 따라 층을 조금씩 옮긴다(마우스를 쓰는 화면에서만)
     const onPointerMove = (event) => {
       if (!finePointer.matches || reduced.matches || visual.getBoundingClientRect().bottom < 0) return
       aim.mouseX = event.clientX / window.innerWidth - 0.5
       aim.mouseY = event.clientY / window.innerHeight - 0.5
       wake()
     }
+    // 크기가 바뀌면 머리글 줄과 휴대폰 폭 여부를 다시 잰다
     const onResize = () => {
       fit()
       wake()
