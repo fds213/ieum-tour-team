@@ -42,7 +42,6 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
   const { id: adminId } = useOutletContext()
   const mounted = useMountedRef()
   const sending = useRef(false)
-  const [compared, setCompared] = useState(marker)
   const opener = useRef(null)
   const focusAfter = useRef(null)
   const [busy, setBusy] = useState(false)
@@ -59,6 +58,11 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
   const disabled = busy || blocked
   const extra = r.payments.filter((p) => !p.voidedAt && p.paymentType === 'EXTRA').reduce((sum, p) => sum + p.amount, 0)
   const columns = ['유형', '금액', '입금자', '입금일시', ...(editable ? ['정정'] : [])]
+  if (draft.paymentType && draft.marker !== marker) {
+    setDraft({})
+    setErrors({})
+    setNotice(<Notice>입금 기록이 바뀌어 이전 입력을 비웠습니다. 새 기록을 확인해 주세요.</Notice>)
+  }
   if (target?.voidedAt) {
     setEditing(null)
     setNotice(<Notice tone="info">정정된 것을 확인했습니다.</Notice>)
@@ -76,9 +80,9 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
     setErrors(fields)
   }
 
-  /** 직접 바꾼 칸과 그때 보이던 유형을 기억하고 그 칸의 오류를 지운다. 다시 읽어도 친 금액의 유형이 바뀌지 않는다. */
+  /** 입력할 때 본 처리 번호와 유형을 기억한다. 같은 번호라면 다시 읽어도 입력과 유형을 유지한다. */
   function change({ target: { id, value } }, paymentType) {
-    setDraft({ ...draft, paymentType, [id]: value })
+    setDraft({ ...draft, marker, paymentType, [id]: value })
     if (errors[id]) setErrors({ ...errors, [id]: null })
   }
 
@@ -92,7 +96,7 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
     }
     if (retry) {
       const { paymentType, amount, depositorName, paidAt } = pending
-      setDraft({ paymentType, amount: String(amount), depositorName, paidAt: paidAt.slice(0, 16) })
+      setDraft({ marker, paymentType, amount: String(amount), depositorName, paidAt: paidAt.slice(0, 16) })
     }
     showErrors(errors)
     const other = fieldErrors.filter((e) => !FIELDS.includes(e.field))
@@ -122,14 +126,13 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
     }
   }
 
-  /** 보관값은 화면을 떠났어도 정리하되, 새 등록은 최신 상세를 읽은 뒤에만 허용한다. */
+  /** 잠금 안에서 마지막 처리 번호와 화면에 보이는 상세의 번호를 직접 견준다. */
   async function submit(request, correction) {
     const retry = request === pending
-    // 잠금 안에서 공유 저장소의 마지막 처리 번호와 양식을 열 때 본 번호를 직접 견준다.
     const left = unconfirmedPayment(r.id)
     const last = lastPayment(r.id)
     if (!correction && (left === undefined || last === undefined)) return setNotice(<Notice>{STORAGE}</Notice>)
-    if (!correction && (retry ? left !== request.requestId : left !== null || compared !== last)) {
+    if (!correction && (retry ? left !== request.requestId : left !== null || marker !== last)) {
       if (retry) clearPendingPayment(r.id, request.requestId)
       setPending(null)
       return askToCompare(left ? UNKNOWN : '다른 탭에서 입금 처리가 끝났습니다.')
@@ -150,24 +153,19 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
     const known = !failure || rejected(failure, !!correction)
     if (!correction && known) {
       if (failure?.code === PAYMENT_REQUEST_CONFLICT) markPaymentConflict(r.id, request.requestId)
-      else clearPendingPayment(r.id, request.requestId)
+      else clearPendingPayment(r.id, request.requestId, !failure)
     }
     if (!mounted.current) return
-    if (!correction && known) setCompared(lastPayment(r.id))
     if (!correction) setPending(known ? null : request)
     setSettled(result?.id ?? null)
+    if (known && failure?.code === 'INVALID_INPUT') return invalidInput(failure, correction, retry)
+    if (known && failure?.code === PAYMENT_REQUEST_CONFLICT) return askToCompare(CONFLICT)
     if (!known) {
       if (correction) setNotice(<Notice>정정 결과를 확인하지 못했습니다. 입금 기록을 확인해 주세요.</Notice>)
-    } else if (failure?.code === 'INVALID_INPUT') {
-      return invalidInput(failure, correction, retry)
-    } else if (failure?.code === PAYMENT_REQUEST_CONFLICT) {
-      return askToCompare(CONFLICT)
-    } else if (failure) {
+    } else if (failure || correction) {
       if (correction) setEditing(null)
-      setNotice(<Notice>{failure.message}</Notice>)
-    } else if (correction) {
-      setEditing(null)
-      setNotice(<Notice tone="info">입금 {formatPrice(correction.amount)}을 정정했습니다.</Notice>)
+      setNotice(failure ? <Notice>{failure.message}</Notice>
+        : <Notice tone="info">입금 {formatPrice(correction.amount)}을 정정했습니다.</Notice>)
     } else {
       setDraft({})
       setErrors({})
@@ -189,7 +187,6 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
   function release() {
     if (marker !== lastPayment(r.id)) return askToCompare('다른 탭에서 처리한 입금이 있습니다. 새 기록을 확인해 주세요.')
     clearPendingPayment(r.id, hold.requestId)
-    setCompared(lastPayment(r.id))
     const left = unconfirmedPayment(r.id)
     if (left === undefined || (left && left === hold.requestId)) {
       setNotice(<Notice>대조 결과를 저장할 수 없습니다. 브라우저의 사이트 데이터 설정을 확인해 주세요.</Notice>)
@@ -296,7 +293,7 @@ function RegisterForm({ reservation: r, draft, onChange, errors, onError, busy, 
     <form noValidate onSubmit={submit} aria-label="입금 등록">
       <div className={panel.fields}>
         <Field label="유형" id="paymentType" error={errors.paymentType} required>
-          <select id="paymentType" value={paymentType} onChange={(e) => onChange(e, paymentType)} disabled={busy} required
+          <select id="paymentType" value={paymentType} onChange={(e) => onChange(e, paymentType)} disabled={disabled} required
             aria-invalid={!!errors.paymentType} aria-describedby={errors.paymentType && 'paymentType-error'}>
             {PAYMENT_TYPES.map((type) => <option key={type} value={type}>{PAYMENT_TYPE_LABEL[type]}</option>)}
           </select>
@@ -307,7 +304,7 @@ function RegisterForm({ reservation: r, draft, onChange, errors, onError, busy, 
           { id: 'paidAt', label: '입금일시 (한국 시각)', value: paidAtText, type: 'datetime-local', hint: paidAt && formatDateTime(paidAt) },
         ].map(({ id, label, hint, ...props }) => (
           <Field key={id} id={id} label={label} error={errors[id]} hint={hint} required>
-            <TextInput id={id} error={errors[id]} onChange={(e) => onChange(e, paymentType)} disabled={busy} required {...props} />
+            <TextInput id={id} error={errors[id]} onChange={(e) => onChange(e, paymentType)} disabled={disabled} required {...props} />
           </Field>
         ))}
       </div>

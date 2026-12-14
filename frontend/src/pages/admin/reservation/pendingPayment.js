@@ -106,12 +106,12 @@ export function markPaymentConflict(id, requestId) {
   } catch { /* 브라우저 저장소를 쓸 수 없다. */ }
 }
 
-/** 늦게 돌아온 응답이 다음 입금 요청을 지우지 않도록 번호를 견준다. */
-export function clearPendingPayment(id, requestId) {
+/** 같은 요청만 지운다. 서버가 거절한 입금은 마지막 처리 번호를 바꾸지 않는다. */
+export function clearPendingPayment(id, requestId, record = true) {
   discardPaymentInput(id, requestId)
   try {
     if (!requestId || unconfirmedPayment(id) !== requestId) return
-    localStorage.setItem(LAST + id, requestId)
-    if (lastPayment(id) === requestId) localStorage.removeItem(UNCONFIRMED + id)
+    if (record) localStorage.setItem(LAST + id, requestId)
+    if (!record || lastPayment(id) === requestId) localStorage.removeItem(UNCONFIRMED + id)
   } catch { /* 브라우저 저장소를 쓸 수 없다. */ }
 }
