@@ -94,7 +94,7 @@ function Home() {
         <Link to={allSoon}><QuickIcon name="calendar" />출발 일정</Link>
         {settings?.kakaoChannelUrl ? (
           <a href={settings.kakaoChannelUrl} target="_blank" rel="noopener noreferrer" className={styles.kakao}>
-            <QuickIcon name="chat" />채널 추가<span className="sr-only">(새 창)</span>
+            <QuickIcon name="chat" />카톡 상담<span className="sr-only">(새 창)</span>
           </a>
         ) : (
           <Link to="/support" className={styles.kakao}><QuickIcon name="chat" />상담 안내</Link>
