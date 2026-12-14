@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -86,6 +87,16 @@ public class Departure extends BaseTimeEntity {
     @Column(name = "updated_by")
     private Long updatedBy;
 
+    /** 일괄 등록(A-22)의 요청 키·줄 번호·요청 지문. 개별 등록(A-21)은 비운다. 만든 뒤 바꾸지 않는다 */
+    @Column(name = "bulk_request_id", updatable = false)
+    private UUID bulkRequestId;
+
+    @Column(name = "bulk_seq", updatable = false)
+    private Integer bulkSeq;
+
+    @Column(name = "bulk_request_hash", updatable = false)
+    private String bulkRequestHash;
+
     /** 남은 자리. 최대 인원이 비었으면 null(제한 없음), 예약 인원이 정원을 넘었으면 0. */
     public Integer remainingPax() {
         return maxPax == null ? null : Math.max(maxPax - reservedPax, 0);
@@ -124,6 +135,13 @@ public class Departure extends BaseTimeEntity {
         departure.createdBy = adminId;
         departure.update(info, adminId);
         return departure;
+    }
+
+    /** 일괄 등록(A-22)으로 만든 출발건에 요청 키·줄 번호·요청 지문을 남긴다. 저장하기 전에만 부른다. */
+    public void markBulk(UUID requestId, int seq, String requestHash) {
+        this.bulkRequestId = requestId;
+        this.bulkSeq = seq;
+        this.bulkRequestHash = requestHash;
     }
 
     /** 관리자가 고치는 칸을 바꾼다(등록·수정). 상태·예약 인원은 여기서 바꾸지 않는다. */
