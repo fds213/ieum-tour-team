@@ -43,8 +43,9 @@ server:
     # 화면이 413 대신 연결 오류를 받는다.
     max-swallow-size: 100MB
   # 이 PC 안에서 온 요청만 받는다. 로컬 DB의 예시 관리자는 비밀번호가 공개돼 있어, 같은 와이파이의 다른 기기가 관리자로 로그인하지
-  # 못하게 한다. 다른 기기에서 받아야 하는 서버(시연·운영)는 예시 데이터(db/*_sample.sql) 없이 만든 DB로 열고 .env 에
-  # SERVER_ADDRESS=0.0.0.0 을 적는다. 그 서버의 첫 관리자를 만드는 법은 아직 정하지 않았다(이슈 #47).
+  # 못하게 한다. 도커 안에서는 앞단(nginx)의 요청을 받게 환경 변수 SERVER_ADDRESS=0.0.0.0 을 주되 서버 포트는
+  # 밖에 열지 않는다. 다른 기기에서 접속하는 서버는 예시 관리자(db/03_admin_sample.sql) 없이 만든 DB로 연다 — 테스트 서버의 구성과
+  # 첫 관리자를 만드는 법은 docs/architecture.md 6장에 있다.
   address: ${SERVER_ADDRESS:127.0.0.1}
   # HTTPS를 받는 앞단(nginx 등) 뒤에서 돌 때, 앞단이 보낸 X-Forwarded-Proto·X-Forwarded-For 머리글로 요청이 https로 왔는지와
   # 접속한 곳을 본다. 그래야 https로 받은 요청의 세션 쿠키·CSRF 쿠키에 Secure가 붙는다(docs/api/member.md 1.1).
