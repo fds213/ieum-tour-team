@@ -38,7 +38,7 @@ public record AdminSiteSettingsUpdateRequest(JsonNode body) {
             if (field.equals("bankAccount")) continue;
             String key = field.replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT);
             values.put(key, switch (field) {
-                case "unpaidReleaseDays" -> number(node, field, Integer.MAX_VALUE);
+                case "unpaidReleaseDays" -> number(node, field, 30);
                 case "version" -> number(node, field, Long.MAX_VALUE);
                 case "domesticFullPaymentLimitAmount" -> node.isNull() ? null : number(node, field, 9_007_199_254_740_991L);
                 case "relatedLinks", "snsLinks" -> links(node, field);
@@ -74,7 +74,7 @@ public record AdminSiteSettingsUpdateRequest(JsonNode body) {
         return value.isEmpty() ? null : value;
     }
 
-    /** 금액은 브라우저에서 정확한 정수, 일수는 예약 날짜 계산에서 받는 int까지 허용한다. */
+    /** 일수·금액·버전은 각 상한 이내의 음이 아닌 정수만 받는다. */
     private static String number(JsonNode node, String field, long max) {
         if (!node.isIntegralNumber() || !node.canConvertToLong() || node.longValue() < 0 || node.longValue() > max) {
             throw invalidField(field, "0부터 " + max + "까지 정수로 입력해 주세요.");
