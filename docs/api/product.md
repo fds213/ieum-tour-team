@@ -11,6 +11,7 @@
 | [`GET /api/products/{id}`](#c-04-상품-상세--get-apiproductsid) | C-04 | 서버 |
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
+| [`PATCH /api/admin/products/{id}/status`](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus) | A-10, A-11 | 서버 [제안] |
 | [`GET /api/admin/products/{id}`](#a-11-상품-편집-조회--get-apiadminproductsid) | A-11, A-12 | 서버 |
 | [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 서버 (`draftId`는 명세) |
 | [`GET /api/admin/product-drafts`](#a-11-임시저장-목록--get-apiadminproduct-drafts) | A-11 | 명세 |
@@ -37,7 +38,7 @@
 | [`GET /api/admin/departures/{id}/reservations`](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations) | A-23 | 명세 [제안] |
 | [`POST /api/admin/departures/{id}/cancel`](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel) | A-24 | 명세 [제안] |
 
-관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
+관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. [판매상태 바꾸기](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus)는 [제안] #227, 복사 방식은 [미확정].
 
 ## 1. 이 영역의 공통 규칙
 
@@ -494,7 +495,7 @@
 
 ## 3. 관리자 화면 명세
 
-관리자 API는 판매상태·노출과 상관없이 모든 상품·카테고리를 다룬다. 권한은 관리자다. 로그인하지 않으면 `401`, 관리자가 아니면 `403`이다([README.md](README.md) 3.3).
+관리자는 판매상태·노출과 상관없이 모든 상품·카테고리를 조회할 수 있다. 권한은 관리자다. 로그인하지 않으면 `401`, 관리자가 아니면 `403`이다([README.md](README.md) 3.3).
 
 ### A-10 상품 목록 — `GET /api/admin/products`
 
@@ -507,7 +508,7 @@
 - 모든 상품(준비중·판매중지·보관·숨김 포함)을 조건에 맞춰 쪽을 나눠 돌려준다.
 - `minPrice`·`nextDepartureDate`는 1장의 "예약할 수 있는 출발건"으로 계산하되, **상품의 판매상태·노출은 따지지 않는다**(출발건의 상태·남은 자리·마감일시·출발일만 본다). 판매중으로 바꾸기 전에 출발건이 준비됐는지 볼 수 있게 한다.
 - 화면의 표: 상품코드, 상품명, 카테고리, 유형, 국내·해외, 박·일, 판매상태, 노출, 노출순서, 최저가, 다음 출발일, 수정 시각.
-- 노출순서는 [상품 수정(A-11)](#a-11-상품-수정--put-apiadminproductsid)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
+- 노출순서는 [상품 수정(A-11)](#a-11-상품-수정--put-apiadminproductsid)에서 조정한다. [판매상태 바꾸기](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus)는 [제안] #227, 복사 방식은 [미확정].
 
 **요청** (주소 뒤 값)
 
@@ -568,6 +569,40 @@
 ```
 
 **오류**: 화면이 따로 처리하는 것 없음. 틀린 조건(`400`)은 화면이 만들지 않는다.
+
+### A-10·A-11 판매상태 바꾸기 — `PATCH /api/admin/products/{id}/status`
+
+| 화면 | A-10 상품 목록, A-11 기본정보 수정 |
+|---|---|
+| 권한 | 관리자 |
+| 상태 | 서버 · 변경 규칙은 [제안] #227 |
+
+**요청**: 주소의 상품 번호와 본문의 두 판매상태는 모두 필수다. `fromStatus`는 화면에서 본 값, `status`는 바꿀 값이다.
+
+```json
+{ "fromStatus": "DRAFT", "status": "ON_SALE" }
+```
+
+| 지금 | 바꿀 수 있는 상태 [제안] |
+|---|---|
+| 준비중(`DRAFT`) | 판매중(`ON_SALE`), 보관(`ARCHIVED`) |
+| 판매중(`ON_SALE`) | 판매중지(`STOPPED`), 보관(`ARCHIVED`) |
+| 판매중지(`STOPPED`) | 판매중(`ON_SALE`), 보관(`ARCHIVED`) |
+| 보관(`ARCHIVED`) | 판매중지(`STOPPED`)로 보관 풀기 |
+
+- 상품 행을 잠가 읽고 현재 상태가 `fromStatus`와 같은지, 표에서 허용하는 방향인지 확인한다. 판매상태와 수정자·수정 시각만 바꾼다.
+- 판매중이 아니면 고객에게 보이지 않는다. 예약 신청은 상품을 조회할 때 판매중이고 노출 상태인지 확인한다. 노출 여부, 기존 예약과 출발건은 그대로 둔다.
+- 보관 상품은 보관을 풀어야 기본정보·상세내용·일정을 저장할 수 있다.
+
+**응답 `data`**: 출발건 상태 변경과 같이 `null`. 목록에서는 바꾼 줄에 먼저 반영하고, 표를 유지한 채 현재 조건으로 다시 조회해 수정 시각과 검색·정렬 결과를 맞춘다.
+
+**오류와 화면 처리**
+
+| HTTP | 코드 | 언제 · 화면 동작 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 상태가 비었거나 네 코드 중 하나가 아니다. |
+| 404 | `PRODUCT_NOT_FOUND` | 상품이 없다. |
+| 409 | `PRODUCT_INVALID_STATUS` | 화면과 현재 상태가 다르거나 표에 없는 방향이다. 안내한 뒤 목록에서는 현재 조건으로 다시 조회한다. 수정 화면에서는 입력을 유지하고 판매상태를 다시 읽는다. |
 
 ### A-11 상품 편집 조회 — `GET /api/admin/products/{id}`
 
@@ -748,7 +783,7 @@
 - 주소의 상품 번호로 수정할 상품을 찾는다. 고객에게 숨긴 상품도 관리자가 수정할 수 있다.
 - 한 줄 소개·지역·기본 최대 인원을 비울 때는 `null`을 보낸다. 기본정보만 고치면 A-12 상세내용과 이미지·일차별 일정·출발건은 유지한다.
 - 상품코드를 바꾸는 경우 자기 번호를 제외하고 다른 상품과 중복하는지 검사한다. 기존 작성자·등록 시각을 보존하고 수정자·수정 시각을 서버에서 갱신한다.
-- 같은 판매상태를 유지하면서 기본정보와 노출 여부를 고칠 수 있다. 판매상태 사이에 허용하는 전이와 보관 상품의 수정 범위는 [미확정]. 상태 변경 규칙은 A-10의 판매상태 변경에도 함께 적용한다.
+- [제안] #227 — 수정 폼의 판매상태는 읽기 전용이다. 기본정보 저장은 같은 상태에서만 하고 보관 상품은 저장할 수 없다. 상태는 옆의 「판매상태 바꾸기」에서 별도로 바꾼다.
 
 - 수정 화면은 [상품 편집 조회](#a-11-상품-편집-조회--get-apiadminproductsid)로 기존 값을 읽는다. 기본정보는 아래 `PUT` 요청으로, 상세내용은 [A-12 별도 주소](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail)로 저장한다.
 
@@ -756,7 +791,7 @@
 
 - 주소: `id` (양의 정수, 필수).
 - 본문: 등록과 같은 `ProductBasicInfoRequest`. `draftId`는 등록에만 있다(보내도 쓰지 않는다). 상품 번호는 주소로 받는다. 수정 폼에서 노출순서까지 보내므로 `displayOrder`는 필수다.
-- `status`는 `DRAFT`·`ON_SALE`·`STOPPED`·`ARCHIVED` 중 보낸다. 값의 형식과 상태를 바꿀 수 있는지는 각각 검사한다.
+- `status`는 `DRAFT`·`ON_SALE`·`STOPPED`·`ARCHIVED` 중 보낸다. 현재 판매상태를 그대로 보내야 한다 [제안] #227.
 
 **응답 `data`**: `AdminProductSaveResponse` (성공 `200`)
 
@@ -769,7 +804,7 @@
 | 400 | `INVALID_INPUT` | 등록과 같은 입력 검증. `fieldErrors`를 입력칸 아래에 표시한다. |
 | 404 | `PRODUCT_NOT_FOUND` | 요청한 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
 | 409 | `PRODUCT_CODE_DUPLICATE` [미확정] | 상품코드가 다른 상품과 겹친다. |
-| 409 | `PRODUCT_INVALID_STATUS` [미확정] | 합의된 규칙에서 허용하지 않는 상태 변경이다. 오류를 표시하고 수정 폼을 유지한다. |
+| 409 | `PRODUCT_INVALID_STATUS` [제안] | 보관 상품이거나 `status`가 현재 상태와 다르다. 오류를 표시하고 수정 폼을 유지한다. |
 
 **첫 주 검증**
 
@@ -1071,6 +1106,7 @@
 |---|---|---|
 | 400 | `INVALID_INPUT` | 누락·형식 오류를 `fieldErrors`의 해당 칸에 표시한다. |
 | 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
+| 409 | `PRODUCT_INVALID_STATUS` [제안] | 보관 상품이다. 보관을 풀어야 저장할 수 있다. |
 
 ### A-14 일정 조회 — `GET /api/admin/products/{id}/itineraries`
 
@@ -1198,6 +1234,7 @@
 |---|---|---|
 | 400 | `INVALID_INPUT` | 누락·길이 오류를 `fieldErrors`의 해당 칸에 표시한다(칸 이름은 `days[1].title` 모양. 번호는 0부터 센다 — `days[0]`이 1일차). |
 | 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
+| 409 | `PRODUCT_INVALID_STATUS` [제안] | 보관 상품이다. 보관을 풀어야 저장할 수 있다. |
 
 ### A-10, A-16 카테고리 — `GET /api/admin/categories`
 

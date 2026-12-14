@@ -18,11 +18,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -136,29 +131,14 @@ class AdminProductDetailApiTest {
 
     @Test
     @DisplayName("상세내용을 저장하는 사이 다른 관리자가 기본정보(A-11)를 저장해도 서로의 칸을 옛 값으로 되돌리지 않는다")
-    void saveWhileBasicInfoSaved() throws Exception {
-        ExecutorService pool = Executors.newSingleThreadExecutor();
-        CountDownLatch changed = new CountDownLatch(1);
-        CountDownLatch commit = new CountDownLatch(1);
-
-        // 관리자 B: 상세내용을 바꾸고(상품을 읽어 둔 채) 커밋하기 전에 멈춘다
-        Future<?> b = pool.submit(() -> tx.executeWithoutResult(status -> {
-            adminProductService.updateDetail(101, new ProductDetailUpdateRequest(
-                    null, "<p>B의 소개</p>", null, null, null, null), 9002L);
-            changed.countDown();
-            awaitQuietly(commit);
-        }));
-        assertThat(changed.await(10, TimeUnit.SECONDS)).isTrue();
-
-        // 관리자 A: 그사이 같은 상품의 기본정보를 저장한다(이름·노출순서를 바꿈)
-        mockMvc.perform(withCsrf(mockMvc, put("/api/admin/products/101")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(basicInfo())))
-                .andExpect(status().isOk());
-
-        commit.countDown();
-        b.get(10, TimeUnit.SECONDS);
-        pool.shutdown();
+    void saveWhileBasicInfoSaved() throws Throwable {
+        new ProductWriteRace(tx, jdbc).run(
+                () -> adminProductService.updateDetail(101, new ProductDetailUpdateRequest(
+                        null, "<p>B의 소개</p>", null, null, null, null), 9002L),
+                () -> mockMvc.perform(withCsrf(mockMvc, put("/api/admin/products/101")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(basicInfo())))
+                        .andExpect(status().isOk()));
 
         assertThat(jdbc.queryForMap("select name, display_order, detail_html from travel_product where id = 101"))
                 .as("A의 기본정보와 B의 상세내용이 모두 남는다")
@@ -241,14 +221,5 @@ class AdminProductDetailApiTest {
                   "displayOrder": 7
                 }
                 """;
-    }
-
-    /** 끼어들기 없이 latch를 기다린다(다른 스레드 안에서 쓴다). */
-    private static void awaitQuietly(CountDownLatch latch) {
-        try {
-            latch.await(10, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 }

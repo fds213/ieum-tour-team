@@ -6,6 +6,7 @@ import com.ieumtour.product.dto.AdminItineraryResponse;
 import com.ieumtour.product.dto.AdminItinerarySaveRequest;
 import com.ieumtour.product.entity.Product;
 import com.ieumtour.product.entity.ProductItinerary;
+import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.repository.ProductItineraryRepository;
 import com.ieumtour.product.repository.ProductRepository;
 import java.time.Clock;
@@ -36,7 +37,7 @@ public class AdminProductItineraryService {
     }
 
     /**
-     * 일정을 통째로 바꾼다. 한 트랜잭션에서 ① 상품의 수정자·수정 시각을 바꾸며 상품 행을 잠그고 ② 옛 일차를 모두 지운 뒤 ③ 보낸
+     * 일정을 통째로 바꾼다. 한 트랜잭션에서 ① 상품 행을 잠가 보관 여부를 확인하고 ② 옛 일차를 모두 지운 뒤 ③ 보낸
      * 순서대로 1일차부터 새로 넣는다. 중간에 실패하면 모두 되돌려 이전 일정이 그대로 남는다. 저장한 뒤의 일정을 돌려준다.
      */
     @Transactional
@@ -47,14 +48,16 @@ public class AdminProductItineraryService {
             contents.add(toContent(request.days().get(i), i));
         }
 
-        // ① 상품 행을 잠그고 수정자·수정 시각을 바꾼다 — 같은 상품을 동시에 저장하면 뒤에 온 쪽은 여기서 기다린다
-        if (productRepository.markUpdated(productId, adminId, clock.instant()) == 0) {
-            throw new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND, "상품이 없습니다.");
+        // ① 보관 여부를 확인한 뒤에만 수정 기록을 갱신한다. 이 잠금은 일정을 모두 저장할 때까지 유지된다.
+        Product product = productRepository.findByIdForUpdate(productId)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND, "상품이 없습니다."));
+        if (product.getStatus() == ProductStatus.ARCHIVED) {
+            throw new BusinessException(ProductErrorCode.PRODUCT_INVALID_STATUS);
         }
+        productRepository.markUpdated(productId, adminId, clock.instant());
 
         // ② 옛 일차를 지우고 ③ 보낸 순서대로 1일차부터 넣는다
         itineraryRepository.deleteAllOfProduct(productId);
-        Product product = productRepository.getReferenceById(productId);
         List<ProductItinerary> days = new ArrayList<>();
         for (int i = 0; i < contents.size(); i++) {
             days.add(ProductItinerary.create(product, i + 1, contents.get(i), adminId));

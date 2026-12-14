@@ -9,5 +9,14 @@ public enum ProductStatus {
     /** 판매중지 */
     STOPPED,
     /** 보관. 예약이 있는 상품은 지우지 않고 보관한다 */
-    ARCHIVED
+    ARCHIVED;
+
+    /** 판매를 시작한 뒤에는 준비중으로 돌아가지 않고, 보관은 판매중지로만 푼다. */
+    public boolean canChangeTo(ProductStatus next) {
+        return switch (this) {
+            case DRAFT, STOPPED -> next == ON_SALE || next == ARCHIVED;
+            case ON_SALE -> next == STOPPED || next == ARCHIVED;
+            case ARCHIVED -> next == STOPPED;
+        };
+    }
 }
