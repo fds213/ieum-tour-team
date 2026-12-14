@@ -1,5 +1,5 @@
 // A-11 관리자 상품 등록·수정 — 기본정보(A-12 상세내용은 같은 화면의 탭)
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useReducer, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   changeAdminProductStatus, createAdminProduct, getAdminCategories, getAdminProductForEdit, updateAdminProduct,
@@ -9,6 +9,8 @@ import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { DEPOSIT_TYPE_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, REGION_TYPE_LABEL } from '../../../utils/labels.js'
 import { ProductStatusMenu } from './ProductStatusMenu.jsx'
+import { SaveToast } from './SaveToast.jsx'
+import { toastReducer } from './saveToast.js'
 import styles from './AdminProductForm.module.css'
 import listStyles from './AdminProductList.module.css'
 
@@ -86,6 +88,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   const [message, setMessage] = useState('')
   const [statusNotice, setStatusNotice] = useState('')
   const [saving, setSaving] = useState(false)
+  const [toast, dispatchToast] = useReducer(toastReducer, '')
   const [tab, setTab] = useState('basic')
   // 한 번이라도 연 탭 — 기본정보 말고는 처음 열 때 그린다
   const [opened, setOpened] = useState({ basic: true })
@@ -106,7 +109,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
       setSaved((previous) => {
         const basic = previous?.basic ?? product
         const changed = Object.keys(BASIC_FIELDS).filter((key) => basic[key] !== current[key])
-        return { ...current, basic, changed, confirmed: false }
+        return { ...current, basic, changed }
       })
     } catch (error) {
       setStatusNotice(`판매상태를 다시 읽지 못했습니다. ${error.message}`)
@@ -121,7 +124,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     setStatusNotice('')
     try {
       await changeAdminProductStatus(productId, { fromStatus: visibleProduct.status, status })
-      setSaved({ ...visibleProduct, status, confirmed: false })
+      setSaved({ ...visibleProduct, status })
     } catch (error) {
       if (error.code === 'PRODUCT_INVALID_STATUS') await refreshStatus()
       else setMessage(error.message)
@@ -139,7 +142,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     setFieldErrors(errors)
     setMessage('')
     setStatusNotice('')
-    setSaved((previous) => previous ? { ...previous, confirmed: false } : previous)
+    dispatchToast({ type: 'close' })
     if (Object.keys(errors).length) return
 
     setSaving(true)
@@ -147,7 +150,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
       const response = productId == null
         ? await createAdminProduct(request)
         : await updateAdminProduct(productId, request)
-      setSaved({ ...response, basic: { displayOrder: 0, ...request }, confirmed: true })
+      setSaved({ ...response, basic: { displayOrder: 0, ...request } })
+      dispatchToast({ type: 'show', message: '상품을 저장했습니다.' })
       setDisplayOrder(request.displayOrder ?? 0)
       onSaved?.(response)
     } catch (error) {
@@ -165,7 +169,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   }
 
   /** 기존 값 또는 입력한 값을 이름표가 있는 입력 칸에 표시한다(hint는 칸 아래 도움말). */
-  function inputField(name, label, { hint, ...props } = {}, wide) {
+  function inputField(name, label, { hint, ...props } = {}, wide = styles.row) {
     const id = `product-${name}`
     return (
       <Field key={name} id={id} label={label} required={props.required} hint={hint} error={fieldErrors[name]}
@@ -177,7 +181,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   }
 
   /** 명세의 코드 값을 읽기 쉬운 선택 칸으로 표시한다. */
-  function selectField(name, label, children, initial = product[name], wide) {
+  function selectField(name, label, children, initial = product[name], wide = styles.row) {
     const id = `product-${name}`
     const error = fieldErrors[name]
     return (
@@ -203,6 +207,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
 
   /** 탭을 바꾼다. 한 번 연 탭은 계속 그려 두어, 탭을 오가도 저장하지 않은 글이 남는다. */
   function openTab(key) {
+    dispatchToast({ type: 'close' })
     setTab(key)
     setOpened((current) => (current[key] ? current : { ...current, [key]: true }))
   }
@@ -227,7 +232,10 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   const integer = (min, max = INTEGER_MAX) => ({ type: 'number', min, max, step: 1, required: true })
 
   return (
-    <section className={styles.editor} aria-labelledby="product-editor-title">
+    // 입력하거나 누르면 저장 알림을 닫는다(저장 성공 때만 다시 켜진다)
+    <section className={styles.editor} aria-labelledby="product-editor-title"
+      onInput={() => dispatchToast({ type: 'close' })} onClick={() => dispatchToast({ type: 'close' })}>
+      <SaveToast message={toast} dispatch={dispatchToast} />
       <header className={listStyles.header}>
         <div>
           <button type="button" className={styles.backLink} onClick={onBack} disabled={saving}>← 상품 목록</button>
@@ -260,7 +268,6 @@ function ProductFields({ product, categories, onBack, onSaved }) {
 
       <div id="product-panel-basic" role="tabpanel" aria-labelledby="product-tab-basic" className={styles.panel}
         hidden={tab !== 'basic'}>
-        {saved?.confirmed && <Notice tone="info">상품을 저장했습니다.</Notice>}
         {saved?.changed?.length > 0 && (
           <Notice>
             다른 관리자가 기본정보도 바꿨습니다. 지금 저장하면 변경한 값을 덮어쓸 수 있습니다.
@@ -269,73 +276,79 @@ function ProductFields({ product, categories, onBack, onSaved }) {
         )}
         {message && <Notice>{message}</Notice>}
 
-        <form className={styles.form} onSubmit={handleSave}>
+        <form className={`${styles.form} ${styles.basicForm}`} onSubmit={handleSave}>
           <fieldset className={styles.fields} disabled={saving}>
-            <section className={styles.card} aria-labelledby="product-basic">
-              <h2 id="product-basic">기본정보</h2>
-              <div className={styles.identity}>
-                {inputField('productCode', '상품코드', { required: true, maxLength: 30, placeholder: '예: JJ-001' })}
-                {inputField('name', '상품명', { required: true, maxLength: 200 }, styles.double)}
-                {inputField('summary', '한 줄 소개', { maxLength: 300 }, styles.double)}
-              </div>
-              <div className={styles.details}>
-                {selectField('categoryId', '카테고리', categoryOptions(categories))}
-                {selectField('productType', '상품 유형', options(PRODUCT_TYPE_LABEL))}
-                {selectField('regionType', '국내·해외', options(REGION_TYPE_LABEL))}
-                {inputField('countryRegion', '지역', { maxLength: 100 })}
-              </div>
-              <div className={styles.details}>
-                {inputField('nights', '숙박(박)', integer(0))}
-                {inputField('days', '여행 기간(일)', integer(1))}
-                {inputField('defaultMinPax', '기본 최소 인원', integer(1))}
-                {inputField('defaultMaxPax', '기본 최대 인원', { ...integer(1), required: false, hint: '비우면 인원 제한 없음' })}
+            <section className={`${styles.card} ${styles.basic}`} aria-labelledby="product-basic">
+              <div className={styles.columns}>
+                <div className={styles.column}>
+                  <h2 id="product-basic">기본정보</h2>
+                  {inputField('productCode', '상품코드', { required: true, maxLength: 30, placeholder: '예: JJ-001' })}
+                  {inputField('name', '상품명', { required: true, maxLength: 200 })}
+                  {inputField('summary', '한 줄 소개', { maxLength: 300 })}
+                  {selectField('categoryId', '카테고리', categoryOptions(categories))}
+                  <div className={styles.pair}>
+                    {selectField('productType', '상품 유형', options(PRODUCT_TYPE_LABEL))}
+                    {selectField('regionType', '국내·해외', options(REGION_TYPE_LABEL))}
+                  </div>
+                  {inputField('countryRegion', '지역', { maxLength: 100 })}
+                  <div className={styles.pair}>
+                    {inputField('nights', '숙박(박)', integer(0))}
+                    {inputField('days', '여행 기간(일)', integer(1))}
+                  </div>
+                  <div className={styles.pair}>
+                    {inputField('defaultMinPax', '기본 최소 인원', integer(1))}
+                    {inputField('defaultMaxPax', '기본 최대 인원', { ...integer(1), required: false, hint: '비우면 인원 제한 없음' })}
+                  </div>
+                </div>
+
+                <div className={styles.column}>
+                  <div role="group" aria-labelledby="product-deposit" className={styles.group}>
+                    <h3 id="product-deposit">예약금 <span className={styles.assumption}>[가정]</span></h3>
+                    <fieldset className={styles.deposit} disabled={archived}>
+                      <legend>예약금 방식</legend>
+                      <div className={styles.radios}>
+                        {Object.entries(DEPOSIT_TYPE_LABEL).map(([value, label]) => (
+                          <label key={value}>
+                            <input type="radio" name="depositType" value={value} checked={depositType === value}
+                              onChange={() => setDepositType(value)} />
+                            {label}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                    {fixed
+                      ? inputField('depositAmount', '1인 예약금(원)', integer(0, Number.MAX_SAFE_INTEGER))
+                      : inputField('depositRate', '예약금 비율(%)', integer(1, 100))}
+                </div>
+
+                <div role="group" aria-labelledby="product-balance" className={styles.group}>
+                  <h3 id="product-balance">잔금 기한 <span className={styles.assumption}>[가정]</span></h3>
+                  {inputField('balanceDueDays', '출발 며칠 전까지', integer(0))}
+                </div>
+
+                <div role="group" aria-labelledby="product-sale" className={styles.group}>
+                  <h3 id="product-sale">판매·노출</h3>
+                  {isEditing ? (
+                    <Field id="product-status" label="판매상태" error={fieldErrors.status} className={styles.row}>
+                      <div className={styles.statusActions}>
+                        <TextInput id="product-status" value={PRODUCT_STATUS_LABEL[visibleProduct.status]}
+                          error={fieldErrors.status} readOnly />
+                        <ProductStatusMenu product={visibleProduct} disabled={saving} onChange={changeStatus} />
+                      </div>
+                    </Field>
+                  ) : selectField('status', '판매상태', options(PRODUCT_STATUS_LABEL, INITIAL_STATUSES))}
+                  <label className={styles.checkbox}>
+                    <input type="checkbox" name="visible" disabled={archived} defaultChecked={product.visible} /> 고객 화면에 노출
+                  </label>
+                  {inputField('displayOrder', '노출순서', {
+                    type: 'number', step: 1, min: -2_147_483_648, max: INTEGER_MAX,
+                    required: productId != null, placeholder: '0', value: displayOrder,
+                    onChange: (event) => setDisplayOrder(event.target.value),
+                  })}
+                </div>
+                </div>
               </div>
             </section>
-
-            <div className={styles.cards}>
-              <section className={styles.card} aria-labelledby="product-deposit">
-                <h2 id="product-deposit">예약금 <span className={styles.assumption}>[가정]</span></h2>
-                <fieldset className={styles.deposit} disabled={archived}>
-                  <legend>예약금 방식</legend>
-                  <div className={styles.radios}>
-                    {Object.entries(DEPOSIT_TYPE_LABEL).map(([value, label]) => (
-                      <label key={value}>
-                        <input type="radio" name="depositType" value={value} checked={depositType === value}
-                          onChange={() => setDepositType(value)} />
-                        {label}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                {fixed
-                  ? inputField('depositAmount', '1인 예약금(원)', integer(0, Number.MAX_SAFE_INTEGER))
-                  : inputField('depositRate', '예약금 비율(%)', integer(1, 100))}
-              </section>
-              <section className={styles.card} aria-labelledby="product-balance">
-                <h2 id="product-balance">잔금 기한 <span className={styles.assumption}>[가정]</span></h2>
-                {inputField('balanceDueDays', '출발 며칠 전까지', integer(0))}
-              </section>
-              <section className={styles.card} aria-labelledby="product-sale">
-                <h2 id="product-sale">판매·노출</h2>
-                {isEditing ? (
-                  <div className={styles.statusActions}>
-                    <Field id="product-status" label="판매상태" error={fieldErrors.status}>
-                      <TextInput id="product-status" value={PRODUCT_STATUS_LABEL[visibleProduct.status]}
-                        error={fieldErrors.status} readOnly />
-                    </Field>
-                    <ProductStatusMenu product={visibleProduct} disabled={saving} onChange={changeStatus} />
-                  </div>
-                ) : selectField('status', '판매상태', options(PRODUCT_STATUS_LABEL, INITIAL_STATUSES))}
-                <label className={styles.checkbox}>
-                  <input type="checkbox" name="visible" disabled={archived} defaultChecked={product.visible} /> 고객 화면에 노출
-                </label>
-                {inputField('displayOrder', '노출순서', {
-                  type: 'number', step: 1, min: -2_147_483_648, max: INTEGER_MAX,
-                  required: productId != null, placeholder: '0', value: displayOrder,
-                  onChange: (event) => setDisplayOrder(event.target.value),
-                })}
-              </section>
-            </div>
           </fieldset>
 
           <div className={styles.footer}>
@@ -351,7 +364,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           {opened.detail && (
             <Suspense fallback={<Loading />}>
               <AdminProductDetailForm productId={productId} product={product} onBack={onBack}
-                locked={archived || saving} onStatusConflict={refreshStatus} />
+                locked={archived || saving} onStatusConflict={refreshStatus}
+                onSaved={() => dispatchToast({ type: 'show', message: '상세내용을 저장했습니다.' })} />
             </Suspense>
           )}
         </div>
@@ -362,7 +376,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           {opened.itineraries && (
             <Suspense fallback={<Loading />}>
               <AdminProductItineraryForm productId={productId} onBack={onBack}
-                locked={archived || saving} onStatusConflict={refreshStatus} />
+                locked={archived || saving} onStatusConflict={refreshStatus}
+                onSaved={() => dispatchToast({ type: 'show', message: '일정을 저장했습니다.' })} />
             </Suspense>
           )}
         </div>

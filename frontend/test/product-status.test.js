@@ -51,6 +51,13 @@ test('판매상태 메뉴에는 허용된 변경만 있고 보관을 풀면 판�
   }
 })
 
+test('목록 선택 칸은 상품명으로 구분하고 현재 상태를 처음에 보여 준다', () => {
+  const product = { name: '제주 여행', status: 'STOPPED' }
+  const html = renderToStaticMarkup(createElement(ProductStatusMenu, { product, inList: true }))
+  assert.match(html, /aria-label="제주 여행 판매상태 바꾸기"/)
+  assert.match(html, /<option value=""[^>]*selected=""[^>]*>판매중지<\/option>/)
+})
+
 test('보관 중에는 상세내용 저장 버튼이 잠기고 보관을 풀면 열린다', () => {
   for (const locked of [true, false]) {
     const html = renderToStaticMarkup(createElement(AdminProductDetailForm, { product: {}, locked }))

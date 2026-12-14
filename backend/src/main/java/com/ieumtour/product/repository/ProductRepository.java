@@ -33,6 +33,11 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     /** 상태·노출이 맞는 상품이 있는지. */
     boolean existsByIdAndStatusAndVisibleTrue(Long id, ProductStatus status);
 
+    /** 사진을 바꾸는 동안 같은 상품에 대한 변경은 기다린다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.id = :id")
+    Optional<Product> findForImageUpdate(@Param("id") long id);
+
     /** 이 카테고리에 달린 상품이 판매상태·노출과 상관없이 하나라도 있는지(A-16 삭제). */
     boolean existsByCategoryId(Long categoryId);
 

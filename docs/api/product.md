@@ -4,7 +4,7 @@
 
 | API | 화면 | 상태 |
 |---|---|---|
-| [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 명세 |
+| [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 서버 |
 | [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories) | C-50, C-01, C-02 | 서버 |
 | [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 서버 |
 | [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 |
@@ -21,6 +21,10 @@
 | [`DELETE /api/admin/product-drafts/{id}`](#a-11-임시저장-버리기--delete-apiadminproduct-draftsid) | A-11 | 명세 |
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 서버 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 서버 |
+| [`GET /api/admin/products/{id}/images`](#a-13-이미지-목록--get-apiadminproductsidimages) | A-13 | 서버 [제안] |
+| [`POST /api/admin/products/{id}/images`](#a-13-이미지-올리기--post-apiadminproductsidimages) | A-13 | 서버 [제안] |
+| [`PUT /api/admin/products/{id}/images`](#a-13-이미지-배치-저장--put-apiadminproductsidimages) | A-13 | 서버 [제안] |
+| [`DELETE /api/admin/products/{id}/images/{imageId}`](#a-13-이미지-지우기--delete-apiadminproductsidimagesimageid) | A-13 | 서버 [제안] |
 | [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 서버 |
 | [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 서버 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
@@ -62,7 +66,7 @@
 | 화면 | C-01 |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 메인 화면의 상품 묶음·출발건·공지 요약을 한 번에 돌려준다.
@@ -399,8 +403,8 @@
   "noticeHtml": "<p>편한 신발을 준비해 주세요.</p>",
   "cancelPolicyHtml": "<p>국내여행 표준약관에 따릅니다.</p>",
   "images": [
-    { "imageType": "THUMBNAIL", "fileUrl": "https://cdn.example.com/products/3/thumb.jpg", "altText": "다랑쉬오름 능선" },
-    { "imageType": "GALLERY", "fileUrl": "https://cdn.example.com/products/3/1.jpg", "altText": "우도 해안도로" }
+    { "imageType": "THUMBNAIL", "fileUrl": "/files/cb38939e-ef10-4b1e-a94e-c4744ccdaed4.jpg", "altText": "다랑쉬오름 능선" },
+    { "imageType": "GALLERY", "fileUrl": "/files/527a8c6e-7c80-45b6-90c3-323139591b9c.jpg", "altText": "우도 해안도로" }
   ],
   "itineraries": [
     {
@@ -437,6 +441,7 @@
 - **출발건 목록**: 날짜를 고르면 그날의 출발건을, 고르지 않으면 그 달 전체를 보인다. 줄마다 출발·귀국일, 시작 시각, 항공, 출발지, 남은 자리, 상태 배지(모객중·출발확정·마감)와 성인 가격.
 - **인원 선택**: 출발건을 고르면 연령별 인원을 고른다. `prices`에 있는 연령만 고를 수 있다. 성인 1명 이상 [가정], 합계는 `remainingPax` 이하(`null`이면 인원 제한 없음). 유아도 자리를 차지하는지는 사이트 설정(A-49 `infant_occupies_seat`)이고 기본은 차지한다 [가정: [erd.md](../erd.md) 5.2].
 - **예상 금액**: 총액 = 연령별 1인 가격 × 인원의 합. 예약금은 [상세](#c-04-상품-상세--get-apiproductsid)의 예약금 규칙.
+- C-04의 예상 총액이 100,000,000,000원 이하이면 금액 조건을 통과한다. 1원이라도 넘으면 인원을 줄이라는 안내와 비활성 「예약 신청하기」 버튼을 표시한다. 1인실 추가 요금을 포함한 최종 예약 총액은 [예약 API 1.5](reservation.md#15-결제-방식과-금액)의 상한을 적용한다.
 - **예약하기**: 고른 출발건 `id`와 인원을 예약 신청서(C-10)로 넘긴다. 주소는 `/reservations/new?departureId=&adult=&child=&infant=`다. 신청서는 출발건을 [`GET /api/departures/{id}`](reservation.md#c-10-신청서용-출발건--get-apideparturesid)로 불러온다.
 
 **요청**
@@ -1107,6 +1112,22 @@
 | 400 | `INVALID_INPUT` | 누락·형식 오류를 `fieldErrors`의 해당 칸에 표시한다. |
 | 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
 | 409 | `PRODUCT_INVALID_STATUS` [제안] | 보관 상품이다. 보관을 풀어야 저장할 수 있다. |
+
+### A-13 이미지 목록 — `GET /api/admin/products/{id}/images`
+- [제안] #226. 기본정보를 저장한 상품의 관리자 전용 API 네 개는 모두 성공하면 `200`과 현재 목록(`AdminProductImageResponse[]`)을 돌려준다. 상품이 없으면 `404 PRODUCT_NOT_FOUND`다. 보관 상품은 조회만 가능하다(`409 PRODUCT_INVALID_STATUS`, #227 [제안]). 변경할 때는 상품 행을 잠근 뒤 사진을 읽고 상품 수정자와 수정 시각도 기록한다.
+- 대표(`THUMBNAIL`) 다음에 상세(`GALLERY`)를 표시 순서대로 보낸다. 사진이 없으면 `[]`다. 한 장은 `{ id, imageType, fileUrl, altText, displayOrder }`다. 번호와 순서는 정수, 주소와 대체 글은 문자열이다. 대체 글이 `null`이면 고객 화면은 상품명을 쓴다.
+
+### A-13 이미지 올리기 — `POST /api/admin/products/{id}/images`
+- [제안] `multipart/form-data`의 `file`로 한 장씩 받는다. 여러 장은 화면에서 차례로 보내며 실패한 장에 오류를 표시하고 계속한다. 대표가 없으면 대표로, 있으면 상세 맨 뒤에 넣는다. 상세 30장 [가정] 초과는 `400 INVALID_INPUT`(칸 `images`)이다.
+- [파일 공통 규칙](README.md#37-파일-올리기와-그림-주소)에 따라 JPEG·PNG·WebP만 받는다. 10MB 초과는 `413 FILE_TOO_LARGE`, 확장자와 내용이 다르거나 미지원 형식이면 `400 INVALID_IMAGE`다. 한 장마다 트랜잭션 밖에서 파일을 새로 저장하고 DB에 넣지 못하면 그 파일을 지운다.
+
+### A-13 이미지 배치 저장 — `PUT /api/admin/products/{id}/images`
+- [제안] #226의 배열 본문을 편집 전 목록(`base`)과 저장할 목록(`images`)으로 바꾼다. 예를 들어 대체 글만 바꾸면 `{ "base": [{ "id": 42, "imageType": "THUMBNAIL", "altText": null }], "images": [{ "id": 42, "imageType": "THUMBNAIL", "altText": "제주 해안" }] }`를 보낸다.
+- 상품을 잠근 뒤 읽은 사진의 번호·순서·종류·대체 글이 `base`와 다르면 저장하지 않고 `409 PRODUCT_IMAGES_CHANGED`를 보낸다. 화면은 편집본을 유지하고 다시 불러오기를 안내한다.
+- 두 목록과 각 사진의 `altText`는 필수다. `images`에는 현재 사진을 하나씩 모두 담는다. 대표는 0~1장, 상세는 최대 30장 [가정]이다. 순서는 종류별로 1부터 다시 매긴다. 대체 글은 앞뒤 공백을 지운 뒤 200자까지며 비우면 `null`이다. 누락·위반은 `400 INVALID_INPUT`(목록 검증 오류 칸 `images`)이다.
+
+### A-13 이미지 지우기 — `DELETE /api/admin/products/{id}/images/{imageId}`
+- [제안] 선택한 사진을 바로 지운다. 해당 상품의 사진이 아니면 `404 PRODUCT_IMAGE_NOT_FOUND`다. 대표를 지워도 다른 사진을 대표로 지정하지 않는다. 커밋 뒤에만 `/files/` 아래 파일을 지우고 실패하면 로그를 남긴다. 다른 주소는 행만 지운다.
 
 ### A-14 일정 조회 — `GET /api/admin/products/{id}/itineraries`
 

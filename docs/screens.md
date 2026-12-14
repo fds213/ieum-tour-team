@@ -106,7 +106,7 @@
 | A-10 | 상품 목록 | 검색(명·코드·카테고리·상태), 판매상태 변경, 노출순서, 복사 | ADMIN(P2: PRODUCT) | `GET /api/admin/products` · `PATCH /api/admin/products/{id}/status` [제안] · TRAVEL_PRODUCT | MVP |
 | A-11 | 상품 등록/수정 — 기본정보 | 코드, 명, 카테고리, 유형, 지역, 박/일, 기본 인원, **예약금(정액·비율 중 선택 + 값)** [가정], **잔금기한(출발 N일 전)** [가정], 판매상태, 노출여부. **임시저장**(등록 화면에서 — 비운 칸이 있어도 따로 보관했다가 불러와 등록, #155). 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products` · `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}` · `PATCH /api/admin/products/{id}/status` [제안] · `/api/admin/product-drafts`(임시저장) · TRAVEL_PRODUCT, PRODUCT_DRAFT | MVP |
 | A-12 | 상품 등록/수정 — 상세내용 | 리치텍스트: 소개·핵심포인트·포함/불포함·유의사항·취소규정. 「사이트에서 보기」(C-04) | ADMIN | `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}/detail` · TRAVEL_PRODUCT | MVP |
-| A-13 | 상품 등록/수정 — 이미지 | 대표/상세 업로드, 순서 변경. 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products/{id}/images` · PRODUCT_IMAGE | MVP |
+| A-13 | 상품 등록/수정 — 이미지 | 대표/상세 업로드, 순서 변경. 「사이트에서 보기」(C-04) | ADMIN | [제안] `GET`·`POST`·`PUT /api/admin/products/{id}/images`, `DELETE /api/admin/products/{id}/images/{imageId}` · PRODUCT_IMAGE | MVP |
 | A-14 | 상품 등록/수정 — 일정 | 일차 추가/삭제/순서, 숙소·식사. 「사이트에서 보기」(C-04) | ADMIN | `GET·PUT /api/admin/products/{id}/itineraries` · PRODUCT_ITINERARY | MVP |
 | A-15 | 상품 옵션 | 1인실 추가 등 | ADMIN | PRODUCT_OPTION | [조건부] |
 | A-16 | 카테고리 관리 | 2단계, 순서·노출. 국내여행 아래는 지역(화성·제주·서울·강원도·남부)과 체험 — requirements.md 4.3 | ADMIN | `/api/admin/categories` · CATEGORY | MVP |
@@ -150,7 +150,7 @@
 | A-46 | 회원 관리 | 조회·상태 변경 | ADMIN | MEMBER | P2 |
 | A-47 | 관리자 계정 관리 | 추가·비활성화·비밀번호 초기화 | SUPER | `/api/admin/admin-users` · ADMIN_USER | MVP (최소 기능) |
 | A-48 | 권한 관리 | 역할별 메뉴 접근 | SUPER | ADMIN_USER.role | P2 |
-| A-49 | 사이트 설정 | 로고, 사업자 정보(상호·대표·사업자번호·관광사업자 등록번호·보증보험·통신판매업), 입금계좌, 상담 연락처·상담 시간·점심시간(별도 입력), 카카오톡 채널 주소, 관련 링크(패밀리 사이트·SNS), 운영 설정값(미입금 자리 해제 기간, 유아 좌석 포함 여부, 인원 미달 취소 결정 기한) [가정]. 「사이트에서 보기」(C-01) | SUPER | `/api/admin/site-settings` · SITE_SETTING (키-값) | MVP |
+| A-49 | 사이트 설정 | 로고, 사업자 정보(상호·대표·사업자번호·관광사업자 등록번호·보증보험·통신판매업), 입금계좌, 상담 연락처·상담 시간·점심시간(별도 입력), 카카오톡 채널 주소, 관련 링크(패밀리 사이트·SNS), 국내 상품 전액 결제 기준 금액, 미입금 자리 해제 기간 입력, 유아 좌석 포함 여부 조회 [가정]. 인원 미달 취소 결정 기한은 형식 [미확정]으로 편집에서 제외. 「사이트에서 보기」(C-01) | SUPER | `/api/admin/site-settings` · SITE_SETTING (키-값) | MVP |
 | A-50 | 매출·예약 통계 | | ADMIN | | P3 |
 | A-51 | 회사 소개·연혁 관리 | 회사 소개 글(리치텍스트), 연혁(연·월·내용) 추가·수정·순서. 게시판처럼 입력하면 C-40에 한 화면으로 보인다. 「사이트에서 보기」(C-40) | ADMIN | `/api/admin/company-histories` · 소개 글은 `/api/admin/site-settings` · SITE_SETTING, COMPANY_HISTORY | MVP |
 

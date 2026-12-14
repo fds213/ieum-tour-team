@@ -14,6 +14,7 @@ public record SiteSettings(
         String phone,
         String email,
         String businessHours,
+        String lunchHours,
         String logoUrl,
         BankAccount bankAccount,
         String kakaoChannelUrl,

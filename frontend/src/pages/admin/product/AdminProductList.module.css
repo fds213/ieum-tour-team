@@ -90,21 +90,23 @@
 }
 select.secondary {
   cursor: pointer;
-  padding: 0 0.5rem;
   max-width: 100%;
 }
-.products a.secondary {
-  padding: 0 0.625rem;
+td[data-status-cell] {
+  cursor: default;
 }
 .products select.secondary {
-  margin-left: 0.5rem;
-  width: 6rem;
+  width: 6.5rem;
+  padding: 0 0.5rem;
+}
+.products select.secondary:enabled:hover {
+  border-color: var(--brand-600);
 }
 select.secondary:disabled {
   cursor: wait;
   opacity: 0.6;
 }
-.secondary:hover {
+.secondary:not(select):hover {
   background: var(--gray-50);
 }
 
@@ -136,14 +138,13 @@ select.secondary:disabled {
   text-align: left;
   vertical-align: middle;
 }
-.products th,
-.products td {
-  padding-inline: 0.45rem;
-}
 .table th {
   background: var(--gray-50);
   color: var(--gray-700);
   font-weight: 600;
+}
+.clickable {
+  cursor: pointer;
 }
 .table tbody tr:hover {
   background: var(--brand-50);
@@ -159,9 +160,21 @@ select.secondary:disabled {
   display: block;
   font-weight: 600;
 }
+a.productName {
+  display: inline;
+  color: var(--brand-700);
+}
+a.productName:hover,
+a.productName:focus-visible {
+  text-decoration: underline;
+}
 .sub {
   color: var(--gray-500);
   font-size: 0.8125rem;
+}
+.productName + .sub {
+  display: block;
+  margin-top: 0.2rem;
 }
 .empty {
   padding: 3rem 0.75rem !important;

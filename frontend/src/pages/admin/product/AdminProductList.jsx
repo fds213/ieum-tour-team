@@ -1,6 +1,6 @@
 // A-10 상품 목록(관리자). 명세: docs/api/product.md 「A-10 상품 목록」
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { canPreviewAdminProductForm, changeAdminProductStatus, getAdminCategories, getAdminProducts } from '../../../api/product.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Notice } from '../../../components/FormField.jsx'
@@ -26,6 +26,7 @@ const SORTABLE = ['displayOrder', 'productCode', 'name', 'updatedAt']
 // 관리자 상품 목록 화면
 function AdminProductList() {
   const { pathname, search } = useLocation()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [categories, setCategories] = useState([])
   // 목록 API 의 응답({ content, page }) 또는 오류를, 그것을 부른 조건(key)과 함께 둔다
@@ -108,6 +109,12 @@ function AdminProductList() {
     } finally {
       setChanging(false)
     }
+  }
+
+  /** 행의 아무 곳이나 누르면 수정 화면으로 간다. 판매상태 칸이나 링크·단추를 직접 누른 때와 글자를 끌어 고른 때는 그대로 둔다(키보드는 상품명 링크). */
+  function openEdit(event, id) {
+    if (event.target.closest('a, button, input, select, [data-status-cell]') || window.getSelection()?.toString()) return
+    navigate(`${PATH}/${id}/edit`, { state: { from } })
   }
 
   // 「찾기」: 입력한 조건을 주소에 넣는다(1쪽부터, 정렬은 그대로)
@@ -238,13 +245,12 @@ function AdminProductList() {
                   </th>
                   <th scope="col">다음 출발일</th>
                   {sortHeader('updatedAt', '수정 시각')}
-                  {showEditorActions && <th scope="col">관리</th>}
                 </tr>
               </thead>
               <tbody>
                 {result.content.length === 0 && (
                   <tr>
-                    <td colSpan={showEditorActions ? 10 : 9} className={styles.empty}>
+                    <td colSpan={9} className={styles.empty}>
                       {result.page.totalElements > 0 ? (
                         // 상품은 있는데 이 쪽이 비었다 = 주소의 쪽 번호가 마지막 쪽보다 크다
                         <>
@@ -257,21 +263,36 @@ function AdminProductList() {
                   </tr>
                 )}
                 {result.content.map((product) => (
-                  <tr key={product.id}>
+                  <tr
+                    key={product.id}
+                    className={showEditorActions ? styles.clickable : undefined}
+                    onClick={showEditorActions ? (event) => openEdit(event, product.id) : undefined}
+                  >
                     <td className={`${styles.right} num`}>{product.displayOrder}</td>
                     <td className="num">{product.productCode}</td>
                     <td>
-                      <strong className={styles.productName}>{product.name}</strong>
+                      {showEditorActions ? (
+                        <Link to={`${PATH}/${product.id}/edit`} state={{ from }} className={styles.productName}>
+                          {product.name}
+                        </Link>
+                      ) : (
+                        <strong className={styles.productName}>{product.name}</strong>
+                      )}
                       <span className={styles.sub}>
                         {PRODUCT_TYPE_LABEL[product.productType]} · {REGION_TYPE_LABEL[product.regionType]} ·{' '}
                         {formatTripLength(product.nights, product.days)}
                       </span>
                     </td>
                     <td>{product.categoryPath}</td>
-                    <td>
-                      <span className={`${styles.status} ${styles[product.status]}`}>
-                        {PRODUCT_STATUS_LABEL[product.status]}
-                      </span>
+                    <td data-status-cell="">
+                      {showEditorActions ? (
+                        <ProductStatusMenu product={product} inList disabled={changing}
+                          onChange={(status) => changeStatus(product, status)} />
+                      ) : (
+                        <span className={`${styles.status} ${styles[product.status]}`}>
+                          {PRODUCT_STATUS_LABEL[product.status]}
+                        </span>
+                      )}
                     </td>
                     <td>{product.visible ? '노출' : <span className={styles.sub}>숨김</span>}</td>
                     <td className={`${styles.right} num`}>
@@ -285,20 +306,6 @@ function AdminProductList() {
                       )}
                     </td>
                     <td className="num">{formatDateTime(product.updatedAt)}</td>
-                    {showEditorActions && (
-                      <td>
-                        <Link
-                          to={`${PATH}/${product.id}/edit`}
-                          state={{ from }}
-                          className={styles.secondary}
-                          aria-label={`${product.name} 수정`}
-                        >
-                          수정
-                        </Link>
-                        <ProductStatusMenu product={product} label="판매상태" disabled={changing}
-                          onChange={(status) => changeStatus(product, status)} />
-                      </td>
-                    )}
                   </tr>
                 ))}
               </tbody>

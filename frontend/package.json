@@ -8,6 +8,7 @@
     "dev:mock": "vite --mode mock",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --experimental-test-module-mocks --test \"test/**/*.test.js\"",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -741,6 +741,7 @@ erDiagram
 | `phone` | 글 | ✓ | | `phone` |
 | `email` | 글 | ✓ | | `email` |
 | `business_hours` | 글 | ✓ | ✓ | `businessHours` |
+| `lunch_hours` | `HH:mm~HH:mm` | ✓ | | `lunchHours` |
 | `logo_url` | URL | ✓ | | `logoUrl` |
 | `bank_name` | 글 | ✓ | | `bankAccount.bankName` |
 | `bank_account_no` | 글 | ✓ | | `bankAccount.accountNo` |
@@ -750,8 +751,10 @@ erDiagram
 | `city_tour_url` | URL | ✓ | | `cityTourUrl` |
 | `related_links` | JSON 목록 `[{"name","url"}]` | ✓ | ✓ (`name`) | `relatedLinks` |
 | `sns_links` | JSON 목록 `[{"type","url"}]` | ✓ | | `snsLinks` |
-| `unpaid_release_days` | 정수, 기본 `2` | | | — 첫 입금 기한(reservation.md 1.5) [가정] |
-| `infant_occupies_seat` | 참/거짓, 기본 `true` | | | — 5.2 [가정] |
+| `domestic_full_payment_limit_amount` | 0~9,007,199,254,740,991원 정수, 기본 미설정 | | | `domesticFullPaymentLimitAmount` — 국내 상품 전액 결제 기준 금액(#94) |
+| `version` | 설정을 저장할 때마다 1씩 증가, 행이 없으면 0 | | | `version` — A-49 동시 수정 확인 |
+| `unpaid_release_days` | 정수, 기본 `2` | | | `unpaidReleaseDays` — 첫 입금 기한(reservation.md 1.5) [가정] |
+| `infant_occupies_seat` | 참/거짓, 기본 `true` | | | `infantOccupiesSeat` — 5.2 [가정] |
 | `min_pax_cancel_notice` | [미확정] | | | — 인원 미달 취소를 정하는 기한. 기본은 표준약관 기준 [가정]. 값의 모양(출발 N일 전, 국내 당일·숙박 구분)은 약관 문구를 받은 뒤 정한다 |
 
 - 고객 공개에 ✓가 없는 키(운영 설정)는 `GET /api/site-settings`가 보내지 않는다.

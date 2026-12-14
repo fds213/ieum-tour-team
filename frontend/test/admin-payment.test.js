@@ -7,7 +7,7 @@ import {
   registerAdminPaymentMock as register, reservationDetailMock, resetReservationMock, voidAdminPaymentMock as correct,
 } from '../src/mocks/reservation.js'
 import {
-  clearPendingPayment, markPaymentConflict, paymentAmount, paymentRequestId, paymentTime, readPendingPayment,
+  clearPendingPayment, lastPayment, markPaymentConflict, paymentAmount, paymentRequestId, paymentTime, readPendingPayment,
   savePendingPayment, unconfirmedPayment,
 } from '../src/pages/admin/reservation/pendingPayment.js'
 
@@ -157,6 +157,8 @@ test('새 탭이나 새 세션에는 이름·금액 없이 결과를 모르는 �
   assert.equal(unconfirmedPayment(1), request.requestId)
   clearPendingPayment(1, request.requestId)
   assert.equal(unconfirmedPayment(1), null)
+  assert.equal(lastPayment(1), request.requestId)
+  assert.equal(lastPayment(2), null)
 })
 
 for (const name of ['sessionStorage', 'localStorage']) {
