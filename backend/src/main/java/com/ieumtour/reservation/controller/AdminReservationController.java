@@ -3,8 +3,10 @@ package com.ieumtour.reservation.controller;
 import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.common.response.ApiResponse.FieldErrorDetail;
+import com.ieumtour.reservation.dto.AdminReservationDetailResponse;
 import com.ieumtour.reservation.dto.AdminReservationListItem;
 import com.ieumtour.reservation.dto.AdminReservationSearchCondition;
+import com.ieumtour.reservation.service.AdminReservationDetailService;
 import com.ieumtour.reservation.service.AdminReservationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -27,6 +29,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.InitBinder;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -40,6 +43,13 @@ public class AdminReservationController {
             .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
     private final AdminReservationService service;
+    private final AdminReservationDetailService detailService;
+
+    /** A-30에서 받은 예약 ID로 관리자 상세(A-31)를 읽는다. */
+    @GetMapping("/api/admin/reservations/{id}")
+    public ApiResponse<AdminReservationDetailResponse> detail(@PathVariable long id) {
+        return ApiResponse.ok(detailService.getDetail(id));
+    }
 
     /** A-30 날짜 필터에서 YYYY-MM-DD 형식과 실제 달력 날짜를 확인한다. 빈 값은 조건에서 뺀다. */
     @InitBinder("adminReservationSearchCondition")

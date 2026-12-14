@@ -43,16 +43,8 @@ public class ReservationStatusHistory {
     @Column(name = "changed_by_id")
     private Long changedById;
 
-    public ReservationStatusHistory(Reservation reservation, PaymentStatus previous, PaymentStatus next,
-                                    long adminId, Instant now) {
-        this.reservation = reservation;
-        this.field = Field.PAYMENT_STATUS;
-        this.fromValue = previous.name();
-        this.toValue = next.name();
-        this.changedByType = Actor.ADMIN;
-        this.changedById = adminId;
-        this.createdAt = now;
-    }
+    @Column(name = "reason")
+    private String reason;
 
     @Column(name = "to_value", nullable = false, length = 20)
     private String toValue;
@@ -63,6 +55,18 @@ public class ReservationStatusHistory {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    /** 관리자가 입금을 처리해 바뀐 결제상태를 기록한다. */
+    public ReservationStatusHistory(Reservation reservation, PaymentStatus previous, PaymentStatus next,
+                                    long adminId, Instant now) {
+        this.reservation = reservation;
+        this.field = Field.PAYMENT_STATUS;
+        this.fromValue = previous.name();
+        this.toValue = next.name();
+        this.changedByType = Actor.ADMIN;
+        this.changedById = adminId;
+        this.createdAt = now;
+    }
 
     /** 고객 신청의 첫 상태 이력을 신청 시각으로 남긴다. */
     public ReservationStatusHistory(Reservation reservation) {
