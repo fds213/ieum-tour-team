@@ -383,7 +383,7 @@
 }
 
 /* 칸이 좁으면 짝지은 두 칸을 한 줄씩으로 푼다 */
-@container (max-width: 33rem) {
+@container (max-width: 31rem) {
   .pair {
     grid-template-columns: minmax(0, 1fr);
   }
