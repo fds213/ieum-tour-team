@@ -70,16 +70,21 @@ public class AdminProductImageService {
         }
     }
 
-    /** 보낸 번호를 하나씩 빼며 누락·중복·다른 상품의 번호를 확인한다. */
+    /** 상품을 잠근 뒤 편집 시작 때와 같은지 확인하고, 저장할 번호를 하나씩 뺀다. */
     @Transactional
-    public List<AdminProductImageResponse> save(long id, List<AdminProductImageRequest> request, long adminId) {
+    public List<AdminProductImageResponse> save(long id, AdminProductImageRequest request, long adminId) {
         lock(id, adminId);
+        if (request.base() == null || request.images() == null) throw invalidList();
+        var current = images.findForDetail(id);
+        var base = current.stream().map(i -> new AdminProductImageRequest.Item(
+                i.getId(), i.getImageType(), i.getAltText())).toList();
+        if (!base.equals(request.base())) throw new BusinessException(ProductErrorCode.PRODUCT_IMAGES_CHANGED);
         var remaining = new HashMap<Long, ProductImage>();
-        images.findForDetail(id).forEach(image -> remaining.put(image.getId(), image));
+        current.forEach(image -> remaining.put(image.getId(), image));
         int covers = 0, gallery = 0;
-        for (var item : request) {
+        for (var item : request.images()) {
             ProductImage image = item == null ? null : remaining.remove(item.id());
-            if (image == null) throw changed();
+            if (image == null) throw invalidList();
             if (item.imageType() == null) throw BusinessException.invalidField("images", "사진 종류를 선택해 주세요.");
             int order = item.imageType() == ImageType.THUMBNAIL ? ++covers : ++gallery;
             if (covers > 1) throw BusinessException.invalidField("images", "대표 사진은 한 장만 지정해 주세요.");
@@ -90,7 +95,7 @@ public class AdminProductImageService {
             }
             image.arrange(item.imageType(), order, text.isEmpty() ? null : text, adminId);
         }
-        if (!remaining.isEmpty()) throw changed();
+        if (!remaining.isEmpty()) throw invalidList();
         return result(id);
     }
 
@@ -144,8 +149,8 @@ public class AdminProductImageService {
         if (count > MAX_GALLERY) throw BusinessException.invalidField("images", "상세 사진은 30장까지 올릴 수 있습니다.");
     }
 
-    /** 다른 관리자가 사진을 바꿨을 수 있으니 전체 목록을 다시 읽도록 안내한다. */
-    private static BusinessException changed() {
-        return BusinessException.invalidField("images", "그사이 그림이 바뀌었습니다. 다시 불러와 주세요.");
+    /** 원본과 저장할 사진 목록이 모두 필요하다. */
+    private static BusinessException invalidList() {
+        return BusinessException.invalidField("images", "원본과 저장할 목록에 사진을 한 번씩 모두 넣어 주세요.");
     }
 }

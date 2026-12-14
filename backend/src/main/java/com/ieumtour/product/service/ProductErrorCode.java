@@ -11,6 +11,9 @@ public enum ProductErrorCode implements ErrorCode {
     /** 주소의 상품에 속하지 않거나 이미 지운 사진. */
     PRODUCT_IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "상품 사진이 없습니다. 다시 불러와 주세요."),
 
+    /** 편집을 시작한 뒤 바뀐 사진 목록. */
+    PRODUCT_IMAGES_CHANGED(HttpStatus.CONFLICT, "사진이 바뀌었습니다. 다시 불러와 주세요."),
+
     /** 이미 사용 중인 상품코드. */
     PRODUCT_CODE_DUPLICATE(HttpStatus.CONFLICT, "이미 등록된 상품코드입니다."),
 

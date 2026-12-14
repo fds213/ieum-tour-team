@@ -71,7 +71,8 @@ class AdminProductImageApiTest {
     }
 
     /** 사진 배치를 통째로 보낸다. */
-    private ResultActions save(String json) throws Exception {
+    private ResultActions save(String base, String images) throws Exception {
+        String json = "{\"base\":" + base + ",\"images\":" + images + "}";
         return mvc.perform(withCsrf(mvc, put(URL).contentType("application/json").content(json)));
     }
 
@@ -138,21 +139,28 @@ class AdminProductImageApiTest {
     }
 
     @Test
-    @DisplayName("대표 둘과 누락·중복·다른 상품 번호를 거절하고 순서와 대체 글을 다듬는다")
+    @DisplayName("잘못된 목록과 오래된 편집본을 거절하고 최신 목록의 순서와 대체 글을 저장한다")
     void arrange() throws Exception {
         db.update("insert into product_image(id,product_id,image_type,file_url) values "
                 + "(1,201,'THUMBNAIL','/a'),(2,201,'GALLERY','/b'),(3,202,'GALLERY','/c')");
-        String first = "{\"id\":1,\"imageType\":\"THUMBNAIL\",\"altText\":\"  \"}";
-        String second = "{\"id\":2,\"imageType\":\"GALLERY\",\"altText\":\" 제주 \"}";
+        String cover = "{\"id\":1,\"imageType\":\"THUMBNAIL\",\"altText\":%s}";
+        String detail = "{\"id\":2,\"imageType\":\"GALLERY\",\"altText\":%s}";
+        String first = cover.formatted("\"  \""), second = detail.formatted("\" 제주 \"");
+        String base = "[" + cover.formatted("null") + "," + detail.formatted("null") + "]";
         for (String other : List.of(second.replace("GALLERY", "THUMBNAIL"), first, second.replace("2", "3"))) {
-            save("[" + first + "," + other + "]").andExpect(status().isBadRequest())
+            save(base, "[" + first + "," + other + "]").andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.fieldErrors[0].field").value("images"));
         }
-        save("[]").andExpect(status().isBadRequest());
-        save("[" + first + ",{\"id\":2,\"imageType\":\"GALLERY\"}]").andExpect(status().isBadRequest());
-        save("[" + first + "," + second.replace("제주", "가".repeat(201)) + "]").andExpect(status().isBadRequest());
-        save("[" + first + "," + second.replace("제주", "가".repeat(200)) + "]").andExpect(status().isOk());
-        save("[" + second + "," + first.replace("THUMBNAIL", "GALLERY") + "]").andExpect(status().isOk())
+        save("null", base).andExpect(status().isBadRequest());
+        save(base, "[]").andExpect(status().isBadRequest());
+        save(base, "[" + first + ",{\"id\":2,\"imageType\":\"GALLERY\"}]").andExpect(status().isBadRequest());
+        save(base, "[" + first + "," + second.replace("제주", "가".repeat(201)) + "]").andExpect(status().isBadRequest());
+        save(base, "[" + first + "," + second.replace("제주", "가".repeat(200)) + "]").andExpect(status().isOk());
+        String reordered = "[" + second + "," + first.replace("THUMBNAIL", "GALLERY") + "]";
+        save(base, reordered).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("PRODUCT_IMAGES_CHANGED"));
+        String updated = "[" + cover.formatted("null") + "," + detail.formatted("\"" + "가".repeat(200) + "\"") + "]";
+        save(updated, reordered).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].id", contains(2, 1))).andExpect(jsonPath("$.data[0].altText").value("제주"))
                 .andExpect(jsonPath("$.data[1].altText").doesNotExist());
     }
@@ -163,7 +171,7 @@ class AdminProductImageApiTest {
         db.update("update travel_product set status='ARCHIVED' where id=201");
         mvc.perform(get(URL)).andExpect(status().isOk());
         upload(png).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("PRODUCT_INVALID_STATUS"));
-        save("[]").andExpect(status().isConflict());
+        save("[]", "[]").andExpect(status().isConflict());
         mvc.perform(withCsrf(mvc, delete(URL + "/1"))).andExpect(status().isConflict());
     }
 
@@ -171,7 +179,7 @@ class AdminProductImageApiTest {
     @DisplayName("로그인한 관리자도 CSRF 토큰이 없으면 사진 올리기·배치 저장·지우기가 모두 403이다")
     void csrfRequired() throws Exception {
         mvc.perform(multipart(URL).file(png)).andExpect(status().isForbidden());
-        mvc.perform(put(URL).contentType("application/json").content("[]")).andExpect(status().isForbidden());
+        mvc.perform(put(URL).contentType("application/json").content("{\"base\":[],\"images\":[]}")).andExpect(status().isForbidden());
         mvc.perform(delete(URL + "/1")).andExpect(status().isForbidden());
     }
 
@@ -181,7 +189,7 @@ class AdminProductImageApiTest {
     void forbidden() throws Exception {
         mvc.perform(get(URL)).andExpect(status().isForbidden());
         upload(png).andExpect(status().isForbidden());
-        save("[]").andExpect(status().isForbidden());
+        save("[]", "[]").andExpect(status().isForbidden());
         mvc.perform(withCsrf(mvc, delete(URL + "/1"))).andExpect(status().isForbidden());
     }
 }

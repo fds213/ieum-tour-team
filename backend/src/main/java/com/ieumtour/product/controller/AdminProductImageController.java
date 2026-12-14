@@ -44,8 +44,8 @@ public class AdminProductImageController {
     /** 전체 사진의 배치와 대체 글을 저장한다. */
     @PutMapping
     public ApiResponse<List<AdminProductImageResponse>> save(@PathVariable long id,
-            @RequestBody List<AdminProductImageRequest> images, @AuthenticationPrincipal LoginAdmin admin) {
-        return ApiResponse.ok(service.save(id, images, admin.getId()));
+            @RequestBody AdminProductImageRequest request, @AuthenticationPrincipal LoginAdmin admin) {
+        return ApiResponse.ok(service.save(id, request, admin.getId()));
     }
 
     /** 선택한 사진 한 장을 지운다. */
