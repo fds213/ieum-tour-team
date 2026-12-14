@@ -1,4 +1,4 @@
-# PR과 main에서 서버 빌드·시험, 화면 린트·빌드가 통과하는지 확인한다.
+# PR과 main에서 서버 빌드·시험, 화면 린트·시험·빌드가 통과하는지 확인한다.
 #
 # - job 이름(backend·frontend)은 main 룰셋의 필수 검사 이름이다. 바꾸면 룰셋도 같이 바꾼다.
 # - 워크플로 전체에 paths 필터를 걸지 않는다. 워크플로가 아예 돌지 않으면 필수 검사가 "대기 중"에 머물러 병합할 수 없다.
@@ -140,6 +140,10 @@ jobs:
         if: steps.changed.outputs.run == 'true'
         working-directory: frontend
         run: npm run lint
+      - name: 시험
+        if: steps.changed.outputs.run == 'true'
+        working-directory: frontend
+        run: npm test
       - name: 빌드
         if: steps.changed.outputs.run == 'true'
         working-directory: frontend
