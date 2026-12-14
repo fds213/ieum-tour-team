@@ -6,7 +6,7 @@ import { ApiError } from '../api/client.js'
  * - 응답 모양·칸 이름은 명세(docs/api/content.md) 그대로다. 이 파일과 명세가 다르면 명세가 맞다.
  * - 사업자 정보·계좌·연락처·링크는 모두 지어낸 값이다. 실제 값은 코드·가짜 데이터·문서에 넣지 않는다 —
  *   운영할 때 관리자 화면(사이트 설정 A-49)에서 넣는다.
- * - 서버 예시 데이터(db/…_sample.sql)를 만들면 번호·값을 이 파일과 맞춘다 [미확정: 콘텐츠 예시 데이터는 아직 없다].
+ * - 사이트 설정 예시는 db/04_content_values_sample.sql을 참고한다.
  */
 
 /** 시티투어 메뉴·관련 링크의 개발용 가짜 주소. 실제 주소는 저장소에 적지 않는다(관리자가 A-49 에 넣는다) */
@@ -14,12 +14,36 @@ const CITY_TOUR_URL = 'https://example.com/city-tour'
 
 // ── 사이트 설정 (GET /api/site-settings) ───────────────────────────
 
+let savedSettings
+let operation = { unpaidReleaseDays: 2, infantOccupiesSeat: true, domesticFullPaymentLimitAmount: null }
+
+/** 관리자 화면에는 A-49에 해당하는 값만 보낸다. */
+export function adminSiteSettingsMock() {
+  const editable = siteSettingsMock()
+  delete editable.cityTourUrl
+  delete editable.companyIntroHtml
+  return { ...editable, ...operation }
+}
+
+/** 가짜 서버에서도 저장한 공개 값과 관리자 전용 값을 구분한다. */
+export function updateAdminSiteSettingsMock(settings) {
+  const { unpaidReleaseDays, domesticFullPaymentLimitAmount, ...fields } = structuredClone(settings)
+  const current = siteSettingsMock()
+  for (const key of Object.keys(current)) {
+    if (key !== 'cityTourUrl' && key !== 'companyIntroHtml') current[key] = fields[key]
+  }
+  savedSettings = current
+  operation = { ...operation, unpaidReleaseDays, domesticFullPaymentLimitAmount }
+  return adminSiteSettingsMock()
+}
+
 /**
  * GET /api/site-settings — 고객에게 보여도 되는 사이트 설정(SiteSettings).
- * 로고(logoUrl)는 이 화면이 내주는 파일(public/brand/)을 가리킨다. 진짜 서버는 관리자가 올린 그림의 전체 주소를 준다.
+ * 로고(logoUrl)는 이 화면이 내주는 파일(public/brand/)을 가리킨다. 실제 서버는 관리자가 입력한 로고 주소를 준다.
  * 로고를 null 로 바꾸면 머리글이 상호 글자 로고(components/Logo.jsx)로 보인다.
  */
 export function siteSettingsMock() {
+  if (savedSettings) return structuredClone(savedSettings)
   return {
     companyName: '이음여행',
     ceoName: '홍길동',
@@ -30,9 +54,10 @@ export function siteSettingsMock() {
     address: '(주소 준비 중)',
     phone: '031-000-0000',
     email: 'help@example.com',
-    businessHours: '평일 09:00–18:00 (점심 12:00–13:00)',
-    logoUrl: '/brand/logo-horizontal.svg',
-    bankAccount: { bankName: '농협은행', accountNo: '000-0000-0000-00', accountHolder: '이음여행' },
+    businessHours: '평일 09:00–18:00',
+    lunchHours: '12:00~13:00',
+    logoUrl: new URL('/brand/logo-horizontal.svg', globalThis.location?.origin ?? 'http://localhost:5173').href,
+    bankAccount: { bankName: '예시은행', accountNo: '000-0000-0000-00', accountHolder: '이음여행(예시)' },
     // 비어 있으면 상담 안내(C-32)·메인 상담 칸에 카카오톡 단추가 나오지 않는다 [가정: 채널을 연 뒤 넣는다]
     kakaoChannelUrl: null,
     companyIntroHtml:

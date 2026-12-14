@@ -1,10 +1,12 @@
 import {
+  adminSiteSettingsMock,
   companyHistoriesMock,
   faqsMock,
   noticeDetailMock,
   noticeListMock,
   siteSettingsMock,
   termsMock,
+  updateAdminSiteSettingsMock,
 } from '../mocks/content.js'
 import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
@@ -20,13 +22,25 @@ export const NOTICE_NOT_FOUND = 'NOTICE_NOT_FOUND'
 /**
  * 사이트 설정 중 고객에게 보여도 되는 것(머리글 C-50, 바닥글 C-51, 메인 상담 안내 C-01, 상담 C-32, 회사 소개 C-40).
  * 응답(SiteSettings): companyName, ceoName, businessNo, tourismBusinessNo, mailOrderBusinessNo, guaranteeInsurance,
- *   address, phone, email, businessHours, logoUrl, bankAccount({ bankName, accountNo, accountHolder } 또는 null),
+ *   address, phone, email, businessHours, lunchHours, logoUrl, bankAccount({ bankName, accountNo, accountHolder } 또는 null),
  *   kakaoChannelUrl, companyIntroHtml, cityTourUrl, relatedLinks: [{ name, url }], snsLinks: [{ type, url }]
  *   — 비어 있는 설정은 null, 링크 목록이 비면 []. 화면은 null 인 줄을 그리지 않는다.
  */
 export function getSiteSettings() {
   if (isMocked('site-settings')) return mockResponse(() => siteSettingsMock())
   return api.get('/api/site-settings')
+}
+
+/** 관리자 사이트 설정(A-49)을 운영 설정과 함께 읽는다. */
+export function getAdminSiteSettings() {
+  if (isMocked('admin/site-settings')) return mockResponse(adminSiteSettingsMock)
+  return api.get('/api/admin/site-settings')
+}
+
+/** 편집 가능한 설정 전체를 보내고 저장된 값을 받는다. */
+export function updateAdminSiteSettings(settings) {
+  if (isMocked('admin/site-settings')) return mockResponse(() => updateAdminSiteSettingsMock(settings))
+  return api.put('/api/admin/site-settings', settings)
 }
 
 /**
