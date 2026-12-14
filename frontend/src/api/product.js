@@ -1,16 +1,20 @@
 import {
   adminCategoriesMock,
+  adminDepartureMock,
   adminDeparturesMock,
   adminItinerariesMock,
   changeAdminDepartureStatusMock,
   adminProductListMock,
   categoriesMock,
+  collectionsMock,
+  reorderAdminCategoriesMock,
   createAdminProductMock,
   adminProductEditMock,
   departuresMock,
   mainMock,
   productDetailMock,
   productListMock,
+  saveAdminDepartureMock,
   saveAdminItinerariesMock,
   updateAdminProductDetailMock,
   updateAdminProductMock,
@@ -53,9 +57,15 @@ export function getCategories() {
   return api.get('/api/categories')
 }
 
+/** 기획전 메뉴와 상품 목록의 제목에 쓸 노출 묶음 [{ id, name }]. */
+export function getCollections() {
+  if (isMocked('collections')) return mockResponse(() => collectionsMock())
+  return api.get('/api/collections')
+}
+
 /**
  * 상품 목록·검색(C-02, C-03).
- * params(모두 선택): categoryId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
+ * params(모두 선택): categoryId, collectionId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
  *   productType, soon, page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
  * 응답: { content: [ProductListItem], page: { size, number, totalElements, totalPages } }
  *   ProductListItem: id, productCode, name, summary, thumbnailUrl, regionType, countryRegion, nights, days,
@@ -186,10 +196,55 @@ export function changeAdminDepartureStatus(id, request) {
 }
 
 /**
+ * A-21 수정 양식을 채울 출발건 하나. 명세: docs/api/product.md 「A-21 출발건 하나」.
+ * 응답(AdminDeparture): 목록 칸 + productId, productCode, productName, departurePlace, adminNote, createdAt, updatedAt,
+ *   prices: [{ ageType, price, listPrice, ageRuleText }]. 없으면 ApiError(404, DEPARTURE_NOT_FOUND).
+ */
+export function getAdminDeparture(id) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDepartureMock(id))
+  return api.get(`/api/admin/departures/${id}`)
+}
+
+/**
+ * A-21 출발일 등록(첫 상태는 언제나 준비중). 명세: docs/api/product.md 「A-21 출발일 등록」.
+ * request(AdminDepartureSaveRequest): productId, departureCode, departureDate, returnDate, startTime, departurePlace, flightInfo,
+ *   minPax, maxPax(비우면 null), bookingDeadline(비우면 null — 서버가 출발 3일 전 23:59:59로 채운다), adminNote,
+ *   prices: [{ ageType, price, listPrice, ageRuleText }] — 비운 연령은 넣지 않는다.
+ * 응답: { id }. 칸 오류는 ApiError(400, INVALID_INPUT)의 fieldErrors — 가격 칸 이름은 `prices[0].price` 모양.
+ */
+export function createAdminDeparture(request) {
+  if (isMocked('admin/departures')) return mockResponse(() => saveAdminDepartureMock(null, request))
+  return api.post('/api/admin/departures', request)
+}
+
+/**
+ * A-21 출발일 수정(가격까지 통째로). request 는 등록과 같고 productId 는 보내도 무시한다. 응답 null.
+ * 정원을 예약 인원보다 작게 줄이면 ApiError(409, DEPARTURE_MAX_PAX_TOO_SMALL),
+ * 행사취소했거나 지난 출발건이면 ApiError(409, DEPARTURE_NOT_EDITABLE).
+ */
+export function updateAdminDeparture(id, request) {
+  if (isMocked('admin/departures')) return mockResponse(() => saveAdminDepartureMock(id, request))
+  return api.put(`/api/admin/departures/${id}`, request)
+}
+
+/**
  * 관리자 카테고리 나무(A-10 카테고리로 찾기, A-16). 숨긴 카테고리도 담는다.
  * 응답(AdminCategory[]): [{ id, name, visible, displayOrder, children: [...] }]
  */
 export function getAdminCategories() {
   if (isMocked('admin/categories')) return mockResponse(() => adminCategoriesMock())
   return api.get('/api/admin/categories')
+}
+
+/** A-16 없는 카테고리 오류 코드(404). */
+export const CATEGORY_NOT_FOUND = 'CATEGORY_NOT_FOUND'
+
+/**
+ * A-16 한 단계(같은 상위 아래, 또는 최상위끼리) 안의 순서 바꾸기. 명세: 「A-16 카테고리 순서 바꾸기」.
+ * request: { parentId(최상위끼리면 null), categoryIds: 그 단계의 번호를 새 순서대로 모두 }
+ * 응답(AdminCategory[]): 바뀐 뒤의 전체 나무. 번호가 그 단계와 맞지 않으면 ApiError(400, INVALID_INPUT) — 나무를 다시 불러온다.
+ */
+export function reorderAdminCategories(request) {
+  if (isMocked('admin/categories')) return mockResponse(() => reorderAdminCategoriesMock(request))
+  return api.patch('/api/admin/categories/order', request)
 }

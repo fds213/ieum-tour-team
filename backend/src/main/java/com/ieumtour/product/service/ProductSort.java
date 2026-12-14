@@ -11,7 +11,7 @@ import org.springframework.data.domain.Sort;
 /**
  * 고객 상품 목록의 정렬 (product.md C-02). 명세에 없는 정렬은 400이다.
  *
- * <p>목록은 먼저 추천순(노출순서 → 최근 등록 → 번호)으로 읽고, 고른 정렬로 다시 줄 세운다. Java의 {@code List.sort}는 값이 같은
+ * <p>정렬을 명시하면 먼저 상품 추천순(노출순서 → 최근 등록 → 번호)으로 읽고, 고른 정렬로 다시 줄 세운다. Java의 {@code List.sort}는 값이 같은
  * 것끼리 원래 순서를 지키므로 값이 같으면 추천순으로 이어진다 — 둘째 기준이 없으면 쪽을 넘길 때 상품이 겹치거나 빠진다.
  */
 enum ProductSort {
@@ -31,7 +31,7 @@ enum ProductSort {
         this.comparator = comparator;
     }
 
-    /** 추천순으로 놓인 목록을 이 정렬로 다시 줄 세운다(목록을 직접 바꾼다). */
+    /** 명시 정렬이 있으면 이미 읽은 목록을 다시 줄 세운다. */
     void sort(List<ProductListItem> items) {
         if (comparator != null) {
             items.sort(comparator);

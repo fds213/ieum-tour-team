@@ -69,7 +69,7 @@ export function getFaqs() {
 
 /**
  * 회사 연혁(C-40). 관리자가 정한 순서 그대로 — 화면이 다시 정렬하지 않는다.
- * 응답(CompanyHistory[]): id, year, month(1–12, 월을 특정하지 않으면 null), content(글만)
+ * 응답(CompanyHistoryResponse[]): id, year, month(1–12, 월을 특정하지 않으면 null), content(글만)
  */
 export function getCompanyHistories() {
   if (isMocked('company-histories')) return mockResponse(() => companyHistoriesMock())

@@ -70,8 +70,8 @@ public class ReservationRepository {
         travelers.forEach(entityManager::persist);
     }
 
-    /** 이력을 중복 기록하지 않도록 예약 행을 잠그고 조회한다. */
-    public Reservation findForHistory(long id) {
+    /** 이력과 결제 상태를 안전하게 바꾸도록 예약 행을 잠그고 조회한다. */
+    public Reservation findForUpdate(long id) {
         return entityManager.find(Reservation.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 

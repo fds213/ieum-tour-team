@@ -124,8 +124,22 @@
 .reserveButton:hover {
   background: var(--accent-700);
 }
+.reserveButton:disabled {
+  width: 100%;
+  border: 0;
+  background: var(--gray-200);
+  box-shadow: none;
+  color: var(--gray-600);
+  cursor: not-allowed;
+}
 .reserveButton:focus-visible {
   outline-color: var(--accent-600);
+}
+.limitNotice {
+  margin-top: 0.75rem;
+  color: var(--red-700);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
 }
 .reserveNote {
   margin-top: 0.5rem;
