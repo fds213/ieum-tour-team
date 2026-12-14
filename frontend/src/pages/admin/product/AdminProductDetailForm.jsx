@@ -17,7 +17,7 @@ const DETAIL_FIELDS = [
 ]
 
 /** 상세내용 여섯 칸을 리치텍스트로 고쳐 한 번에 저장한다(기본정보는 따로 저장한다). */
-function AdminProductDetailForm({ productId, product, onBack }) {
+function AdminProductDetailForm({ productId, product, onBack, locked }) {
   const [fieldErrors, setFieldErrors] = useState({})
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState(false)
@@ -26,7 +26,7 @@ function AdminProductDetailForm({ productId, product, onBack }) {
   /** 여섯 칸을 모두 담아 저장한다 — 빈 편집기('')는 명세대로 null 로 보낸다. */
   async function handleSave(event) {
     event.preventDefault()
-    if (saving) return
+    if (saving || locked) return
     const form = new FormData(event.currentTarget)
     const request = Object.fromEntries(DETAIL_FIELDS.map(({ name }) => [name, form.get(name) || null]))
     setFieldErrors({})
@@ -53,14 +53,14 @@ function AdminProductDetailForm({ productId, product, onBack }) {
           const id = `product-${name}`
           return (
             <Field key={name} id={id} label={label} error={fieldErrors[name]} className={wide ? styles.wide : ''}>
-              <RichTextEditor id={id} name={name} defaultValue={product[name]} error={fieldErrors[name]} disabled={saving} />
+              <RichTextEditor id={id} name={name} defaultValue={product[name]} error={fieldErrors[name]} disabled={locked || saving} />
             </Field>
           )
         })}
       </section>
       <div className={styles.footer}>
         <button type="button" className={listStyles.secondary} onClick={onBack} disabled={saving}>목록으로</button>
-        <button type="submit" className={listStyles.primary} disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
+        <button type="submit" className={listStyles.primary} disabled={locked || saving}>{saving ? '저장 중…' : '저장'}</button>
       </div>
     </form>
   )

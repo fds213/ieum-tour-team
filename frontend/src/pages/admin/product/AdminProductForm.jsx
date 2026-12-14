@@ -1,11 +1,14 @@
 // A-11 관리자 상품 등록·수정 — 기본정보(A-12 상세내용은 같은 화면의 탭)
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { createAdminProduct, getAdminCategories, getAdminProductForEdit, updateAdminProduct } from '../../../api/product.js'
+import {
+  changeAdminProductStatus, createAdminProduct, getAdminCategories, getAdminProductForEdit, updateAdminProduct,
+} from '../../../api/product.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { DEPOSIT_TYPE_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, REGION_TYPE_LABEL } from '../../../utils/labels.js'
+import { ProductStatusMenu } from './ProductStatusMenu.jsx'
 import styles from './AdminProductForm.module.css'
 import listStyles from './AdminProductList.module.css'
 
@@ -81,14 +84,42 @@ function ProductFields({ product, categories, onBack, onSaved }) {
 
   const productId = saved?.id ?? product.id
   const visibleProduct = saved ?? product
+  const archived = visibleProduct.status === 'ARCHIVED'
   const isEditing = productId != null
   const heading = isEditing ? '상품 수정' : '상품 등록'
   const fixed = depositType === 'FIXED'
 
+  /** 다른 관리자가 먼저 바꾼 상태만 다시 읽고 아직 저장하지 않은 입력은 그대로 둔다. */
+  async function refreshStatus() {
+    setMessage('그사이 다른 관리자가 바꿨습니다. 현재 판매상태를 확인해 주세요.')
+    try {
+      const current = await getAdminProductForEdit(productId)
+      setSaved({ ...visibleProduct, status: current.status, visible: current.visible, confirmed: false })
+    } catch (error) {
+      setMessage(`판매상태를 다시 읽지 못했습니다. ${error.message}`)
+    }
+  }
+
+  /** 기본정보와 별도로 현재 상품의 판매상태만 바꾼다. */
+  async function changeStatus(status) {
+    if (saving) return
+    setSaving(true)
+    setMessage('')
+    try {
+      await changeAdminProductStatus(productId, { fromStatus: visibleProduct.status, status })
+      setSaved({ ...visibleProduct, status, confirmed: false })
+    } catch (error) {
+      if (error.code === 'PRODUCT_INVALID_STATUS') await refreshStatus()
+      else setMessage(error.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   /** 값을 명세에 맞는 형식으로 바꾼 뒤 저장한다. */
   async function handleSave(event) {
     event.preventDefault()
-    if (saving) return
+    if (saving || archived) return
     const request = toRequest(new FormData(event.currentTarget), isEditing ? visibleProduct.status : null)
     const errors = checkForm(request)
     setFieldErrors(errors)
@@ -105,6 +136,10 @@ function ProductFields({ product, categories, onBack, onSaved }) {
       setDisplayOrder(request.displayOrder ?? 0)
       onSaved?.(response)
     } catch (error) {
+      if (error.code === 'PRODUCT_INVALID_STATUS') {
+        await refreshStatus()
+        return
+      }
       const fields = Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason]))
       if (error.code === 'PRODUCT_CODE_DUPLICATE') fields.productCode = error.message
       setFieldErrors(fields)
@@ -120,7 +155,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     return (
       <Field key={name} id={id} label={label} required={props.required} hint={hint} error={fieldErrors[name]}
         className={wide}>
-        <TextInput id={id} name={name} error={fieldErrors[name]}
+        <TextInput id={id} name={name} disabled={archived} error={fieldErrors[name]}
           {...('value' in props ? {} : { defaultValue: product[name] ?? '' })} {...props} />
       </Field>
     )
@@ -136,6 +171,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           id={id}
           name={name}
           className={styles.select}
+          disabled={archived}
           defaultValue={initial ?? ''}
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={error ? `${id}-error` : undefined}
@@ -186,6 +222,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           <Link to={`/products/${productId}`} className={listStyles.secondary}>사이트에서 보기</Link>
         )}
       </header>
+      {archived && <Notice>보관한 상품은 고칠 수 없습니다. 보관을 풀면 고칠 수 있습니다.</Notice>}
       <div className={styles.tabs} role="tablist" aria-label="상품 편집 항목" onKeyDown={handleTabKey}>
         {TABS.map((item) => (
           <button
@@ -236,7 +273,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
             <div className={styles.cards}>
               <section className={styles.card} aria-labelledby="product-deposit">
                 <h2 id="product-deposit">예약금 <span className={styles.assumption}>[가정]</span></h2>
-                <fieldset className={styles.deposit}>
+                <fieldset className={styles.deposit} disabled={archived}>
                   <legend>예약금 방식</legend>
                   <div className={styles.radios}>
                     {Object.entries(DEPOSIT_TYPE_LABEL).map(([value, label]) => (
@@ -259,17 +296,16 @@ function ProductFields({ product, categories, onBack, onSaved }) {
               <section className={styles.card} aria-labelledby="product-sale">
                 <h2 id="product-sale">판매·노출</h2>
                 {isEditing ? (
-                  <Field id="product-status" label="판매상태" error={fieldErrors.status}>
-                    <TextInput
-                      id="product-status"
-                      value={PRODUCT_STATUS_LABEL[visibleProduct.status]}
-                      error={fieldErrors.status}
-                      readOnly
-                    />
-                  </Field>
+                  <div className={styles.statusActions}>
+                    <Field id="product-status" label="판매상태" error={fieldErrors.status}>
+                      <TextInput id="product-status" value={PRODUCT_STATUS_LABEL[visibleProduct.status]}
+                        error={fieldErrors.status} readOnly />
+                    </Field>
+                    <ProductStatusMenu product={visibleProduct} disabled={saving} onChange={changeStatus} />
+                  </div>
                 ) : selectField('status', '판매상태', options(PRODUCT_STATUS_LABEL, INITIAL_STATUSES))}
                 <label className={styles.checkbox}>
-                  <input type="checkbox" name="visible" defaultChecked={product.visible} /> 고객 화면에 노출
+                  <input type="checkbox" name="visible" disabled={archived} defaultChecked={product.visible} /> 고객 화면에 노출
                 </label>
                 {inputField('displayOrder', '노출순서', {
                   type: 'number', step: 1, min: -2_147_483_648, max: INTEGER_MAX,
@@ -282,7 +318,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
 
           <div className={styles.footer}>
             <button type="button" className={listStyles.secondary} onClick={onBack} disabled={saving}>목록으로</button>
-            <button type="submit" className={listStyles.primary} disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
+            <button type="submit" className={listStyles.primary} disabled={saving || archived}>{saving ? '저장 중…' : '저장'}</button>
           </div>
         </form>
       </div>
@@ -292,7 +328,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           hidden={tab !== 'detail'}>
           {opened.detail && (
             <Suspense fallback={<Loading />}>
-              <AdminProductDetailForm productId={productId} product={product} onBack={onBack} />
+              <AdminProductDetailForm productId={productId} product={product} onBack={onBack} locked={archived || saving} />
             </Suspense>
           )}
         </div>
@@ -302,7 +338,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           className={styles.panel} hidden={tab !== 'itineraries'}>
           {opened.itineraries && (
             <Suspense fallback={<Loading />}>
-              <AdminProductItineraryForm productId={productId} onBack={onBack} />
+              <AdminProductItineraryForm productId={productId} onBack={onBack} locked={archived || saving} />
             </Suspense>
           )}
         </div>

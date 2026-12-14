@@ -88,6 +88,22 @@
   border: 1px solid var(--gray-300);
   background: #fff;
 }
+select.secondary {
+  cursor: pointer;
+  padding: 0 0.5rem;
+  max-width: 100%;
+}
+.table a.secondary {
+  padding: 0 0.625rem;
+}
+.table select.secondary {
+  margin-left: 0.5rem;
+  width: 6rem;
+}
+select.secondary:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
 .secondary:hover {
   background: var(--gray-50);
 }
@@ -115,7 +131,7 @@
 }
 .table th,
 .table td {
-  padding: 0.75rem;
+  padding: 0.75rem 0.45rem;
   border-bottom: 1px solid var(--gray-100);
   text-align: left;
   vertical-align: middle;

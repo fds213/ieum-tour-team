@@ -1,19 +1,20 @@
 // A-10 상품 목록(관리자). 명세: docs/api/product.md 「A-10 상품 목록」
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { canPreviewAdminProductForm, getAdminCategories, getAdminProducts } from '../../../api/product.js'
+import { canPreviewAdminProductForm, changeAdminProductStatus, getAdminCategories, getAdminProducts } from '../../../api/product.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
+import { Notice } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { Pagination } from '../../../components/Pagination.jsx'
 import { formatCount, formatDate, formatDateTime, formatPrice, formatTripLength } from '../../../utils/format.js'
 import { PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, REGION_TYPE_LABEL } from '../../../utils/labels.js'
 import { intParam, linkWith } from '../../../utils/query.js'
+import { ProductStatusMenu } from './ProductStatusMenu.jsx'
 import styles from './AdminProductList.module.css'
 
 /*
  * 검색 조건·정렬·쪽은 화면 주소 뒤 값에 둔다(새로고침해도 그대로). 이름은 API 조건과 같고, 쪽 번호만 1부터 센다.
  *   /admin/products?q=제주&status=ON_SALE&status=DRAFT&visible=true&sort=name,asc&page=2
- * 판매상태 변경·노출순서 바꾸기·복사는 상품 등록·수정(A-11)과 함께 만든다.
  */
 
 const PATH = '/admin/products'
@@ -30,6 +31,9 @@ function AdminProductList() {
   // 목록 API 의 응답({ content, page }) 또는 오류를, 그것을 부른 조건(key)과 함께 둔다
   const [loaded, setLoaded] = useState({ key: null, data: null, error: null })
   const [retry, setRetry] = useState(0)
+  const [changing, setChanging] = useState(false)
+  const [notice, setNotice] = useState(null)
+  const [refresh, setRefresh] = useState(0)
   const showEditorActions = canPreviewAdminProductForm()
   const from = `${pathname}${search}`
 
@@ -82,7 +86,29 @@ function AdminProductList() {
     return () => {
       ignore = true
     }
-  }, [requestKey, q, categoryId, statusKey, visible, sortText, page])
+  }, [requestKey, q, categoryId, statusKey, visible, sortText, page, refresh])
+
+  /** 먼저 해당 줄에 반영하고, 표를 유지한 채 서버의 수정 시각·정렬·검색 결과를 맞춘다. */
+  async function changeStatus(product, status) {
+    if (changing) return
+    setChanging(true)
+    setNotice(null)
+    try {
+      await changeAdminProductStatus(product.id, { fromStatus: product.status, status })
+      setLoaded((current) => {
+        if (current.key !== requestKey || !current.data) return current
+        const content = current.data.content.map((row) => row.id === product.id ? { ...row, status } : row)
+        return { ...current, data: { ...current.data, content } }
+      })
+      setRefresh((n) => n + 1)
+    } catch (error) {
+      const conflict = error.code === 'PRODUCT_INVALID_STATUS'
+      setNotice({ from, message: conflict ? '그사이 다른 관리자가 바꿨습니다. 목록을 다시 불러옵니다.' : error.message })
+      if (conflict || error.code === 'PRODUCT_NOT_FOUND') setRetry((n) => n + 1)
+    } finally {
+      setChanging(false)
+    }
+  }
 
   // 「찾기」: 입력한 조건을 주소에 넣는다(1쪽부터, 정렬은 그대로)
   function handleSearch(event) {
@@ -187,6 +213,7 @@ function AdminProductList() {
         </div>
       </form>
 
+      {notice?.from === from && <Notice>{notice.message}</Notice>}
       {error ? (
         <ErrorMessage error={error} onRetry={() => setRetry((n) => n + 1)} />
       ) : !result ? (
@@ -268,6 +295,8 @@ function AdminProductList() {
                         >
                           수정
                         </Link>
+                        <ProductStatusMenu product={product} label="판매상태" disabled={changing}
+                          onChange={(status) => changeStatus(product, status)} />
                       </td>
                     )}
                   </tr>
