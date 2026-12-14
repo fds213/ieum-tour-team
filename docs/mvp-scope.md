@@ -93,7 +93,7 @@ MVP 완료 판정 시나리오 — 이 한 줄이 끝까지 사이트 안에서 
 | T2 | 화면 | React 19 + Vite + react-router(JavaScript) 한 앱 — 고객 화면과 관리자 화면(`/admin`) | 같은 곳 |
 | T3 | DB | PostgreSQL 18(도커). 표는 `db/`의 번호 붙은 SQL 스크립트로 만든다 | 같은 곳, [erd.md](erd.md) |
 | T4 | 파일 저장 | 서버 디스크의 폴더 하나(`.env`의 `FILE_STORAGE_DIR`). 저장·읽기·지우기를 인터페이스(`common/storage/FileStorage`) 하나로 감싸, 나중에 오브젝트 스토리지 + CDN으로 바꿀 수 있게 둔다 [미확정: 바꿀지]. 테스트 서버(T5)도 서버 디스크(도커 볼륨)에 둔다. 그림 주소 `/files/{저장 이름}`, JPEG·PNG·WebP, 한 장 10MB [가정] | [api/README.md](api/README.md) 3.7, [architecture.md](architecture.md) 7장 |
-| T5 | 호스팅 | 테스트 서버는 AWS EC2 한 대에 도커로 띄웠다. 요구는 국내 지역 서버인데 [가정: 개인정보 국외 이전 고지를 피한다] 이 서버는 국외(호주) 지역이라 가짜 데이터만 넣는다 | [requirements.md](requirements.md) 6장, [architecture.md](architecture.md) 6장 |
+| T5 | 호스팅 | 국내 지역 서버 [가정: 개인정보 국외 이전 고지를 피한다]. 지금 있는 것은 AWS EC2 한 대에 도커로 띄운 테스트 서버다. 국외(호주) 지역에 있고 가짜 데이터만 넣는다 | [requirements.md](requirements.md) 6장, [architecture.md](architecture.md) 6장 |
 | T6 | 관리자 로그인 | Spring Security 세션 + CSRF 토큰 쿠키. 비회원 예약 조회는 로그인이 아니라 조회 확인 토큰(`X-Reservation-Token`)이다 — 화면이 토큰을 어디에 둘지 [미확정] | [AGENTS.md](../AGENTS.md) 「로그인·보안」, [api/reservation.md](api/reservation.md) 1.2 |
 | T7 | 리치텍스트 편집기 | [미확정] 이미지 업로드·표·붙여넣기 품질. 저장 때 허용 태그만 남긴다 | [api/product.md](api/product.md) |
 | T8 | 개인정보 암호화 | 여권을 받지 않아 필수 대상은 없다. 그 밖의 칸은 서버가 가려서 보낸다 | [requirements.md](requirements.md) 6장 |
