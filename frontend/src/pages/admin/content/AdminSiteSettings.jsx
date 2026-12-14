@@ -5,7 +5,7 @@ import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { SNS_LABEL } from '../../../utils/labels.js'
-import { siteSettingsRequest } from './siteSettingsForm.js'
+import { siteSettingsErrors, siteSettingsRequest } from './siteSettingsForm.js'
 import styles from './AdminSiteSettings.module.css'
 
 /** 설정을 읽은 뒤에만 편집 폼을 연다. */
@@ -31,27 +31,21 @@ export function AdminSiteSettings() {
 function SettingsForm({ initial }) {
   const [form, setForm] = useState(initial)
   const [errors, setErrors] = useState({})
-  const [message, setMessage] = useState('')
+  const [notice, setNotice] = useState(null)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
 
-  /** 값이 바뀌면 이전 저장 결과를 지운다. */
-  function change(key, value) {
+  /** 목록의 순서가 바뀌면 서버가 돌려준 오류도 같은 행을 따라 옮긴다. */
+  function change(key, value, edited = key) {
     const next = { ...form, [key]: value }
     setForm(next)
-    setSaved(false)
-    setMessage('')
-    if (Object.keys(errors).length) {
-      const remaining = siteSettingsRequest(next).errors
-      setErrors(Object.fromEntries(Object.entries(errors).filter(([field]) =>
-        !(field === key || field.startsWith(key + '.') || field.startsWith(key + '[')) || remaining[field])))
-    }
+    setNotice(null)
+    setErrors(siteSettingsErrors(errors, form, next, edited))
   }
 
   /** 저장 버튼에서 멀리 떨어진 칸의 오류도 바로 보이게 한다. */
   function showErrors(fields, message) {
     setErrors(fields)
-    setMessage(message)
+    setNotice({ message })
     requestAnimationFrame(() => document.getElementById('site-' + Object.keys(fields)[0])?.focus())
   }
 
@@ -62,11 +56,10 @@ function SettingsForm({ initial }) {
     const { request, errors } = siteSettingsRequest(form)
     if (Object.keys(errors).length) return showErrors(errors, '표시된 칸을 확인해 주세요.')
     setSaving(true)
-    setSaved(false)
-    setMessage('')
+    setNotice(null)
     try {
       setForm(await updateAdminSiteSettings(request))
-      setSaved(true)
+      setNotice({ tone: 'info', message: '사이트 설정을 저장했습니다.' })
     } catch (error) {
       const fields = Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason]))
       showErrors(fields, error.message)
@@ -77,15 +70,14 @@ function SettingsForm({ initial }) {
 
   /** 일반 칸과 계좌의 세 칸을 같은 모양으로 그린다. */
   function input(key, label, { hint, ...props } = {}) {
-    const bank = key.startsWith('bankAccount.')
-    const field = bank ? key.split('.')[1] : key
-    const value = bank ? form.bankAccount?.[field] : form[key]
+    const [, bankField] = key.split('.')
+    const value = bankField ? form.bankAccount?.[bankField] : form[key]
     const id = 'site-' + key
     return (
       <Field id={id} label={label} required={props.required} hint={hint} error={errors[key]}>
         <TextInput id={id} value={value ?? ''} error={errors[key]} {...props}
-          onChange={({ target }) => bank
-            ? change('bankAccount', { ...form.bankAccount, [field]: target.value })
+          onChange={({ target }) => bankField
+            ? change('bankAccount', { ...form.bankAccount, [bankField]: target.value })
             : change(key, target.value)} />
       </Field>
     )
@@ -140,7 +132,7 @@ function SettingsForm({ initial }) {
           <h2>운영 설정</h2>
           {input('domesticFullPaymentLimitAmount', '국내 상품 전액 결제 기준 금액(원)', {
             inputMode: 'numeric', placeholder: '미설정',
-            hint: '예약 총액이 이 금액 이하면 전액 결제만 가능합니다. 비우면 금액 기준을 적용하지 않습니다.',
+            hint: '기준 금액은 저장할 수 있지만 아직 예약에 적용되지 않습니다. 비우면 기준 금액이 해제됩니다.',
           })}
           {input('unpaidReleaseDays', '미입금 자리 해제 기간(일)', {
             required: true, inputMode: 'numeric', hint: '현재 예약에는 저장한 값과 관계없이 2일이 적용됩니다.',
@@ -149,8 +141,7 @@ function SettingsForm({ initial }) {
         </section>
       </fieldset>
       <div className={styles.footer}>
-        {message && <Notice>{message}</Notice>}
-        {saved && <Notice tone="info">사이트 설정을 저장했습니다.</Notice>}
+        {notice && <Notice tone={notice.tone}>{notice.message}</Notice>}
         <button type="submit" disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
       </div>
     </form>
@@ -164,15 +155,13 @@ function Links({ name, rows, errors, change }) {
   const empty = sns ? { type: 'INSTAGRAM', url: '' } : { name: '', url: '' }
 
   /** 다른 행을 유지하고 선택한 행만 교체한다. */
-  function edit(index, patch) {
-    change(name, rows.map((row, i) => i === index ? { ...row, ...patch } : row))
+  function edit(index, key, value) {
+    change(name, rows.with(index, { ...rows[index], [key]: value }), `${name}[${index}].${key}`)
   }
 
   /** 옆 행과 순서를 바꾼다. */
   function move(from, to) {
-    const next = [...rows]
-    next.splice(to, 0, ...next.splice(from, 1))
-    change(name, next)
+    change(name, rows.with(from, rows[to]).with(to, rows[from]))
   }
 
   return (
@@ -191,15 +180,15 @@ function Links({ name, rows, errors, change }) {
           <div className={styles.row} key={i}>
             <Field id={'site-' + label} label={sns ? '종류' : '이름'} error={errors[label]}>
               {sns ? (
-                <select id={'site-' + label} value={row.type} onChange={(e) => edit(i, { type: e.target.value })}>
+                <select id={'site-' + label} value={row.type} onChange={(e) => edit(i, 'type', e.target.value)}>
                   {Object.entries(SNS_LABEL).map(([type, text]) => <option key={type} value={type}>{text}</option>)}
                 </select>
               ) : <TextInput id={'site-' + label} error={errors[label]} value={row.name}
-                onChange={(e) => edit(i, { name: e.target.value })} />}
+                onChange={(e) => edit(i, 'name', e.target.value)} />}
             </Field>
             <Field id={'site-' + url} label="주소" error={errors[url]}>
               <TextInput id={'site-' + url} value={row.url} error={errors[url]} placeholder="https://" inputMode="url"
-                onChange={(e) => edit(i, { url: e.target.value })} />
+                onChange={(e) => edit(i, 'url', e.target.value)} />
             </Field>
             <div className={styles.actions}>
               <button type="button" disabled={!i} aria-label={order + ' 위로'} onClick={() => move(i, i - 1)}>↑</button>

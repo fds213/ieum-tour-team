@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { adminSiteSettingsMock, siteSettingsMock, updateAdminSiteSettingsMock } from '../src/mocks/content.js'
-import { siteSettingsRequest } from '../src/pages/admin/content/siteSettingsForm.js'
+import { siteSettingsErrors, siteSettingsRequest } from '../src/pages/admin/content/siteSettingsForm.js'
+
+test('링크를 옮기거나 앞 행을 지우면 서버 오류도 이동하고 해당 행을 지우면 사라진다', () => {
+  const form = adminSiteSettingsMock()
+  const [first, second] = form.snsLinks
+  const errors = { 'snsLinks[1].url': '주소 오류', 'relatedLinks[0].name': '이름 오류' }
+  const after = (snsLinks) => siteSettingsErrors(errors, form, { ...form, snsLinks }, 'snsLinks')
+  const moved = { 'snsLinks[0].url': '주소 오류', 'relatedLinks[0].name': '이름 오류' }
+  assert.deepEqual(after([second, first]), moved)
+  assert.deepEqual(after([second]), moved)
+  assert.deepEqual(after([first]), { 'relatedLinks[0].name': '이름 오류' })
+})
 
 test('전액 결제 기준 상한은 상담 시간만 바꿔도 그대로 보내고 1원 초과는 거절한다', () => {
   const form = { ...adminSiteSettingsMock(), domesticFullPaymentLimitAmount: '9007199254740991' }

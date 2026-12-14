@@ -28,7 +28,7 @@ function integer(value, max, field, errors) {
 function checkUrl(value, field, errors) {
   const url = URL.canParse(value) ? new URL(value) : null
   if (!/^https?:\/\/[^/\s]/i.test(value) || /\s/.test(value) || !url || url.username || url.password) {
-    errors[field] = '계정 정보 없이 http:// 또는 https://로 시작하는 전체 주소를 입력해 주세요.'
+    errors[field] = '계정 정보 없이 http:// 또는 https://로 시작하는 주소를 입력해 주세요. 포트 번호는 0부터 65535까지입니다.'
   }
 }
 
@@ -45,10 +45,8 @@ export function siteSettingsRequest(form) {
 
   const bank = Object.fromEntries(BANK_FIELDS.map((key) => [key, text(form.bankAccount?.[key])]))
   request.bankAccount = Object.values(bank).some(Boolean) ? bank : null
-  if (request.bankAccount) {
-    for (const key of BANK_FIELDS) {
-      if (!bank[key]) errors[`bankAccount.${key}`] = '계좌 정보 세 칸을 모두 입력해 주세요.'
-    }
+  for (const key of BANK_FIELDS) {
+    if (request.bankAccount && !bank[key]) errors[`bankAccount.${key}`] = '계좌 정보 세 칸을 모두 입력해 주세요.'
   }
 
   for (const key of ['relatedLinks', 'snsLinks']) {
@@ -70,4 +68,21 @@ export function siteSettingsRequest(form) {
   request.domesticFullPaymentLimitAmount = limit === '' ? null
     : integer(limit, Number.MAX_SAFE_INTEGER, 'domesticFullPaymentLimitAmount', errors)
   return { request, errors }
+}
+
+/** 목록을 바꿔도 같은 항목에 오류를 표시하고, 직접 고친 칸의 오류만 다시 판단한다. */
+export function siteSettingsErrors(errors, form, next, edited) {
+  if (!Object.keys(errors).length) return errors
+  const remaining = siteSettingsRequest(next).errors
+  const updated = {}
+  for (const [field, message] of Object.entries(errors)) {
+    const [, list, index, suffix] = field.match(/^(relatedLinks|snsLinks)\[(\d+)\](.*)$/) ?? []
+    if (list === edited) {
+      const position = next[list].indexOf(form[list][index])
+      if (position >= 0) updated[`${list}[${position}]${suffix}`] = message
+    } else if (!(field === edited || field.startsWith(edited + '.')) || remaining[field]) {
+      updated[field] = message
+    }
+  }
+  return updated
 }
