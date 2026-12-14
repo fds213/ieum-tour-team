@@ -14,7 +14,7 @@ public enum ProductErrorCode implements ErrorCode {
     /** 버려졌거나 없는 상품 임시저장. */
     PRODUCT_DRAFT_NOT_FOUND(HttpStatus.NOT_FOUND, "상품 임시저장이 없습니다. 목록을 다시 불러와 주세요."),
 
-    /** 판매상태 변경이나 현재 상태에서의 상품 저장을 허용하지 않는다. */
+    /** 현재 판매상태에서 요청한 기본정보 수정을 저장할 수 없다. */
     PRODUCT_INVALID_STATUS(HttpStatus.CONFLICT, "현재 판매상태에서 요청한 수정을 저장할 수 없습니다."),
 
     /** 고치거나 지울 카테고리가 없다(다른 관리자가 먼저 지웠을 수 있다) */
