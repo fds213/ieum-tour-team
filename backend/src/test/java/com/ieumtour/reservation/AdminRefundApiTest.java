@@ -3,6 +3,7 @@ package com.ieumtour.reservation;
 import static com.ieumtour.support.AdminLogin.login;
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_CLASS;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_CLASS;
@@ -12,6 +13,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.reservation.entity.ReservationStatus;
+import com.ieumtour.reservation.service.ReservationService;
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
@@ -33,6 +37,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -61,6 +67,8 @@ class AdminRefundApiTest {
     @Autowired MockMvc mockMvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
+    @Autowired ReservationService reservationService;
+    @Autowired PlatformTransactionManager transactionManager;
 
     @Test
     @WithLoginAdmin
@@ -126,6 +134,27 @@ class AdminRefundApiTest {
         } finally {
             jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
         }
+    }
+
+    @Test
+    @DisplayName("changeForRefund를 직접 불러도 이미 취소된 예약이나 잘못된 fromStatus는 예외로 멈추고 좌석·이력이 그대로다")
+    void changeForRefundChecksTransitionItself() throws Exception {
+        // 이미 취소된 예약(7104, 출발건 1011): 같은 상태라도 허용 전이가 아니다
+        assertThatThrownBy(() -> callChangeForRefund(CANCELLED_ID, ReservationStatus.CANCELLED, ReservationStatus.CANCELLED))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("상태");
+        assertThat(reservedPax(1011)).isEqualTo(3);
+        assertThat(history(CANCELLED_ID)).isEmpty();
+        assertThat(reservationRow(CANCELLED_ID)).containsEntry("status", "CANCELLED");
+
+        // 확정 예약(7102)인데 화면이 본 상태가 예약접수였다
+        assertThatThrownBy(() -> callChangeForRefund(CONFIRMED_ID, ReservationStatus.REQUESTED, ReservationStatus.CANCELLED))
+                .isInstanceOf(BusinessException.class);
+        // 허용되지 않은 전이: 확정 → 거절
+        assertThatThrownBy(() -> callChangeForRefund(CONFIRMED_ID, ReservationStatus.CONFIRMED, ReservationStatus.REJECTED))
+                .isInstanceOf(BusinessException.class);
+        assertThat(reservedPax(1051)).isEqualTo(1);
+        assertThat(history(CONFIRMED_ID)).isEmpty();
+        assertThat(reservationRow(CONFIRMED_ID)).containsEntry("status", "CONFIRMED");
     }
 
     @Test
@@ -407,6 +436,12 @@ class AdminRefundApiTest {
     }
 
     // ── 도우미 ──
+
+    /** 출발건 → 예약 순서로 잠근 트랜잭션 안에서 changeForRefund 를 부른다(A-31이 재사용하는 방식). */
+    private void callChangeForRefund(long reservationId, ReservationStatus from, ReservationStatus target) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> reservationService.changeForRefund(
+                reservationService.lockForRefund(reservationId), from, target, "직접 호출", 9001L));
+    }
 
     private int createInParallel(MockHttpSession session, CyclicBarrier start) throws Exception {
         start.await(5, TimeUnit.SECONDS);

@@ -52,7 +52,8 @@ public class AdminRefundService {
         long cancelFee = request.cancelFee().longValueExact();
 
         Reservation reservation = reservationService.lockForRefund(reservationId);
-        ReservationStatusPolicy.requireDirectCancelOrReject(reservation.getStatus(), request.fromStatus(), request.status());
+        // 상태 확인은 changeForRefund 안에서 가장 먼저 한다. 뒤의 받은 돈·수수료 확인이 틀리면 예외로 이 변경도 함께 되돌아간다.
+        reservationService.changeForRefund(reservation, request.fromStatus(), request.status(), request.reason(), adminId);
 
         long paidTotal = paidTotal(reservationId);
         if (paidTotal != expectedPaidTotal) {
@@ -67,7 +68,6 @@ public class AdminRefundService {
             throw BusinessException.invalidField("cancelFee", "거절과 여행사 사정 취소는 수수료를 받을 수 없습니다.");
         }
 
-        reservationService.changeForRefund(reservation, request.status(), request.reason(), adminId);
         long refundAmount = paidTotal - cancelFee;
         Refund refund = null;
         if (refundAmount > 0) {

@@ -82,8 +82,14 @@ public class ReservationService {
         return reservation;
     }
 
-    /** 직접 거절·취소로 예약상태를 바꾸고 이력을 남기며 좌석을 한 번 푼다. 잠근 예약과 허용 전이 확인은 호출하는 쪽이 끝냈다. */
-    public void changeForRefund(Reservation reservation, ReservationStatus target, String reason, long adminId) {
+    /**
+     * 직접 거절·취소로 예약상태를 바꾸고 이력을 남기며 좌석을 한 번 푼다. 허용 전이와 화면이 본 상태(fromStatus) 확인은
+     * 이 메서드가 가장 먼저 한다 — 어긋나면 상태·이력·좌석을 바꾸기 전에 RESERVATION_INVALID_STATUS 로 멈춘다.
+     * A-31 이 쓸 때는 출발건 → 예약 순서로 잠근 예약과 요청의 fromStatus 를 그대로 넘긴다.
+     */
+    public void changeForRefund(
+            Reservation reservation, ReservationStatus fromStatus, ReservationStatus target, String reason, long adminId) {
+        ReservationStatusPolicy.requireDirectCancelOrReject(reservation.getStatus(), fromStatus, target);
         ReservationStatus previous = reservation.getStatus();
         reservation.changeStatus(target, adminId);
         repository.saveHistory(new ReservationStatusHistory(
