@@ -2,15 +2,15 @@
  * A-32 입금은 서버에 저장돼도 답이 오지 않을 수 있다. 같은 번호와 내용으로 다시 보내야 두 번 등록되지 않는다.
  * 보내기 전에 두 가지를 남긴다. 번호가 충돌하면 보낸 내용만 지우고 대조할 때까지 표식을 남긴다.
  * - 이 탭(sessionStorage): 다시 보낼 요청 전체. 입금자 이름이 있어 탭을 닫거나 관리자 세션이 바뀌면 사라진다.
- * - 이 브라우저(localStorage): 결과를 모르는 요청 번호와 충돌 여부만. 새 탭이나 다시 로그인한 화면처럼 요청 내용이 없는 곳에서도
- *   기록을 대조하기 전에는 새 등록을 열지 않으려고 남긴다.
+ * - 이 브라우저(localStorage): 대조가 필요한 요청 번호와 충돌 여부, 예약별 마지막 처리 번호만.
  */
 import { ADMIN_SESSION_PREFIX } from '../../../api/client.js'
 import { isDate } from '../../../utils/dates.js'
 
 export const PAYMENT_TYPES = ['DEPOSIT', 'BALANCE', 'FULL']
 const PREFIX = ADMIN_SESSION_PREFIX + 'payment:'
-export const UNCONFIRMED = 'ieum-unconfirmed-payment:'
+const UNCONFIRMED = 'ieum-unconfirmed-payment:'
+const LAST = 'ieum-last-payment:'
 const UUID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i
 
 /** 일반 HTTP에서도 난수 16바이트에 버전과 변형 비트를 넣어 UUID v4를 만든다. */
@@ -60,6 +60,11 @@ export function savePendingPayment(id, adminId, request) {
   return false
 }
 
+/** 마지막으로 처리한 번호. 다른 탭이 등록을 끝내고 대조 표식까지 지워도 남는다. */
+export function lastPayment(id) {
+  try { return localStorage.getItem(LAST + id) } catch { return undefined }
+}
+
 /** 대조 표식(요청 번호, 충돌하면 앞에 conflict:). 없으면 null, 저장소를 쓸 수 없으면 undefined */
 export function unconfirmedPayment(id) {
   try { return localStorage.getItem(UNCONFIRMED + id) } catch { return undefined }
@@ -105,6 +110,8 @@ export function markPaymentConflict(id, requestId) {
 export function clearPendingPayment(id, requestId) {
   discardPaymentInput(id, requestId)
   try {
-    if (localStorage.getItem(UNCONFIRMED + id) === requestId) localStorage.removeItem(UNCONFIRMED + id)
+    if (!requestId || unconfirmedPayment(id) !== requestId) return
+    localStorage.setItem(LAST + id, requestId)
+    if (lastPayment(id) === requestId) localStorage.removeItem(UNCONFIRMED + id)
   } catch { /* 브라우저 저장소를 쓸 수 없다. */ }
 }

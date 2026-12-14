@@ -13,7 +13,7 @@ import {
 } from '../../../utils/labels.js'
 import { idParam } from '../../../utils/query.js'
 import { AdminPaymentPanel } from './AdminPaymentPanel.jsx'
-import { UNCONFIRMED, unconfirmedPayment } from './pendingPayment.js'
+import { lastPayment, unconfirmedPayment } from './pendingPayment.js'
 import { StatusBadge } from './StatusBadge.jsx'
 import { Table } from './Table.jsx'
 import styles from './AdminReservationDetail.module.css'
@@ -33,7 +33,6 @@ export function AdminReservationDetail() {
 function Reservation({ id, back }) {
   const [loaded, setLoaded] = useState({})
   const [retry, setRetry] = useState(0)
-  const [revision, setRevision] = useState(0)
   const pending = loaded.retry !== retry
   const missing = loaded.error?.code === RESERVATION_NOT_FOUND || loaded.error?.status === 404
 
@@ -42,26 +41,17 @@ function Reservation({ id, back }) {
 
   useEffect(() => {
     let ignore = false
-    let changed = false
-    // 조회 도중 다른 탭에서 입금과 표식 삭제까지 끝나도 옛 응답과 옛 양식을 쓰지 않는다.
-    function onStorage(event) {
-      if (event.key !== UNCONFIRMED + id) return
-      changed = true
-      setRevision((n) => n + 1)
-    }
-    window.addEventListener('storage', onStorage)
+    // 조회 도중 다른 탭이 등록을 마치거나 응답을 잃었으면 옛 상세로 양식을 열지 않는다.
+    const marker = lastPayment(id)
     const sent = unconfirmedPayment(id)
     getAdminReservation(id)
       .then((data) => {
         if (ignore) return
-        if (changed || unconfirmedPayment(id) !== sent) reload()
-        else setLoaded({ retry, data })
+        if (lastPayment(id) !== marker || unconfirmedPayment(id) !== sent) reload()
+        else setLoaded({ retry, data, marker })
       })
       .catch((error) => { if (!ignore) setLoaded((prev) => ({ ...prev, retry, error })) })
-    return () => {
-      ignore = true
-      window.removeEventListener('storage', onStorage)
-    }
+    return () => { ignore = true }
   }, [id, retry])
 
   return (
@@ -72,14 +62,14 @@ function Reservation({ id, back }) {
           최신 내용을 불러오지 못했습니다. <button onClick={reload}>다시 불러오기</button>
         </p>
       )}
-      {loaded.data ? <Detail reservation={loaded.data} blocked={pending || !!loaded.error} reload={reload} revision={revision} />
+      {loaded.data ? <Detail reservation={loaded.data} blocked={pending || !!loaded.error} reload={reload} marker={loaded.marker} />
         : pending ? <Loading /> : <ErrorMessage error={loaded.error} onRetry={missing ? undefined : reload} />}
     </div>
   )
 }
 
 /** 예약 상태와 신청 내역, 입금 내역을 나란히 보여 준다. */
-function Detail({ reservation: r, blocked, reload, revision }) {
+function Detail({ reservation: r, blocked, reload, marker }) {
   return (
     <>
       <h1>예약 {r.reservationNo}</h1>
@@ -123,7 +113,7 @@ function Detail({ reservation: r, blocked, reload, revision }) {
             </section>
           )}
         </div>
-        <AdminPaymentPanel reservation={r} blocked={blocked} reload={reload} revision={revision} />
+        <AdminPaymentPanel reservation={r} blocked={blocked} reload={reload} marker={marker} />
       </div>
     </>
   )

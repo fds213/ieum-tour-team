@@ -10,7 +10,7 @@ import { formatDateTime, formatPrice } from '../../../utils/format.js'
 import { PAYMENT_TYPE_LABEL } from '../../../utils/labels.js'
 import { useMountedRef } from '../../../utils/mounted.js'
 import {
-  clearPendingPayment, markPaymentConflict, paymentAmount, paymentRequestId, paymentTime, PAYMENT_TYPES,
+  clearPendingPayment, lastPayment, markPaymentConflict, paymentAmount, paymentRequestId, paymentTime, PAYMENT_TYPES,
   readPendingPayment, savePendingPayment, unconfirmedPayment, withPaymentLock,
 } from './pendingPayment.js'
 import { Table } from './Table.jsx'
@@ -38,11 +38,11 @@ function rejected({ status, code }, correcting) {
 }
 
 /** 입금 기록과 두 양식을 함께 관리해 등록과 정정 중 하나만 보낸다. */
-export function AdminPaymentPanel({ reservation: r, blocked, reload, revision }) {
+export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
   const { id: adminId } = useOutletContext()
   const mounted = useMountedRef()
   const sending = useRef(false)
-  const [compared, setCompared] = useState(revision)
+  const [compared, setCompared] = useState(marker)
   const opener = useRef(null)
   const focusAfter = useRef(null)
   const [busy, setBusy] = useState(false)
@@ -58,8 +58,7 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, revision })
   const editable = ['REQUESTED', 'CONFIRMED'].includes(r.status) && !['REFUND_PENDING', 'REFUNDED'].includes(r.paymentStatus)
   const disabled = busy || blocked
   const extra = r.payments.filter((p) => !p.voidedAt && p.paymentType === 'EXTRA').reduce((sum, p) => sum + p.amount, 0)
-  const columns = ['유형', '금액', '입금자', '입금일시']
-  if (editable) columns.push('정정')
+  const columns = ['유형', '금액', '입금자', '입금일시', ...(editable ? ['정정'] : [])]
   if (target?.voidedAt) {
     setEditing(null)
     setNotice(<Notice tone="info">정정된 것을 확인했습니다.</Notice>)
@@ -100,18 +99,18 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, revision })
     if (!fieldErrors.length || other.length) setNotice(<Notice>{other.map((e) => e.reason).join(' ') || message}</Notice>)
   }
 
-  /** 표식을 읽기 전부터 응답을 처리할 때까지 대조와 등록이 서로 앞지르지 못하게 한다. */
-  async function run(action, correction = null) {
-    if (sending.current) return
+  /** 등록과 대조(요청 없음)는 표식을 읽기 전부터 응답 처리까지 같은 예약의 잠금을 잡는다. */
+  async function run(request, correction = null) {
+    if (sending.current || (request && request !== pending && (blocked || !editable))) return
     sending.current = true
     setBusy(true)
     setNotice(null)
     try {
-      if (correction) return await action()
-      const ran = await withPaymentLock(r.id, () => mounted.current && action())
+      if (correction) return await submit(request, correction)
+      const ran = await withPaymentLock(r.id, () => mounted.current && (request ? submit(request) : release()))
       if (!ran && mounted.current) {
-        if (!pending && !hold) askToCompare(UNKNOWN)
         setNotice(<Notice>이 예약의 입금을 처리 중입니다. 처리가 끝난 뒤 기록을 확인해 주세요.</Notice>)
+        if (!pending && !hold) return askToCompare(UNKNOWN)
         reload()
       }
     } catch (error) {
@@ -123,23 +122,17 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, revision })
     }
   }
 
-  /** 같은 탭의 중복 누르기는 잠금을 기다리기 전에 막는다. */
-  function send(request, correction = null) {
-    if (request !== pending && (blocked || !editable)) return
-    return run(() => submit(request, correction), correction)
-  }
-
   /** 보관값은 화면을 떠났어도 정리하되, 새 등록은 최신 상세를 읽은 뒤에만 허용한다. */
   async function submit(request, correction) {
     const retry = request === pending
-    // 새 등록인데 다른 탭이 보낸 등록의 결과를 모르거나, 다시 보내려는데 다른 탭에서 이미 대조했으면 두 건이 될 수 있다.
+    // 잠금 안에서 공유 저장소의 마지막 처리 번호와 양식을 열 때 본 번호를 직접 견준다.
     const left = unconfirmedPayment(r.id)
-    if (!correction && left === undefined) return setNotice(<Notice>{STORAGE}</Notice>)
-    if (!correction && (retry ? left !== request.requestId : left !== null || compared !== revision)) {
+    const last = lastPayment(r.id)
+    if (!correction && (left === undefined || last === undefined)) return setNotice(<Notice>{STORAGE}</Notice>)
+    if (!correction && (retry ? left !== request.requestId : left !== null || compared !== last)) {
       if (retry) clearPendingPayment(r.id, request.requestId)
       setPending(null)
-      askToCompare(left ? UNKNOWN : '다른 탭에서 입금 처리가 끝났습니다.')
-      return reload()
+      return askToCompare(left ? UNKNOWN : '다른 탭에서 입금 처리가 끝났습니다.')
     }
     if (!correction && !savePendingPayment(r.id, adminId, request)) return setNotice(<Notice>{STORAGE}</Notice>)
     let result
@@ -160,6 +153,7 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, revision })
       else clearPendingPayment(r.id, request.requestId)
     }
     if (!mounted.current) return
+    if (!correction && known) setCompared(lastPayment(r.id))
     if (!correction) setPending(known ? null : request)
     setSettled(result?.id ?? null)
     if (!known) {
@@ -167,7 +161,7 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, revision })
     } else if (failure?.code === 'INVALID_INPUT') {
       return invalidInput(failure, correction, retry)
     } else if (failure?.code === PAYMENT_REQUEST_CONFLICT) {
-      askToCompare(CONFLICT)
+      return askToCompare(CONFLICT)
     } else if (failure) {
       if (correction) setEditing(null)
       setNotice(<Notice>{failure.message}</Notice>)
@@ -188,12 +182,14 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, revision })
     setHold(comparison(unconfirmedPayment(r.id), text))
     setDraft({})
     setErrors({})
+    reload()
   }
 
   /** 대조한 요청의 표시만 지운다. 안내가 떠 있는 동안 결과가 나왔을 수 있어, 기록을 다시 읽어야 양식이 풀린다. */
   function release() {
-    setCompared(revision)
+    if (marker !== lastPayment(r.id)) return askToCompare('다른 탭에서 처리한 입금이 있습니다. 새 기록을 확인해 주세요.')
     clearPendingPayment(r.id, hold.requestId)
+    setCompared(lastPayment(r.id))
     const left = unconfirmedPayment(r.id)
     if (left === undefined || (left && left === hold.requestId)) {
       setNotice(<Notice>대조 결과를 저장할 수 없습니다. 브라우저의 사이트 데이터 설정을 확인해 주세요.</Notice>)
@@ -237,7 +233,7 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, revision })
       {notice}
       {editable && target && (
         <VoidForm key={target.id} payment={target} busy={busy} disabled={disabled} error={reasonError}
-          onSubmit={(reason) => send({ reason }, target)} onError={setReasonError}
+          onSubmit={(reason) => run({ reason }, target)} onError={setReasonError}
           onClose={() => { setEditing(null); opener.current?.focus() }} />
       )}
       <dl className="num">
@@ -251,18 +247,18 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, revision })
           <strong>등록 결과를 확인하지 못했습니다.</strong>
           <p>{paymentText(pending)}</p>
           <p>입금 기록에 이미 있는지 확인해 주세요. 같은 요청은 다시 보내도 한 번만 등록됩니다.</p>
-          <button className={buttons.primary} disabled={busy} onClick={() => send(pending)}>
+          <button className={buttons.primary} disabled={busy} onClick={() => run(pending)}>
             {busy ? '다시 보내는 중…' : '같은 요청 다시 보내기'}
           </button>
         </Notice>
       ) : hold ? (
         <Notice>
           <p>{hold.text} 실제 입금 내역과 기록을 먼저 대조해 주세요.</p>
-          <button className={buttons.secondary} disabled={disabled} onClick={() => run(release)}>대조했습니다</button>
+          <button className={buttons.secondary} disabled={disabled} onClick={() => run()}>대조했습니다</button>
         </Notice>
       ) : editable && (
         <RegisterForm reservation={r} draft={draft} onChange={change} errors={errors} onError={showErrors}
-          busy={busy} disabled={disabled} onSubmit={send} />
+          busy={busy} disabled={disabled} onSubmit={run} />
       )}
     </section>
   )
