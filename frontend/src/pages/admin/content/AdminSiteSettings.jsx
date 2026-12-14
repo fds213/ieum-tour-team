@@ -135,7 +135,7 @@ function SettingsForm({ initial }) {
             hint: '기준 금액은 저장할 수 있지만 아직 예약에 적용되지 않습니다. 비우면 기준 금액이 해제됩니다.',
           })}
           {input('unpaidReleaseDays', '미입금 자리 해제 기간(일)', {
-            required: true, inputMode: 'numeric', hint: '현재 예약에는 저장한 값과 관계없이 2일이 적용됩니다.',
+            required: true, inputMode: 'numeric', hint: '0일부터 30일까지 입력해 주세요. 0일은 신청 당일입니다. 현재 예약에는 저장한 값과 관계없이 2일이 적용됩니다.',
           })}
           <div className={styles.bar}>유아 좌석 점유 <strong>{form.infantOccupiesSeat ? '포함' : '미포함'} · 읽기 전용</strong></div>
         </section>

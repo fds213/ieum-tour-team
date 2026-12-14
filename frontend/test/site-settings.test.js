@@ -14,24 +14,23 @@ test('링크를 옮기거나 앞 행을 지우면 서버 오류도 이동하고 
   assert.deepEqual(after([first]), { 'relatedLinks[0].name': '이름 오류' })
 })
 
-test('전액 결제 기준 상한은 상담 시간만 바꿔도 그대로 보내고 1원 초과는 거절한다', () => {
-  const form = { ...adminSiteSettingsMock(), domesticFullPaymentLimitAmount: '9007199254740991' }
+test('해제 기간과 전액 결제 기준의 상한을 유지하고 1일 또는 1원 초과는 거절한다', () => {
+  const form = { ...adminSiteSettingsMock(), unpaidReleaseDays: '30', domesticFullPaymentLimitAmount: '9007199254740991' }
   const { request, errors } = siteSettingsRequest(form)
   assert.deepEqual(errors, {})
   assert.equal(request.domesticFullPaymentLimitAmount, Number.MAX_SAFE_INTEGER)
   const saved = updateAdminSiteSettingsMock(request)
   const next = siteSettingsRequest({ ...saved, businessHours: '평일 10:00–17:00' })
   assert.deepEqual(next.errors, {})
-  assert.equal(next.request.businessHours, '평일 10:00–17:00')
-  assert.equal(next.request.domesticFullPaymentLimitAmount, Number.MAX_SAFE_INTEGER)
-  form.domesticFullPaymentLimitAmount = '9007199254740992'
-  assert.ok(siteSettingsRequest(form).errors.domesticFullPaymentLimitAmount)
-  assert.throws(() => updateAdminSiteSettingsMock({ ...next.request, domesticFullPaymentLimitAmount: 9007199254740992 }),
-    { status: 400, code: 'INVALID_INPUT' })
+  assert.deepEqual(next.request, { ...request, version: saved.version, businessHours: '평일 10:00–17:00', unpaidReleaseDays: 30 })
+  for (const [field, value] of Object.entries({ unpaidReleaseDays: 31, domesticFullPaymentLimitAmount: 9007199254740992 })) {
+    assert.ok(siteSettingsRequest({ ...form, [field]: String(value) }).errors[field], field)
+    assert.throws(() => updateAdminSiteSettingsMock({ ...next.request, [field]: value }), { status: 400, code: 'INVALID_INPUT' })
+  }
 })
 
 test('계좌 해제 뒤 이전 버전으로 되돌릴 수 없고 운영 설정은 관리자에게만 보여 준다', () => {
-  const form = adminSiteSettingsMock()
+  const form = { ...adminSiteSettingsMock(), unpaidReleaseDays: '0' }
   const stale = siteSettingsRequest({ ...form, businessHours: '평일 오후' }).request
   form.bankAccount = { bankName: ' ', accountNo: '', accountHolder: '' }
   form.lunchHours = '12:00~13:00'
@@ -42,9 +41,8 @@ test('계좌 해제 뒤 이전 버전으로 되돌릴 수 없고 운영 설정�
   assert.deepEqual(errors, {})
   assert.equal(request.bankAccount, null)
   assert.equal(request.domesticFullPaymentLimitAmount, 0)
-  assert.equal('infantOccupiesSeat' in request, false)
-  assert.equal('cityTourUrl' in request, false)
-  assert.equal('companyIntroHtml' in request, false)
+  assert.equal(request.unpaidReleaseDays, 0)
+  for (const key of ['infantOccupiesSeat', 'cityTourUrl', 'companyIntroHtml']) assert.equal(key in request, false)
   const saved = updateAdminSiteSettingsMock(request)
   assert.deepEqual(saved, { ...request, version: form.version + 1, infantOccupiesSeat: true })
   assert.throws(() => updateAdminSiteSettingsMock(stale), { status: 409, code: 'SITE_SETTINGS_CHANGED' })

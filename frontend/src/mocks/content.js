@@ -29,6 +29,9 @@ export function adminSiteSettingsMock() {
 export function updateAdminSiteSettingsMock(settings) {
   const { version, unpaidReleaseDays, domesticFullPaymentLimitAmount, ...fields } = structuredClone(settings)
   if (!Number.isSafeInteger(version) || version < 0) throw new ApiError(400, 'INVALID_INPUT', '설정을 다시 불러와 주세요.')
+  if (!Number.isInteger(unpaidReleaseDays) || unpaidReleaseDays < 0 || unpaidReleaseDays > 30) {
+    throw new ApiError(400, 'INVALID_INPUT', '미입금 자리 해제 기간은 0일부터 30일까지 정수로 입력해 주세요.')
+  }
   if (domesticFullPaymentLimitAmount !== null &&
       (!Number.isSafeInteger(domesticFullPaymentLimitAmount) || domesticFullPaymentLimitAmount < 0)) {
     throw new ApiError(400, 'INVALID_INPUT', '기준 금액을 확인해 주세요.')

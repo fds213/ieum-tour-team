@@ -63,7 +63,7 @@ export function siteSettingsRequest(form) {
       return { name, url }
     })
   }
-  request.unpaidReleaseDays = integer(form.unpaidReleaseDays, 2147483647, 'unpaidReleaseDays', errors)
+  request.unpaidReleaseDays = integer(form.unpaidReleaseDays, 30, 'unpaidReleaseDays', errors)
   const limit = String(form.domesticFullPaymentLimitAmount ?? '').trim()
   request.domesticFullPaymentLimitAmount = limit === '' ? null
     : integer(limit, Number.MAX_SAFE_INTEGER, 'domesticFullPaymentLimitAmount', errors)
