@@ -1,3 +1,4 @@
+import { samePhotos } from '../api/productImageSnapshot.js'
 import { ApiError } from '../api/client.js'
 import { addDays, dayOfWeek, koreaIso, koreaToday } from '../utils/dates.js'
 import { noticeListMock } from './content.js'
@@ -585,6 +586,9 @@ const LEGACY_HWASEONG_ITINERARY = day(1, '화성시청 → 제부도 → 궁평�
   '<ul><li>08:30 화성시청 출발</li><li>10:00 제부도 바닷길 건너기</li><li>12:00 점심</li><li>14:00 해안 데크길 산책</li><li>17:00 궁평항 해넘이</li><li>19:30 화성시청 도착</li></ul>',
   null, ['불포함', '바지락 칼국수', '불포함'])
 const PRODUCTS = loadMockProducts()
+// A-13 미리 보기 주소는 이 문서에서만 유효하다. 새로고침하면 예시 사진으로 돌아간다.
+const originalPhotos = new Map(PRODUCTS.map((product) => [product.id, product.images]))
+let nextImageId = 1
 
 // 기존 저장값에서 이전 샘플 기본값만 옮긴다. 직접 편집한 상품·일정은 덮어쓰지 않는다.
 function migrateSavedProduct(product) {
@@ -1295,6 +1299,79 @@ export function updateAdminProductDetailMock(id, request) {
   return storeAndRespond(product)
 }
 
+/** A-13 예시 사진에도 이번 실행에서 쓸 고유 번호를 붙인다. */
+export function adminProductImagesMock(id) {
+  const product = findProductForEdit(id)
+  let order = 0
+  product.images = product.images.map((image) => ({
+    ...image, id: image.id ?? nextImageId++, displayOrder: image.imageType === 'THUMBNAIL' ? 1 : ++order,
+  }))
+  return product.images
+}
+
+/** 사진을 바꿀 수 있는 상품인지 확인한다. */
+function editablePhotos(id) {
+  if (findProductForEdit(id).status === 'ARCHIVED') {
+    throw new ApiError(409, 'PRODUCT_INVALID_STATUS', '보관 상품은 사진을 바꿀 수 없습니다.')
+  }
+  return adminProductImagesMock(id)
+}
+
+/** 바꾼 사진을 고객 목록과 상세에도 반영한다. */
+function replacePhotos(id, images) {
+  const covers = images.filter((image) => image.imageType === 'THUMBNAIL')
+  const gallery = images.filter((image) => image.imageType === 'GALLERY')
+  if (covers.length > 1 || gallery.length > 30 || covers.length + gallery.length !== images.length) {
+    throw new ApiError(400, 'INVALID_INPUT', '대표 사진은 한 장, 상세 사진은 30장까지입니다.')
+  }
+  const product = findProductForEdit(id)
+  product.images = [...covers, ...gallery]
+  product.updatedAt = koreaIso()
+  return adminProductImagesMock(id)
+}
+
+/** 한 장을 임시 주소로 미리 본다. 실제 파일 형식 검사는 서버에서 한다. */
+export function uploadAdminProductImageMock(id, file) {
+  const images = editablePhotos(id)
+  if (file.size > 10 * 1024 * 1024) throw new ApiError(413, 'FILE_TOO_LARGE', '사진은 한 장에 10MB까지입니다.')
+  if (!/\.(jpe?g|png|webp)$/i.test(file.name) || !file.size) {
+    throw new ApiError(400, 'INVALID_IMAGE', 'JPEG·PNG·WebP 사진만 올릴 수 있습니다.')
+  }
+  const imageType = images.some((i) => i.imageType === 'THUMBNAIL') ? 'GALLERY' : 'THUMBNAIL'
+  const fileUrl = URL.createObjectURL(file)
+  try {
+    return replacePhotos(id, [...images, { imageType, fileUrl, altText: null }])
+  } catch (error) {
+    URL.revokeObjectURL(fileUrl)
+    throw error
+  }
+}
+
+/** 사진이 빠지거나 겹치면 배치 저장을 거절한다. */
+export function saveAdminProductImagesMock(id, { base, images }) {
+  const photos = editablePhotos(id)
+  if (!samePhotos(photos, base)) throw new ApiError(409, 'PRODUCT_IMAGES_CHANGED', '사진이 바뀌었습니다. 다시 불러와 주세요.')
+  const current = new Map(photos.map((image) => [image.id, image]))
+  const invalid = new ApiError(400, 'INVALID_INPUT', '원본과 저장할 목록에 사진을 한 번씩 모두 넣어 주세요.')
+  if (current.size !== images.length) throw invalid
+  return replacePhotos(id, images.map(({ id, imageType, altText }) => {
+    const image = current.get(id)
+    if (!current.delete(id) || altText === undefined) throw invalid
+    const text = altText?.trim() || null
+    if (text && [...text].length > 200) throw new ApiError(400, 'INVALID_INPUT', '대체 글은 200자까지입니다.')
+    return { ...image, imageType, altText: text }
+  }))
+}
+
+/** 올린 사진을 지우면 임시 주소도 반납한다. */
+export function deleteAdminProductImageMock(id, imageId) {
+  const images = editablePhotos(id)
+  const target = images.find((image) => image.id === imageId)
+  if (!target) throw new ApiError(404, 'PRODUCT_IMAGE_NOT_FOUND', '상품 사진이 없습니다.')
+  if (target.fileUrl.startsWith('blob:')) URL.revokeObjectURL(target.fileUrl)
+  return replacePhotos(id, images.filter((image) => image !== target))
+}
+
 // 일정 칸의 글자 수 상한(명세 A-14 일정 저장) — 제목 말고는 비울 수 있다
 const ITINERARY_LIMITS = { title: 200, hotel: 200, mealBreakfast: 100, mealLunch: 100, mealDinner: 100 }
 
@@ -1328,7 +1405,10 @@ export function saveAdminItinerariesMock(id, request) {
 
 function persistMockProducts(products) {
   try {
-    sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify({ version: PRODUCT_STORE_VERSION, products }))
+    sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify({
+      version: PRODUCT_STORE_VERSION,
+      products: products.map((p) => ({ ...p, images: originalPhotos.get(p.id) ?? [] })),
+    }))
   } catch {
     // sessionStorage가 없는 실행에서는 메모리에만 보관한다.
   }
