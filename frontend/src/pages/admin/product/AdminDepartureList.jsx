@@ -13,7 +13,7 @@ import styles from './AdminProductList.module.css'
 
 /*
  * 상품·달은 화면 주소 뒤 값에 둔다(새로고침해도 그대로): /admin/departures?productId=3&month=2026-12
- * 달력 보기·일괄 등록(A-22)·상세·명단(A-23)·행사취소(A-24)는 뒤에 따로 만든다.
+ * 「일괄 등록」은 A-22. 달력 보기·상세·명단(A-23)·행사취소(A-24)는 뒤에 따로 만든다.
  */
 
 const PATH = '/admin/departures'
@@ -107,9 +107,14 @@ function AdminDepartureList() {
           <p>상품을 고르면 그 달의 출발건을 상태와 상관없이 모두 봅니다.</p>
         </div>
         {productId != null && (
-          <Link to={newLink} className={styles.primary}>
-            + 출발일 등록
-          </Link>
+          <div className={styles.buttons}>
+            <Link to={`${PATH}/bulk?productId=${productId}`} className={styles.secondary}>
+              일괄 등록
+            </Link>
+            <Link to={newLink} className={styles.primary}>
+              + 출발일 등록
+            </Link>
+          </div>
         )}
       </div>
 

@@ -14,11 +14,13 @@ import com.ieumtour.product.entity.ProductType;
 import com.ieumtour.product.entity.RegionType;
 import com.ieumtour.product.repository.CategoryRepository;
 import com.ieumtour.product.repository.ProductDraftRepository;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -28,6 +30,7 @@ public class AdminProductDraftService {
 
     private final ProductDraftRepository draftRepository;
     private final CategoryRepository categoryRepository;
+    private final EntityManager entityManager;
     private final Clock clock;
 
     /** 등록 전 임시저장만 고정된 최신 저장 순서로 읽는다. */
@@ -58,6 +61,32 @@ public class AdminProductDraftService {
     public AdminProductDraftSaveResponse create(AdminProductDraftSaveRequest request, long adminId) {
         ProductDraft draft = draftRepository.save(ProductDraft.create(toBasicInfo(request), adminId, clock.instant()));
         return toSaveResponse(draft);
+    }
+
+    /** 등록 전 임시저장을 잠근 뒤 폼 전체를 덮어쓴다. */
+    @Transactional
+    public AdminProductDraftSaveResponse update(long id, AdminProductDraftSaveRequest request, long adminId) {
+        ProductDraft draft = lockUnregistered(id);
+        draft.overwrite(toBasicInfo(request), adminId, clock.instant());
+        return toSaveResponse(draft);
+    }
+
+    /** 등록 전 임시저장만 잠가 지운다. */
+    @Transactional
+    public void delete(long id) {
+        draftRepository.delete(lockUnregistered(id));
+    }
+
+    /** 현재 트랜잭션에서 행을 잠그고, 미리 읽었던 객체라도 등록 여부를 최신 값으로 검사한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProductDraft lockUnregistered(long id) {
+        ProductDraft draft = draftRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_DRAFT_NOT_FOUND));
+        entityManager.refresh(draft);
+        if (draft.getProductId() != null) {
+            throw new BusinessException(ProductErrorCode.PRODUCT_DRAFT_REGISTERED);
+        }
+        return draft;
     }
 
     /** 선택한 카테고리를 확인하고 검사된 기본정보를 보관할 값으로 바꾼다. */

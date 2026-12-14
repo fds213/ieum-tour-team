@@ -1,0 +1,57 @@
+/* A-22 출발일 일괄 등록 — 왼쪽 공통 값, 오른쪽 미리 보기. 좁으면 위아래 */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+@media (max-width: 1200px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  border: 0;
+  padding: 0;
+}
+.weekdays legend {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+.preview h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.priceInput {
+  width: 7rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--gray-300);
+  border-radius: 0.375rem;
+  text-align: right;
+}
+.skipped td {
+  color: var(--gray-500);
+}
+.warn {
+  color: var(--accent-700);
+}
+.error {
+  color: var(--red-700);
+  white-space: normal;
+}
+.submitRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}

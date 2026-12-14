@@ -96,7 +96,7 @@ public class ProductDraft {
     }
 
     /** 기본정보를 통째로 덮어쓰고, 같은 내용으로 저장해도 수정 시각을 기록한다. */
-    private void overwrite(BasicInfo info, long adminId, Instant savedAt) {
+    public void overwrite(BasicInfo info, long adminId, Instant savedAt) {
         this.productCode = info.productCode();
         this.category = info.category();
         this.name = info.name();
@@ -117,6 +117,11 @@ public class ProductDraft {
         this.displayOrder = info.displayOrder();
         this.updatedAt = savedAt;
         this.updatedBy = adminId;
+    }
+
+    /** 행을 잠근 상품 등록 트랜잭션에서 새로 만든 상품 번호를 연결한다. */
+    public void linkProduct(long productId) {
+        this.productId = productId;
     }
 
     /** 처음 저장과 덮어쓰기에서 함께 쓰는, 비워 둘 수 있는 기본정보. */
