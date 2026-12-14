@@ -15,7 +15,7 @@ const CITY_TOUR_URL = 'https://example.com/city-tour'
 // ── 사이트 설정 (GET /api/site-settings) ───────────────────────────
 
 let savedSettings
-let operation = { unpaidReleaseDays: 2, infantOccupiesSeat: true, domesticFullPaymentLimitAmount: null }
+let operation = { version: 0, unpaidReleaseDays: 2, infantOccupiesSeat: true, domesticFullPaymentLimitAmount: null }
 
 /** 관리자 화면에는 A-49에 해당하는 값만 보낸다. */
 export function adminSiteSettingsMock() {
@@ -27,13 +27,21 @@ export function adminSiteSettingsMock() {
 
 /** 가짜 서버에서도 저장한 공개 값과 관리자 전용 값을 구분한다. */
 export function updateAdminSiteSettingsMock(settings) {
-  const { unpaidReleaseDays, domesticFullPaymentLimitAmount, ...fields } = structuredClone(settings)
+  const { version, unpaidReleaseDays, domesticFullPaymentLimitAmount, ...fields } = structuredClone(settings)
+  if (!Number.isSafeInteger(version) || version < 0) throw new ApiError(400, 'INVALID_INPUT', '설정을 다시 불러와 주세요.')
+  if (domesticFullPaymentLimitAmount !== null &&
+      (!Number.isSafeInteger(domesticFullPaymentLimitAmount) || domesticFullPaymentLimitAmount < 0)) {
+    throw new ApiError(400, 'INVALID_INPUT', '기준 금액을 확인해 주세요.')
+  }
+  if (version !== operation.version) {
+    throw new ApiError(409, 'SITE_SETTINGS_CHANGED', '설정이 바뀌어 저장하지 못했습니다. 입력값을 따로 적어 두고 새로고침한 뒤 다시 확인해 주세요.')
+  }
   const current = siteSettingsMock()
   for (const key of Object.keys(current)) {
     if (key !== 'cityTourUrl' && key !== 'companyIntroHtml') current[key] = fields[key]
   }
   savedSettings = current
-  operation = { ...operation, unpaidReleaseDays, domesticFullPaymentLimitAmount }
+  operation = { ...operation, version: version + 1, unpaidReleaseDays, domesticFullPaymentLimitAmount }
   return adminSiteSettingsMock()
 }
 

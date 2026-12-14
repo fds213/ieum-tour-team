@@ -11,13 +11,17 @@ test('전액 결제 기준 상한은 상담 시간만 바꿔도 그대로 보내
   const saved = updateAdminSiteSettingsMock(request)
   const next = siteSettingsRequest({ ...saved, businessHours: '평일 10:00–17:00' })
   assert.deepEqual(next.errors, {})
+  assert.equal(next.request.businessHours, '평일 10:00–17:00')
   assert.equal(next.request.domesticFullPaymentLimitAmount, Number.MAX_SAFE_INTEGER)
   form.domesticFullPaymentLimitAmount = '9007199254740992'
   assert.ok(siteSettingsRequest(form).errors.domesticFullPaymentLimitAmount)
+  assert.throws(() => updateAdminSiteSettingsMock({ ...next.request, domesticFullPaymentLimitAmount: 9007199254740992 }),
+    { status: 400, code: 'INVALID_INPUT' })
 })
 
-test('계좌를 해제하고 운영 설정은 관리자에게만 보여 준다', () => {
+test('계좌 해제 뒤 이전 버전으로 되돌릴 수 없고 운영 설정은 관리자에게만 보여 준다', () => {
   const form = adminSiteSettingsMock()
+  const stale = siteSettingsRequest({ ...form, businessHours: '평일 오후' }).request
   form.bankAccount = { bankName: ' ', accountNo: '', accountHolder: '' }
   form.lunchHours = '12:00~13:00'
   form.domesticFullPaymentLimitAmount = '0'
@@ -31,9 +35,11 @@ test('계좌를 해제하고 운영 설정은 관리자에게만 보여 준다',
   assert.equal('cityTourUrl' in request, false)
   assert.equal('companyIntroHtml' in request, false)
   const saved = updateAdminSiteSettingsMock(request)
-  assert.deepEqual(saved, { ...request, infantOccupiesSeat: true })
+  assert.deepEqual(saved, { ...request, version: form.version + 1, infantOccupiesSeat: true })
+  assert.throws(() => updateAdminSiteSettingsMock(stale), { status: 409, code: 'SITE_SETTINGS_CHANGED' })
+  assert.deepEqual(adminSiteSettingsMock(), saved)
   const data = siteSettingsMock()
-  for (const key of ['unpaidReleaseDays', 'domesticFullPaymentLimitAmount', 'infantOccupiesSeat']) {
+  for (const key of ['version', 'unpaidReleaseDays', 'domesticFullPaymentLimitAmount', 'infantOccupiesSeat']) {
     assert.equal(key in data, false)
   }
   assert.equal(data.lunchHours, form.lunchHours)

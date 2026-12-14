@@ -30,7 +30,6 @@ export function AdminSiteSettings() {
 /** 저장에 실패해도 입력 중인 값을 보존하고 처음 잘못된 칸으로 이동한다. */
 function SettingsForm({ initial }) {
   const [form, setForm] = useState(initial)
-  const [original, setOriginal] = useState(initial)
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
@@ -56,7 +55,7 @@ function SettingsForm({ initial }) {
     requestAnimationFrame(() => document.getElementById('site-' + Object.keys(fields)[0])?.focus())
   }
 
-  /** 편집한 값 전체를 한 번에 저장한다. */
+  /** 편집을 시작할 때의 버전으로 저장하고, 성공하면 다음 편집에 새 버전을 쓴다. */
   async function save(event) {
     event.preventDefault()
     if (saving) return
@@ -66,15 +65,7 @@ function SettingsForm({ initial }) {
     setSaved(false)
     setMessage('')
     try {
-      // 오래 열어 둔 폼으로 다른 관리자가 고친 계좌 등을 덮지 않도록 먼저 확인한다.
-      const current = await getAdminSiteSettings()
-      if (JSON.stringify(current) !== JSON.stringify(original)) {
-        setMessage('저장된 설정이 달라졌습니다. 입력값을 따로 적어 두고 새로고침한 뒤 확인해 주세요.')
-        return
-      }
-      const updated = await updateAdminSiteSettings(request)
-      setOriginal(updated)
-      setForm(updated)
+      setForm(await updateAdminSiteSettings(request))
       setSaved(true)
     } catch (error) {
       const fields = Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason]))

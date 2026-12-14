@@ -36,6 +36,7 @@ function checkUrl(value, field, errors) {
 export function siteSettingsRequest(form) {
   const errors = {}
   const request = Object.fromEntries(TEXT_FIELDS.map((key) => [key, text(form[key])]))
+  request.version = form.version
   if (!request.companyName) errors.companyName = '상호를 입력해 주세요.'
   if (request.lunchHours && !LUNCH.test(request.lunchHours)) errors.lunchHours = '12:00~13:00 형식으로 입력해 주세요.'
   for (const key of ['logoUrl', 'kakaoChannelUrl']) {
