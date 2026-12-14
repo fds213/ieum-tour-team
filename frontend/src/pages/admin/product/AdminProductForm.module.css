@@ -213,7 +213,7 @@
   font-weight: 700;
   pointer-events: none;
   transform: translateX(-50%);
-  animation: toast-out 0.3s ease 4s forwards;
+  animation: toast-out 0.3s ease 3.7s forwards; /* saveToast.js 의 TOAST_MS(4초)에 맞춘다 */
 }
 
 @keyframes toast-out {

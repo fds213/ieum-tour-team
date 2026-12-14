@@ -1,11 +1,13 @@
 // A-11 관리자 상품 등록·수정 — 기본정보(A-12 상세내용은 같은 화면의 탭)
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useReducer, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { createAdminProduct, getAdminCategories, getAdminProductForEdit, updateAdminProduct } from '../../../api/product.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { DEPOSIT_TYPE_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, REGION_TYPE_LABEL } from '../../../utils/labels.js'
+import { SaveToast } from './SaveToast.jsx'
+import { toastReducer } from './saveToast.js'
 import styles from './AdminProductForm.module.css'
 import listStyles from './AdminProductList.module.css'
 
@@ -75,6 +77,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   const [fieldErrors, setFieldErrors] = useState({})
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
+  const [toast, dispatchToast] = useReducer(toastReducer, '')
   const [tab, setTab] = useState('basic')
   // 한 번이라도 연 탭 — 기본정보 말고는 처음 열 때 그린다
   const [opened, setOpened] = useState({ basic: true })
@@ -93,7 +96,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     const errors = checkForm(request)
     setFieldErrors(errors)
     setMessage('')
-    setSaved((previous) => previous ? { ...previous, confirmed: false } : previous)
+    dispatchToast({ type: 'close' })
     if (Object.keys(errors).length) return
 
     setSaving(true)
@@ -101,7 +104,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
       const response = productId == null
         ? await createAdminProduct(request)
         : await updateAdminProduct(productId, request)
-      setSaved({ ...response, confirmed: true })
+      setSaved(response)
+      dispatchToast({ type: 'show', message: '상품을 저장했습니다.' })
       setDisplayOrder(request.displayOrder ?? 0)
       onSaved?.(response)
     } catch (error) {
@@ -152,6 +156,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
 
   /** 탭을 바꾼다. 한 번 연 탭은 계속 그려 두어, 탭을 오가도 저장하지 않은 글이 남는다. */
   function openTab(key) {
+    dispatchToast({ type: 'close' })
     setTab(key)
     setOpened((current) => (current[key] ? current : { ...current, [key]: true }))
   }
@@ -176,7 +181,10 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   const integer = (min, max = INTEGER_MAX) => ({ type: 'number', min, max, step: 1, required: true })
 
   return (
-    <section className={styles.editor} aria-labelledby="product-editor-title">
+    // 입력하거나 누르면 저장 알림을 닫는다(저장 성공 때만 다시 켜진다)
+    <section className={styles.editor} aria-labelledby="product-editor-title"
+      onInput={() => dispatchToast({ type: 'close' })} onClick={() => dispatchToast({ type: 'close' })}>
+      <SaveToast message={toast} dispatch={dispatchToast} />
       <header className={listStyles.header}>
         <div>
           <button type="button" className={styles.backLink} onClick={onBack} disabled={saving}>← 상품 목록</button>
@@ -207,7 +215,6 @@ function ProductFields({ product, categories, onBack, onSaved }) {
 
       <div id="product-panel-basic" role="tabpanel" aria-labelledby="product-tab-basic" className={styles.panel}
         hidden={tab !== 'basic'}>
-        {saved?.confirmed && <div role="status" className={styles.toast}>상품을 저장했습니다.</div>}
         {message && <Notice>{message}</Notice>}
 
         <form className={`${styles.form} ${styles.basicForm}`} onSubmit={handleSave}>
@@ -298,7 +305,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           hidden={tab !== 'detail'}>
           {opened.detail && (
             <Suspense fallback={<Loading />}>
-              <AdminProductDetailForm productId={productId} product={product} onBack={onBack} />
+              <AdminProductDetailForm productId={productId} product={product} onBack={onBack}
+                onSaved={() => dispatchToast({ type: 'show', message: '상세내용을 저장했습니다.' })} />
             </Suspense>
           )}
         </div>
@@ -308,7 +316,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           className={styles.panel} hidden={tab !== 'itineraries'}>
           {opened.itineraries && (
             <Suspense fallback={<Loading />}>
-              <AdminProductItineraryForm productId={productId} onBack={onBack} />
+              <AdminProductItineraryForm productId={productId} onBack={onBack}
+                onSaved={() => dispatchToast({ type: 'show', message: '일정을 저장했습니다.' })} />
             </Suspense>
           )}
         </div>
