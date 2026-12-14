@@ -2,6 +2,7 @@ package com.ieumtour.product.repository;
 
 import com.ieumtour.product.dto.BookableSummary;
 import com.ieumtour.product.entity.Departure;
+import com.ieumtour.product.entity.DeparturePrice;
 import com.ieumtour.product.entity.DepartureStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -96,6 +97,17 @@ public interface DepartureRepository extends JpaRepository<Departure, Long> {
         return findBookableSummaryMap(
                 productIds, today, NO_END, List.of(DepartureStatus.OPEN, DepartureStatus.GUARANTEED), today, now);
     }
+
+    /** 메인에서 상품마다 첫 출발을 고르도록 예약 가능한 출발건과 성인가를 이른 순으로 읽는다. */
+    @Query("""
+            select price from DeparturePrice price join fetch price.departure d join d.product p
+            where p.status = ON_SALE and p.visible = true and price.ageType = ADULT
+              and d.departureDate <= :lastDay
+              and""" + BOOKABLE + """
+            order by d.departureDate, d.startTime nulls first, d.id
+            """)
+    List<DeparturePrice> findUpcomingPrices(
+            @Param("today") LocalDate today, @Param("lastDay") LocalDate lastDay, @Param("now") Instant now);
 
     /** 한 상품의 출발일 범위 안 보이는 출발건. 출발일 → 시작 시각(없는 것 먼저) → 번호 순. */
     @Query("""

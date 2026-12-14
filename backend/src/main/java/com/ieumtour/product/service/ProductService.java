@@ -3,9 +3,14 @@ package com.ieumtour.product.service;
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.util.KoreaTime;
+import com.ieumtour.content.service.NoticeService;
 import com.ieumtour.product.dto.BookableSummary;
 import com.ieumtour.product.dto.CategoryResponse;
 import com.ieumtour.product.dto.DeparturePriceResponse;
+import com.ieumtour.product.dto.MainResponse;
+import com.ieumtour.product.dto.MainResponse.MainCollection;
+import com.ieumtour.product.dto.MainResponse.MainNotice;
+import com.ieumtour.product.dto.MainResponse.UpcomingDeparture;
 import com.ieumtour.product.dto.ProductCollectionResponse;
 import com.ieumtour.product.dto.ProductDeparture;
 import com.ieumtour.product.dto.ProductDetail;
@@ -18,6 +23,8 @@ import com.ieumtour.product.entity.Departure;
 import com.ieumtour.product.entity.DeparturePrice;
 import com.ieumtour.product.entity.DepartureStatus;
 import com.ieumtour.product.entity.Product;
+import com.ieumtour.product.entity.ProductCollection;
+import com.ieumtour.product.entity.ProductCollectionItem;
 import com.ieumtour.product.entity.ProductImage;
 import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.repository.CategoryRepository;
@@ -36,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +51,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -70,7 +79,83 @@ public class ProductService {
     private final ProductItineraryRepository productItineraryRepository;
     private final DepartureRepository departureRepository;
     private final DeparturePriceRepository departurePriceRepository;
+    private final NoticeService noticeService;
     private final Clock clock;
+
+    /** 메인(C-01). 묶음과 출발건에서 고른 상품만 모아 한 번씩 읽는다. */
+    public MainResponse getMain() {
+        Instant now = clock.instant();
+        LocalDate today = LocalDate.ofInstant(now, KoreaTime.ZONE);
+        Map<ProductCollection, List<Long>> groups = mainProductIds();
+        Map<Long, DeparturePrice> first = firstDepartures(today, now);
+
+        Map<Long, ProductListItem> cards = mainCards(groups, first.keySet(), today, now);
+
+        List<MainCollection> collections = new ArrayList<>();
+        groups.forEach((group, productIds) -> {
+            List<ProductListItem> products = productIds.stream().filter(cards::containsKey).map(cards::get).toList();
+            if (!products.isEmpty()) {
+                collections.add(new MainCollection(group.getId(), group.getName(), products));
+            }
+        });
+        List<UpcomingDeparture> upcoming = new ArrayList<>();
+        first.forEach((id, price) -> {
+            ProductListItem card = cards.get(id);
+            if (card != null) {
+                Departure d = price.getDeparture();
+                upcoming.add(new UpcomingDeparture(d.getId(), id, card.name(), card.thumbnailUrl(),
+                        card.nights(), card.days(), d.getDepartureDate(), d.getStartTime(),
+                        d.getStatus(), d.remainingPax(), price.getPrice()));
+            }
+        });
+        List<MainNotice> notices = noticeService.getNotices(PageRequest.of(0, 5)).stream()
+                .map(n -> new MainNotice(n.id(), n.title(), n.pinned(), n.createdAt()))
+                .toList();
+        return new MainResponse(collections, upcoming, notices);
+    }
+
+    /** 묶음 카드에는 상품 목록과 같은 요약을 붙이고, 출발건에만 쓰일 상품은 요약 조회를 생략한다. */
+    private Map<Long, ProductListItem> mainCards(
+            Map<ProductCollection, List<Long>> groups, Set<Long> upcomingIds, LocalDate today, Instant now) {
+        Set<Long> ids = new HashSet<>();
+        groups.values().forEach(ids::addAll);
+        Map<Long, BookableSummary> summaries = departureRepository.findBookableSummaryMap(ids, today, now);
+        ids.addAll(upcomingIds);
+        Map<Long, String> thumbnails = findThumbnailUrls(List.copyOf(ids));
+        Map<Long, ProductListItem> cards = new HashMap<>();
+        for (Product product : productRepository.findAllById(ids)) {
+            // 연결을 읽은 뒤 판매를 중단하거나 숨긴 상품도 보내지 않는다.
+            if (product.isVisible() && product.getStatus() == ProductStatus.ON_SALE) {
+                long id = product.getId();
+                cards.put(id, toListItem(product, summaries.get(id), thumbnails.get(id)));
+            }
+        }
+        return cards;
+    }
+
+    /** 노출 순서를 유지하며 묶음마다 공개 상품 번호를 여덟 개까지 고른다. */
+    private Map<ProductCollection, List<Long>> mainProductIds() {
+        Map<ProductCollection, List<Long>> groups = new LinkedHashMap<>();
+        for (ProductCollectionItem item : productCollectionRepository.findMainItems()) {
+            List<Long> ids = groups.computeIfAbsent(item.getCollection(), key -> new ArrayList<>());
+            if (ids.size() < 8) {
+                ids.add(item.getProduct().getId());
+            }
+        }
+        return groups;
+    }
+
+    /** 출발일과 시작 시각이 이른 순서로 상품마다 첫 출발건만 남긴다. */
+    private Map<Long, DeparturePrice> firstDepartures(LocalDate today, Instant now) {
+        Map<Long, DeparturePrice> first = new LinkedHashMap<>();
+        for (DeparturePrice price : departureRepository.findUpcomingPrices(today, today.plusDays(30), now)) {
+            first.putIfAbsent(price.getDeparture().getProduct().getId(), price);
+            if (first.size() == 8) {
+                break;
+            }
+        }
+        return first;
+    }
 
     /** 보이는 카테고리를 2단계 나무로 (C-50). */
     public List<CategoryResponse> getCategories() {

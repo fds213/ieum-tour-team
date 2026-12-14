@@ -10,11 +10,13 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /** 상품 묶음에 속한 상품과 묶음 안에서의 표시 순서(ERD 3.24). */
 @Entity
 @Table(name = "product_collection_item")
+@Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductCollectionItem {
 
