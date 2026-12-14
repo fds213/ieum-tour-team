@@ -841,7 +841,7 @@ const UPCOMING_DAYS = 30
 
 /**
  * GET /api/main — 메인 묶음(MainResponse). 규칙은 명세(docs/api/product.md 「C-01 메인」)와 같다.
- * - 대표 상품: 보이는 상품을 노출순서 → 최근 등록 순으로 8개까지
+ * - 상품 묶음: 공개 상품이 있는 묶음마다 상품 목록(C-02)의 첫 8개
  * - 곧 출발하는 여행: 상품마다 30일 안의 예약할 수 있는 가장 이른 출발건 하나, 출발일·시작 시각 순으로 8개까지
  * - 공지: 공지 목록(C-30)과 같은 데이터·같은 순서에서 앞 5개(mocks/content.js)
  */
@@ -849,7 +849,9 @@ export function mainMock(now = new Date()) {
   const lastDate = addDays(koreaToday(now), UPCOMING_DAYS)
   const visible = PRODUCTS.filter(isVisible).sort(byRecommendation)
 
-  const featuredProducts = visible.slice(0, 8).map((product) => toListItem(product, summarize(departuresOf(product, now))))
+  const collections = collectionsMock()
+    .map(({ id, name }) => ({ id, name, products: productListMock({ collectionId: id, size: 8 }, now).content }))
+    .filter(({ products }) => products.length > 0)
 
   const upcomingDepartures = visible
     .flatMap((product) => {
@@ -878,7 +880,7 @@ export function mainMock(now = new Date()) {
     .slice(0, 8)
 
   const notices = noticeListMock({ page: 0, size: 5 }).content
-  return { featuredProducts, upcomingDepartures, notices }
+  return { collections, upcomingDepartures, notices }
 }
 
 /** GET /api/categories — 보이는 카테고리 2단계 나무(CategoryResponse[]) */

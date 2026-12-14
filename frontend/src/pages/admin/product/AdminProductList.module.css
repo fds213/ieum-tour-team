@@ -125,6 +125,9 @@
   color: var(--gray-700);
   font-weight: 600;
 }
+.clickable {
+  cursor: pointer;
+}
 .table tbody tr:hover {
   background: var(--brand-50);
 }
@@ -139,9 +142,21 @@
   display: block;
   font-weight: 600;
 }
+a.productName {
+  display: inline;
+  color: var(--brand-700);
+}
+a.productName:hover,
+a.productName:focus-visible {
+  text-decoration: underline;
+}
 .sub {
   color: var(--gray-500);
   font-size: 0.8125rem;
+}
+.productName + .sub {
+  display: block;
+  margin-top: 0.2rem;
 }
 .empty {
   padding: 3rem 0.75rem !important;
