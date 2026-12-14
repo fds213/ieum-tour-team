@@ -2,7 +2,9 @@ package com.ieumtour.product.repository;
 
 import com.ieumtour.product.dto.AdminDepartureRosterTraveler;
 import com.ieumtour.product.dto.DepartureReservationTotals;
+import com.ieumtour.product.dto.ReservationPaidTotals;
 import com.ieumtour.product.entity.Departure;
+import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatus;
 import java.util.Collection;
@@ -16,6 +18,7 @@ import org.springframework.data.repository.query.Param;
 /**
  * 출발건 상세(A-23)가 예약 쪽 표(예약·여행자)를 읽는 조회. 읽기만 하고 바꾸지 않는다(AGENTS.md 「수정 범위」).
  * 활성 예약은 {@code inactive}(취소완료·예약불가)에 들지 않는 예약이다.
+ * 입금은 정정하지 않은 행(voidedAt 없음)만 더하고, 여행자와 조인하지 않는다(여행자 수만큼 두 번 더해지지 않게).
  */
 public interface DepartureRosterRepository extends Repository<Departure, Long> {
 
@@ -38,6 +41,30 @@ public interface DepartureRosterRepository extends Repository<Departure, Long> {
             """)
     DepartureReservationTotals sumActive(
             @Param("departureId") long departureId, @Param("inactive") Collection<ReservationStatus> inactive);
+
+    /** 예약마다 정정하지 않은 입금의 합과 그중 추가요금({@code extra}). 입금이 없는 예약은 결과에 없다. */
+    @Query("""
+            select new com.ieumtour.product.dto.ReservationPaidTotals(
+                       p.reservationId, sum(p.amount), sum(case when p.type = :extra then p.amount else 0 end))
+            from Payment p
+            where p.reservationId in :reservationIds and p.voidedAt is null
+            group by p.reservationId
+            """)
+    List<ReservationPaidTotals> sumPaidByReservation(
+            @Param("reservationIds") Collection<Long> reservationIds, @Param("extra") Payment.Type extra);
+
+    /** 출발건의 활성 예약 전체에 들어온 정정하지 않은 입금의 합과 그중 추가요금. 입금이 없으면 0. */
+    @Query("""
+            select new com.ieumtour.product.dto.ReservationPaidTotals(
+                       0, coalesce(sum(p.amount), 0), coalesce(sum(case when p.type = :extra then p.amount else 0 end), 0))
+            from Payment p, Reservation r
+            where r.id = p.reservationId and r.departure.id = :departureId
+              and r.status not in :inactive and p.voidedAt is null
+            """)
+    ReservationPaidTotals sumPaidActive(
+            @Param("departureId") long departureId,
+            @Param("inactive") Collection<ReservationStatus> inactive,
+            @Param("extra") Payment.Type extra);
 
     /** 이 출발건의 예약 전체(취소·거절 포함)를 쪽으로. 신청 시각 → 번호 순으로 정해 두고 pageable의 정렬은 쓰지 않는다. */
     @Query(value = "select r from Reservation r where r.departure.id = :departureId order by r.requestedAt, r.id",

@@ -58,6 +58,23 @@ class AdminDepartureRosterApiTest {
     }
 
     @Test
+    @DisplayName("받은 돈은 정정한 입금을 빼고 추가요금을 포함한다 — 여행자 둘·입금 둘인 예약도 한 번씩, 취소 예약·다른 출발건 입금은 합계에 없다")
+    void paidSummary() throws Exception {
+        mockMvc.perform(get("/api/admin/departures/1019/roster"))
+                .andExpect(jsonPath("$.data.summary.paidAmount").value(205_000))
+                .andExpect(jsonPath("$.data.summary.extraPaidAmount").value(5_000));
+    }
+
+    @Test
+    @DisplayName("예약 줄마다 받은 돈·추가요금 — 정정분은 빠지고, 취소 예약의 지난 입금은 그 줄에 남고, 입금이 없으면 0")
+    void paidPerReservation() throws Exception {
+        // 순서 8001, 8005, 8002, 8003, 8004
+        mockMvc.perform(get("/api/admin/departures/1019/reservations"))
+                .andExpect(jsonPath("$.data.content[*].paidAmount", contains(200_000, 0, 200_000, 5_000, 0)))
+                .andExpect(jsonPath("$.data.content[*].extraPaidAmount", contains(0, 0, 0, 5_000, 0)));
+    }
+
+    @Test
     @DisplayName("예약이 없는 출발건은 빈 명단과 0 합계, 없는 출발건은 두 주소 모두 404 DEPARTURE_NOT_FOUND")
     void emptyAndNotFound() throws Exception {
         mockMvc.perform(get("/api/admin/departures/1013/roster"))

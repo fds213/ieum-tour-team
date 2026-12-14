@@ -27,3 +27,13 @@ insert into reservation_traveler (id, reservation_id, age_type, name, birth_date
     (8106, 8004, 'ADULT', '최거절', '1991-09-09', 'FEMALE', '01033334444', 'roster@example.test', 300000),
     (8107, 8005, 'ADULT', '정요청', '1995-12-12', 'MALE', '01055556666', 'roster@example.test', 100000),
     (8108, 8006, 'ADULT', '다른출발', '1992-02-02', 'MALE', '01077778888', 'roster@example.test', 489000);
+
+-- 입금. 8001: 유효한 입금 둘(150,000 + 50,000)과 정정한 100,000 — 여행자 둘과 조인하면 두 번 더해진다.
+-- 8002(취소완료): 지난 입금 200,000은 그 줄에만. 8003: 추가요금 5,000. 8005: 입금 없음. 8006: 다른 출발건.
+insert into payment (reservation_id, payment_type, method, amount, depositor_name, paid_at, voided_at, void_reason) values
+    (8001, 'DEPOSIT', 'BANK_TRANSFER', 150000, '김이음', '2026-11-24 12:00:00+09', null, null),
+    (8001, 'BALANCE', 'BANK_TRANSFER', 50000, '김이음', '2026-11-25 12:00:00+09', null, null),
+    (8001, 'BALANCE', 'BANK_TRANSFER', 100000, '김이음', '2026-11-25 13:00:00+09', '2026-11-25 14:00:00+09', '잘못 입력'),
+    (8002, 'DEPOSIT', 'BANK_TRANSFER', 200000, '박여행', '2026-11-25 12:00:00+09', null, null),
+    (8003, 'EXTRA', 'BANK_TRANSFER', 5000, '이바다', '2026-11-26 15:00:00+09', null, null),
+    (8006, 'FULL', 'BANK_TRANSFER', 489000, '다른출발', '2026-11-28 09:00:00+09', null, null);

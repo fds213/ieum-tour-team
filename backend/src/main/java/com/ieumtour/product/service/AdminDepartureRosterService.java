@@ -6,12 +6,18 @@ import com.ieumtour.product.dto.AdminDepartureReservationItem;
 import com.ieumtour.product.dto.AdminDepartureRoster;
 import com.ieumtour.product.dto.AdminDepartureRosterTraveler;
 import com.ieumtour.product.dto.DepartureReservationTotals;
+import com.ieumtour.product.dto.ReservationPaidTotals;
 import com.ieumtour.product.repository.DepartureRepository;
 import com.ieumtour.product.repository.DepartureRosterRepository;
+import com.ieumtour.reservation.entity.Payment;
+import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatus;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -38,21 +44,30 @@ public class AdminDepartureRosterService {
         requireDeparture(departureId);
         List<AdminDepartureRosterTraveler> travelers = rosterRepository.findTravelers(departureId, INACTIVE);
         DepartureReservationTotals totals = rosterRepository.sumActive(departureId, INACTIVE);
-        // shortcut: 입금 합계는 payment 엔티티(#316)가 main에 들어오면 더한다. 그 전까지 0, #316 병합 뒤 이 PR에서 채운다
-        AdminDepartureRoster.Summary summary = new AdminDepartureRoster.Summary(
-                totals.reservationCount(), travelers.size(), totals.totalAmount(), 0, 0);
+        ReservationPaidTotals paid = rosterRepository.sumPaidActive(departureId, INACTIVE, Payment.Type.EXTRA);
+        AdminDepartureRoster.Summary summary = new AdminDepartureRoster.Summary(totals.reservationCount(),
+                travelers.size(), totals.totalAmount(), paid.paidAmount(), paid.extraPaidAmount());
         return new AdminDepartureRoster(departureId, travelers, summary);
     }
 
     /** 이 출발건의 예약(취소·거절 포함)을 신청 시각 → 번호 순으로 한 쪽. */
     public Page<AdminDepartureReservationItem> getReservations(long departureId, int page, int size) {
         requireDeparture(departureId);
-        // shortcut: 예약별 입금 합계도 #316 병합 뒤 채운다(getRoster와 같음)
-        return rosterRepository.findReservations(departureId, PageRequest.of(page, size)).map(r ->
-                new AdminDepartureReservationItem(
-                        r.getId(), r.getReservationNo(), KoreaTime.toApi(r.getRequestedAt()), r.getBookerName(),
-                        maskPhone(r.getBookerPhone()), r.getPaxAdult(), r.getPaxChild(), r.getPaxInfant(),
-                        r.getStatus(), r.getPaymentStatus(), r.getTotalAmount(), 0, 0));
+        Page<Reservation> reservations = rosterRepository.findReservations(departureId, PageRequest.of(page, size));
+        List<Long> ids = reservations.map(Reservation::getId).getContent();
+        Map<Long, ReservationPaidTotals> paid = ids.isEmpty() ? Map.of()
+                : rosterRepository.sumPaidByReservation(ids, Payment.Type.EXTRA).stream()
+                        .collect(Collectors.toMap(ReservationPaidTotals::reservationId, Function.identity()));
+        return reservations.map(r -> toItem(r, paid.get(r.getId())));
+    }
+
+    /** 예약 한 줄. 입금이 없으면(paid가 null) 0원. */
+    private static AdminDepartureReservationItem toItem(Reservation r, ReservationPaidTotals paid) {
+        return new AdminDepartureReservationItem(
+                r.getId(), r.getReservationNo(), KoreaTime.toApi(r.getRequestedAt()), r.getBookerName(),
+                maskPhone(r.getBookerPhone()), r.getPaxAdult(), r.getPaxChild(), r.getPaxInfant(),
+                r.getStatus(), r.getPaymentStatus(), r.getTotalAmount(),
+                paid == null ? 0 : paid.paidAmount(), paid == null ? 0 : paid.extraPaidAmount());
     }
 
     /** 출발건이 없으면 404 DEPARTURE_NOT_FOUND. */
