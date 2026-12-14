@@ -1362,3 +1362,40 @@ export function saveAdminDepartureMock(id, request) {
   ADMIN_DEPARTURES.set(saved.id, saved)
   return id == null ? { id: saved.id } : null
 }
+
+// ── 관리자 출발일 일괄 등록 (A-22) ─────────────────────────────────
+
+/** 요청 키 → { fingerprint, ids }. 같은 키의 재시도는 처음 id 를, 내용이 다르면 409 */
+const BULK_REQUESTS = new Map()
+
+/** POST /api/admin/departures/bulk — 줄을 모두 검사한 뒤 한꺼번에 만든다(하나라도 틀리면 아무것도 안 만든다) */
+export function createAdminDeparturesBulkMock({ requestId, productId, openNow, departures }) {
+  // shortcut: 지문은 JSON 문자열 비교 — 서버는 정리한 요청의 SHA-256. 칸 순서가 같은 화면에서만 맞다
+  const fingerprint = JSON.stringify({ productId, openNow: Boolean(openNow), departures })
+  const done = BULK_REQUESTS.get(requestId)
+  if (done) {
+    if (done.fingerprint !== fingerprint) {
+      throw new ApiError(409, 'DEPARTURE_BULK_REQUEST_MISMATCH', '같은 요청 키로 처음과 다른 내용을 보냈습니다.')
+    }
+    return { ids: done.ids }
+  }
+  if (!departures?.length || departures.length > 366) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [{ field: 'departures', reason: '1줄부터 366줄까지 등록할 수 있습니다.' }])
+  }
+  if (!PRODUCTS.some((p) => p.id === Number(productId))) throw productNotFound()
+  const errors = departures.flatMap((d, i) => {
+    const row = []
+    if (d.returnDate < d.departureDate) row.push({ field: `departures[${i}].returnDate`, reason: '귀국일은 출발일과 같거나 뒤여야 합니다.' })
+    if (d.maxPax != null && d.maxPax < d.minPax) row.push({ field: `departures[${i}].maxPax`, reason: '최대 인원은 최소 인원 이상이어야 합니다.' })
+    if (!d.prices.some((p) => p.ageType === 'ADULT')) row.push({ field: `departures[${i}].prices`, reason: '성인 가격을 입력해 주세요.' })
+    return row
+  })
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+  const ids = departures.map((d) => {
+    const { id } = saveAdminDepartureMock(null, { ...d, productId })
+    if (openNow) ADMIN_DEPARTURES.get(id).status = 'OPEN'
+    return id
+  })
+  BULK_REQUESTS.set(requestId, { fingerprint, ids })
+  return { ids }
+}
