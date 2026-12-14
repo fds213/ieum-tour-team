@@ -20,6 +20,10 @@
 | [`DELETE /api/admin/product-drafts/{id}`](#a-11-임시저장-버리기--delete-apiadminproduct-draftsid) | A-11 | 명세 |
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 서버 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 서버 |
+| [`GET /api/admin/products/{id}/images`](#a-13-이미지-목록--get-apiadminproductsidimages) | A-13 | 서버 [제안] |
+| [`POST /api/admin/products/{id}/images`](#a-13-이미지-올리기--post-apiadminproductsidimages) | A-13 | 서버 [제안] |
+| [`PUT /api/admin/products/{id}/images`](#a-13-이미지-배치-저장--put-apiadminproductsidimages) | A-13 | 서버 [제안] |
+| [`DELETE /api/admin/products/{id}/images/{imageId}`](#a-13-이미지-지우기--delete-apiadminproductsidimagesimageid) | A-13 | 서버 [제안] |
 | [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 서버 |
 | [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 서버 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
@@ -398,8 +402,8 @@
   "noticeHtml": "<p>편한 신발을 준비해 주세요.</p>",
   "cancelPolicyHtml": "<p>국내여행 표준약관에 따릅니다.</p>",
   "images": [
-    { "imageType": "THUMBNAIL", "fileUrl": "https://cdn.example.com/products/3/thumb.jpg", "altText": "다랑쉬오름 능선" },
-    { "imageType": "GALLERY", "fileUrl": "https://cdn.example.com/products/3/1.jpg", "altText": "우도 해안도로" }
+    { "imageType": "THUMBNAIL", "fileUrl": "/files/cb38939e-ef10-4b1e-a94e-c4744ccdaed4.jpg", "altText": "다랑쉬오름 능선" },
+    { "imageType": "GALLERY", "fileUrl": "/files/527a8c6e-7c80-45b6-90c3-323139591b9c.jpg", "altText": "우도 해안도로" }
   ],
   "itineraries": [
     {
@@ -1071,6 +1075,40 @@
 |---|---|---|
 | 400 | `INVALID_INPUT` | 누락·형식 오류를 `fieldErrors`의 해당 칸에 표시한다. |
 | 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
+
+### A-13 이미지 목록 — `GET /api/admin/products/{id}/images`
+
+[제안] #226. 기본정보를 저장한 상품의 이미지 탭을 열 때 부른다. 관리자만 사용한다.
+
+- 네 API 모두 `200`에 현재 사진 목록(`AdminProductImageResponse[]`)을 돌려준다. 대표(`THUMBNAIL`) 다음에 상세(`GALLERY`)를 각각 표시 순서대로 보인다. 사진이 없으면 `[]`다.
+- 한 장은 `{ id, imageType, fileUrl, altText, displayOrder }`다. 사진 번호와 순서는 정수, 주소와 대체 글은 문자열이다. 대체 글이 `null`이면 고객 화면은 상품명을 쓴다.
+- 상품이 없으면 `404 PRODUCT_NOT_FOUND`. 보관 상품은 조회만 가능하다. 올리기·배치 저장·지우기는 `409 PRODUCT_INVALID_STATUS`(#227 [제안]).
+- 변경할 때마다 상품 행을 잠근 뒤 사진을 읽고 상품 수정자와 수정 시각도 바꾼다.
+
+### A-13 이미지 올리기 — `POST /api/admin/products/{id}/images`
+
+[제안] `multipart/form-data`의 `file`로 한 장씩 보낸다. 여러 장을 고르면 화면이 차례로 보내며 한 장이 실패해도 그 장에 오류를 표시하고 계속한다.
+
+- [파일 공통 규칙](README.md#37-파일-올리기와-그림-주소)에 따라 JPEG·PNG·WebP만 받는다. 10MB 초과는 `413 FILE_TOO_LARGE`, 확장자와 내용이 다르거나 지원하지 않는 형식이면 `400 INVALID_IMAGE`다.
+- 대표가 없으면 대표로, 있으면 상세 맨 뒤에 넣는다. 상세는 최대 30장 [가정]이며 초과하면 `400 INVALID_INPUT`(칸 `images`)이다.
+- 파일 하나는 사진 한 행만 가리킨다. 트랜잭션 밖에서 파일을 새로 저장하고, DB에 넣지 못하면 그 파일을 지운다.
+
+### A-13 이미지 배치 저장 — `PUT /api/admin/products/{id}/images`
+
+[제안] 순서·대표·대체 글을 한 번에 저장한다. 본문은 보일 순서대로 모든 사진을 담은 배열이다. 대체 글을 비우려면 `altText`에 `null`을 보낸다. 칸이 빠지면 `400 INVALID_INPUT`이다.
+
+```json
+[{ "id": 42, "imageType": "THUMBNAIL", "altText": "제주 해안" }, { "id": 39, "imageType": "GALLERY", "altText": null }]
+```
+
+- 각 사진 번호는 이 상품의 현재 목록과 빠짐없이 한 번씩 일치해야 한다. 다르면 「그사이 그림이 바뀌었습니다. 다시 불러와 주세요.」로 알린다.
+- 대표는 0~1장, 상세는 30장까지다 [가정]. 순서는 종류별로 1부터 다시 매긴다. 대체 글은 앞뒤 공백을 지운 뒤 200자까지며 비면 `null`이다. 위반하면 `400 INVALID_INPUT`(칸 `images`)이다.
+
+### A-13 이미지 지우기 — `DELETE /api/admin/products/{id}/images/{imageId}`
+
+[제안] 선택한 사진을 바로 지운다. 해당 상품의 사진이 아니면 `404 PRODUCT_IMAGE_NOT_FOUND`다. 대표를 지워도 다른 사진을 대표로 지정하지 않는다.
+
+- DB 변경을 커밋한 뒤에만 `/files/` 아래 파일을 지운다. 파일을 지우지 못하면 로그만 남긴다. 예시 사진처럼 다른 주소는 행만 지운다.
 
 ### A-14 일정 조회 — `GET /api/admin/products/{id}/itineraries`
 

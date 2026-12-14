@@ -8,6 +8,9 @@ public enum ProductErrorCode implements ErrorCode {
     /** 없거나 고객에게 보이지 않는 상품(판매중지·숨김 등) — 화면은 "판매가 끝났거나 없는 상품" 화면을 보인다 */
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "판매가 끝났거나 없는 상품입니다."),
 
+    /** 주소의 상품에 속하지 않거나 이미 지운 사진. */
+    PRODUCT_IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "상품 사진이 없습니다. 다시 불러와 주세요."),
+
     /** 이미 사용 중인 상품코드. */
     PRODUCT_CODE_DUPLICATE(HttpStatus.CONFLICT, "이미 등록된 상품코드입니다."),
 
