@@ -8,7 +8,7 @@ import {
   updateAdminDeparture,
 } from '../../../api/product.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
-import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
+import { Field, Notice, TextArea, TextInput } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { ADMIN_DEPARTURE_STATUS_LABEL, AGE_TYPE_LABEL } from '../../../utils/labels.js'
 import { intParam } from '../../../utils/query.js'
@@ -209,7 +209,15 @@ function DepartureFields({ departure, editing }) {
 
           <section className={styles.card} aria-labelledby="departure-note">
             <h2 id="departure-note">내부 메모</h2>
-            {input('adminNote', '메모(고객에게 보이지 않음)')}
+            <Field id="departure-adminNote" label="메모(고객에게 보이지 않음)" error={fieldErrors.adminNote}>
+              <TextArea
+                id="departure-adminNote"
+                name="adminNote"
+                rows={3}
+                error={fieldErrors.adminNote}
+                defaultValue={departure.adminNote ?? ''}
+              />
+            </Field>
           </section>
 
           <div className={styles.footer}>
