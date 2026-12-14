@@ -1,6 +1,6 @@
 /*
  * A-32 입금은 서버에 저장돼도 답이 오지 않을 수 있다. 같은 번호와 내용으로 다시 보내야 두 번 등록되지 않는다.
- * 그래서 보내기 전에 두 가지를 남기고, 결과를 알면 지운다.
+ * 보내기 전에 두 가지를 남긴다. 번호가 충돌하면 보낸 내용만 지우고 대조할 때까지 표식을 남긴다.
  * - 이 탭(sessionStorage): 다시 보낼 요청 전체. 입금자 이름이 있어 탭을 닫거나 관리자 세션이 바뀌면 사라진다.
  * - 이 브라우저(localStorage): 결과를 모르는 요청 번호와 충돌 여부만. 새 탭이나 다시 로그인한 화면처럼 요청 내용이 없는 곳에서도
  *   기록을 대조하기 전에는 새 등록을 열지 않으려고 남긴다.
@@ -10,7 +10,7 @@ import { isDate } from '../../../utils/dates.js'
 
 export const PAYMENT_TYPES = ['DEPOSIT', 'BALANCE', 'FULL']
 const PREFIX = ADMIN_SESSION_PREFIX + 'payment:'
-const UNCONFIRMED = 'ieum-unconfirmed-payment:'
+export const UNCONFIRMED = 'ieum-unconfirmed-payment:'
 const UUID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i
 
 /** 일반 HTTP에서도 난수 16바이트에 버전과 변형 비트를 넣어 UUID v4를 만든다. */
