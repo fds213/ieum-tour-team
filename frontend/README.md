@@ -9,7 +9,7 @@
 | 처음 한 번 | `npm install` | 패키지 설치 |
 | 화면 + 서버 | `npm run dev` | http://localhost:5173. `/api/…` 요청과 올린 그림(`/files/…`)은 서버(8080)로 넘어간다(`vite.config.js`의 proxy). 서버를 먼저 켠다 |
 | 화면만 (가짜 데이터) | `npm run dev:mock` | 서버 없이 모든 API를 `src/mocks/`의 가짜 데이터로 돌린다. 상품 그림은 서버가 내보내는 파일이라 서버가 꺼져 있으면 「사진 준비 중」으로 보인다 |
-| 검사 | `npm run lint` · `npm run build` | 끝났다고 하기 전에 둘 다 통과시킨다 |
+| 검사 | `npm run lint` · `npm test` · `npm run build` | 끝났다고 하기 전에 세 가지 모두 통과시킨다 |
 
 - 관리자 화면(`/admin`)은 로그인해야 열린다. 로그인하지 않았으면 로그인 화면(`/admin/login`)으로 가고, 로그인하면 가려던 화면으로 돌아온다. 실제 서버(`npm run dev`)에서 로그인할 관리자 계정은 맨 위 `README.md` 「실행」에 있다. `npm run dev:mock`에서는 처음부터 가짜 관리자로 로그인해 있고, 로그아웃한 뒤 로그인 화면에 보이는 시험용 계정으로 다시 들어간다.
 - 로그인 확인과 이동은 관리자 틀(`layouts/AdminLayout.jsx`·`layouts/adminAuth.js`)과 `api/client.js`가 한다. 관리자 API가 `401 UNAUTHORIZED`면 로그인 화면으로, `403 ADMIN_PASSWORD_CHANGE_REQUIRED`면 비밀번호 바꾸기 화면으로 간다(`docs/api/member.md` 1.6). 영역 화면은 로그인을 따로 확인하지 않는다.
