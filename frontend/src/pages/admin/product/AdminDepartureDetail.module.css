@@ -1,0 +1,65 @@
+/* A-23 출발건 상세·명단 — 표·단추는 AdminProductList.module.css 를 함께 쓴다 */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.25rem;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--gray-200);
+  font-size: 0.875rem;
+}
+.badge {
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  box-shadow: 0 0 0 1px var(--gray-300);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.bar {
+  position: relative;
+  width: 10rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--gray-100);
+}
+.barFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gray-600);
+}
+/* 최소 인원 자리 */
+.barMin {
+  position: absolute;
+  top: -0.25rem;
+  width: 2px;
+  height: 1rem;
+  background: var(--red-700);
+}
+.section {
+  margin-bottom: 1.5rem;
+}
+.section h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+/* 명단 인쇄: 여행자 명단만 보인다(ui/admin.md A-23) — 관리자 틀·요약·예약 목록은 숨긴다 */
+@media print {
+  :global(body *) {
+    visibility: hidden;
+  }
+  .printArea,
+  .printArea * {
+    visibility: visible;
+  }
+  .printArea {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+}

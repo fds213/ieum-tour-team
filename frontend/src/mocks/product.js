@@ -1300,6 +1300,13 @@ function departureNotFound() {
   return new ApiError(404, 'DEPARTURE_NOT_FOUND', '출발건이 없습니다.')
 }
 
+/** 번호로 출발건을 찾는다. 새로고침 뒤 상세·수정 주소로 바로 들어와도 보이게, 번호 규칙(상품 × 10,000,000 + …)의 상품을 먼저 채운다 */
+function findAdminDeparture(id, now = new Date()) {
+  const product = PRODUCTS.find((p) => p.id === Math.floor(Number(id) / 10_000_000))
+  if (product) seedAdminDepartures(product, now)
+  return ADMIN_DEPARTURES.get(Number(id))
+}
+
 /** GET /api/admin/departures?productId=&month=&status= — 그 달의 출발건. status를 주면 거른 상태(출발완료 포함)로 고른다 */
 export function adminDeparturesMock({ productId, month, status }, now = new Date()) {
   const product = PRODUCTS.find((p) => p.id === Number(productId))
@@ -1314,7 +1321,7 @@ export function adminDeparturesMock({ productId, month, status }, now = new Date
 
 /** GET /api/admin/departures/{id} */
 export function adminDepartureMock(id, now = new Date()) {
-  const d = ADMIN_DEPARTURES.get(Number(id))
+  const d = findAdminDeparture(id)
   if (!d) throw departureNotFound()
   return toAdminDeparture(d, now)
 }
@@ -1324,7 +1331,7 @@ const STATUS_MOVES = { READY: ['OPEN'], OPEN: ['GUARANTEED', 'CLOSED'], GUARANTE
 
 /** PATCH /api/admin/departures/{id}/status */
 export function changeAdminDepartureStatusMock(id, { fromStatus, status }, now = new Date()) {
-  const d = ADMIN_DEPARTURES.get(Number(id))
+  const d = findAdminDeparture(id)
   if (!d) throw departureNotFound()
   const shown = toAdminDeparture(d, now).status
   // 서버처럼 출발일이 지난 출발건(준비중 포함)은 바꾸지 않는다
@@ -1337,7 +1344,7 @@ export function changeAdminDepartureStatusMock(id, { fromStatus, status }, now =
 
 /** POST /api/admin/departures(id 가 null) · PUT /api/admin/departures/{id} — 서버 검사 중 화면이 보는 것만 흉내 낸다 */
 export function saveAdminDepartureMock(id, request) {
-  const existing = id == null ? null : ADMIN_DEPARTURES.get(Number(id))
+  const existing = id == null ? null : findAdminDeparture(id)
   if (id != null && !existing) throw departureNotFound()
   const product = PRODUCTS.find((p) => p.id === (existing?.productId ?? Number(request.productId)))
   if (!product) throw productNotFound()
@@ -1361,4 +1368,87 @@ export function saveAdminDepartureMock(id, request) {
   }
   ADMIN_DEPARTURES.set(saved.id, saved)
   return id == null ? { id: saved.id } : null
+}
+
+// ── 관리자 출발건 상세·명단 (A-23) ─────────────────────────────────
+// shortcut: 예약은 출발건의 예약 인원(reservedPax)을 한두 명씩 나눈 가짜 예약으로 만든다. 예약 쪽 가짜 데이터와 이어지지 않는다.
+
+const ROSTER_NAMES = ['김이음', '박여행', '이바다', '최산', '정하늘', '한솔', '오누리', '윤별']
+const INACTIVE_RESERVATION = ['CANCELLED', 'REJECTED']
+
+/** 출발건 하나의 가짜 예약(취소 예약 하나 포함). 같은 출발건이면 늘 같은 값 */
+function mockReservationsOf(d) {
+  const adult = d.prices.find((p) => p.ageType === 'ADULT').price
+  const child = d.prices.find((p) => p.ageType === 'CHILD')?.price ?? adult
+  const rows = []
+  let left = d.reservedPax
+  for (let i = 0; left > 0 || i === 0; i++) {
+    const h = hash(`${d.id}:${i}`)
+    const cancelled = i === 1 // 둘째 예약은 취소완료 — 좌석을 잡지 않으므로 인원에서 빼지 않는다
+    const paxChild = !cancelled && left >= 2 && h % 3 === 0 ? 1 : 0
+    const paxAdult = cancelled ? 1 : Math.min(left - paxChild, 1 + (h % 2))
+    if (!cancelled && paxAdult + paxChild === 0) break
+    if (!cancelled) left -= paxAdult + paxChild
+    const totalAmount = paxAdult * adult + paxChild * child
+    const status = cancelled ? 'CANCELLED' : ['CONFIRMED', 'REQUESTED', 'CANCEL_REQUESTED'][h % 3]
+    const paid = status === 'REQUESTED' ? 0 : Math.round(totalAmount * (h % 2 ? 1 : 0.3) / 1000) * 1000
+    const extra = status === 'CONFIRMED' && h % 4 === 0 ? 5000 : 0
+    const name = ROSTER_NAMES[h % ROSTER_NAMES.length]
+    rows.push({
+      id: d.id * 100 + i + 1,
+      reservationNo: `IE-${d.departureDate.slice(2).replaceAll('-', '')}-M${String(i + 1).padStart(5, '0')}`,
+      requestedAt: `${addDays(d.departureDate, -30 + i)}T10:${String(i % 60).padStart(2, '0')}:00+09:00`,
+      bookerName: name,
+      bookerPhone: `010-****-${String(1000 + (h % 9000))}`,
+      paxAdult,
+      paxChild,
+      paxInfant: 0,
+      status,
+      paymentStatus: cancelled ? 'REFUNDED' : paid === 0 ? 'UNPAID' : paid >= totalAmount ? 'PAID' : 'DEPOSIT_PAID',
+      totalAmount,
+      paidAmount: paid + extra,
+      extraPaidAmount: extra,
+      travelers: [
+        ...Array.from({ length: paxAdult }, (_, k) => ({ ageType: 'ADULT', name: k === 0 ? name : `${name[0]}동행${k}`, birthDate: '1988-07-15', gender: k % 2 ? 'MALE' : 'FEMALE' })),
+        ...Array.from({ length: paxChild }, () => ({ ageType: 'CHILD', name: `${name[0]}아이`, birthDate: '2018-05-05', gender: 'MALE' })),
+      ],
+    })
+  }
+  return rows
+}
+
+/** 출발건을 찾고 그 예약을 만든다 */
+function reservationsOfDeparture(id) {
+  const d = findAdminDeparture(id)
+  if (!d) throw departureNotFound()
+  return mockReservationsOf(d)
+}
+
+/** GET /api/admin/departures/{id}/roster — 활성 예약의 여행자 전체와 합계 */
+export function adminDepartureRosterMock(id) {
+  const active = reservationsOfDeparture(id).filter((r) => !INACTIVE_RESERVATION.includes(r.status))
+  const travelers = active.flatMap((r) =>
+    r.travelers.map((t) => ({ reservationId: r.id, reservationNo: r.reservationNo, ...t })))
+  const sum = (key) => active.reduce((total, r) => total + r[key], 0)
+  return {
+    departureId: Number(id),
+    travelers,
+    summary: {
+      reservationCount: active.length,
+      travelerCount: travelers.length,
+      totalAmount: sum('totalAmount'),
+      paidAmount: sum('paidAmount'),
+      extraPaidAmount: sum('extraPaidAmount'),
+    },
+  }
+}
+
+/** GET /api/admin/departures/{id}/reservations?page=&size= — 취소 예약까지 신청 시각 순으로 한 쪽 */
+export function adminDepartureReservationsMock(id, { page = 0, size = 20 } = {}) {
+  const rows = reservationsOfDeparture(id).map((r) => {
+    const row = { ...r }
+    delete row.travelers // 명단은 /roster 에만
+    return row
+  })
+  return toPage(rows, Number(page), Number(size))
 }

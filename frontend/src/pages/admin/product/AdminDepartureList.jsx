@@ -9,28 +9,15 @@ import { addMonths, isMonth, koreaThisMonth, koreaToday } from '../../../utils/d
 import { formatDate, formatDateTime, formatMonth, formatPrice } from '../../../utils/format.js'
 import { ADMIN_DEPARTURE_STATUS_LABEL } from '../../../utils/labels.js'
 import { intParam, linkWith } from '../../../utils/query.js'
+import { STATUS_ACTIONS } from './departureStatus.js'
 import styles from './AdminProductList.module.css'
 
 /*
  * 상품·달은 화면 주소 뒤 값에 둔다(새로고침해도 그대로): /admin/departures?productId=3&month=2026-12
- * 달력 보기·일괄 등록(A-22)·상세·명단(A-23)·행사취소(A-24)는 뒤에 따로 만든다.
+ * 출발일을 누르면 상세·명단(A-23). 달력 보기·일괄 등록(A-22)·행사취소(A-24)는 뒤에 따로 만든다.
  */
 
 const PATH = '/admin/departures'
-
-/** 지금 상태에서 누를 수 있는 단추(user-flow.md 4.3). 행사취소는 A-24로만 한다 */
-const STATUS_ACTIONS = {
-  READY: [{ status: 'OPEN', label: '모객 시작' }],
-  OPEN: [
-    { status: 'GUARANTEED', label: '출발확정' },
-    { status: 'CLOSED', label: '마감' },
-  ],
-  GUARANTEED: [{ status: 'CLOSED', label: '마감' }],
-  CLOSED: [
-    { status: 'OPEN', label: '다시 열기(모객중)' },
-    { status: 'GUARANTEED', label: '다시 열기(출발확정)' },
-  ],
-}
 
 // 관리자 출발일 목록 화면
 function AdminDepartureList() {
@@ -198,7 +185,7 @@ function AdminDepartureList() {
               {departures.map((d) => (
                 <tr key={d.id}>
                   <td className="num">
-                    {formatDate(d.departureDate)}
+                    <Link to={`${PATH}/${d.id}`}>{formatDate(d.departureDate)}</Link>
                     {d.startTime && <span className={styles.sub}>{d.startTime.slice(0, 5)} 시작</span>}
                     {d.departureCode && <span className={styles.sub}>{d.departureCode}</span>}
                   </td>

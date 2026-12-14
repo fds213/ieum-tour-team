@@ -1,6 +1,8 @@
 import {
   adminCategoriesMock,
   adminDepartureMock,
+  adminDepartureReservationsMock,
+  adminDepartureRosterMock,
   adminDeparturesMock,
   adminItinerariesMock,
   changeAdminDepartureStatusMock,
@@ -225,6 +227,28 @@ export function createAdminDeparture(request) {
 export function updateAdminDeparture(id, request) {
   if (isMocked('admin/departures')) return mockResponse(() => saveAdminDepartureMock(id, request))
   return api.put(`/api/admin/departures/${id}`, request)
+}
+
+/**
+ * A-23 인쇄 명단과 합계. 명세: docs/api/product.md 「A-23 출발건 명단·합계」.
+ * 응답(AdminDepartureRoster): departureId,
+ *   travelers: [{ reservationId, reservationNo, name, ageType, birthDate, gender }] — 취소완료·예약불가를 뺀 여행자 전체(쪽 없음),
+ *   summary: { reservationCount, travelerCount, totalAmount, paidAmount(추가요금 포함), extraPaidAmount } — 출발건 전체의 활성 예약.
+ * 없으면 ApiError(404, DEPARTURE_NOT_FOUND).
+ */
+export function getAdminDepartureRoster(id) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDepartureRosterMock(id))
+  return api.get(`/api/admin/departures/${id}/roster`)
+}
+
+/**
+ * A-23 출발건 예약 목록 한 쪽. 명세: 「A-23 출발건 예약 목록」. params: page(0부터), size(최대 100). 정렬은 신청 시각 순으로 정해져 있다.
+ * 응답(PagedModel): content: [{ id, reservationNo, requestedAt, bookerName, bookerPhone(가림), paxAdult, paxChild, paxInfant,
+ *   status, paymentStatus, totalAmount, paidAmount, extraPaidAmount }], page: { size, number, totalElements, totalPages }.
+ */
+export function getAdminDepartureReservations(id, params) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDepartureReservationsMock(id, params))
+  return api.get(`/api/admin/departures/${id}/reservations${toQueryString(params)}`)
 }
 
 /**
