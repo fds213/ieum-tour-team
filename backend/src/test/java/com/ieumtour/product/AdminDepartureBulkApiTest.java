@@ -180,6 +180,12 @@ class AdminDepartureBulkApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("departures[0].prices[0].price")));
+        String fractionalPax = JsonPath.parse(VALID)
+                .set("$.departures[0].minPax", 6.5).set("$.departures[0].maxPax", 6).jsonString();
+        bulk(fractionalPax)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("departures[0].minPax")));
 
         assertThat(departureCount()).isEqualTo(before);
     }

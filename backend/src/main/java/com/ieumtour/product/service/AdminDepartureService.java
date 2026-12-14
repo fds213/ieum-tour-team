@@ -218,9 +218,9 @@ public class AdminDepartureService {
         validate(request, "");
 
         // ④ 정원은 줄일 때만
-        boolean shrinking = request.maxPax() != null
-                && (departure.getMaxPax() == null || request.maxPax() < departure.getMaxPax());
-        if (shrinking && request.maxPax() < departure.getReservedPax()) {
+        boolean shrinking = request.maxPeople() != null
+                && (departure.getMaxPax() == null || request.maxPeople() < departure.getMaxPax());
+        if (shrinking && request.maxPeople() < departure.getReservedPax()) {
             throw new BusinessException(ProductErrorCode.DEPARTURE_MAX_PAX_TOO_SMALL);
         }
 
@@ -362,7 +362,7 @@ public class AdminDepartureService {
         if (request.departureDate().isBefore(LocalDate.now(clock))) {
             throw BusinessException.invalidField(fieldPrefix + "departureDate", "지난 날짜에는 출발건을 만들 수 없습니다.");
         }
-        if (request.maxPax() != null && request.maxPax() < request.minPax()) {
+        if (request.maxPeople() != null && request.maxPeople() < request.minPeople()) {
             throw BusinessException.invalidField(fieldPrefix + "maxPax", "최대 인원은 최소 인원보다 작을 수 없습니다.");
         }
         Instant departureStart = request.departureDate().atStartOfDay(KoreaTime.ZONE).toInstant();
@@ -400,8 +400,8 @@ public class AdminDepartureService {
                 request.startTime(),
                 request.departurePlace(),
                 request.flightInfo(),
-                request.minPax(),
-                request.maxPax(),
+                request.minPeople(),
+                request.maxPeople(),
                 deadline,
                 request.adminNote());
     }

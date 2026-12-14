@@ -28,11 +28,23 @@ public record AdminDepartureSaveRequest(
         LocalTime startTime,
         @Size(max = 100) String departurePlace,
         @Size(max = 300) String flightInfo,
-        @NotNull @Min(1) Integer minPax,
-        @Min(1) Integer maxPax,
+        @NotNull @Min(1) @Digits(integer = 9, fraction = 0, message = "정수로 입력해 주세요.") BigDecimal minPax,
+        @Min(1) @Digits(integer = 9, fraction = 0, message = "정수로 입력해 주세요.") BigDecimal maxPax,
         OffsetDateTime bookingDeadline,
         String adminNote,
         @NotEmpty List<@NotNull @Valid Price> prices) {
+
+    // 인원도 Integer로 받으면 6.5가 오류 없이 6으로 잘리므로 가격(Price)처럼 소수 그대로 받아 거절하고 정수로 꺼낸다
+
+    /** 최소 인원. */
+    public int minPeople() {
+        return minPax.intValueExact();
+    }
+
+    /** 최대 인원. 비면(인원 제한 없음) null. */
+    public Integer maxPeople() {
+        return maxPax == null ? null : maxPax.intValueExact();
+    }
 
     /**
      * 연령별 1인 가격 한 줄. 금액을 Long으로 받으면 JSON의 65000.5가 오류 없이 65000으로 잘리므로,
