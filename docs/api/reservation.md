@@ -66,7 +66,7 @@
 | | `REFUND_PENDING` | 환불대기 |
 | | `REFUNDED` | 환불완료 |
 
-- 새 신청은 언제나 `REQUESTED` + `UNPAID`이다. 확정·입금 확인·거절·취소는 관리자 화면(A-31–A-35)이 바꾼다. 고객 API는 취소 요청(`CANCEL_REQUESTED`)만 바꾼다.
+- 새 신청은 언제나 `REQUESTED` + `UNPAID`이다. 확정·입금 확인·거절·취소·여행완료는 관리자 화면(A-31–A-35)이 바꾼다. 고객 API는 취소 요청(`CANCEL_REQUESTED`)만 바꾼다.
 
 ### 1.5 결제 방식과 금액
 
@@ -672,7 +672,7 @@
 
 **명세 [제안]** · 관리자 세션과 CSRF 머리글. 성공 응답 이름은 `AdminReservationStatusResponse`다.
 
-`PATCH /api/admin/reservations/{id}/status`. 본문의 `fromStatus`는 상세 화면에서 본 예약상태, `status`는 목표 예약상태다. 확정 요청에는 그 화면에서 본 결제상태(`paymentStatus`)도 `fromPaymentStatus`로 보낸다. 확정할 때 이 값이 없거나 1.4의 결제상태 코드가 아니면 `400 INVALID_INPUT`이다. 직접 거절·취소 요청에서는 이 칸을 생략한다. 서버도 그 두 동작에서는 결제상태를 비교하지 않는다. `reason`은 공백을 지운 뒤 1–500자 [제안]이다. 처리자와 변경 시각은 서버가 기록한다.
+`PATCH /api/admin/reservations/{id}/status`. 본문의 `fromStatus`는 상세 화면에서 본 예약상태, `status`는 목표 예약상태다. 확정 요청에는 그 화면에서 본 결제상태(`paymentStatus`)도 `fromPaymentStatus`로 보낸다. 확정할 때 이 값이 없거나 1.4의 결제상태 코드가 아니면 `400 INVALID_INPUT`이다. 직접 거절·취소 요청에서는 이 칸을 생략한다. 서버도 그 두 동작에서는 결제상태를 비교하지 않는다. 여행완료와 되돌리기 요청에서도 생략한다(아래 「여행완료」). `reason`은 공백을 지운 뒤 1–500자 [제안]이다. 처리자와 변경 시각은 서버가 기록한다.
 
 ```json
 { "fromStatus": "REQUESTED", "fromPaymentStatus": "UNPAID", "status": "CONFIRMED", "reason": "단체 담당자와 입금 일정을 확인했습니다." }
@@ -683,8 +683,44 @@
 - 직접 거절·취소는 A-24 행사취소와 같은 순서로 잠근다. 예약에서 잠금 없이 `departure_id`만 읽고, 상품의 `DepartureSeatService.lockDeparture(long departureId)`로 출발건을 먼저 잠근 다음 예약을 잠근다. 이 메서드는 예약 쪽이 연 트랜잭션에서 실행되며(`MANDATORY`) 반환값은 없다. 출발건이 없으면 요청은 `404 DEPARTURE_NOT_FOUND`로 끝난다. 좌석을 풀 때도 같은 트랜잭션에서 상품의 `releaseSeats`를 호출한다. 메서드 이름과 형식은 [출발건 잠금 메서드 제안](https://github.com/fds213/ieum-tour-team/issues/253#issuecomment-7573888249)에서 확정한다.
 - 직접 거절은 `REQUESTED → REJECTED`, 직접 취소는 `REQUESTED/CONFIRMED → CANCELLED`다. 실제 받은 돈 `paidAmount`(정정분 제외, 추가요금 포함)가 양수면 A-31에서 바로 A-35 양식을 열고, 담당자가 예약 상태 변경과 환불을 한 번에 제출한다. 추가요금 5,000원만 받은 예약도 여기에 해당한다. 0원이면 A-31에서 이 PATCH를 보낸다.
 - 직접 거절·취소 요청을 받으면 출발건 → 예약 순서로 잠근 뒤 `fromStatus`와 허용 전이를 먼저 확인하고 받은 돈을 다시 읽는다. 받은 돈이 양수면 상태·이력·좌석을 그대로 두고 `409 RESERVATION_REFUND_REQUIRED`를 돌려준다. 화면은 상세를 다시 읽는다. 여전히 해당 거절·취소가 가능하고 받은 돈이 양수면 A-35 양식을 열어 최신 `status`와 `paidAmount`를 각각 `fromStatus`와 `expectedPaidTotal`에 쓴다. 담당자가 수수료와 환불액을 확인하고 직접 제출한다. 양식의 요청 칸은 [A-35 환불 등록](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds)에 있다. 해당 전이를 할 수 없거나 받은 돈이 다시 0원이면 최신 상세에서 가능한 동작을 다시 고른다.
-- 받은 돈이 0원이고 거절·취소가 가능하면 한 트랜잭션에서 예약상태를 바꾸고 상품의 좌석 풀기 메서드를 한 번 부른 뒤 관리자 이력에 사유를 남긴다. 이 사유는 고객에게 보이는 취소 사유와 구분한다. 이 PATCH에서 허용하는 전이는 위의 확정·직접 거절·직접 취소뿐이다. [상태 전이표](../user-flow.md)의 취소요청 처리·철회와 여행완료를 이 주소로 요청하면 `409 RESERVATION_INVALID_STATUS`다.
+- 받은 돈이 0원이고 거절·취소가 가능하면 한 트랜잭션에서 예약상태를 바꾸고 상품의 좌석 풀기 메서드를 한 번 부른 뒤 관리자 이력에 사유를 남긴다. 이 사유는 고객에게 보이는 취소 사유와 구분한다. 이 PATCH에서 허용하는 전이는 위의 확정·직접 거절·직접 취소와 아래 여행완료·되돌리기뿐이다. [상태 전이표](../user-flow.md)의 취소요청 처리·철회를 이 주소로 요청하면 `409 RESERVATION_INVALID_STATUS`다.
 - 성공은 200. 예를 들어 확정 뒤 `data`는 `{"id":42,"status":"CONFIRMED","paymentStatus":"UNPAID"}`다. 화면은 상세를 다시 읽는다. 입력 오류는 `400 INVALID_INPUT`, 없는 예약은 `404 RESERVATION_NOT_FOUND`다. 잠근 뒤 예약상태가 `fromStatus`와 다르거나 허용되지 않은 전이여도 `409 RESERVATION_INVALID_STATUS`로 끝내고 최신 상세를 보여 준다.
+
+**여행완료 `CONFIRMED → COMPLETED`**
+
+여행이 끝난 예약을 관리자가 예약 상세에서 한 건씩 닫는다([#357](https://github.com/fds213/ieum-tour-team/issues/357)). 신청을 그만 받는 예약 마감(출발건의 `bookingDeadline`)과는 별개다.
+
+```json
+{ "fromStatus": "CONFIRMED", "status": "COMPLETED", "reason": "귀국을 확인했습니다." }
+```
+
+- **조건**: 잠근 뒤 읽은 값이 아래를 모두 만족해야 한다. 하나라도 어긋나면 `409 RESERVATION_INVALID_STATUS`이고 아무것도 저장하지 않는다.
+  - 예약상태가 `CONFIRMED`다. 귀국일이 된 예약접수(`REQUESTED`)는 먼저 확정하고, 취소요청(`CANCEL_REQUESTED`)은 먼저 처리한다.
+  - 결제상태가 `PAID`다. 예약 표의 `payment_status`를 읽는다. 입금 등록·정정(A-32)이 입금 변경과 결제상태 갱신을 같은 예약 잠금과 트랜잭션에서 처리하므로 입금을 다시 합산하지 않는다. 잔금이 남았으면 A-32로 입금을 기록해 `PAID`가 된 뒤 처리한다. [제안] 총액이 0원인 예약은 낼 돈이 없어 입금 없이 `UNPAID`로 남으므로 `UNPAID`여도 받는다.
+  - 출발건의 귀국일(`return_date`)이 서버 시계의 한국 날짜로 오늘이거나 오늘보다 앞이다. 날짜는 잠근 뒤에 판단한다. 귀국일이 2026-12-20이면 2026-12-20 00:00(`+09:00`)부터 처리할 수 있다.
+  - 출발건이 행사취소(`CANCELLED`)가 아니다. 행사취소는 소속 예약을 모두 취소하므로 정상 흐름에서는 생기지 않는다.
+- **잠금**: 직접 거절·취소, 행사취소(A-24)와 같은 순서다. 예약에서 잠금 없이 `departure_id`만 읽고 `DepartureSeatService.lockDeparture`로 출발건을 잠근 다음 예약을 잠근다. 귀국일과 출발건상태는 잠근 뒤 예약 쪽 조회로 읽는다. 출발건 수정(A-21)이나 행사취소가 겹쳐도 바뀌기 전 값으로 판단하지 않는다.
+- **행사취소와 겹칠 때**: 출발일과 귀국일이 같은 상품은 그날 여행완료와 행사취소가 모두 가능하다. 출발건 잠금을 먼저 잡은 쪽만 처리된다. 행사취소가 먼저면 예약이 `CANCELLED`라 여행완료가 409다. 여행완료가 먼저면 행사취소가 전체를 되돌리고 `409 DEPARTURE_INVALID_STATUS`로 끝난다([product.md](product.md) A-24). 이때 행사를 취소해야 하면 아래 되돌리기 [제안]를 먼저 한다.
+- **출발건 날짜를 미룰 때**: 출발일과 귀국일이 오늘인 출발건은 여행완료한 뒤에도 그날 안에는 A-21로 날짜를 고칠 수 있다. 지금 A-21은 소속 예약에 여행완료가 있는지 보지 않으므로 귀국일이 미래인 여행완료 예약이 남을 수 있다. [제안] 담당자는 여행완료부터 되돌린 뒤 날짜를 미룬다. 되돌리지 않고 날짜부터 미루면 다음 날부터는 그 예약을 되돌릴 수 없고, 여행완료 예약이 남아 있어 그 출발건의 행사취소도 계속 409다. A-21에서 여행완료 예약이 있는 출발건의 날짜 변경을 거절할지는 [미확정]이다.
+- **바뀌는 것**: 예약상태와 상태 이력 한 건(`STATUS`, `CONFIRMED → COMPLETED`, 관리자, 사유)이다. 결제상태·`confirmedAt`·좌석은 그대로다. 여행완료도 좌석을 잡는 예약으로 센다([erd.md](../erd.md) 5.2). 여행완료 시각은 이 이력의 `createdAt`으로 본다.
+- **처리한 뒤**: 직접 취소와 A-35 환불 등록은 `409 RESERVATION_INVALID_STATUS`다. A-32의 새 입금 등록과 아직 정정하지 않은 입금의 정정은 `409 PAYMENT_NOT_EDITABLE`이다. 이미 저장한 입금을 같은 요청 키로 다시 보냈을 때처럼 그보다 먼저 확인하는 경우는 A-32 그대로다.
+
+**여행완료 되돌리기 `COMPLETED → CONFIRMED`** [제안]
+
+잘못 처리한 여행완료를 관리자가 예약확정으로 되돌린다. 지금 `ReservationStatusPolicy`는 여행완료에서 나가는 전이를 모두 막으므로, 구현할 때 관리자에게만 이 전이를 더한다.
+
+```json
+{ "fromStatus": "COMPLETED", "status": "CONFIRMED", "reason": "다른 예약을 잘못 눌러 되돌립니다." }
+```
+
+- **조건**: 잠근 뒤 읽은 값이 아래를 모두 만족해야 한다. 하나라도 어긋나면 `409 RESERVATION_INVALID_STATUS`이고 아무것도 저장하지 않는다. 잠금은 여행완료와 같은 순서다.
+  - 예약상태가 `COMPLETED`다.
+  - 여행완료한 날이 서버 시계의 한국 날짜로 오늘이다. 여행완료한 날은 가장 최근 여행완료 이력(`STATUS`, `CONFIRMED → COMPLETED`)의 `createdAt`을 한국 날짜로 바꾼 값이다. 여행완료를 되돌린 뒤 다시 여행완료했으면 첫 이력이 아니라 다시 여행완료한 이력으로 본다. 그 이력이 없으면 받지 않는다. 귀국일로 세지 않는다. 귀국일이 2026-12-20인 예약을 2026-12-22 15:00에 여행완료했으면 2026-12-22 23:59:59(`+09:00`)까지 되돌릴 수 있고 2026-12-23 00:00부터는 409다.
+- 기한은 당일에 잘못 누른 것을 바로잡는 데까지만 연다. 오래된 여행완료 예약의 취소·환불과 입금 정정이 다시 열리지 않게 하기 위해서다. 다음 날부터 알게 된 잘못을 고치는 기능은 이번에 두지 않는다.
+- 상태 이력 한 건(`COMPLETED → CONFIRMED`, 관리자, 사유)을 남긴다. 결제상태·`confirmedAt`·좌석은 그대로다. 확정(`REQUESTED → CONFIRMED`)과 달리 `fromPaymentStatus`를 받지 않고 입금 전 확인 창도 띄우지 않는다.
+- 되돌린 예약은 예약확정과 같다. 취소·환불과 입금 정정을 다시 할 수 있다.
+
+여행완료와 되돌리기의 성공은 200이다. 여행완료 뒤 `data`는 `{"id":42,"status":"COMPLETED","paymentStatus":"PAID"}`다. 화면은 상세를 다시 읽는다. `409 RESERVATION_INVALID_STATUS`를 받으면 상세를 다시 읽고 단추를 다시 판단한다. 자동으로 다시 보내지 않는다.
 
 [예약·환불 담당자 합의](https://github.com/fds213/ieum-tour-team/issues/256#issuecomment-7570563710) · [관리자 화면 설계](../ui/admin.md) · [예약·결제 상태 전이](../user-flow.md) · [표 설계](../erd.md)
 
