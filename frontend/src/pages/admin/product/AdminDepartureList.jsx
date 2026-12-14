@@ -13,7 +13,7 @@ import styles from './AdminProductList.module.css'
 
 /*
  * 상품·달은 화면 주소 뒤 값에 둔다(새로고침해도 그대로): /admin/departures?productId=3&month=2026-12
- * 등록·수정(A-21) 단추는 그 양식과 함께 더한다. 달력 보기·일괄 등록(A-22)·상세·명단(A-23)·행사취소(A-24)는 뒤에 따로 만든다.
+ * 달력 보기·일괄 등록(A-22)·상세·명단(A-23)·행사취소(A-24)는 뒤에 따로 만든다.
  */
 
 const PATH = '/admin/departures'
@@ -95,6 +95,7 @@ function AdminDepartureList() {
   }
 
   const monthLink = (months) => linkWith(PATH, searchParams, { month: addMonths(month, months) })
+  const newLink = `${PATH}/new${productId == null ? '' : `?productId=${productId}`}`
   // 서버는 출발일이 지난 출발건의 상태 바꾸기·수정을 막는다(409) — 한국 날짜로 어제까지는 단추를 숨긴다
   const today = koreaToday()
 
@@ -105,6 +106,11 @@ function AdminDepartureList() {
           <h1>출발일</h1>
           <p>상품을 고르면 그 달의 출발건을 상태와 상관없이 모두 봅니다.</p>
         </div>
+        {productId != null && (
+          <Link to={newLink} className={styles.primary}>
+            + 출발일 등록
+          </Link>
+        )}
       </div>
 
       <div className={styles.searchForm}>
@@ -220,6 +226,11 @@ function AdminDepartureList() {
                           {label}
                         </button>
                       ))}
+                      {d.departureDate >= today && !['CANCELLED', 'DEPARTED'].includes(d.status) && (
+                        <Link to={`${PATH}/${d.id}/edit`} className={styles.secondary}>
+                          {d.remainingPax === 0 ? '정원 늘리기' : '수정'}
+                        </Link>
+                      )}
                     </div>
                   </td>
                 </tr>
