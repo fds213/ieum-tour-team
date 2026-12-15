@@ -11,7 +11,7 @@
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
 | [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 서버 |
 | [`GET /api/admin/reservations/{id}`](#a-31-관리자-예약-상세--get-apiadminreservationsid) | A-31 | 명세 [제안] |
-| [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 서버(예약 확정만) |
+| [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 서버(예약 확정·직접 거절·취소) |
 | [`POST /api/admin/reservations/{id}/payments`](#a-32-입금-등록--post-apiadminreservationsidpayments) | A-32 | 명세 [제안] |
 | [`PATCH /api/admin/reservations/{id}/payments/{paymentId}/void`](#a-32-입금-정정--patch-apiadminreservationsidpaymentspaymentidvoid) | A-32 | 명세 [제안] |
 | [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 명세 [제안] |
@@ -78,7 +78,7 @@
   - `totalAmount` = 연령별 1인 가격 × 인원의 합 + 1인실 추가 요금(고른 경우, 아래 1인실 줄). 가격은 신청한 순간의 출발건 가격이다(erd 5.1 가격 스냅샷).
   - `depositAmount` = [상품 상세](product.md#c-04-상품-상세--get-apiproductsid)의 예약금 규칙(정액·비율)으로 계산한 값. `FULL`을 골라도 계산해서 저장한다. 정액 예약금에는 1인실 추가 요금을 넣지 않고, 비율 예약금은 1인실 추가 요금까지 더한 총액에 매긴다.
   - **청구 가격** [가정]: 할인은 관리자가 할인율과 할인 기간을 정하는 할인 이벤트다(requirements.md 4.3). 할인이 걸린 동안 총액에 넣는 연령별 1인 가격은 할인된 가격이다. 할인을 상품마다 걸지 출발건마다 걸지와 가격 표 모양은 [미확정: 출발건 가격 설계·#95]. 가격 표가 정해질 때까지는 출발건 가격의 판매가(`price`)로 셈하고 정가(`listPrice`)는 쓰지 않는다([product.md](product.md) A-21, `ReservationPriceCalculator`). C-04 예상 금액(`estimate.js`)과 신청 금액은 같은 가격을 읽는다.
-  - **1인실**: 상품 옵션의 추가 요금으로 받는다(requirements.md 4.3). 고르면 총액에 더하고, 정액 예약금에는 넣지 않으며 비율 예약금은 1인실 추가 요금을 더한 총액에 매긴다. 신청 시점의 옵션 이름(`name`)·수량·단가는 별도 표 `RESERVATION_OPTION`에 저장하며, 이후 옵션 가격이나 노출이 바뀌어도 기존 예약 상세와 금액은 저장값을 기준으로 본다. 요금 단위는 1인·전체 일정 기준이고 `qty`는 사용 인원 수이며 수량 상한은 성인+아동 수(유아 제외)다. MVP는 상품당 1인실 옵션 1개·예약당 선택 시 행 1개이며, 판매 중단 시 `visible=false`로 내리고 행을 보존한다. 신청 전에 옵션 단가가 바뀌면 기존 `expectedTotalAmount`·`expectedDepositAmount` 비교 규칙으로 다시 확인받는다.
+  - **1인실**: 상품 옵션의 추가 요금으로 받는다(requirements.md 4.3). 고르면 총액에 더하고, 정액 예약금에는 넣지 않으며 비율 예약금은 1인실 추가 요금을 더한 총액에 매긴다. 신청 시점의 옵션 이름(`name`)·수량·단가는 별도 표 `RESERVATION_OPTION`에 저장하며, 이후 옵션 가격이나 노출이 바뀌어도 기존 예약 상세와 금액은 저장값을 기준으로 본다. 요금 단위는 1인·전체 일정 기준이고 `qty`는 사용 인원 수이며 수량 상한은 성인+아동 수(유아 제외)다. MVP는 상품당 1인실 옵션 1개·예약당 선택 시 행 1개이며, 판매 중단 시 `visible=false`로 내리고 행을 보존한다. 신청 전에 옵션 단가가 바뀌면 기존 `expectedTotalAmount`·`expectedDepositAmount` 비교 규칙으로 다시 확인받는다. 1인실은 이번에 만들지 않는다(#357, [mvp-scope.md](../mvp-scope.md) 0장) — 그동안 신청서용 출발건의 `singleRoomOption`은 늘 `null`이고, 신청 요청의 `options`는 서버가 읽지 않는다.
 - **금액 상한**: 상한과 같은 값은 받고, 1원이라도 넘으면 거절한다. 이 범위에서는 화면과 서버의 계산이 같아 화면은 `BigInt`를 쓰지 않는다([#104](https://github.com/fds213/ieum-tour-team/issues/104)).
   - 1인 가격(연령별 판매가 `price`)은 100,000,000원 이하다. 출발건 가격을 저장할 때 검사한다(A-21). 정가(`listPrice`)는 금액 계산에 쓰지 않으므로 상한을 두지 않는다.
   - 예약 총액(`totalAmount`, 1인실 추가 요금 포함)은 100,000,000,000원 이하다. 넘으면 예약을 만들지 않고 `400 INVALID_INPUT`이며 `fieldErrors`에 `travelers`를 담는다. 화면(C-10)은 예상 총액이 넘으면 이유를 알리고 신청을 막는다.
@@ -125,7 +125,7 @@
 - **보이는 출발건**([product.md](product.md) 1장)만 돌려준다. 그 밖(준비중·행사취소·출발 완료·숨긴 상품)은 `404`다.
 - 예약할 수 없는 출발건(`bookable`이 거짓)도 돌려준다. 화면이 "신청할 수 없는 출발일입니다"를 보이고 신청서를 막는다.
 - 최대 인원이 빈 출발건(인원 제한 없음, 1.6)은 `remainingPax`가 `null`(인원 제한이 있고 자리가 없으면 `0`)이며, `null`이면 정원 검사만 생략하고 C-10도 `remainingPax`에 숫자가 있을 때만 비교한다. 아래 예시는 최대 인원을 둔 출발건이다.
-- C-10에서 현재 선택 가능한 1인실 옵션은 응답의 `singleRoomOption`(`optionId`·`name`·`price`, 없거나 판매 중단(`visible=false`)이면 `null`)으로 받는다. 신청서를 열 때 주소의 `optionId`가 `singleRoomOption.optionId`와 다르거나 `singleRoomOption`이 `null`이면(내려갔거나 다른 옵션) 메시지를 보이고 상세(C-04)로 돌아가 다시 고르게 한다. 상품 옵션 데이터가 연결되기 전에는 이 칸이 `null`이다(#141).
+- C-10에서 현재 선택 가능한 1인실 옵션은 응답의 `singleRoomOption`(`optionId`·`name`·`price`, 없거나 판매 중단(`visible=false`)이면 `null`)으로 받는다. 신청서를 열 때 주소의 `optionId`가 `singleRoomOption.optionId`와 다르거나 `singleRoomOption`이 `null`이면(내려갔거나 다른 옵션) 메시지를 보이고 상세(C-04)로 돌아가 다시 고르게 한다. 상품 옵션 데이터가 연결되기 전에는 이 칸이 `null`이다(#141). 1인실은 이번에 만들지 않아(#357) 늘 `null`이고, 주소의 `optionId`를 확인하는 위 동작은 1인실을 만들 때 적용한다. 옵션을 고르지 않은 신청은 그대로 진행한다.
 - `paymentPlans`는 지금 이 출발건에서 고를 수 있는 결제 방식이다. `FULL`은 언제나 있고, `DEPOSIT`은 1.5의 잔금 기한 규칙(잔금 기한이 첫 입금 기한보다 늦을 것)을 지킬 때만 있다. 국내 상품의 기준 금액 규칙은 인원에 따라 달라지므로 여기서 가르지 않고, 응답의 `paymentLimitAmount` 값으로 알려 준다(1.5).
 - 화면의 신청서용 출발건·고객 예약·약관 묶음은 #247·#248·#249가 모두 병합된 뒤 함께 전환한다. `npm run dev:mock`에서는 가짜 데이터를 계속 쓴다. [첫 시연 #251 2단계](https://github.com/fds213/ieum-tour-team/issues/251)
 
@@ -215,7 +215,7 @@
 - 서버가 검사하는 것
   - 예약자: 이름 1–50자, 휴대폰(1.3), 이메일 형식.
   - 여행자: 1명 이상, 성인 1명 이상 [확정], 연령 구분은 그 출발건의 `prices`에 있는 것만. 이름(1–50자)·생년월일(오늘 이전의 있는 날짜)·성별·휴대폰(1.3)은 필수다. 이메일은 선택이고, 넣으면 형식을 검사한다. 빈 문자열은 넣지 않은 것으로 본다 [가정].
-  - `options`: 선택(미선택이면 생략하며 빈 목록(`[]`)도 미선택으로 본다). 보냈을 때 신청서를 연 사이 옵션이 내려갔거나(`visible=false`) 없거나 다른 상품의 옵션이면 `400 INVALID_INPUT`(옵션 칸 `fieldErrors`)을 돌려준다. 상품당 1인실 옵션 1개·예약당 행 1개이므로 1개만 받고, `qty`는 1 이상의 정수이며 실제 `travelers`의 성인+아동 수(유아 제외) 이하여야 한다.
+  - `options`: 선택(미선택이면 생략하며 빈 목록(`[]`)도 미선택으로 본다). 보냈을 때 신청서를 연 사이 옵션이 내려갔거나(`visible=false`) 없거나 다른 상품의 옵션이면 `400 INVALID_INPUT`(옵션 칸 `fieldErrors`)을 돌려준다. 상품당 1인실 옵션 1개·예약당 행 1개이므로 1개만 받고, `qty`는 1 이상의 정수이며 실제 `travelers`의 성인+아동 수(유아 제외) 이하여야 한다. 이 확인과 저장은 1인실을 만들 때 적용하며(#357), 지금 서버는 이 칸을 읽지 않는다.
   - `paymentPlan`은 그 출발건의 `paymentPlans`에 있는 것이고, `DEPOSIT`이면 예약금이 총액보다 작아야 한다. 국내 상품이고 총액이 기준 금액 이하면 `DEPOSIT`은 받지 않는다(1.5).
   - 예약자 휴대폰 본인인증: 비회원 예약자는 신청할 때 휴대폰 본인인증(PASS 앱·문자)을 한다. 아이핀은 두지 않는다. 예약 조회(C-12)는 예약번호와 휴대폰번호로만 확인하고 본인인증은 하지 않는다. 회원(P2)은 가입할 때 한 번 인증하고 예약 때 다시 하지 않는다. 인증 업체가 정해질 때까지 인증 자리와 가짜 구현만 둔다 — 가짜 구현은 항상 통과시키고 실제 인증은 하지 않는다. 인증 업체, 요청에 넣을 인증 결과 칸, 인증 API는 [미확정].
   - 서버가 계산한 총액은 100,000,000,000원 이하다(1.5 금액 상한). 넘으면 `travelers`에 `fieldErrors`.
@@ -294,7 +294,7 @@
 
 | 상태 | 코드 | 언제 · 화면이 하는 일 |
 |---|---|---|
-| 400 | `INVALID_INPUT` | 입력값이 틀렸다(신청서를 연 사이 옵션이 내려갔거나 없거나 다른 상품의 옵션인 경우 포함 — 옵션 칸 `fieldErrors`) · `fieldErrors`를 칸 옆에 보이고(칸이 없는 것은 알림에 모두 보인다) 화면에서 가장 위에 있는 틀린 칸으로 옮긴다. `paymentPlan` 오류면 출발건을 다시 불러오고, `agreedTermIds` 오류면 약관을 다시 불러와 입력은 그대로 두고 바뀐 판에 다시 동의받게 하고(신청서를 연 사이 새 판이 시행된 경우), 옵션 칸 오류면 메시지를 보이고 상세(C-04)로 돌아가 다시 고르게 한다 |
+| 400 | `INVALID_INPUT` | 입력값이 틀렸다(신청서를 연 사이 옵션이 내려갔거나 없거나 다른 상품의 옵션인 경우 포함 — 옵션 칸 `fieldErrors`. 옵션 오류는 1인실을 만들 때 적용한다, #357) · `fieldErrors`를 칸 옆에 보이고(칸이 없는 것은 알림에 모두 보인다) 화면에서 가장 위에 있는 틀린 칸으로 옮긴다. `paymentPlan` 오류면 출발건을 다시 불러오고, `agreedTermIds` 오류면 약관을 다시 불러와 입력은 그대로 두고 바뀐 판에 다시 동의받게 하고(신청서를 연 사이 새 판이 시행된 경우), 옵션 칸 오류면 메시지를 보이고 상세(C-04)로 돌아가 다시 고르게 한다 |
 | 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없거나 보이지 않는다 · 메시지와 상품 목록으로 가는 링크를 보인다 |
 | 409 | `DEPARTURE_FULL` | 최대 인원을 둔 출발건에서 남은 자리가 신청 인원보다 적다 · 메시지를 보이고 출발일·인원을 다시 고르게 상세로 보낸다 |
 | 409 | `DEPARTURE_NOT_BOOKABLE` | 그 사이 마감됐거나 마감일시가 지났거나 최대 인원을 둔 출발건의 남은 자리가 0이 됐다(`bookable`이 거짓) · 메시지를 보이고 상세로 보낸다 |
@@ -650,7 +650,7 @@
 | `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
 | `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
 
-목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. [미확정] 현금영수증·옵션·입금·메모의 저장 준비와 이전 예약의 표시 방법은 각 표 담당자와 확인한다.
+목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. [미확정] 현금영수증·옵션·입금·메모의 저장 준비와 이전 예약의 표시 방법은 각 표 담당자와 확인한다. 1인실과 메모 쓰기는 이번에 만들지 않아(#357) 지금 `options`·`memos`는 늘 빈 배열이다.
 
 [가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모에만 포함한다.
 
@@ -670,9 +670,11 @@
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
-**서버(예약 확정만)** · 관리자 세션과 CSRF 머리글. 성공 응답 이름은 `AdminReservationStatusResponse`다.
+**서버(예약 확정·직접 거절·취소)** · 관리자 세션과 CSRF 머리글. 성공 응답 이름은 `AdminReservationStatusResponse`다.
 
-현재 서버는 [예약접수 → 예약확정](https://github.com/fds213/ieum-tour-team/issues/364)만 처리한다. 거절·취소·여행완료 요청은 각 기능을 구현하기 전까지 `409 RESERVATION_INVALID_STATUS`로 거절한다. 아래의 직접 거절·취소 규칙은 환불 서버가 들어온 뒤 적용한다.
+현재 서버는 [예약 확정](https://github.com/fds213/ieum-tour-team/issues/364)과 [받은 돈이 없는 예약의 직접 거절·취소](https://github.com/fds213/ieum-tour-team/issues/386)를 처리한다. 여행완료는 별도 작업이다. 아래 A-35 환불 양식을 연결하기 전까지는 받은 돈이 있으면 화면에 “환불 처리가 필요합니다”라고 안내하고 직접 거절·취소 요청을 보내지 않는다. 409 뒤 최신 상세를 읽지 못하면 다시 읽을 때까지 처리를 막는다.
+
+신청과 반환은 각각 그때의 유아 좌석 설정을 읽는다. 현재 [사이트 설정(A-49)](content.md#a-49-관리자-사이트-설정-저장--put-apiadminsite-settings)에서 `infantOccupiesSeat`는 읽기 전용이며 저장 요청에 넣으면 400이다. 신청 뒤 DB에서 설정만 바꾸면 유아 수만큼 좌석이 남거나 더 풀릴 수 있다. 반환할 좌석이 점유 좌석보다 많으면 500으로 실패하고 상태·이력도 되돌린다. 편집을 허용하려면 [ERD 5.2](../erd.md#52-예약인원과-초과-예약-막기)에 따라 출발일이 지나지 않은 출발건의 점유 좌석도 함께 다시 계산해야 한다.
 
 `PATCH /api/admin/reservations/{id}/status`. 본문의 `fromStatus`는 상세 화면에서 본 예약상태, `status`는 목표 예약상태다. 확정 요청에는 그 화면에서 본 결제상태(`paymentStatus`)도 `fromPaymentStatus`로 보낸다. 확정할 때 이 값이 없거나 1.4의 결제상태 코드가 아니면 `400 INVALID_INPUT`이다. 직접 거절·취소 요청에서는 이 칸을 생략한다. 서버도 그 두 동작에서는 결제상태를 비교하지 않는다. 여행완료와 되돌리기 요청에서도 생략한다(아래 「여행완료」). `reason`은 공백을 지운 뒤 1–500자 [제안]이다. 처리자와 변경 시각은 서버가 기록한다.
 

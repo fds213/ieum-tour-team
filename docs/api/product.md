@@ -42,7 +42,7 @@
 | [`GET /api/admin/departures/{id}/reservations`](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations) | A-23 | 명세 [제안] |
 | [`POST /api/admin/departures/{id}/cancel`](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel) | A-24 | 명세 [제안] |
 
-관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. [판매상태 바꾸기](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus)는 [제안] #227, 복사 방식은 [미확정].
+관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. [판매상태 바꾸기](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus)는 [제안] #227, 복사 방식은 [미확정]이고 복사는 이번에 만들지 않는다(#357).
 
 ## 1. 이 영역의 공통 규칙
 
@@ -513,7 +513,7 @@
 - 모든 상품(준비중·판매중지·보관·숨김 포함)을 조건에 맞춰 쪽을 나눠 돌려준다.
 - `minPrice`·`nextDepartureDate`는 1장의 "예약할 수 있는 출발건"으로 계산하되, **상품의 판매상태·노출은 따지지 않는다**(출발건의 상태·남은 자리·마감일시·출발일만 본다). 판매중으로 바꾸기 전에 출발건이 준비됐는지 볼 수 있게 한다.
 - 화면의 표: 상품코드, 상품명, 카테고리, 유형, 국내·해외, 박·일, 판매상태, 노출, 노출순서, 최저가, 다음 출발일, 수정 시각.
-- 노출순서는 [상품 수정(A-11)](#a-11-상품-수정--put-apiadminproductsid)에서 조정한다. [판매상태 바꾸기](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus)는 [제안] #227, 복사 방식은 [미확정].
+- 노출순서는 [상품 수정(A-11)](#a-11-상품-수정--put-apiadminproductsid)에서 조정한다. [판매상태 바꾸기](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus)는 [제안] #227, 복사 방식은 [미확정]이고 복사는 이번에 만들지 않는다(#357).
 
 **요청** (주소 뒤 값)
 

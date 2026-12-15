@@ -1,7 +1,7 @@
 # 화면 목록
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02).
-> - 필수여부: **MVP** / **P2** / **P3**. 이 팀 프로젝트에서 어디까지 만들지는 [mvp-scope.md](mvp-scope.md).
+> - 필수여부: **MVP** / **P2** / **P3**. 이 팀 프로젝트에서 어디까지 만들지는 [mvp-scope.md](mvp-scope.md). MVP 가운데 이 팀 프로젝트에서 만들지 않는 화면·기능은 단계를 바꾸지 않고 「이번에 만들지 않음(#357)」이라고 적는다(mvp-scope.md 0장).
 > - **관련 API**는 화면이 부르는 API의 주소다. 요청·응답 모양과 업무 규칙은 [api/](api/README.md)의 영역별 명세에 적고, 주소가 이 문서와 다르면 명세를 따른다. 아직 명세가 없는 화면은 주소 규칙([api/README.md](api/README.md) 3.1)으로 정한 주소다.
 > - 데이터명은 [erd.md](erd.md) Entity 기준. 상태 코드는 [user-flow.md](user-flow.md) 4장 기준.
 > - 접근권한: GUEST(비회원 포함 누구나) / MEMBER / ADMIN(MVP는 단일 권한, P2에서 SUPER·PRODUCT·RESERVATION 분리)
@@ -39,6 +39,7 @@
 
 - 결제 수단: MVP는 무통장입금. 카드·실시간 계좌이체·간편결제는 결제대행(PG)을 붙이는 P2 [가정]. 가상계좌는 하지 않는다.
 - 여권정보는 사이트에서 받지 않는다. 확정 뒤 담당자가 따로 받는다.
+- 1인실(C-04에서 고르기, C-10의 추가 요금, C-13의 옵션 표시)은 이번에 만들지 않음(#357, [mvp-scope.md](mvp-scope.md) 0장). 위 1인실 규칙은 만들 때의 기준이다.
 
 ### 1.3 회원 (P2 [가정])
 
@@ -108,11 +109,12 @@
 | A-12 | 상품 등록/수정 — 상세내용 | 리치텍스트: 소개·핵심포인트·포함/불포함·유의사항·취소규정. 「사이트에서 보기」(C-04) | ADMIN | `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}/detail` · TRAVEL_PRODUCT | MVP |
 | A-13 | 상품 등록/수정 — 이미지 | 대표/상세 업로드, 순서 변경. 「사이트에서 보기」(C-04) | ADMIN | [제안] `GET`·`POST`·`PUT /api/admin/products/{id}/images`, `DELETE /api/admin/products/{id}/images/{imageId}` · PRODUCT_IMAGE | MVP |
 | A-14 | 상품 등록/수정 — 일정 | 일차 추가/삭제/순서, 숙소·식사. 「사이트에서 보기」(C-04) | ADMIN | `GET·PUT /api/admin/products/{id}/itineraries` · PRODUCT_ITINERARY | MVP |
-| A-15 | 상품 옵션 | 1인실 추가 등 | ADMIN | PRODUCT_OPTION | [조건부] |
+| A-15 | 상품 옵션 | 1인실 추가 등 | ADMIN | PRODUCT_OPTION | [조건부] (1인실은 MVP — 이번에 만들지 않음(#357)) |
 | A-16 | 카테고리 관리 | 2단계, 순서·노출. 국내여행 아래는 지역(화성·제주·서울·강원도·남부)과 체험 — requirements.md 4.3 | ADMIN | `/api/admin/categories` · CATEGORY | MVP |
 
 - A-11~A-15는 한 화면의 탭으로 구성.
 - 상품 복사: 시즌마다 비슷한 상품을 다시 등록하는 일을 줄인다.
+- 이번에 만들지 않음(#357): A-10의 복사, A-15의 1인실 옵션, A-16 안의 상품 묶음 관리(#154). 메인(C-01)과 「기획전」 메뉴(C-50)는 개발용 예시 데이터로 넣은 묶음을 보여 준다([mvp-scope.md](mvp-scope.md) 0장).
 
 ### 2.3 출발일관리
 
@@ -132,10 +134,12 @@
 | A-30 | 예약 목록 | 검색(예약번호·예약자명·전화·입금자명), 필터(예약상태·결제상태·상품·출발일·신청일·채널), 연락처 마스킹 | ADMIN(P2: RESERVATION) | `GET /api/admin/reservations` · RESERVATION | MVP |
 | A-31 | 예약 상세 | 예약·결제 상태, 출발건, 금액, 여행자 정보, 상태 변경(확정/거절/취소/여행완료, 사유 필수. 여행완료 되돌리기는 그날만 [제안]), 상태 이력, 메모, 현금영수증 신청 여부. 1인실을 고른 예약은 신청 시점의 옵션 이름·수량·1인 단가·합계를 금액에 표시한다. 상세 응답은 A-34의 정원 초과 안내를 위해 출발건 최대 인원과 현재 확보한 좌석 수(`reservedPax`, 대리 등록 포함)를 제공한다. **입금 전에도 확정할 수 있다**(단체 등 예외) — 미입금 확정은 확인 창을 띄운다 | ADMIN | `GET /api/admin/reservations/{id}` · `PATCH /api/admin/reservations/{id}/status` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_OPTION, RESERVATION_STATUS_HISTORY, RESERVATION_MEMO | MVP |
 | A-32 | 입금 등록 | 유형(예약금/잔금/전액), 금액, 입금자명, 입금일시 → 결제상태 자동 갱신, 정정(void) | ADMIN | `POST /api/admin/reservations/{id}/payments` · [제안] 정정 `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void` · PAYMENT | MVP (A-31 내 패널) |
-| A-33 | 예약 대리 등록 | 전화·메일·카카오톡·네이버로 들어온 예약을 관리자가 입력, 예약 경로 선택. 담당자는 최대 인원을 넘겨 등록할 수 있고, 행사취소 출발건은 등록을 막는다. 최대 인원이 있고 등록 뒤 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없으면 확인창을 띄우지 않는다. 네이버 예약과 자리를 맞추는 방법 [미확정] | ADMIN | `POST /api/admin/reservations` | MVP |
-| A-34 | 예약 정보 수정 | 인원·여행자·금액 조정(사유 필수). A-31 상세에서 받은 유아 좌석 포함 여부(`infantOccupiesSeat`)를 수정 전후 좌석 계산에 똑같이 적용한다. 담당자가 인원을 늘릴 때 최대 인원을 넘길 수 있고, 행사취소 출발건의 좌석 추가는 막는다. 최대 인원이 있고 점유 좌석이 늘어 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없거나 점유 좌석이 늘지 않으면 확인창을 띄우지 않는다 | ADMIN | `PUT /api/admin/reservations/{id}` | MVP |
+| A-33 | 예약 대리 등록 | 전화·메일·카카오톡·네이버로 들어온 예약을 관리자가 입력, 예약 경로 선택. 담당자는 최대 인원을 넘겨 등록할 수 있고, 행사취소 출발건은 등록을 막는다. 최대 인원이 있고 등록 뒤 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없으면 확인창을 띄우지 않는다. 네이버 예약과 자리를 맞추는 방법 [미확정] | ADMIN | `POST /api/admin/reservations` | MVP — 이번에 만들지 않음(#357) |
+| A-34 | 예약 정보 수정 | 인원·여행자·금액 조정(사유 필수). A-31 상세에서 받은 유아 좌석 포함 여부(`infantOccupiesSeat`)를 수정 전후 좌석 계산에 똑같이 적용한다. 담당자가 인원을 늘릴 때 최대 인원을 넘길 수 있고, 행사취소 출발건의 좌석 추가는 막는다. 최대 인원이 있고 점유 좌석이 늘어 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없거나 점유 좌석이 늘지 않으면 확인창을 띄우지 않는다 | ADMIN | `PUT /api/admin/reservations/{id}` | MVP — 이번에 만들지 않음(#357) |
 | A-35 | 취소·환불 처리 | 취소요청 목록(접수시각순), 직접 취소는 규정을 참고해 수수료 입력 후 환불액 확인(거절·여행사 사정 취소는 수수료 0원), 행사취소는 받은 돈 전액 확인, 환불계좌, 환불완료 처리 | ADMIN | `GET /api/admin/refunds` · `POST /api/admin/reservations/{id}/refunds` · `PATCH /api/admin/refunds/{id}` · REFUND | MVP — 환불 대기·환불 완료(행사취소·관리자가 직접 한 취소·입금 뒤 예약불가로 생긴 환불). 취소요청 목록은 [보류: 사이트에서 취소를 계속 받을지가 정해질 때까지 C-14와 함께 만들지 않는다. requirements.md 4.3] |
 | A-36 | 대기예약 관리 | | ADMIN | WAITLIST | P2 |
+
+- A-33·A-34와 A-31의 메모 쓰기는 이번에 만들지 않음(#357). 예약은 고객 온라인 신청으로만 들어온다. A-31에 이미 있는 메모·1인실 표시는 그대로 두고, 실제 서버에는 넣을 값이 없어 보이지 않는다. 그동안 하는 방법과 [미확정]인 것은 [mvp-scope.md](mvp-scope.md) 0장.
 
 ### 2.5 게시판·설정·기타
 
@@ -143,7 +147,7 @@
 |---|---|---|---|---|---|
 | A-40 | 공지사항 관리 | 「사이트에서 보기」(C-30) | ADMIN | `/api/admin/notices` · NOTICE | MVP |
 | A-41 | FAQ 관리 | 「사이트에서 보기」(C-31) | ADMIN | `/api/admin/faqs` · FAQ | MVP |
-| A-42 | 약관 관리 | 버전 등록, 시행일. 「사이트에서 보기」(C-41) | ADMIN(SUPER) | `/api/admin/terms` · TERMS | MVP (최소: 코드/설정으로 관리해도 됨) |
+| A-42 | 약관 관리 | 버전 등록, 시행일. 「사이트에서 보기」(C-41) | ADMIN(SUPER) | `/api/admin/terms` · TERMS | MVP (최소: 코드/설정으로 관리해도 됨) — 이번에 만들지 않음(#357) |
 | A-43 | 문의 관리 | 답변, 상태 | ADMIN | INQUIRY | 보류 (문의는 카카오톡 채널로 받는다, C-32) |
 | A-44 | 후기 관리 | 노출/숨김 | ADMIN | REVIEW | P2 |
 | A-45 | 메인 배너 관리 | | ADMIN | BANNER | P2 |
@@ -152,15 +156,17 @@
 | A-48 | 권한 관리 | 역할별 메뉴 접근 | SUPER | ADMIN_USER.role | P2 |
 | A-49 | 사이트 설정 | 로고, 사업자 정보(상호·대표·사업자번호·관광사업자 등록번호·보증보험·통신판매업), 입금계좌, 상담 연락처·상담 시간·점심시간(별도 입력), 카카오톡 채널 주소, 관련 링크(패밀리 사이트·SNS), 국내 상품 전액 결제 기준 금액, 미입금 자리 해제 기간 입력, 유아 좌석 포함 여부 조회 [가정]. 인원 미달 취소 결정 기한은 형식 [미확정]으로 편집에서 제외. 「사이트에서 보기」(C-01) | SUPER | `/api/admin/site-settings` · SITE_SETTING (키-값) | MVP |
 | A-50 | 매출·예약 통계 | | ADMIN | | P3 |
-| A-51 | 회사 소개·연혁 관리 | 회사 소개 글(리치텍스트), 연혁(연·월·내용) 추가·수정·순서. 게시판처럼 입력하면 C-40에 한 화면으로 보인다. 「사이트에서 보기」(C-40) | ADMIN | `/api/admin/company-histories` · 소개 글은 `/api/admin/site-settings` · SITE_SETTING, COMPANY_HISTORY | MVP |
+| A-51 | 회사 소개·연혁 관리 | 회사 소개 글(리치텍스트), 연혁(연·월·내용) 추가·수정·순서. 게시판처럼 입력하면 C-40에 한 화면으로 보인다. 「사이트에서 보기」(C-40) | ADMIN | `/api/admin/company-histories` · 소개 글은 `/api/admin/site-settings` · SITE_SETTING, COMPANY_HISTORY | MVP — 이번에 만들지 않음(#357) |
 
 - A-49용 SITE_SETTING(키-값 설정 표)과 키 목록은 erd.md 3.20·5.7, A-51의 연혁 표 COMPANY_HISTORY는 erd.md 3.19에 있다.
 
 ## 3. 화면 수 요약
 
-| 구분 | MVP | P2 | P3 | 보류 |
-|---|---|---|---|---|
-| 고객 | 16 (머리글·바닥글 포함) | 9 | 1 | - |
-| 관리자 | 25 (+A-15 조건부) | 6 | 1 | 1 |
+| 구분 | MVP | 그중 이번에 만들지 않음(#357) | P2 | P3 | 보류 |
+|---|---|---|---|---|---|
+| 고객 | 16 (머리글·바닥글 포함) | - | 9 | 1 | - |
+| 관리자 | 25 (+A-15 조건부) | 4 (A-33, A-34, A-42, A-51) | 6 | 1 | 1 |
 
+- 관리자 MVP 25 가운데 이번에 만드는 화면은 21이다. 고객 16은 그대로이고, 그중 C-14 취소 요청은 원래대로 MVP [보류]다. A-15는 1인실만 MVP이고 이번에 만들지 않는다.
+- 화면은 만들지만 일부 기능을 이번에 만들지 않는 곳: A-10 복사, A-16 상품 묶음 관리, A-31 메모 쓰기, C-04·C-10·C-13 1인실([mvp-scope.md](mvp-scope.md) 0장).
 - 관리자 MVP 화면 수가 고객보다 많다. 사이트의 본체는 운영 시스템이다.

@@ -10,7 +10,7 @@ import buttons from './AdminReservationList.module.css'
 export function ReservationConfirmation({ reservation, blocked, reload }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState(null)
+  const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
   const input = useRef(null)
 
@@ -26,21 +26,21 @@ export function ReservationConfirmation({ reservation, blocked, reload }) {
     const request = confirmationRequest(reservation, reason, (message) => window.confirm(message))
     if (!request) return
     setBusy(true)
-    setNotice(null)
+    setResult(null)
     try {
       await changeAdminReservationStatus(reservation.id, request)
-      setNotice(<Notice tone="info">예약을 확정했습니다.</Notice>)
+      setResult({ confirmed: true })
     } catch (e) {
       if (e.status === 400) {
         setError(e.fieldErrors?.find((item) => item.field === 'reason')?.reason || e.message)
         return
       }
       if (e.code === RESERVATION_INVALID_STATUS) {
-        setNotice(<Notice>예약상태나 결제상태가 바뀌어 확정하지 않았습니다. 최신 내용을 확인해 주세요.</Notice>)
+        setResult({ error: '예약상태나 결제상태가 바뀌어 확정하지 않았습니다. 최신 내용을 확인해 주세요.' })
       } else if ([401, 403, 404].includes(e.status)) {
-        setNotice(<Notice>{e.message}</Notice>)
+        setResult({ error: e.message })
       } else {
-        setNotice(<Notice>확정 결과를 확인하지 못했습니다. 예약상태와 이력을 확인해 주세요.</Notice>)
+        setResult({ error: '확정 결과를 확인하지 못했습니다. 예약상태와 이력을 확인해 주세요.' })
       }
     } finally {
       setBusy(false)
@@ -48,6 +48,11 @@ export function ReservationConfirmation({ reservation, blocked, reload }) {
     reload()
   }
 
+  // 같은 화면에서 확정 후 취소하면 이전 확정 안내를 함께 보여 주지 않는다.
+  const showSuccess = reservation.status === 'REQUESTED' || (reservation.status === 'CONFIRMED' && !blocked)
+  const notice = result?.confirmed && showSuccess
+    ? <Notice tone="info">예약을 확정했습니다.</Notice>
+    : result?.error && <Notice>{result.error}</Notice>
   if (reservation.status !== 'REQUESTED') return notice
   return (
     <section>
