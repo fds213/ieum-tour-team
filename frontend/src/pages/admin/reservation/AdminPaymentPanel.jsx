@@ -13,6 +13,7 @@ import {
   clearPendingPayment, lastPayment, markPaymentConflict, paymentAmount, paymentRequestId, paymentTime, PAYMENT_TYPES,
   readPendingPayment, savePendingPayment, unconfirmedPayment, withPaymentLock,
 } from './pendingPayment.js'
+import { totalBreakdown } from './detail.js'
 import { Table } from './Table.jsx'
 import styles from './AdminReservationDetail.module.css'
 import buttons from './AdminReservationList.module.css'
@@ -38,7 +39,7 @@ function rejected({ status, code }, correcting) {
 }
 
 /** 입금 기록과 두 양식을 함께 관리해 등록과 정정 중 하나만 보낸다. */
-export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
+export function AdminPaymentPanel({ reservation: r, blocked, reload, marker, className = '' }) {
   const { id: adminId } = useOutletContext()
   const mounted = useMountedRef()
   const sending = useRef(false)
@@ -57,6 +58,7 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
   const editable = ['REQUESTED', 'CONFIRMED'].includes(r.status) && !['REFUND_PENDING', 'REFUNDED'].includes(r.paymentStatus)
   const disabled = busy || blocked
   const extra = r.payments.filter((p) => !p.voidedAt && p.paymentType === 'EXTRA').reduce((sum, p) => sum + p.amount, 0)
+  const breakdown = totalBreakdown(r)
   const columns = ['유형', '금액', '입금자', '입금일시', ...(editable ? ['정정'] : [])]
   if (draft.paymentType && draft.marker !== marker) {
     setDraft({})
@@ -204,40 +206,70 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
   }
 
   return (
-    <section className={`${styles.payments} ${panel.panel}`}>
-      <h2>입금</h2>
-      {r.payments.length === 0 ? <p>입금 기록이 없습니다.</p> : (
-        <Table name="입금" columns={columns}>
-          {r.payments.map((p) => (
-            <Fragment key={p.id}>
-              <tr>
-                <td>{PAYMENT_TYPE_LABEL[p.paymentType]}{p.id === settled && <span className={panel.settled}>방금 처리</span>}</td>
-                <td>{p.voidedAt ? <del>{formatPrice(p.amount)}</del> : formatPrice(p.amount)}</td>
-                <td className={styles.wrap}>{p.depositorName || '–'}</td>
-                <td className={styles.wrap}>{formatDateTime(p.paidAt)}</td>
-                {editable && <td>{!p.voidedAt && (
-                  <button disabled={disabled} aria-label={`${PAYMENT_TYPE_LABEL[p.paymentType]} ${formatPrice(p.amount)} 정정`}
-                    onClick={(e) => openCorrection(e.currentTarget, p.id)}>정정</button>
-                )}</td>}
-              </tr>
-              {p.voidedAt && (
-                <tr><td colSpan={columns.length}>정정됨 · {formatDateTime(p.voidedAt)}{p.voidReason && ` · ${p.voidReason}`}</td></tr>
-              )}
-            </Fragment>
-          ))}
-        </Table>
-      )}
+    <section className={`${styles.card} ${styles.payments} ${panel.panel} ${className}`.trim()}>
+      <h2 className={styles.cardTitle}>입금 내역</h2>
+      <div className={panel.summary}>
+        <dl className={`${panel.amounts} num`}>
+          <div className={panel.balanceRow}>
+            <dt>남은 잔금</dt>
+            <dd>{formatPrice(r.balanceAmount)}</dd>
+          </div>
+          <div className={panel.amountRow}>
+            <dt>총액</dt>
+            <dd>{formatPrice(r.totalAmount)}</dd>
+          </div>
+          <div className={panel.amountRow}>
+            <dt>받은 돈</dt>
+            <dd>
+              {formatPrice(r.paidAmount)}
+              {extra > 0 && <span className={panel.extraNote}>(추가요금 {formatPrice(extra)} 포함)</span>}
+            </dd>
+          </div>
+        </dl>
+        {(breakdown.formula || !breakdown.matched) && (
+          <div className={panel.breakdown}>
+            <p className={panel.breakdownLabel}>총액 산출 내역</p>
+            {breakdown.formula && <p className={panel.breakdownFormula}>{breakdown.formula}</p>}
+            {!breakdown.matched && (
+              <p role="alert" className={panel.breakdownAlert}>
+                산출 내역 합계({formatPrice(breakdown.sum)})가 총액과 다릅니다. 내역 확인이 필요합니다.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      <div className={panel.records}>
+        {r.payments.length === 0 ? <p className={panel.empty}>입금 기록이 없습니다.</p> : (
+          <Table name="입금 내역" columns={columns}>
+            {r.payments.map((p) => {
+              const typeLabel = PAYMENT_TYPE_LABEL[p.paymentType] ?? p.paymentType
+              return (
+                <Fragment key={p.id}>
+                  <tr>
+                    <td>{typeLabel}{p.id === settled && <span className={panel.settled}>방금 처리</span>}</td>
+                    <td>{p.voidedAt ? <del>{formatPrice(p.amount)}</del> : formatPrice(p.amount)}</td>
+                    <td className={styles.wrap}>{p.depositorName || '–'}</td>
+                    <td className={styles.wrap}>{formatDateTime(p.paidAt)}</td>
+                    {editable && <td>{!p.voidedAt && (
+                      <button disabled={disabled} aria-label={`${typeLabel} ${formatPrice(p.amount)} 정정`}
+                        onClick={(e) => openCorrection(e.currentTarget, p.id)}>정정</button>
+                    )}</td>}
+                  </tr>
+                  {p.voidedAt && (
+                    <tr><td colSpan={columns.length}>정정됨 · {formatDateTime(p.voidedAt)}{p.voidReason && ` · ${p.voidReason}`}</td></tr>
+                  )}
+                </Fragment>
+              )
+            })}
+          </Table>
+        )}
+      </div>
       {notice}
       {editable && target && (
         <VoidForm key={target.id} payment={target} busy={busy} disabled={disabled} error={reasonError}
           onSubmit={(reason) => run({ reason }, target)} onError={setReasonError}
           onClose={() => { setEditing(null); opener.current?.focus() }} />
       )}
-      <dl className="num">
-        <dt>받은 돈</dt><dd>{formatPrice(r.paidAmount)}{extra > 0 && ` (추가요금 ${formatPrice(extra)} 포함)`}</dd>
-        <dt>총액</dt><dd>{formatPrice(r.totalAmount)}</dd>
-        <dt>남은 잔금</dt><dd>{formatPrice(r.balanceAmount)}</dd>
-      </dl>
       {!editable && <p className={panel.hint}>취소·환불 등이 진행된 예약이라 입금을 등록하거나 정정할 수 없습니다.</p>}
       {pending ? (
         <Notice>
@@ -263,7 +295,7 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker }) {
 
 /** 재전송·정정할 입금의 네 값을 한 줄로 보여 준다. */
 function paymentText(p) {
-  return [PAYMENT_TYPE_LABEL[p.paymentType], formatPrice(p.amount), p.depositorName || '–', formatDateTime(p.paidAt)].join(' · ')
+  return [PAYMENT_TYPE_LABEL[p.paymentType] ?? p.paymentType, formatPrice(p.amount), p.depositorName || '–', formatDateTime(p.paidAt)].join(' · ')
 }
 
 /** 손대지 않은 칸만 최신 예약과 유형에서 기본값을 가져온다. */

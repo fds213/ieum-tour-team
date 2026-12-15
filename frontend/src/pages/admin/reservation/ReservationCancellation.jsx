@@ -9,10 +9,10 @@ import styles from './AdminReservationDetail.module.css'
 import buttons from './AdminReservationList.module.css'
 
 /** 거절·취소가 끝나거나 충돌하면 상세를 다시 읽고, 자동으로 재전송하지 않는다. */
-export function ReservationCancellation({ reservation, blocked, reload }) {
+export function ReservationCancellation({ reservation, blocked, reload, onResult }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState(null)
+  const [localError, setLocalError] = useState('')
   const [busy, setBusy] = useState(false)
   const input = useRef(null)
   const actions = directActions(reservation, blocked || busy)
@@ -30,35 +30,44 @@ export function ReservationCancellation({ reservation, blocked, reload }) {
     const action = target === 'REJECTED' ? '거절' : '취소'
     if (!window.confirm(`예약을 ${action}하고 좌석을 반환하시겠습니까?`)) return
     setBusy(true)
-    setNotice(null)
+    setLocalError('')
+    onResult?.(null)
     try {
       await changeAdminReservationStatus(id, { fromStatus: status, status: target, reason: trimmed })
-      setNotice(<Notice tone="info">예약을 {action}하고 좌석을 반환했습니다.</Notice>)
+      onResult?.({
+        kind: 'success',
+        fromStatus: status,
+        targetStatus: target,
+        text: `예약을 ${action}하고 좌석을 반환했습니다.`,
+      })
     } catch (e) {
       if (e.status === 400) {
         setError(e.fieldErrors?.find((item) => item.field === 'reason')?.reason || e.message)
         return
       }
+      let message
       if (e.code === RESERVATION_REFUND_REQUIRED || e.code === RESERVATION_INVALID_STATUS) {
-        setNotice(<Notice>예약상태나 받은 돈이 바뀌어 처리하지 않았습니다. 최신 내용을 확인해 주세요.</Notice>)
+        message = '예약상태나 받은 돈이 바뀌어 처리하지 않았습니다. 최신 내용을 확인해 주세요.'
       } else if ([401, 403, 404].includes(e.status)) {
-        setNotice(<Notice>{e.message}</Notice>)
+        message = e.message
       } else {
-        setNotice(<Notice>처리 결과를 확인하지 못했습니다. 예약상태와 이력을 확인해 주세요.</Notice>)
+        message = '처리 결과를 확인하지 못했습니다. 예약상태와 이력을 확인해 주세요.'
       }
+      setLocalError(message)
+      onResult?.({ kind: 'error', activeStatuses: ['REQUESTED', 'CONFIRMED'], text: message })
     } finally {
       setBusy(false)
     }
     reload()
   }
 
-  if (!['REQUESTED', 'CONFIRMED'].includes(status)) return notice
+  if (!['REQUESTED', 'CONFIRMED'].includes(status)) return null
   const title = status === 'REQUESTED' ? '거절·취소' : '취소'
   return (
-    <section>
-      <h2>예약 {title}</h2>
+    <section className={styles.card}>
+      <h2 className={styles.cardTitle}>예약 {title}</h2>
       <div className={styles.confirmation}>
-        {notice}
+        {localError && <Notice>{localError}</Notice>}
         {paidAmount > 0 ? <p>받은 돈이 있어 환불 처리가 필요합니다.</p> : (
           <>
             <Field id="cancelReason" label={`${title} 사유`} required error={error}>
