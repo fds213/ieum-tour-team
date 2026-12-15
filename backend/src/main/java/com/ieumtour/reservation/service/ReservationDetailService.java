@@ -8,26 +8,29 @@ import static com.ieumtour.reservation.service.ReservationErrorCode.RESERVATION_
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.reservation.dto.ReservationDetail;
 import com.ieumtour.reservation.dto.ReservationDetail.NextPayment;
-import com.ieumtour.reservation.dto.ReservationDetail.PaymentType;
+import com.ieumtour.reservation.dto.ReservationDetail.PaymentSummary;
+import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.entity.PaymentStatus;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.repository.ReservationRepository;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class ReservationDetailService {
 
     private final ReservationRepository reservationRepository;
     private final ReservationAccessStore accessStore;
 
-    /** 토큰이 가리키는 예약과 요청한 예약이 일치한 뒤에만 상세 정보를 읽는다. */
+    /** 토큰을 확인한 뒤 입금 정정과 겹쳐도 결제상태와 입금 내역을 같은 시점으로 읽는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReservationDetail getDetail(String reservationNo, String token) {
         String number = reservationNo.strip();
         if (token == null || token.isBlank() || !number.matches("[A-Za-z0-9-]+")) {
@@ -51,28 +54,49 @@ public class ReservationDetailService {
                 departure.getDeparturePlace(), departure.getFlightInfo());
         boolean cancelable = reservation.getStatus() == REQUESTED || reservation.getStatus() == CONFIRMED;
 
-        // shortcut: 입금·옵션 저장 표가 생기면 합계와 저장 내역을 조회한다.
+        var payments = new ArrayList<PaymentSummary>();
+        long paidAmount = 0;
+        long regularAmount = 0;
+        for (var row : reservationRepository.findCustomerPayments(id)) {
+            payments.add(new PaymentSummary(row.type(), row.amount(), toApi(row.paidAt())));
+            paidAmount = Math.addExact(paidAmount, row.amount());
+            if (row.type() != Payment.Type.EXTRA) {
+                regularAmount = Math.addExact(regularAmount, row.amount());
+            }
+        }
+
         return new ReservationDetail(
                 reservation.getReservationNo(), reservation.getStatus(), reservation.getPaymentStatus(),
                 reservation.getPaymentPlan(), toApi(reservation.getRequestedAt()), toApi(reservation.getConfirmedAt()),
                 toApi(reservation.getCancelRequestedAt()), reservation.getCancelReason(), cancelable, departureDetail,
                 reservation.getPaxAdult(), reservation.getPaxChild(), reservation.getPaxInfant(),
-                reservation.getTotalAmount(), reservation.getDepositAmount(), 0,
+                reservation.getTotalAmount(), reservation.getDepositAmount(), paidAmount,
                 toApi(reservation.getDepositDueAt()), toApi(reservation.getBalanceDueAt()),
-                nextPayment(reservation, cancelable), List.of(), reservation.getBookerName(),
+                nextPayment(reservation, cancelable, regularAmount), payments, reservation.getBookerName(),
                 maskPhone(reservation.getBookerPhone()), maskEmail(reservation.getBookerEmail()),
                 reservation.getCustomerRequest(), reservationRepository.findDetailTravelers(id), List.of(),
                 product.getCancelPolicyHtml());
     }
 
-    /** 첫 입금 금액과 기한을 신청 시 저장값으로 안내한다. */
-    private static NextPayment nextPayment(Reservation reservation, boolean active) {
-        // shortcut: 입금 내역이 생기면 DEPOSIT_PAID의 잔금을 실제 입금액으로 계산한다.
-        if (!active || reservation.getPaymentStatus() != PaymentStatus.UNPAID) {
+    /** 첫 입금은 신청 때 정한 금액으로, 잔금은 추가요금을 제외한 입금액으로 안내한다. */
+    private static NextPayment nextPayment(Reservation reservation, boolean active, long regularAmount) {
+        if (!active) {
+            return null;
+        }
+        if (reservation.getPaymentStatus() == PaymentStatus.DEPOSIT_PAID) {
+            long balance = reservation.getTotalAmount() - regularAmount;
+            if (regularAmount == 0 || balance <= 0) {
+                return null;
+            }
+            var dueAt = reservation.getBalanceDueAt();
+            return new NextPayment(Payment.Type.BALANCE, balance,
+                    toApi(dueAt != null ? dueAt : reservation.getDepositDueAt()));
+        }
+        if (reservation.getPaymentStatus() != PaymentStatus.UNPAID) {
             return null;
         }
         boolean full = reservation.getPaymentPlan() == PaymentPlan.FULL;
-        return new NextPayment(full ? PaymentType.FULL : PaymentType.DEPOSIT,
+        return new NextPayment(full ? Payment.Type.FULL : Payment.Type.DEPOSIT,
                 full ? reservation.getTotalAmount() : reservation.getDepositAmount(),
                 toApi(reservation.getDepositDueAt()));
     }

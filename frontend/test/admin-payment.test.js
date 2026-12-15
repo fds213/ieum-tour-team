@@ -168,6 +168,22 @@ test('추가요금만 남아도 취소할 수 없다. 모두 정정한 뒤 취�
   assert.equal(r.statusHistory[0].reason, '일정 변경')
 })
 
+test('예약금입금으로 남은 예전 저장값에 일반 입금이 없거나 잔금이 0원이면 고객에게 잔금을 안내하지 않는다', async () => {
+  const { reservationNo, totalAmount } = detail(1001)
+  const { accessToken } = lookupReservationMock({ reservationNo, bookerPhone: DEMO_PHONE })
+  const key = 'ieum-mock-reservation-store'
+  const saved = JSON.parse(sessionStorage.getItem(key))
+  const [, row] = saved.reservations.find(([number]) => number === reservationNo)
+  for (const paymentType of ['EXTRA', 'FULL']) {
+    row.payments = [{ paymentType, amount: totalAmount, paidAt: request.paidAt }]
+    sessionStorage.setItem(key, JSON.stringify(saved))
+    const mock = await import(`../src/mocks/reservation.js?legacy=${paymentType}`)
+    const customer = mock.reservationDetailMock(reservationNo, accessToken)
+    assert.equal(customer.paymentStatus, 'DEPOSIT_PAID')
+    assert.equal(customer.nextPayment, null)
+  }
+})
+
 test('고객에게 세 칸만 보이고 정정분은 목록과 받은 돈에서 빠지며 취소 요청 뒤에는 기존 키만 통한다', () => {
   const { reservationNo } = detail(1000)
   const { accessToken } = lookupReservationMock({ reservationNo, bookerPhone: DEMO_PHONE })

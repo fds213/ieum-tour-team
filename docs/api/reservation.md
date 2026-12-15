@@ -7,7 +7,7 @@
 | [`GET /api/departures/{id}`](#c-10-신청서용-출발건--get-apideparturesid) | C-10 | 서버 |
 | [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 명세 |
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 명세 |
-| [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 명세 |
+| [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 서버 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
 | [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 서버 |
 | [`GET /api/admin/reservations/{id}`](#a-31-관리자-예약-상세--get-apiadminreservationsid) | A-31 | 명세 [제안] |
@@ -100,7 +100,7 @@
 | 조건 | `nextPayment` |
 |---|---|
 | `status`가 `REQUESTED`·`CONFIRMED`이고 `paymentStatus`가 `UNPAID` | `FULL`이면 `{ paymentType: "FULL", amount: totalAmount, dueAt: depositDueAt }`, `DEPOSIT`이면 `{ paymentType: "DEPOSIT", amount: depositAmount, dueAt: depositDueAt }` |
-| `status`가 `REQUESTED`·`CONFIRMED`이고 `paymentStatus`가 `DEPOSIT_PAID` | `{ paymentType: "BALANCE", amount: totalAmount − (추가요금 `EXTRA`을 뺀 입금 합계), dueAt: balanceDueAt ?? depositDueAt }`. 추가요금은 `totalAmount`에 들지 않으므로 잔금에서 빼지 않는다. `FULL`로 신청했는데 일부만 입금된 경우처럼 `balanceDueAt`이 없으면 첫 입금 기한을 쓴다 |
+| `status`가 `REQUESTED`·`CONFIRMED`이고 `paymentStatus`가 `DEPOSIT_PAID` | 정정한 입금과 추가요금(`EXTRA`)을 제외한 입금 합계를 총액에서 차감해 잔금을 구한다. **반영할 입금이 없거나 잔금이 0원 이하면 `null`**이다. 그 외에는 `{ paymentType: "BALANCE", amount: 잔금, dueAt: balanceDueAt ?? depositDueAt }`을 보낸다. 전액 방식(`FULL`)으로 신청해 일부만 입금한 경우처럼 잔금 기한이 없으면 첫 입금 기한을 쓴다 |
 | 그 밖의 모든 경우(결제완료, 취소요청·취소완료·예약불가·여행완료, 환불) | `null` |
 
 ### 1.6 좌석
@@ -356,7 +356,7 @@
 | 화면 | C-11 (신청 완료: 예약번호·입금 안내), C-13 (예약 상세), C-14 (취소 요청: 취소규정·현재 상태) |
 |---|---|
 | 권한 | 본인 — 조회 확인(1.2)한 사람 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 예약 하나의 상태·출발건·금액·선택 옵션·입금내역·여행자·취소규정을 돌려준다. 신청한 직후(C-11)와 조회한 뒤(C-13)가 같은 응답을 쓴다.
