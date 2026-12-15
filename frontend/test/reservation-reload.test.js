@@ -1,8 +1,8 @@
 // frontend에서 node --test test/reservation-reload.test.js로 실행한다.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ApiError, DEPARTURE_NOT_FOUND } from '../src/api/reservation.js'
-import { EMPTY_LOAD, loadFailed, loadSucceeded } from '../src/pages/reservation/bookingLoad.js'
+import { ApiError, DEPARTURE_FULL, DEPARTURE_NOT_BOOKABLE, DEPARTURE_NOT_FOUND, RESERVATION_PRICE_CHANGED } from '../src/api/reservation.js'
+import { bookingFailureActions, EMPTY_LOAD, loadFailed, loadSucceeded } from '../src/pages/reservation/bookingLoad.js'
 
 const departure = { id: 12612130 }
 const oldTerms = [{ id: 1 }, { id: 3 }]
@@ -41,4 +41,22 @@ test('다시 불러오다 출발건이 없어졌다는 답을 받으면 신청�
   const state = loadFailed(loadSucceeded('12612130|0', departure, oldTerms), '12612130|1', gone)
   assert.equal(state.departure, null)
   assert.equal(state.error, gone)
+})
+
+test('정원 초과와 마감은 출발일을 다시 고르게 하고 가격 변경은 금액만 다시 불러온다', () => {
+  for (const code of [DEPARTURE_FULL, DEPARTURE_NOT_BOOKABLE]) {
+    assert.deepEqual(bookingFailureActions({ code }), {
+      chooseDeparture: true, reloadPrice: false, reloadPlan: false, reloadTerms: false,
+    })
+  }
+  assert.deepEqual(bookingFailureActions({ code: RESERVATION_PRICE_CHANGED }), {
+    chooseDeparture: false, reloadPrice: true, reloadPlan: false, reloadTerms: false,
+  })
+})
+
+test('결제 방식과 약관 오류가 함께 오면 둘 다 다시 확인한다', () => {
+  const fieldErrors = [{ field: 'paymentPlan' }, { field: 'agreedTermIds' }]
+  assert.deepEqual(bookingFailureActions({ code: 'INVALID_INPUT', fieldErrors }), {
+    chooseDeparture: false, reloadPrice: false, reloadPlan: true, reloadTerms: true,
+  })
 })

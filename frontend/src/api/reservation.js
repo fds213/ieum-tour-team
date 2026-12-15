@@ -67,9 +67,10 @@ export const ACCESS_TOKEN_HEADER = 'X-Reservation-Token'
  * 신청서(C-10)용 출발건. 없거나 보이지 않으면 ApiError(404, DEPARTURE_NOT_FOUND). 예약할 수 없는 출발건도 돌려준다(bookable 거짓).
  * 응답(BookingDeparture): 출발건 한 줄(ProductDeparture)의 모든 칸 — id, departureDate, returnDate, startTime, departurePlace,
  *   flightInfo, status, remainingPax, bookable, bookingDeadline, prices — 에 더해
- *   productId, productName, thumbnailUrl, regionType, nights, days, depositType, depositAmount, depositRate, balanceDueDays,
+ *   productId, productName, thumbnailUrl, regionType, productType, nights, days, depositType, depositAmount, depositRate, balanceDueDays,
  *   paymentPlans(["FULL"] 또는 ["FULL", "DEPOSIT"] — 입금 기한에 따른 결제 방식),
- *   paymentLimitAmount(국내 상품의 전액 결제 기준 금액. 해외 상품이거나 기준 미설정이면 null)
+ *   paymentLimitAmount(국내 상품의 전액 결제 기준 금액. 해외 상품이거나 기준 미설정이면 null),
+ *   singleRoomOption(현재 범위에서는 null)
  */
 export function getBookingDeparture(id) {
   if (isMocked('departures')) return mockResponse(() => bookingDepartureMock(id))
@@ -109,7 +110,7 @@ export function lookupReservation(request) {
  *   startTime, departurePlace, flightInfo }, paxAdult, paxChild, paxInfant, totalAmount, depositAmount, paidAmount,
  *   depositDueAt, balanceDueAt, nextPayment({ paymentType, amount, dueAt } 또는 null), payments: [{ paymentType, amount, paidAt }],
  *   bookerName, bookerPhone(가린 값), bookerEmail(가린 값), customerRequest,
- *   travelers: [{ ageType, name, birthDate, gender, price }], cancelPolicyHtml
+ *   travelers: [{ ageType, name, birthDate, gender, price }], options(현재 범위에서는 []), cancelPolicyHtml
  */
 export function getReservation(reservationNo, accessToken) {
   if (isMocked('reservations')) return mockResponse(() => reservationDetailMock(reservationNo, accessToken))

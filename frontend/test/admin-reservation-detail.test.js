@@ -6,9 +6,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { createServer } from 'vite'
 import { termsMock } from '../src/mocks/content.js'
-import { departuresMock } from '../src/mocks/product.js'
+import { adminDepartureMock, departuresMock } from '../src/mocks/product.js'
 import {
-  adminReservationDetailMock, adminReservationListMock, createReservationMock, reservationDetailMock, resetReservationMock,
+  adminReservationDetailMock, adminReservationListMock, changeAdminReservationStatusMock,
+  createReservationMock, reservationDetailMock, resetReservationMock,
 } from '../src/mocks/reservation.js'
 import {
   historyEntryView, paymentSchedule, totalBreakdown, visibleActionNotice,
@@ -51,6 +52,39 @@ test('없는 번호는 예약을 찾을 수 없다는 404 오류를 돌려준다
   assert.throws(() => adminReservationDetailMock(999, now), { status: 404, code: 'RESERVATION_NOT_FOUND' })
 })
 
+test('관리자 가짜 예약 24건의 출발건 번호는 상품 mock의 실제 출발건과 연결되고 좌석 반환 시 음수가 되지 않는다', () => {
+  const rows = adminReservationListMock({ size: 100 }, now).content
+  const adminSampleRows = rows.filter((row) => row.id >= 1 && row.id <= 24)
+  assert.equal(adminSampleRows.length, 24)
+  for (const row of rows) {
+    const r = adminReservationDetailMock(row.id, now)
+    const departure = adminDepartureMock(r.departure.id, now)
+    assert.equal(departure.id, r.departure.id)
+    assert.equal(departure.productId, r.departure.productId)
+    assert.equal(departure.productName, r.departure.productName)
+    // 상품 mock에는 과거 출발건이 없어 COMPLETED는 지난 일정을 유지한 채 같은 상품의 실제 출발건 번호만 연결한다.
+    if (r.status !== 'COMPLETED') {
+      assert.equal(departure.departureDate, r.departure.departureDate)
+      assert.equal(departure.returnDate, r.departure.returnDate)
+    }
+    if (['REQUESTED', 'CONFIRMED', 'CANCEL_REQUESTED'].includes(r.status)) {
+      const seats = r.paxAdult + r.paxChild + r.paxInfant
+      assert.ok(r.departure.reservedPax >= seats, `예약 ${r.id}의 확보 좌석(${r.departure.reservedPax})이 예약 인원(${seats})보다 작다`)
+    }
+  }
+
+  for (const row of adminSampleRows) {
+    const before = adminReservationDetailMock(row.id, now)
+    if (before.status !== 'REQUESTED' || before.paidAmount > 0) continue
+    const beforeReservedPax = before.departure.reservedPax
+    const seats = before.paxAdult + before.paxChild + before.paxInfant
+    changeAdminReservationStatusMock(row.id, { fromStatus: 'REQUESTED', status: 'CANCELLED', reason: '좌석 반환 확인' }, now)
+    const after = adminReservationDetailMock(row.id, now)
+    assert.equal(after.departure.reservedPax, beforeReservedPax - seats)
+    assert.ok(after.departure.reservedPax >= 0)
+  }
+})
+
 test('정정된 입금은 빼고 추가요금은 받은 돈에만 더한다', () => {
   const r = adminReservationDetailMock(2, now)
   assert.ok(r.payments.some((p) => p.voidedAt))
@@ -65,7 +99,8 @@ test('신청한 여행자의 연락처와 현금영수증 신청 여부는 관�
   const { reservationNo, accessToken } = createReservationMock({
     departureId: d.id, paymentPlan: 'FULL', expectedTotalAmount: d.prices.find((p) => p.ageType === 'ADULT').price,
     bookerName: '박이음', bookerPhone: '01000000000', bookerEmail: 'booker@example.com',
-    travelers: [traveler], cashReceiptRequested: true, agreedTermIds: termsMock().map((term) => term.id),
+    travelers: [traveler], cashReceiptRequested: true,
+    agreedTermIds: termsMock().filter((term) => term.agreeAtBooking && term.appliesTo !== 'OVERSEAS').map((term) => term.id),
   }, now)
   const [row] = adminReservationListMock({ q: reservationNo }, now).content
   const admin = adminReservationDetailMock(row.id, now)
@@ -267,13 +302,24 @@ test('예약 거절·취소 제출은 이전 결과 안내를 먼저 비운 뒤 
   renderToStaticMarkup(createElement(Probe))
   stubGlobal(t, 'window', { confirm: () => true })
   stubGlobal(t, 'document', { cookie: 'XSRF-TOKEN=test' })
-  t.mock.method(globalThis, 'fetch', async () => Response.json({
-    success: true, data: { id: reservation.id, status: 'CANCELLED', paymentStatus: 'UNPAID' },
-  }))
+  let resolveFetch
+  let markFetchStarted
+  const fetchStarted = new Promise((resolve) => { markFetchStarted = resolve })
+  t.mock.method(globalThis, 'fetch', () => {
+    markFetchStarted()
+    return new Promise((resolve) => { resolveFetch = resolve })
+  })
 
   const cancelButton = findElement(tree, (el) => el.type === 'button' && el.props?.children === '예약 취소')
   assert.ok(cancelButton)
-  await cancelButton.props.onClick()
+  const pending = cancelButton.props.onClick()
+  await fetchStarted
+  assert.deepEqual(results, [null])
+
+  resolveFetch(Response.json({
+    success: true, data: { id: reservation.id, status: 'CANCELLED', paymentStatus: 'UNPAID' },
+  }))
+  await pending
 
   assert.deepEqual(results, [
     null,
@@ -334,31 +380,35 @@ test('예약 확정 제출은 입금 전 확인 뒤 이전 결과 안내를 비�
   assert.equal(reloaded, 1)
 })
 
-test('예약 상세는 확정·취소 결과를 상태 줄 아래에 그리고 이전 안내를 비우면 제거한다', () => {
+test('예약 상세는 확정·취소 결과를 상태 줄 아래에 그리고 같은 화면에서 안내를 비우면 제거한다', () => {
   const reservation = { ...adminReservationDetailMock(1, now), status: 'REQUESTED' }
+  let step = 0
+  let confirmedTree = null
 
-  function renderWithNotice(notice) {
-    let applied = false
-    function Probe() {
-      const tree = Detail({ reservation, blocked: false, reload: () => {}, marker: null })
-      if (!applied) {
-        applied = true
-        const confirmation = findElement(tree, (el) => el.type === ReservationConfirmation)
-        confirmation.props.onResult(notice)
-      }
-      return tree
+  function Probe() {
+    const tree = Detail({ reservation, blocked: false, reload: () => {}, marker: null })
+    if (step === 0) {
+      step = 1
+      const confirmation = findElement(tree, (el) => el.type === ReservationConfirmation)
+      confirmation.props.onResult({
+        kind: 'success', fromStatus: 'REQUESTED', targetStatus: 'CONFIRMED', text: '예약을 확정했습니다.',
+      })
+    } else if (step === 1) {
+      step = 2
+      confirmedTree = tree
+      const cancellation = findElement(tree, (el) => el.type === ReservationCancellation)
+      cancellation.props.onResult(null)
     }
-    return renderInAdmin(createElement(Probe))
+    return tree
   }
 
-  const confirmedHtml = renderWithNotice({
-    kind: 'success', fromStatus: 'REQUESTED', targetStatus: 'CONFIRMED', text: '예약을 확정했습니다.',
-  })
+  const clearedHtml = renderInAdmin(createElement(Probe))
+  assert.ok(confirmedTree, '확정 안내가 표시된 화면을 먼저 거쳐야 한다')
+  const confirmedHtml = renderInAdmin(confirmedTree)
   const statusIdx = confirmedHtml.indexOf('예약접수')
   const noticeIdx = confirmedHtml.indexOf('예약을 확정했습니다.')
   const summaryIdx = confirmedHtml.indexOf('예약 요약')
   assert.ok(statusIdx >= 0 && noticeIdx > statusIdx && summaryIdx > noticeIdx)
 
-  const clearedHtml = renderWithNotice(null)
   assert.doesNotMatch(clearedHtml, /예약을 확정했습니다\./)
 })

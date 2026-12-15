@@ -103,6 +103,7 @@ function BookingForm({ departure, terms, searchParams, onReload, reloading, relo
     CHILD: has('CHILD') ? (intParam(searchParams, 'child') ?? 0) : 0,
     INFANT: has('INFANT') ? (intParam(searchParams, 'infant') ?? 0) : 0,
   }
+  // shortcut: 인원 상한은 #357 확정 뒤 적용
   if (typeof departure.remainingPax === 'number' && totalPax(pax) > departure.remainingPax) {
     return (
       <Blocked backHref={backHref}>
@@ -110,7 +111,6 @@ function BookingForm({ departure, terms, searchParams, onReload, reloading, relo
       </Blocked>
     )
   }
-
   // 신청 때 동의받는 약관 가운데 이 상품(국내·해외)에 맞는 것만
   const bookingTerms = terms
     .filter((term) => term.agreeAtBooking && (term.appliesTo === 'ALL' || term.appliesTo === departure.regionType))
@@ -155,4 +155,4 @@ function DepartureNotFound() {
   )
 }
 
-export { ReservationNew }
+export { BookingForm, ReservationNew }

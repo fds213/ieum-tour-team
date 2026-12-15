@@ -7,13 +7,13 @@ import styles from './Reservation.module.css'
  * 지금 낼 돈(nextPayment — 서버가 계산한다), 기한, 입금 계좌. 낼 돈이 없으면(null) 아무것도 그리지 않는다.
  * bankAccount 는 사이트 설정(GET /api/site-settings)의 { bankName, accountNo, accountHolder } 또는 null(불러오지 못했거나 비어 있음).
  */
-function PaymentGuide({ nextPayment, bankAccount, depositorName }) {
+function PaymentGuide({ nextPayment, bankAccount, depositorName, heading: Heading = 'h2' }) {
   if (!nextPayment) return null
   return (
     <section aria-labelledby="payment-guide-title" className={styles.payment}>
-      <h2 id="payment-guide-title" className={styles.paymentTitle}>
+      <Heading id="payment-guide-title" className={styles.paymentTitle}>
         {PAYMENT_TYPE_LABEL[nextPayment.paymentType]} 입금 안내
-      </h2>
+      </Heading>
       <p className={`${styles.paymentAmount} num`}>{formatPrice(nextPayment.amount)}</p>
       <p className={styles.paymentDue}>
         <strong>{formatDateTime(nextPayment.dueAt)}</strong>까지 입금해 주세요.

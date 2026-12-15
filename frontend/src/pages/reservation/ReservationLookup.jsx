@@ -5,11 +5,13 @@ import { ApiError, getLookupDemo, lookupReservation } from '../../api/reservatio
 import { Field, Notice, TextInput } from '../../components/FormField.jsx'
 import { useMountedRef } from '../../utils/mounted.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
-import { isReservationNo, normalizeReservationNo } from '../../utils/validation.js'
-import { formatPhoneInput, PHONE_DIGITS, reformatInput } from './inputFormat.js'
+import { isReservationNo, isValidPhone, normalizeReservationNo } from '../../utils/validation.js'
+import { formatPhoneInput, PHONE_DIGITS, PHONE_MESSAGE, reformatInput } from './inputFormat.js'
 import styles from './Reservation.module.css'
 import lookupStyles from './ReservationLookup.module.css'
 import { saveAccess } from './reservationAccess.js'
+
+const LOOKUP_FIELDS = ['reservationNo', 'bookerPhone']
 
 /*
  * 예약번호를 알면 주소로 채워 둘 수 있다(?reservationNo=…). 조회 확인이 끝나 돌아왔으면 ?expired=1.
@@ -51,20 +53,44 @@ function ReservationLookup() {
 function LookupForm({ initialReservationNo }) {
   const navigate = useNavigate()
   const mounted = useMountedRef()
+  const submitting = useRef(false)
   const [pending, setPending] = useState(false)
   const phone = useRef('') // 휴대폰 칸이 마지막으로 받은 값 — 자릿수를 넘는 입력을 되돌릴 때 쓴다
   const [failure, setFailure] = useState(null) // 서버가 거절한 이유 { code, message, fieldErrors }
   // 서버가 칸 옆에 보이라고 준 이유(fieldErrors)
   const fieldError = (field) => failure?.fieldErrors.find((e) => e.field === field)?.reason
-  const generalMessage = failure && failure.fieldErrors.length === 0 ? failure.message : undefined
+  const otherErrors = failure?.fieldErrors.filter(({ field }) => !LOOKUP_FIELDS.includes(field)) ?? []
+  const generalMessage = failure && (failure.fieldErrors.length === 0 || otherErrors.length > 0)
+    ? failure.message
+    : undefined
+
+  // 화면에 있는 첫 오류 칸을 찾아 초점을 옮긴다
+  function showFailure(result, form) {
+    setFailure(result)
+    const first = LOOKUP_FIELDS.find((field) => result.fieldErrors.some((error) => error.field === field))
+    if (first) form.elements.namedItem(first)?.focus()
+  }
 
   /** 조회 확인을 받아 두고 예약 상세로 간다 */
   async function onSubmit(event) {
     event.preventDefault()
-    if (pending) return
-    const form = new FormData(event.currentTarget)
-    const reservationNo = normalizeReservationNo(String(form.get('reservationNo') ?? ''))
-    const bookerPhone = String(form.get('bookerPhone') ?? '')
+    if (submitting.current) return
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const reservationNo = normalizeReservationNo(String(data.get('reservationNo') ?? ''))
+    const bookerPhone = String(data.get('bookerPhone') ?? '').trim()
+    const fieldErrors = []
+    if (!isReservationNo(reservationNo)) {
+      fieldErrors.push({ field: 'reservationNo', reason: '예약번호를 확인해 주세요. 예: IE-261124-K7M3Q9' })
+    }
+    if (!isValidPhone(bookerPhone)) {
+      fieldErrors.push({ field: 'bookerPhone', reason: PHONE_MESSAGE })
+    }
+    if (fieldErrors.length > 0) {
+      showFailure({ fieldErrors }, form)
+      return
+    }
+    submitting.current = true
     setPending(true)
     setFailure(null)
     let access
@@ -72,11 +98,13 @@ function LookupForm({ initialReservationNo }) {
       access = await lookupReservation({ reservationNo, bookerPhone })
     } catch (error) {
       if (!mounted.current) return // 기다리는 사이 다른 화면으로 옮겼다
+      submitting.current = false
       setPending(false)
-      setFailure(
+      showFailure(
         error instanceof ApiError
           ? { code: error.code, message: error.message, fieldErrors: error.fieldErrors ?? [] }
           : { code: 'UNKNOWN', message: '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.', fieldErrors: [] },
+        form,
       )
       return
     }
@@ -85,8 +113,13 @@ function LookupForm({ initialReservationNo }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className={lookupStyles.form}>
-      {generalMessage && <Notice>{generalMessage}</Notice>}
+    <form onSubmit={onSubmit} onChange={() => setFailure(null)} noValidate className={lookupStyles.form}>
+      {generalMessage && (
+        <Notice>
+          <p>{generalMessage}</p>
+          {otherErrors.map(({ field, reason }, index) => <p key={`${field}-${index}`}>{reason}</p>)}
+        </Notice>
+      )}
       <Field
         id="reservationNo"
         label="예약번호"
