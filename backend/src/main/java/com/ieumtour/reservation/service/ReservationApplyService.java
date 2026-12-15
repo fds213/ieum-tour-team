@@ -87,9 +87,10 @@ public class ReservationApplyService {
         reservationRepository.refreshProduct(product);
         checkProductOnSale(product);
 
-        // 출발건 잠금을 얻은 뒤 접수 시각 하나를 확정해 번호 날짜·첫 입금 기한 기준일·결제 방식 판정·requestedAt에 같이 쓴다.
+        // 출발건 잠금을 얻은 뒤 접수 시각 하나를 확정해 마감 재확인·번호 날짜·첫 입금 기한 기준일·결제 방식 판정·requestedAt에 같이 쓴다.
         Instant requestedAt = Instant.now(clock);
         LocalDate today = requestedAt.atZone(KoreaTime.ZONE).toLocalDate();
+        checkBeforeDeadline(departure, requestedAt, today);
 
         // 성인이 포함됐는지 확인하고, 여행자 연령을 출발건 가격표와 대조한다.
         Map<AgeType, Long> unitPrices = departureSeatService.getUnitPrices(departure.getId());
@@ -172,6 +173,17 @@ public class ReservationApplyService {
     private void checkProductOnSale(Product product) {
         if (product.getStatus() != ProductStatus.ON_SALE || !product.isVisible()) {
             throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
+        }
+    }
+
+    /** 잠금 뒤 확정한 접수 시각과 한국 날짜 기준으로 출발일·마감일시 전인지 다시 확인한다(DepartureSeatService.isBookable과 같은 기준). */
+    private static void checkBeforeDeadline(Departure departure, Instant requestedAt, LocalDate today) {
+        boolean notDeparted = !departure.getDepartureDate().isBefore(today);
+        boolean beforeDeadline = departure.getBookingDeadline() != null
+                ? requestedAt.isBefore(departure.getBookingDeadline())
+                : today.isBefore(departure.getDepartureDate());
+        if (!notDeparted || !beforeDeadline) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_BOOKABLE);
         }
     }
 

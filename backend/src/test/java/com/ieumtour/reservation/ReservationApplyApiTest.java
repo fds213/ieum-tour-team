@@ -268,7 +268,7 @@ class ReservationApplyApiTest {
         Cookie csrf = csrfCookie(mockMvc);
 
         MockHttpServletResponse response;
-        try (Connection holder = dataSource.getConnection(); var executor = Executors.newSingleThreadExecutor()) {
+        try (var executor = Executors.newSingleThreadExecutor(); Connection holder = dataSource.getConnection()) {
             holder.setAutoCommit(false);
             holder.createStatement().execute("select id from travel_departure where id = 4001 for update");
 
@@ -299,7 +299,7 @@ class ReservationApplyApiTest {
         Cookie csrf = csrfCookie(mockMvc);
 
         MockHttpServletResponse response;
-        try (Connection holder = dataSource.getConnection(); var executor = Executors.newSingleThreadExecutor()) {
+        try (var executor = Executors.newSingleThreadExecutor(); Connection holder = dataSource.getConnection()) {
             holder.setAutoCommit(false);
             holder.createStatement().execute("select id from travel_departure where id = 4001 for update");
 
@@ -328,7 +328,7 @@ class ReservationApplyApiTest {
         Cookie secondCsrf = csrfCookie(mockMvc);
 
         List<MockHttpServletResponse> responses;
-        try (Connection holder = dataSource.getConnection(); var executor = Executors.newFixedThreadPool(2)) {
+        try (var executor = Executors.newFixedThreadPool(2); Connection holder = dataSource.getConnection()) {
             holder.setAutoCommit(false);
             holder.createStatement().execute("select id from travel_departure where id = 4001 for update");
 

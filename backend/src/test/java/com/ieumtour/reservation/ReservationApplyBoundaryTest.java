@@ -3,6 +3,9 @@ package com.ieumtour.reservation;
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.reset;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -17,11 +20,13 @@ import com.ieumtour.reservation.dto.ReservationCreateRequest;
 import com.ieumtour.reservation.dto.ReservationCreateRequest.TravelerInput;
 import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.entity.ReservationTraveler.Gender;
+import com.ieumtour.reservation.repository.ReservationRepository;
 import com.ieumtour.reservation.service.ReservationApplyService;
 import com.ieumtour.reservation.service.ReservationApplyService.Applied;
 import com.ieumtour.support.TestcontainersConfig;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -38,8 +43,11 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -49,6 +57,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -78,13 +87,21 @@ class ReservationApplyBoundaryTest {
     @Autowired
     MutableClock clock;
 
+    @MockitoSpyBean
+    ReservationRepository reservationRepository;
+
+    @AfterEach
+    void resetSpy() {
+        reset(reservationRepository);
+    }
+
     @Test
     @DisplayName("자정 직전에 신청을 시작해 잠금을 기다리다 자정을 넘기면 예약번호·첫 입금 기한·requestedAt이 모두 잠금 뒤 날짜로 통일된다")
     void unifiesTimestampAfterDepartureLockAcrossMidnight() throws Exception {
         clock.set(BEFORE_MIDNIGHT_KST);
 
         Applied applied;
-        try (Connection holder = dataSource.getConnection(); var executor = Executors.newSingleThreadExecutor()) {
+        try (var executor = Executors.newSingleThreadExecutor(); Connection holder = dataSource.getConnection()) {
             holder.setAutoCommit(false);
             holder.createStatement().execute("select id from travel_departure where id = 4001 for update");
 
@@ -117,7 +134,7 @@ class ReservationApplyBoundaryTest {
         jdbc.update("update travel_departure set departure_date = '2026-12-06', return_date = '2026-12-08' where id = 4001");
         clock.set(BEFORE_MIDNIGHT_KST);
 
-        try (Connection holder = dataSource.getConnection(); var executor = Executors.newSingleThreadExecutor()) {
+        try (var executor = Executors.newSingleThreadExecutor(); Connection holder = dataSource.getConnection()) {
             holder.setAutoCommit(false);
             holder.createStatement().execute("select id from travel_departure where id = 4001 for update");
 
@@ -170,6 +187,133 @@ class ReservationApplyBoundaryTest {
         } finally {
             TimeZone.setDefault(original);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2026-12-01T12:00:01+09:00",
+            "2026-12-01T12:00:02+09:00"
+    })
+    @DisplayName("좌석을 잡은 뒤 상품을 다시 읽기 전에 마감일시에 도달하거나 넘으면 409 DEPARTURE_NOT_BOOKABLE이고 예약과 좌석을 되돌린다")
+    void rejectsWhenBookingDeadlinePassesAfterOccupySeats(String clockAtRefresh) throws Exception {
+        jdbc.update("""
+                update travel_departure set booking_deadline = '2026-12-01T12:00:01+09:00' where id = 4001
+                """);
+        clock.set(OffsetDateTime.parse("2026-12-01T12:00:00+09:00").toInstant());
+        Instant nextInstant = OffsetDateTime.parse(clockAtRefresh).toInstant();
+        doAnswer(invocation -> {
+            clock.set(nextInstant);
+            return invocation.callRealMethod();
+        }).when(reservationRepository).refreshProduct(any());
+
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(apiRequest("1985-03-02"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_BOOKABLE"));
+
+        assertNothingSaved();
+    }
+
+    @Test
+    @DisplayName("마감일시가 비어 있을 때 좌석을 잡은 뒤 출발일 0시를 넘기면 409 DEPARTURE_NOT_BOOKABLE이고 예약과 좌석을 되돌린다")
+    void rejectsWhenDepartureDayStartsAfterOccupySeatsWithoutDeadline() throws Exception {
+        jdbc.update("""
+                update travel_departure
+                set departure_date = '2026-12-02', return_date = '2026-12-04', booking_deadline = null
+                where id = 4001
+                """);
+        clock.set(OffsetDateTime.parse("2026-12-01T23:59:59+09:00").toInstant());
+        doAnswer(invocation -> {
+            clock.set(OffsetDateTime.parse("2026-12-02T00:00:00+09:00").toInstant());
+            return invocation.callRealMethod();
+        }).when(reservationRepository).refreshProduct(any());
+
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(apiRequest("1985-03-02"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_BOOKABLE"));
+
+        assertNothingSaved();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"150000", "200000"})
+    @DisplayName("좌석을 잡은 뒤 마감 시각이 지나고 예약금이 바뀌어도 가격 변경이 아니라 409 DEPARTURE_NOT_BOOKABLE로 거절한다")
+    void rejectsExpiredDepartureBeforeDepositPriceCheck(long updatedDepositAmount) throws Exception {
+        jdbc.update("""
+                update travel_departure set booking_deadline = '2026-12-01T12:00:01+09:00' where id = 4001
+                """);
+        clock.set(OffsetDateTime.parse("2026-12-01T12:00:00+09:00").toInstant());
+        doAnswer(invocation -> {
+            clock.set(OffsetDateTime.parse("2026-12-01T12:00:02+09:00").toInstant());
+            try (Connection separate = dataSource.getConnection();
+                    PreparedStatement ps = separate.prepareStatement(
+                            "update travel_product set deposit_amount = ? where id = 401")) {
+                ps.setLong(1, updatedDepositAmount);
+                ps.executeUpdate();
+            }
+            return invocation.callRealMethod();
+        }).when(reservationRepository).refreshProduct(any());
+
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(depositApiRequest(150_000L))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_BOOKABLE"));
+
+        assertNothingSaved();
+    }
+
+    @Test
+    @DisplayName("마감일시 1초 전에 좌석을 잡고 상품 재확인 뒤에도 마감 전이면 정상 접수된다")
+    void acceptsOneSecondBeforeBookingDeadline() throws Exception {
+        jdbc.update("""
+                update travel_departure set booking_deadline = '2026-12-01T12:00:01+09:00' where id = 4001
+                """);
+        clock.set(OffsetDateTime.parse("2026-12-01T12:00:00+09:00").toInstant());
+
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(apiRequest("1985-03-02"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reservationNo").isNotEmpty());
+
+        assertThat(jdbc.queryForObject("select count(*) from reservation where departure_id = 4001", Integer.class))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class))
+                .isEqualTo(6);
+        Instant savedRequestedAt = ((Timestamp) jdbc.queryForObject(
+                "select requested_at from reservation where departure_id = 4001", Object.class)).toInstant();
+        assertThat(savedRequestedAt).isEqualTo(OffsetDateTime.parse("2026-12-01T12:00:00+09:00").toInstant());
+    }
+
+    /** 예약·여행자·이력이 남지 않고 출발건의 좌석 수가 처음(5) 그대로인지 확인한다. */
+    private void assertNothingSaved() {
+        assertThat(jdbc.queryForObject("select count(*) from reservation where departure_id = 4001", Integer.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("select count(*) from reservation_traveler", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from reservation_status_history", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class))
+                .isEqualTo(5);
+    }
+
+    /** 지정한 예상 예약금으로 예약금 방식 신청 JSON을 만든다. */
+    private static String depositApiRequest(long expectedDepositAmount) {
+        return """
+                {
+                  "departureId": 4001,
+                  "paymentPlan": "DEPOSIT",
+                  "expectedTotalAmount": 500000,
+                  "expectedDepositAmount": %d,
+                  "bookerName": "김이음",
+                  "bookerPhone": "010-1234-5678",
+                  "bookerEmail": "ieum@example.com",
+                  "travelers": [
+                    { "ageType": "ADULT", "name": "김이음", "birthDate": "1985-03-02", "gender": "FEMALE",
+                      "phone": "01012345678", "email": "ieum@example.com" }
+                  ],
+                  "agreedTermIds": [4101, 4102, 4103],
+                  "cashReceiptRequested": false
+                }
+                """.formatted(expectedDepositAmount);
     }
 
     /** pg_stat_activity에서 출발건 행 잠금을 기다리기 시작할 때까지 짧게 확인한다. */
