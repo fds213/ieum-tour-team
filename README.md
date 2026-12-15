@@ -61,7 +61,7 @@
   - `dev`: 기존 DB(`db-data`, 예시 데이터 포함) + 서버(소스 마운트 자동 반영, `localhost:8080`) + 화면(Vite 개발 서버, `localhost:5173`).
   - Windows에서 `dev`의 소스 변경 자동 반영은 미확인.
   - `prod`는 내 컴퓨터에서 예시 데이터 없이 서버(jar)와 화면(Nginx)을 돌려 보는 확인용이다. DB는 `dev`와 분리되고(`db-prod-data`), Nginx가 화면과 `/api`를 `localhost:8081`로 제공한다. 테스트 서버의 구성은 이것과 다르고 [아키텍처 6장](docs/architecture.md#6-배포)에 있다.
-  - `prod`는 예시 데이터를 넣지 않아 **관리자 계정이 없다**(테스트 서버에 첫 관리자를 넣은 방법은 [아키텍처 6장](docs/architecture.md#6-배포)).
+  - `prod`는 예시 데이터를 넣지 않아 **관리자 계정이 없다**(테스트 서버에 첫 관리자를 넣은 방법은 [아키텍처 6장](docs/architecture.md#6-배포)). 처음 만든 `prod` DB에는 필수 약관도 없어 예약 신청(C-10)이 끝나지 않는다(약관을 넣는 방법은 [아키텍처 6.2](docs/architecture.md#62-db와-예시-데이터)).
 - Compose에서 올린 그림은 `dev`와 `prod`의 별도 볼륨에 저장되며, 내리기 스크립트로 내렸다가 켜도 유지된다.
 - **로그 보기**: `docker compose --profile dev logs -f backend-dev` (`db`·`frontend-dev`, `prod`는 `--profile prod logs -f backend-prod`).
 

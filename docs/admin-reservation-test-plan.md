@@ -21,6 +21,8 @@
 
 ### A-34에 필요한 유아 좌석 적용 여부
 
+A-34는 이번에 만들지 않는다(#357). 아래 「좌석 초과 안내」와 「검증」은 A-34를 만들 때 하고, 「상세 API 공통 시험」은 지금 한다.
+
 - **좌석 초과 안내**는 A-31 상세의 `data.infantOccupiesSeat`, `departure.maxPax`, `departure.reservedPax`와 연령별 인원으로 판단한다. `infantOccupiesSeat`가 참이면 수정 전후 점유 좌석에 유아 수를 포함한다. [#97 결정](https://github.com/fds213/ieum-tour-team/issues/97#issuecomment-7510854537) · [#263 유아 좌석 응답](https://github.com/fds213/ieum-tour-team/blob/b8439f1c60f02d9217caaee96ee3d49395616807/docs/api/reservation.md#L635) · [좌석 집계 규칙](erd.md#52-예약인원과-초과-예약-막기)
 - **검증**은 최대 20석·점유 20석에서 유아 1명을 아동 1명으로 바꾼다. `data.infantOccupiesSeat=false`면 1석 증가해 확인창이 뜨고, `true`면 좌석 증가가 없어 뜨지 않아야 한다. 최대 인원 `null`, 인원 감소, 저장 후 정확히 최대 인원인 경우도 확인한다. 계산은 `현재 출발건 점유 + (수정 후 내 점유 − 수정 전 내 점유)`로 대조한다. 설정 변경 경쟁의 예상 결과는 계약 확정 후 추가한다.
 - **상세 API 공통 시험**은 관리자 인증, 없는 예약, `maxPax=null`, 이력·결제 목록이 빈 경우, 정정 입금의 관리자 이력 표시와 금액 합계 제외를 포함한다.
