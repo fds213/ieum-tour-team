@@ -91,6 +91,9 @@ public class Reservation extends BaseTimeEntity {
     @Column(name = "customer_request", length = 500)
     private String customerRequest;
 
+    @Column(name = "cash_receipt_requested")
+    private Boolean cashReceiptRequested;
+
     @Column(name = "requested_at", nullable = false)
     private Instant requestedAt;
 

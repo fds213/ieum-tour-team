@@ -120,6 +120,7 @@ class DbScriptsTest {
                 assertThat(count(statement, """
                         select count(*) from reservation r
                         where r.booker_name in ('예시접수', '예시확정')
+                          and r.cash_receipt_requested is null
                           and (select count(*) from reservation_traveler where reservation_id = r.id) = 1
                           and (select count(*) from terms_agreement where reservation_id = r.id) = 3
                           and exists (select 1 from reservation_status_history h

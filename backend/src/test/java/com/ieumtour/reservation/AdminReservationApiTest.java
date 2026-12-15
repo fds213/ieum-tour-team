@@ -130,6 +130,19 @@ class AdminReservationApiTest {
                 .andExpect(jsonPath("$.data.balanceAmount").value(330000));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @WithLoginAdmin
+    @Transactional
+    @DisplayName("예약 상세는 저장된 현금영수증 신청 여부를 그대로 반환한다")
+    void detailReadsCashReceiptRequest(boolean requested) throws Exception {
+        jdbc.update("update reservation set cash_receipt_requested = ? where id = 7101", requested);
+
+        mockMvc.perform(get(URL + "/7101"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cashReceiptRequested").value(requested));
+    }
+
     private static final String URL = "/api/admin/reservations";
     private static final String RESERVATION_NO = "IE-261201-NEWWEB";
 
