@@ -482,7 +482,7 @@ erDiagram
 | to_value | 코드 | ✓ | 바뀐 값 |
 | changed_by_type | 코드 | ✓ | `CUSTOMER` / `ADMIN` / `SYSTEM` |
 | changed_by_id | FK → ADMIN_USER | | `ADMIN`일 때 필수. `CUSTOMER`·`SYSTEM`이면 비운다 |
-| reason | 긴 글 | | 확정·거절·취소·여행완료·되돌리기 [제안]의 사유(A-31은 필수), 고객 취소 사유 |
+| reason | 긴 글 | | 확정·거절·취소·여행완료·되돌리기의 사유(A-31은 필수), 고객 취소 사유 |
 | created_at | 일시 | ✓ | 바뀐 시각 |
 
 - DB는 `field`에 해당하는 상태 코드만 받는다. 상태 전이는 예약 서비스가 검사한다([user-flow.md](user-flow.md) 4장).

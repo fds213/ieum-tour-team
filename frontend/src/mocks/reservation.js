@@ -1,4 +1,5 @@
 import { ApiError, isMocked } from '../api/client.js'
+import { completionAction } from '../pages/admin/reservation/completion.js'
 import { addDays, addMonths, endOfKoreaDay, isDate, koreaIso, koreaToday } from '../utils/dates.js'
 import { AGE_TYPES, estimateAmount, MAX_TOTAL_AMOUNT, totalPax } from '../utils/estimate.js'
 import {
@@ -768,7 +769,10 @@ function adminSamples(now) {
         row.payments.push({ ...payment, id: 22, paymentType: 'EXTRA', amount: 5000, paidAt: after(20) })
       }
     }
-    return { ...row, statusHistory: adminHistory(row) }
+    const statusHistory = adminHistory(row)
+    // 지난 일정을 오늘 완료한 한 건으로 당일 되돌리기도 확인한다.
+    if (id === 6 && completed) statusHistory[0].createdAt = koreaIso(now)
+    return { ...row, statusHistory }
   })
 }
 
@@ -889,26 +893,28 @@ export function changeAdminReservationStatusMock(id, request, now = new Date()) 
   if (!statuses.includes(status) || !statuses.includes(fromStatus)) {
     throw invalidInput([{ field: 'status', reason: '예약상태를 확인해 주세요.' }])
   }
-  const confirming = status === 'CONFIRMED'
+  const confirming = fromStatus === 'REQUESTED' && status === 'CONFIRMED'
   if ((confirming || fromPaymentStatus != null) && !payments.includes(fromPaymentStatus)) {
     throw invalidInput([{ field: 'fromPaymentStatus', reason: '상세에서 확인한 결제상태가 필요합니다.' }])
   }
   const r = adminReservation(id, now)
+  const cancelling = ['REJECTED', 'CANCELLED'].includes(status)
   const allowed = confirming
     ? r.status === 'REQUESTED' && r.paymentStatus === fromPaymentStatus
-    : (r.status === 'REQUESTED' && ['REJECTED', 'CANCELLED'].includes(status))
-      || (r.status === 'CONFIRMED' && status === 'CANCELLED')
+    : cancelling
+      ? r.status === 'REQUESTED' || (r.status === 'CONFIRMED' && status === 'CANCELLED')
+      : completionAction(adminReservationDetailMock(id, now), koreaToday(now)) === status
   if (r.status !== fromStatus || !allowed) {
     throw new ApiError(409, 'RESERVATION_INVALID_STATUS', '현재 예약 상태에서 이 작업을 할 수 없습니다.')
   }
-  if (!confirming && paymentTotals(r).paidAmount > 0) {
+  if (cancelling && paymentTotals(r).paidAmount > 0) {
     throw new ApiError(409, 'RESERVATION_REFUND_REQUIRED', '받은 돈이 있어 환불 처리가 필요합니다.')
   }
   const admin = meMock()
   r.statusHistory ??= adminHistory(r)
   r.status = status
   if (confirming) r.confirmedAt = koreaIso(now)
-  else releaseReservationSeats(r)
+  else if (cancelling) releaseReservationSeats(r)
   r.statusHistory.unshift({
     field: 'STATUS', fromValue: fromStatus, toValue: status, changedByType: 'ADMIN', changedById: admin.id,
     changedByName: admin.name, reason, createdAt: koreaIso(now),

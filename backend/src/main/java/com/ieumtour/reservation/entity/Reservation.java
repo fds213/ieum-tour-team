@@ -106,7 +106,7 @@ public class Reservation extends BaseTimeEntity {
     @Column(name = "updated_by")
     private Long updatedBy;
 
-    /** 직접 취소·거절로 예약상태를 바꾼다. 전이가 허용되는지는 호출하는 서비스가 먼저 확인한다. */
+    /** 직접 취소·거절이나 여행완료·되돌리기로 예약상태를 바꾼다. 전이가 허용되는지는 호출하는 서비스가 먼저 확인한다. */
     public void changeStatus(ReservationStatus status, long adminId) {
         this.status = status;
         this.updatedBy = adminId;

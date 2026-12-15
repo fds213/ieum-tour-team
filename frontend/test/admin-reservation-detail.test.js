@@ -14,6 +14,7 @@ import {
 import {
   historyEntryView, paymentSchedule, totalBreakdown, visibleActionNotice,
 } from '../src/pages/admin/reservation/detail.js'
+import { completionAction } from '../src/pages/admin/reservation/completion.js'
 import { formatPhone } from '../src/utils/format.js'
 
 const vite = await createServer({
@@ -27,6 +28,7 @@ after(() => vite.close())
 const { AdminPaymentPanel } = await vite.ssrLoadModule('/src/pages/admin/reservation/AdminPaymentPanel.jsx')
 const { Detail } = await vite.ssrLoadModule('/src/pages/admin/reservation/AdminReservationDetail.jsx')
 const { ReservationCancellation } = await vite.ssrLoadModule('/src/pages/admin/reservation/ReservationCancellation.jsx')
+const { ReservationCompletion } = await vite.ssrLoadModule('/src/pages/admin/reservation/ReservationCompletion.jsx')
 const { ReservationConfirmation } = await vite.ssrLoadModule('/src/pages/admin/reservation/ReservationConfirmation.jsx')
 
 const now = new Date('2026-12-08T10:00:00+09:00')
@@ -411,4 +413,63 @@ test('예약 상세는 확정·취소 결과를 상태 줄 아래에 그리고 �
   assert.ok(statusIdx >= 0 && noticeIdx > statusIdx && summaryIdx > noticeIdx)
 
   assert.doesNotMatch(clearedHtml, /예약을 확정했습니다\./)
+})
+
+test('귀국일 전에는 숨기고 귀국일부터 결제완료 또는 0원 입금대기만 받는다', () => {
+  const departure = { status: 'DEPARTED', returnDate: '2026-12-20' }
+  const r = { status: 'CONFIRMED', paymentStatus: 'PAID', totalAmount: 50000, departure }
+  const today = departure.returnDate
+  assert.equal(completionAction(r, '2026-12-19'), null)
+  assert.equal(completionAction(r, today), 'COMPLETED')
+  assert.equal(completionAction({ ...r, departure: { ...departure, status: 'CANCELLED' } }, today), null)
+  assert.equal(completionAction({ ...r, paymentStatus: 'DEPOSIT_PAID' }, today), 'PAYMENT_REQUIRED')
+  assert.equal(completionAction({ ...r, paymentStatus: 'UNPAID', totalAmount: 0 }, today), 'COMPLETED')
+})
+
+test('가장 최근 여행완료 이력의 한국 날짜로 되돌리고 가짜 서버도 좌석과 확정 시각을 유지한다', () => {
+  const now = new Date('2026-12-19T15:00:00Z')
+  const next = new Date('2026-12-20T15:00:00Z')
+  const first = structuredClone(adminReservationDetailMock(6, now))
+  const undo = { fromStatus: 'COMPLETED', status: 'CONFIRMED', reason: '착오' }
+  assert.equal(completionAction({ ...first, statusHistory: [] }, '2026-12-20'), null)
+  changeAdminReservationStatusMock(6, undo, now)
+  const complete = { fromStatus: 'CONFIRMED', status: 'COMPLETED', reason: '귀국' }
+  changeAdminReservationStatusMock(6, complete, next)
+  assert.throws(() => changeAdminReservationStatusMock(6, complete, next), { status: 409 })
+  const latest = adminReservationDetailMock(6, next)
+  assert.equal(completionAction(latest, '2026-12-21'), 'CONFIRMED')
+  assert.equal(completionAction(latest, '2026-12-22'), null)
+  assert.equal(latest.confirmedAt, first.confirmedAt)
+  assert.equal(latest.departure.reservedPax, first.departure.reservedPax)
+  assert.equal(latest.statusHistory[0].reason, '귀국')
+})
+
+test('여행완료 확인 창에서 한 번 제출하고 성공·충돌·입력 오류·응답 유실 뒤 상세를 다시 읽는다', async (t) => {
+  const reservation = adminReservationDetailMock(3, now)
+  const today = reservation.departure.returnDate
+  const unpaid = { ...reservation, paymentStatus: 'DEPOSIT_PAID' }
+  assert.match(renderInAdmin(createElement(ReservationCompletion, { reservation: unpaid, today })), /결제완료 뒤/)
+  stubGlobal(t, 'document', { cookie: 'XSRF-TOKEN=test' })
+  for (const status of [200, 409, 400, 0]) {
+    const results = []
+    const reload = t.mock.fn()
+    const request = t.mock.method(globalThis, 'fetch', async () => {
+      if (!status) throw new TypeError()
+      return Response.json({ success: status === 200, error: { message: '확인' } }, { status })
+    })
+    let form
+    function Probe() {
+      const tree = ReservationCompletion({ reservation, today, reload, onResult: (r) => results.push(r) })
+      form = findElement(tree, (el) => el.type === 'form')
+      if (!form) findElement(tree, (el) => el.type === 'button').props.onClick()
+      return tree
+    }
+    const html = renderToStaticMarkup(createElement(Probe))
+    assert.ok(html.includes(reservation.reservationNo) && html.includes('귀국일') && html.includes('오늘 안에만'))
+    await form.props.onSubmit({ preventDefault() {}, currentTarget: { elements: { reason: { value: ' 귀국 ' } } } })
+    assert.equal(request.mock.callCount(), 1)
+    assert.equal(reload.mock.callCount(), 1)
+    assert.equal(results.at(-1).kind, status === 200 ? 'success' : 'error')
+    request.mock.restore()
+  }
 })
