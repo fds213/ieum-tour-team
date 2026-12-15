@@ -57,9 +57,16 @@ class ReservationDepartureApiTest {
     }
 
     @Test
-    @DisplayName("잔금 기한과 첫 입금 기한이 같으면 전액 방식만 반환하고 기준 미설정은 null이다")
-    void returnsFullOnlyWhenPaymentDeadlinesCoincide() throws Exception {
+    @DisplayName("설정 변경으로 첫 입금 기한이 잔금 기한과 같아지면 예약금 선택지를 뺀다")
+    void changesPaymentPlansWhenConfiguredDeadlinesCoincide() throws Exception {
         jdbc.update("update travel_product set balance_due_days = 7 where id = 101");
+        jdbc.update("insert into site_setting (setting_key, setting_value) values (?, ?)", "unpaid_release_days", "0");
+
+        mvc.perform(get("/api/departures/{id}", 1011))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentPlans").value(contains("FULL", "DEPOSIT")));
+
+        jdbc.update("update site_setting set setting_value = ? where setting_key = ?", "2", "unpaid_release_days");
 
         mvc.perform(get("/api/departures/{id}", 1011))
                 .andExpect(status().isOk())

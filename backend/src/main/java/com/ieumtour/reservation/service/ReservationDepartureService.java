@@ -1,7 +1,5 @@
 package com.ieumtour.reservation.service;
 
-import static com.ieumtour.reservation.service.ReservationPaymentRule.UNPAID_RELEASE_DAYS;
-
 import com.ieumtour.content.service.SiteSettingService;
 import com.ieumtour.product.dto.BookingDeparture;
 import com.ieumtour.product.entity.RegionType;
@@ -27,7 +25,8 @@ public class ReservationDepartureService {
     public ReservationBookingDeparture getBookingDeparture(long id) {
         BookingDeparture departure = departureService.getBookingDeparture(id);
         boolean depositAvailable = ReservationPaymentRule.canPayByDeposit(
-                LocalDate.now(clock), departure.departureDate(), departure.balanceDueDays(), UNPAID_RELEASE_DAYS);
+                LocalDate.now(clock), departure.departureDate(), departure.balanceDueDays(),
+                siteSettingService.getUnpaidReleaseDays());
         List<PaymentPlan> paymentPlans = depositAvailable
                 ? List.of(PaymentPlan.FULL, PaymentPlan.DEPOSIT)
                 : List.of(PaymentPlan.FULL);

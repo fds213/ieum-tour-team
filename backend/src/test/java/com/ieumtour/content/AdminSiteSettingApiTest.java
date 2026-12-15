@@ -15,6 +15,8 @@ import com.ieumtour.support.WithLoginAdmin;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -86,6 +88,17 @@ class AdminSiteSettingApiTest {
         assertThat(settings.getUnpaidReleaseDays()).isEqualTo(5);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"기간", "2.5", "-1", "31", "2147483648", " \t "})
+    @WithLoginAdmin
+    @DisplayName("저장된 해제 기간이 잘못되면 서버 내부와 관리자 조회가 기본 2일을 반환한다")
+    void usesDefaultForInvalidUnpaidReleaseDays(String stored) throws Exception {
+        jdbc.update("update site_setting set setting_value = ? where setting_key = 'unpaid_release_days'", stored);
+
+        assertThat(settings.getUnpaidReleaseDays()).isEqualTo(2);
+        mvc.perform(get(URL)).andExpect(status().isOk()).andExpect(jsonPath("$.data.unpaidReleaseDays").value(2));
+    }
+
     @Test
     @WithLoginAdmin
     @DisplayName("상한 금액과 계좌 저장 뒤 이전 버전은 거절하고 공개 설정만 순서 그대로 고객에게 보낸다")
@@ -121,6 +134,7 @@ class AdminSiteSettingApiTest {
         var body = mapper.readTree(BODY).asObject().put("unpaidReleaseDays", 30);
         body.put("domesticFullPaymentLimitAmount", 0).put("logoUrl", "https://이음여행.한국:65535/로고");
         body.set("version", data(save(body.toString())).get("version"));
+        assertThat(settings.getUnpaidReleaseDays()).isEqualTo(30);
         assertThat(settings.getDomesticFullPaymentLimitAmount()).hasValue(0);
         body.putNull("domesticFullPaymentLimitAmount").putNull("lunchHours").putNull("bankAccount");
         assertThat(data(save(body.toString()))).isEqualTo(body.put("version", 2).put("infantOccupiesSeat", true));
