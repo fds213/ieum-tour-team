@@ -6,8 +6,10 @@ import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TES
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_CLASS;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 신청(C-10)이 잡는 좌석 수와 환불·취소(A-35)가 푸는 좌석 수가 사이트 설정 infant_occupies_seat에서 같은지 확인한다(#356). */
 @SpringBootTest
@@ -62,6 +65,9 @@ class ReservationInfantSeatApiTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    JsonMapper mapper;
+
     @ParameterizedTest
     @CsvSource(value = {"false, 1, REFUND", "true, 2, REFUND", "NULL, 2, REFUND",
             "false, 1, REJECTED", "true, 2, REJECTED", "false, 1, CANCELLED", "true, 2, CANCELLED"}, nullValues = "NULL")
@@ -80,6 +86,7 @@ class ReservationInfantSeatApiTest {
 
             long reservationId = jdbc.queryForObject("select id from reservation", Long.class);
             if (!action.equals("REFUND")) {
+                assertSeatSettingReadOnly(Boolean.parseBoolean(setting));
                 mockMvc.perform(withCsrf(mockMvc, patch("/api/admin/reservations/{id}/status", reservationId)
                                 .contentType(MediaType.APPLICATION_JSON).content("""
                                         {"fromStatus":"REQUESTED","status":"%s","reason":"담당자 확인"}
@@ -104,6 +111,18 @@ class ReservationInfantSeatApiTest {
         } finally {
             jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
         }
+    }
+
+    /** 신청과 반환 사이에 A-49로 유아 좌석 포함 여부만 뒤집을 수 없어야 한다. */
+    private void assertSeatSettingReadOnly(boolean current) throws Exception {
+        String url = "/api/admin/site-settings";
+        var response = mockMvc.perform(get(url)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.infantOccupiesSeat").value(current)).andReturn().getResponse();
+        var body = mapper.readTree(response.getContentAsByteArray()).get("data").asObject()
+                .put("companyName", "이음여행").put("infantOccupiesSeat", !current);
+        mockMvc.perform(withCsrf(mockMvc, put(url).contentType(MediaType.APPLICATION_JSON).content(body.toString())))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("infantOccupiesSeat"));
     }
 
     /** 신청한 출발건의 점유 좌석을 읽는다. */
