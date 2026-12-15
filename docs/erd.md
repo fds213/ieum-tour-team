@@ -754,7 +754,7 @@ erDiagram
 | `sns_links` | JSON 목록 `[{"type","url"}]` | ✓ | | `snsLinks` |
 | `domestic_full_payment_limit_amount` | 0~9,007,199,254,740,991원 정수, 기본 미설정 | | | `domesticFullPaymentLimitAmount` — 국내 상품 전액 결제 기준 금액(#94) |
 | `version` | 설정을 저장할 때마다 1씩 증가, 행이 없으면 0 | | | `version` — A-49 동시 수정 확인 |
-| `unpaid_release_days` | 정수, 기본 `2` | | | `unpaidReleaseDays` — 첫 입금 기한(reservation.md 1.5) [가정] |
+| `unpaid_release_days` | 0–30 정수, 미설정 시 `2` | | | `unpaidReleaseDays` — 첫 입금 기한(reservation.md 1.5). 0이면 한국 시간으로 신청 당일 23:59:59 |
 | `infant_occupies_seat` | 참/거짓, 기본 `true` | | | `infantOccupiesSeat` — 5.2 [가정] |
 | `min_pax_cancel_notice` | [미확정] | | | — 인원 미달 취소를 정하는 기한. 기본은 표준약관 기준 [가정]. 값의 모양(출발 N일 전, 국내 당일·숙박 구분)은 약관 문구를 받은 뒤 정한다 |
 
