@@ -141,9 +141,9 @@ function DepartureFields({ departure, editing }) {
 
       {message && <Notice>{message}</Notice>}
 
-      <form className={styles.form} onSubmit={handleSave}>
+      <form className={`${styles.form} ${styles.basicForm}`} onSubmit={handleSave}>
         <fieldset className={styles.fields} disabled={saving}>
-          <section className={styles.card} aria-labelledby="departure-schedule">
+          <section className={`${styles.card} ${styles.basic}`} aria-labelledby="departure-schedule">
             <h2 id="departure-schedule">일정</h2>
             <div className={styles.details}>
               {input('departureDate', '출발일', { type: 'date', required: true })}
@@ -155,7 +155,7 @@ function DepartureFields({ departure, editing }) {
             </div>
           </section>
 
-          <section className={styles.card} aria-labelledby="departure-pax">
+          <section className={`${styles.card} ${styles.basic}`} aria-labelledby="departure-pax">
             <h2 id="departure-pax">인원·마감</h2>
             <div className={styles.details}>
               {input('minPax', '최소 인원', { type: 'number', min: 1, step: 1, required: true })}
@@ -169,7 +169,7 @@ function DepartureFields({ departure, editing }) {
             </div>
           </section>
 
-          <section className={styles.card} aria-labelledby="departure-prices">
+          <section className={`${styles.card} ${styles.basic}`} aria-labelledby="departure-prices">
             <h2 id="departure-prices">연령별 1인 가격</h2>
             {fieldErrors.prices && <Notice>{fieldErrors.prices}</Notice>}
             {AGE_TYPES.map((ageType) => {
@@ -207,7 +207,7 @@ function DepartureFields({ departure, editing }) {
             })}
           </section>
 
-          <section className={styles.card} aria-labelledby="departure-note">
+          <section className={`${styles.card} ${styles.basic}`} aria-labelledby="departure-note">
             <h2 id="departure-note">내부 메모</h2>
             <Field id="departure-adminNote" label="메모(고객에게 보이지 않음)" error={fieldErrors.adminNote}>
               <TextArea
