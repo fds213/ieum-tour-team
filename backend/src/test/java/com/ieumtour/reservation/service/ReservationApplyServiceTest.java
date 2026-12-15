@@ -17,6 +17,7 @@ import com.ieumtour.reservation.entity.ReservationTraveler.Gender;
 import com.ieumtour.reservation.service.ReservationApplyService.Applied;
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -194,6 +195,24 @@ class ReservationApplyServiceTest {
     }
 
     @Test
+    @DisplayName("예약금 정액이 총액까지 오른 상태에서 이전 예약금으로 DEPOSIT을 제출하면 paymentPlan 오류보다 409 가격 변경을 먼저 알린다")
+    void rejectsChangedDepositBeforeDepositNotLessThanTotal() {
+        jdbc.update("update travel_product set deposit_amount = 500000 where id = 401");
+
+        assertError(() -> service.apply(request(4001L, PaymentPlan.DEPOSIT, 500_000L, 100_000L,
+                List.of(traveler(AgeType.ADULT)))), ReservationErrorCode.RESERVATION_PRICE_CHANGED, null);
+        assertNothingSaved(4001L);
+    }
+
+    @Test
+    @DisplayName("잔금 기한이 지나 전액만 가능한 출발건이어도 예약금이 바뀌었으면 paymentPlan 오류보다 409 가격 변경을 먼저 알린다")
+    void rejectsChangedDepositBeforeBalanceDueTooEarly() {
+        assertError(() -> service.apply(request(4002L, PaymentPlan.DEPOSIT, TOTAL, DEPOSIT - 1, adultsAndChild())),
+                ReservationErrorCode.RESERVATION_PRICE_CHANGED, null);
+        assertNothingSaved(4002L);
+    }
+
+    @Test
     @DisplayName("숨긴 상품의 출발건이면 좌석을 확보하기 전에 DEPARTURE_NOT_FOUND로 거절한다")
     void rejectsHiddenProduct() {
         assertError(() -> service.apply(request(4003L, PaymentPlan.FULL, TOTAL, null, adultsAndChild())),
@@ -256,7 +275,8 @@ class ReservationApplyServiceTest {
     // 출발건·결제 방식·예상 금액·여행자 말고는 올바른 신청.
     private static ReservationCreateRequest request(long departureId, PaymentPlan plan, long expectedTotal,
                                                     Long expectedDeposit, List<TravelerInput> travelers) {
-        return new ReservationCreateRequest(departureId, plan, expectedTotal, expectedDeposit, "김이음", "01012345678",
+        return new ReservationCreateRequest(departureId, plan, BigDecimal.valueOf(expectedTotal),
+                expectedDeposit == null ? null : BigDecimal.valueOf(expectedDeposit), "김이음", "01012345678",
                 "ieum@example.com", travelers, null, List.of(4101L, 4102L, 4103L), false);
     }
 }

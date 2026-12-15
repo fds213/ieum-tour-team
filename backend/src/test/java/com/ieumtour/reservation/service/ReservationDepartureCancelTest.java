@@ -168,7 +168,7 @@ class ReservationDepartureCancelTest {
     void concurrentApplicationRechecksDeparture() throws Exception {
         var traveler = new ReservationCreateRequest.TravelerInput(AgeType.ADULT, "시험 여행자",
                 LocalDate.of(1990, 1, 1), Gender.FEMALE, "01000000000", null);
-        var request = new ReservationCreateRequest(4001L, PaymentPlan.FULL, 500_000L, null,
+        var request = new ReservationCreateRequest(4001L, PaymentPlan.FULL, BigDecimal.valueOf(500_000L), null,
                 "시험 예약자", "01000000000", "test@example.test", List.of(traveler), null,
                 List.of(4101L, 4102L, 4103L), false);
         applications.apply(request);

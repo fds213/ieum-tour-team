@@ -45,12 +45,15 @@ public class Refund extends BaseTimeEntity {
     @Column(name = "refund_holder", length = 50)
     private String refundHolder;
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(name = "status", nullable = false, length = 10)
     private RefundStatus status;
+    @Column(name = "refunded_at")
     private Instant refundedAt;
+    @Column(name = "processed_by")
     private Long processedBy;
-    @Column(updatable = false)
+    @Column(name = "created_by", updatable = false)
     private Long createdBy;
+    @Column(name = "updated_by")
     private Long updatedBy;
 
     /** 이체 전의 대기 환불. 환불액은 받은 돈에서 수수료를 뺀 값이다(DB 제약도 같은 식). */

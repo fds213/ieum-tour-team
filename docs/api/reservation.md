@@ -5,8 +5,8 @@
 | API | 화면 | 상태 |
 |---|---|---|
 | [`GET /api/departures/{id}`](#c-10-신청서용-출발건--get-apideparturesid) | C-10 | 서버 |
-| [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 명세 |
-| [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 명세 |
+| [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 서버 |
+| [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 서버 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 서버 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
 | [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 서버 |
@@ -14,9 +14,9 @@
 | [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 서버(예약 확정·직접 거절·취소) |
 | [`POST /api/admin/reservations/{id}/payments`](#a-32-입금-등록--post-apiadminreservationsidpayments) | A-32 | 명세 [제안] |
 | [`PATCH /api/admin/reservations/{id}/payments/{paymentId}/void`](#a-32-입금-정정--patch-apiadminreservationsidpaymentspaymentidvoid) | A-32 | 명세 [제안] |
-| [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 명세 [제안] |
-| [`POST /api/admin/reservations/{id}/refunds`](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) | A-35 | 명세 [제안] |
-| [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 명세 [제안] |
+| [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 서버 |
+| [`POST /api/admin/reservations/{id}/refunds`](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) | A-35 | 서버 |
+| [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
 
 약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 관리자 API는 3장에 적는다.
 
@@ -108,7 +108,7 @@
 - 신청하면 **그 자리에 바로 좌석을 잡는다**([user-flow.md](../user-flow.md) 2.1). 입금하지 않으면 담당자가 해제한다(P2에서 자동).
 - 점유 인원의 기준은 [erd.md](../erd.md) 5.2다. 유아도 좌석을 차지하는지는 사이트 설정이고 기본은 차지한다 [가정: [product.md](product.md) 「C-04 출발일」과 같다].
 - 최대 인원을 둔 출발건은 신청을 저장하는 순간에 서버가 남은 자리 확인과 좌석 점유를 한 번에 한다 — 조건부 UPDATE 또는 비관적 잠금 중 예약 담당이 고른다([erd.md](../erd.md) 5.2). 화면에 보인 남은 자리를 믿지 않는다.
-- 최대 인원이 빈 출발건은 인원 제한 없이 받는다 — `remainingPax`는 `null`(인원 제한이 있고 자리가 없으면 `0`)이고, `null`이면 정원 검사만 생략한다. 공개·예약 가능 상태·출발일·마감 조건과 신청 때 `occupySeats`에서 잠근 뒤의 재확인은 그대로 유지한다.
+- 최대 인원이 빈 출발건은 인원 제한 없이 받는다 — `remainingPax`는 `null`(인원 제한이 있고 자리가 없으면 `0`)이고, `null`이면 정원 검사만 생략한다. 공개·예약 가능 상태·출발일·마감 조건과 신청 때 `occupySeats`에서 잠근 뒤의 재확인은 그대로 유지한다. 출발건을 잠근 뒤에는 상품의 공개·판매상태와 예약금 규칙을 최신 값으로 다시 읽어 확인하고, 그 뒤 확정한 접수 시각과 한국 날짜로 출발일·마감일시도 다시 확인한다.
 - 취소 요청(`CANCEL_REQUESTED`) 중인 예약은 관리자가 처리하기 전까지 자리를 잡고 있다.
 
 ## 2. 명세
@@ -202,7 +202,7 @@
 | 화면 | C-10 (신청서), C-11 (완료) |
 |---|---|
 | 권한 | 누구나 (회원 로그인은 P2) |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 예약 한 건을 만든다. 예약자 1명 + 여행자 N명, 선택한 옵션(있는 경우), 그리고 동의한 약관.
@@ -307,7 +307,7 @@
 | 화면 | C-12 |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 예약번호와 예약자 휴대폰번호가 맞으면 그 예약에 쓸 수 있는 `accessToken`을 준다. 화면은 이어서 예약 상세(C-13)를 연다.
@@ -793,7 +793,7 @@
 
 ### A-35 환불 목록 — `GET /api/admin/refunds`
 
-**명세 [제안]** · 관리자 세션. 쓰기 요청은 공통 CSRF 머리글을 쓴다. MVP는 직접 취소·입금 뒤 예약불가·행사취소의 환불 대기와 완료 처리다. 고객의 사이트 취소요청 탭은 C-14와 함께 보류다.
+**서버** · 관리자 세션. 쓰기 요청은 공통 CSRF 머리글을 쓴다. MVP는 직접 취소·입금 뒤 예약불가·행사취소의 환불 대기와 완료 처리다. 고객의 사이트 취소요청 탭은 C-14와 함께 보류다.
 
 **응답 `data` — `PagedModel<AdminRefundSummary>`**
 
@@ -812,7 +812,7 @@
 
 ### A-35 직접 취소·거절과 환불 등록 — `POST /api/admin/reservations/{id}/refunds`
 
-**명세 [제안]** · 관리자 세션과 CSRF 머리글. 성공 응답은 `AdminRefundCreateResult`다.
+**서버** · 관리자 세션과 CSRF 머리글. 성공 응답은 `AdminRefundCreateResult`다.
 
 A-31에서 받은 돈(`paidAmount`, 추가요금 포함)이 있는 예약을 직접 취소·거절하면 상태 변경 PATCH를 보내기 전에 A-35 양식을 바로 연다. 관리자가 수수료를 확인하면 이 POST 한 번으로 제출한다. 대기 등록에는 계좌를 받지 않는다. 받은 돈이 0원이면 A-31의 상태 변경 PATCH로 처리한다. 행사취소는 A-24에서 환불 대기까지 처리하므로 이 POST를 다시 부르지 않는다.
 
@@ -839,7 +839,7 @@ A-31에서 받은 돈(`paidAmount`, 추가요금 포함)이 있는 예약을 직
 
 ### A-35 이체 완료 기록 — `PATCH /api/admin/refunds/{id}`
 
-**명세 [제안]** · 관리자 세션과 CSRF 머리글. 성공 응답은 `AdminRefundCompleteResult`다.
+**서버** · 관리자 세션과 CSRF 머리글. 성공 응답은 `AdminRefundCompleteResult`다.
 
 MVP에서는 이체 담당을 한 명으로 정한다. 지정된 담당자가 송금 직전에 계좌를 받아 입력값을 확인하고, **이체를 마친 뒤** 이 PATCH로 완료를 기록한다. 행사취소로 이미 생성된 대기 건도 같다. 이 API의 잠금은 완료 기록의 중복을 막는다. 여러 사람이 동시에 송금해야 한다면 송금 전에 서버에서 한 건의 처리권을 한 사람만 잡는 절차가 먼저 필요하다.
 

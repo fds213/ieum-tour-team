@@ -1,6 +1,7 @@
 package com.ieumtour.reservation.repository;
 
 import com.ieumtour.product.entity.Departure;
+import com.ieumtour.product.entity.Product;
 import com.ieumtour.reservation.dto.ReservationDetail.Traveler;
 import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.Reservation;
@@ -23,6 +24,11 @@ public class ReservationRepository {
     /** 상품 ID를 출발건에서 얻을 수 있도록 출발건을 읽는다. 좌석 잠금은 상품 서비스가 맡는다. */
     public Departure findDeparture(long id) {
         return entityManager.find(Departure.class, id);
+    }
+
+    /** 출발건을 잠근 뒤 상품을 DB의 최신 값으로 다시 읽는다(#396). */
+    public void refreshProduct(Product product) {
+        entityManager.refresh(product);
     }
 
     /** 출발건을 먼저 잠그려고, 예약 행은 잠그지 않고 출발건 번호만 읽는다. */
