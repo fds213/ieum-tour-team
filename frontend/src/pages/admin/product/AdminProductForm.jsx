@@ -94,7 +94,8 @@ function AdminProductForm({ productId, onBack, onSaved }) {
 }
 
 /** 입력 폼을 그려 신규·수정 요청을 보낸다. */
-function ProductFields({ product, categories, onBack, onSaved }) {
+function ProductFields({ product, categories: initialCategories, onBack, onSaved }) {
+  const [categories, setCategories] = useState(initialCategories)
   const [saved, setSaved] = useState(null)
   const [draft, setDraft] = useState(null)
   const [draftValues, setDraftValues] = useState(null)
@@ -235,8 +236,21 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     }
   }
 
-  /** 선택한 임시저장의 전체 폼을 열고 등록된 건에는 상품 수정 링크를 보여 준다. */
-  function loadDraft(value) {
+  /** 카테고리까지 읽은 뒤 임시저장의 폼을 열고 등록된 건에는 상품 수정 링크를 보여 준다. */
+  async function loadDraft(value) {
+    const { categoryId, productId } = value
+    if (productId == null && categoryId != null && !hasCategory(categories, categoryId)) {
+      let currentCategories
+      try {
+        currentCategories = await getAdminCategories()
+      } catch (error) {
+        throw new Error('카테고리 목록을 다시 읽지 못했습니다. 같은 임시저장을 다시 불러와 주세요.', { cause: error })
+      }
+      if (!hasCategory(currentCategories, categoryId)) {
+        throw new Error('임시저장의 카테고리를 찾을 수 없습니다. 같은 임시저장을 다시 불러와 주세요.')
+      }
+      setCategories(currentCategories)
+    }
     setShowDrafts(false)
     setFieldErrors({})
     setRegisteredProductId(value.productId)
@@ -519,6 +533,11 @@ function options(labels, allowed = Object.keys(labels)) {
     <option key="" value="">선택하세요</option>,
     ...allowed.map((value) => <option key={value} value={value}>{labels[value]}</option>),
   ]
+}
+
+/** 화면의 카테고리 목록에 최상위 또는 하위 카테고리가 있는지 확인한다. */
+function hasCategory(categories, id) {
+  return categories.some((top) => top.id === id || top.children.some((child) => child.id === id))
 }
 
 /** 카테고리 이름에 상위 경로와 숨김 상태를 함께 표시한다. */

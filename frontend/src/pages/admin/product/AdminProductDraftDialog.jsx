@@ -49,7 +49,7 @@ function AdminProductDraftDialog({ onClose, onLoad, onDiscard }) {
     setBusy(true)
     setActionError('')
     try {
-      onLoad(await getAdminProductDraft(id))
+      await onLoad(await getAdminProductDraft(id))
     } catch (error) {
       setActionError(error.message)
       if (error.code === PRODUCT_DRAFT_NOT_FOUND) {
