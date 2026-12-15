@@ -18,7 +18,7 @@ import { AGE_TYPES, estimateAmount, MAX_TOTAL_AMOUNT } from '../../utils/estimat
 import { formatDate, formatPrice } from '../../utils/format.js'
 import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
 import { isValidEmail, isValidPhone, normalizeBirthDate } from '../../utils/validation.js'
-import { formatBirthDateInput, formatPhoneInput } from './inputFormat.js'
+import { BIRTH_DATE_DIGITS, formatBirthDateInput, formatPhoneInput, PHONE_DIGITS, reformatInput } from './inputFormat.js'
 import { DepartureSummary } from './DepartureSummary.jsx'
 import { fullPaymentOnlyReason } from './paymentPlan.js'
 import { saveAccess } from './reservationAccess.js'
@@ -250,8 +250,9 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
               autoComplete="tel"
               placeholder="010-1234-5678"
               maxLength={20}
-              onChange={(value) => {
-                setBooker((c) => ({ ...c, phone: formatPhoneInput(value) }))
+              onChange={(value, event) => {
+                const phone = reformatInput(event.target, formatPhoneInput, PHONE_DIGITS, booker.phone)
+                setBooker((c) => ({ ...c, phone }))
                 clearError('bookerPhone')
                 if (sameAsBooker) clearError('travelers[0].phone')
               }}
@@ -313,7 +314,13 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                       inputMode="numeric"
                       placeholder="1985-03-02"
                       maxLength={10}
-                      onChange={(value) => updatePerson(i, { birthDate: formatBirthDateInput(value) }, key('birthDate'))}
+                      onChange={(value, event) =>
+                        updatePerson(
+                          i,
+                          { birthDate: reformatInput(event.target, formatBirthDateInput, BIRTH_DATE_DIGITS, person.birthDate) },
+                          key('birthDate'),
+                        )
+                      }
                     />
                     <fieldset className={styles.genderField}>
                       <legend>
@@ -356,7 +363,13 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                       readOnly={linked}
                       placeholder="010-1234-5678"
                       maxLength={20}
-                      onChange={(value) => updatePerson(i, { phone: formatPhoneInput(value) }, key('phone'))}
+                      onChange={(value, event) =>
+                        updatePerson(
+                          i,
+                          { phone: reformatInput(event.target, formatPhoneInput, PHONE_DIGITS, person.phone) },
+                          key('phone'),
+                        )
+                      }
                     />
                     <TextField
                       id={key('email')}
@@ -618,7 +631,7 @@ function TextField({ id, label, value, error, onChange, className, required = tr
   const fieldId = `field-${id}`
   return (
     <Field id={fieldId} label={label} required={required} error={error} className={className}>
-      <TextInput {...input} id={fieldId} error={error} value={value} onChange={(event) => onChange(event.target.value)} />
+      <TextInput {...input} id={fieldId} error={error} value={value} onChange={(event) => onChange(event.target.value, event)} />
     </Field>
   )
 }
