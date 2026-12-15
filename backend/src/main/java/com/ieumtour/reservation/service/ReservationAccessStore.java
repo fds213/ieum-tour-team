@@ -78,8 +78,8 @@ public class ReservationAccessStore {
         return new LookupResult(LookupStatus.FAILED, null);
     }
 
-    // 조회 시작 시 잠금과 같은 번호의 동시 시도 한도(5회)를 확인하고 진행 중 시도를 등록한다. 다른 번호의 기록은 지우지 않는다.
-    // synchronized: 잠금·동시 시도 수 확인과 진행 중 등록을 함께 묶어 5회 초과 확인과 맵 동시 수정을 막는다
+    // 조회 시작 시 잠금·동시 시도 한도(5회)·상한(1만 개)을 확인하고 진행 중 시도를 등록한다. 만료 전 기록은 지우지 않는다.
+    // synchronized: 잠금·동시 시도 수·상한 확인과 진행 중 등록을 함께 묶어 5회 초과 확인과 상한 초과·맵 동시 수정을 막는다
     private synchronized boolean beginLookup(String reservationNo) {
         Instant now = Instant.now(clock);
         Attempt old = attempts.get(reservationNo);
@@ -99,6 +99,14 @@ public class ReservationAccessStore {
             return false;
         }
 
+        if (old == null && active == 0 && occupiedSlots() >= MAX_ATTEMPT_RECORDS) {
+            cleanUpAttempts(now);
+            if (occupiedSlots() >= MAX_ATTEMPT_RECORDS) {
+                // shortcut: 상한이 만료 전 기록으로 가득 차면 새 번호 조회가 429(24시간 지나면 풀림), 보관 기간·상한을 정하면 조정
+                return false;
+            }
+        }
+
         inFlight.put(reservationNo, active + 1);
         return true;
     }
@@ -114,7 +122,7 @@ public class ReservationAccessStore {
         attempts.remove(reservationNo);
     }
 
-    // 조회가 실패했을 때 실패 기록을 남긴다. 상한이 차면 하루 지난 기록만 정리하고, 그래도 가득 차면 새 번호의 기록은 남기지 않는다.
+    // 조회가 실패했을 때 실패 기록을 남긴다. 만료 전 기존 기록은 지우지 않는다.
     private synchronized void finishFailure(String reservationNo) {
         decrementInFlight(reservationNo);
         Instant now = Instant.now(clock);
@@ -123,7 +131,6 @@ public class ReservationAccessStore {
         if (old == null && attempts.size() >= MAX_ATTEMPT_RECORDS) {
             cleanUpAttempts(now);
             if (attempts.size() >= MAX_ATTEMPT_RECORDS) {
-                // shortcut: 상한(10,000개)이 만료 전 기록으로 가득 찬 동안에는 새 번호 조회를 허용하되 실패 기록은 남기지 않는다(같은 새 번호를 반복 시도해도 5회 차단이 걸리지 않음).
                 return;
             }
         }
@@ -140,6 +147,17 @@ public class ReservationAccessStore {
         }
 
         attempts.put(reservationNo, new Attempt(Math.min(failures, MAX_FAILURES + 1), lockedUntil, now));
+    }
+
+    // 저장된 실패 기록과 아직 기록이 없는 진행 중 새 번호의 점유 자리 수를 합산한다
+    private int occupiedSlots() {
+        int count = attempts.size();
+        for (String key : inFlight.keySet()) {
+            if (!attempts.containsKey(key)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     // 진행 중 시도 수를 1 줄이고 0이 되면 맵에서 지운다

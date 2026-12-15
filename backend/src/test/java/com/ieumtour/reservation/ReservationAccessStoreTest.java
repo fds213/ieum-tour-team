@@ -142,14 +142,15 @@ class ReservationAccessStoreTest {
 
     @ParameterizedTest
     @ValueSource(ints = {9_999, 10_000})
-    @DisplayName("실패 기록이 9,999개일 때와 1만 개일 때 모두 새 번호 조회가 성공해도 다른 번호의 누적 실패 횟수가 유지되어 6번째 조회가 차단된다")
+    @DisplayName("실패 기록이 9,999개일 때와 1만 개일 때 모두 새 번호 조회를 시도해도 다른 번호의 누적 실패 횟수가 유지되어 6번째 조회가 차단된다")
     void preservesExistingFailuresWhenNewNumberSucceeds(int totalRecords) {
         failTimes("IE-A", 4);
         for (int i = 1; i < totalRecords; i++) {
             store.lookup("IE-" + i, WRONG_PHONE);
         }
 
-        assertThat(store.lookup("IE-B", RIGHT_PHONE).status()).isEqualTo(LookupStatus.SUCCESS);
+        LookupStatus expectedNewStatus = totalRecords < 10_000 ? LookupStatus.SUCCESS : LookupStatus.LIMITED;
+        assertThat(store.lookup("IE-B", RIGHT_PHONE).status()).isEqualTo(expectedNewStatus);
 
         assertThat(store.lookup("IE-A", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
         AtomicInteger checks = new AtomicInteger();
@@ -163,14 +164,15 @@ class ReservationAccessStoreTest {
 
     @ParameterizedTest
     @ValueSource(ints = {9_999, 10_000})
-    @DisplayName("실패 기록이 9,999개일 때와 1만 개일 때 모두 각 번호 4회 실패 뒤 새 번호가 실패해도 기존 번호의 6번째 조회가 차단된다")
+    @DisplayName("실패 기록이 9,999개일 때와 1만 개일 때 모두 각 번호 4회 실패 뒤 새 번호가 실패를 시도해도 기존 번호의 6번째 조회가 차단된다")
     void preservesExistingFailuresWhenNewNumberFails(int totalRecords) {
         failTimes("IE-A", 4);
         for (int i = 1; i < totalRecords; i++) {
             failTimes("IE-" + i, 4);
         }
 
-        assertThat(store.lookup("IE-B", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        LookupStatus expectedNewStatus = totalRecords < 10_000 ? LookupStatus.FAILED : LookupStatus.LIMITED;
+        assertThat(store.lookup("IE-B", WRONG_PHONE).status()).isEqualTo(expectedNewStatus);
 
         assertThat(store.lookup("IE-A", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
         AtomicInteger checks = new AtomicInteger();
@@ -183,8 +185,8 @@ class ReservationAccessStoreTest {
     }
 
     @Test
-    @DisplayName("예약번호 A의 휴대폰 확인이 진행 중일 때 다른 번호의 실패나 청소가 일어나도 A의 기록은 지워지지 않는다")
-    void preservesInFlightRecordWhenOtherFailsOrCleanUpRuns() throws Exception {
+    @DisplayName("확인 중인 예약은 누적 횟수에 따라 추가 시도를 차단하고, 다른 번호 조회나 청소에도 기록이 지워지지 않는다")
+    void preservesInFlightRecordAndBlocksExtraAttempts() throws Exception {
         failTimes("IE-A", 4);
         for (int i = 1; i < 10_000; i++) {
             failTimes("IE-" + i, 4);
@@ -204,7 +206,17 @@ class ReservationAccessStoreTest {
             }));
 
             entered.await();
-            assertThat(store.lookup("IE-B", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+
+            // 4회 누적 + 1회 확인 진행 중이므로 같은 번호의 추가 시도는 휴대폰 확인 없이 차단된다
+            AtomicInteger concurrentChecks = new AtomicInteger();
+            LookupResult concurrentAttempt = store.lookup("IE-A", () -> {
+                concurrentChecks.incrementAndGet();
+                return Optional.empty();
+            });
+            assertThat(concurrentAttempt.status()).isEqualTo(LookupStatus.LIMITED);
+            assertThat(concurrentChecks.get()).isZero();
+
+            assertThat(store.lookup("IE-B", WRONG_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
             clock.advance(Duration.ofDays(1));
             store.cleanUp();
             release.countDown();
@@ -222,19 +234,27 @@ class ReservationAccessStoreTest {
     }
 
     @Test
-    @DisplayName("상한이 만료 전 기록으로 가득 찬 동안에는 새 번호 조회를 허용하되 실패 기록은 남기지 않으며 기존 잠금 기록은 유지한다")
-    void allowsNewNumberWithoutRecordingWhenCapIsFull() {
+    @DisplayName("만료 기록 정리 뒤에도 상한이 가득이면 새 번호 조회는 휴대폰 확인 없이 429이고, 하루 지난 뒤에는 다시 기록된다")
+    void limitsNewNumberWhenCapIsFullAndRecordsAfterExpiry() {
         for (int i = 0; i < 10_000; i++) {
-            failTimes("IE-" + i, 5);
+            store.lookup("IE-" + i, WRONG_PHONE);
         }
 
-        assertThat(store.lookup("IE-NEW-OK", RIGHT_PHONE).status()).isEqualTo(LookupStatus.SUCCESS);
-        // 상한이 가득 찬 동안에는 새 번호 실패 기록이 쌓이지 않아 6번 연속 틀려도 차단되지 않는다
-        failTimes("IE-NEW-FAIL", 6);
+        AtomicInteger checks = new AtomicInteger();
+        LookupResult blocked = store.lookup("IE-NEW", () -> {
+            checks.incrementAndGet();
+            return Optional.of(1L);
+        });
+        assertThat(blocked.status()).isEqualTo(LookupStatus.LIMITED);
+        assertThat(checks.get()).isZero();
+
+        // 기존 기록의 실패 횟수는 그대로 유지된다
+        failTimes("IE-0", 4);
         assertThat(store.lookup("IE-0", RIGHT_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
 
-        // 24시간 지난 기록이 정리되면 새 번호 실패 기록이 생성되어 5번 틀린 뒤 차단된다
+        // 24시간 지난 기록이 정리되면 새 번호 조회가 허용되고 실패 기록도 다시 누적·차단된다
         clock.advance(Duration.ofDays(1));
+        assertThat(store.lookup("IE-NEW", RIGHT_PHONE).status()).isEqualTo(LookupStatus.SUCCESS);
         failTimes("IE-NEW-FAIL", 5);
         assertThat(store.lookup("IE-NEW-FAIL", RIGHT_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
     }
@@ -260,45 +280,29 @@ class ReservationAccessStoreTest {
     }
 
     @Test
-    @DisplayName("실패 기록이 1만 개 찬 상태에서 같은 새 번호의 휴대폰 확인이 5건 진행 중이면 추가 동시 요청 5건은 모두 막는다")
-    void concurrentSameNewNumberAtCapChecksOnlyFive() throws Exception {
-        for (int i = 0; i < 10_000; i++) {
+    @DisplayName("실패 기록이 9,999개일 때 같은 새 번호로 틀린 요청 10개가 동시에 와도 휴대폰 확인은 5번뿐이고 나머지는 막는다")
+    void concurrentSameNewNumberAtLastSlotChecksOnlyFive() throws Exception {
+        for (int i = 0; i < 9_999; i++) {
             store.lookup("IE-" + i, WRONG_PHONE);
         }
 
+        int requests = 10;
         AtomicInteger checks = new AtomicInteger();
-        CountDownLatch entered = new CountDownLatch(5);
-        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch start = new CountDownLatch(1);
         List<LookupStatus> statuses = new ArrayList<>();
-        try (ExecutorService pool = Executors.newFixedThreadPool(10)) {
-            List<Future<LookupStatus>> inFlightFutures = new ArrayList<>();
-            for (int i = 0; i < 5; i++) {
-                inFlightFutures.add(pool.submit(() -> store.lookup("IE-NEW-CONCURRENT", () -> {
-                    checks.incrementAndGet();
-                    entered.countDown();
-                    try {
-                        release.await();
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    }
-                    return Optional.empty();
-                }).status()));
+        try (ExecutorService pool = Executors.newFixedThreadPool(requests)) {
+            List<Future<LookupStatus>> futures = new ArrayList<>();
+            for (int i = 0; i < requests; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return store.lookup("IE-NEW-CONCURRENT", () -> {
+                        checks.incrementAndGet();
+                        return Optional.empty();
+                    }).status();
+                }));
             }
-            entered.await();
-
-            List<Future<LookupStatus>> extraFutures = new ArrayList<>();
-            for (int i = 0; i < 5; i++) {
-                extraFutures.add(pool.submit(() -> store.lookup("IE-NEW-CONCURRENT", () -> {
-                    checks.incrementAndGet();
-                    return Optional.empty();
-                }).status()));
-            }
-            for (Future<LookupStatus> future : extraFutures) {
-                statuses.add(future.get());
-            }
-
-            release.countDown();
-            for (Future<LookupStatus> future : inFlightFutures) {
+            start.countDown();
+            for (Future<LookupStatus> future : futures) {
                 statuses.add(future.get());
             }
         }
@@ -308,8 +312,30 @@ class ReservationAccessStoreTest {
         assertThat(checks.get()).isEqualTo(5);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {9_999, 10_000})
+    @DisplayName("실패 기록이 9,999개일 때와 1만 개일 때 모두 새 번호로 5번 틀린 뒤 6번째 맞는 휴대폰 조회도 휴대폰 확인 없이 차단된다")
+    void blocksNewNumberOnSixthAttemptAtBoundary(int totalRecords) {
+        for (int i = 0; i < totalRecords; i++) {
+            store.lookup("IE-" + i, WRONG_PHONE);
+        }
+
+        LookupStatus expectedFirstFive = totalRecords < 10_000 ? LookupStatus.FAILED : LookupStatus.LIMITED;
+        for (int f = 0; f < 5; f++) {
+            assertThat(store.lookup("IE-NEW", WRONG_PHONE).status()).isEqualTo(expectedFirstFive);
+        }
+
+        AtomicInteger checks = new AtomicInteger();
+        LookupResult sixth = store.lookup("IE-NEW", () -> {
+            checks.incrementAndGet();
+            return Optional.of(1L);
+        });
+        assertThat(sixth.status()).isEqualTo(LookupStatus.LIMITED);
+        assertThat(checks.get()).isZero();
+    }
+
     @Test
-    @DisplayName("실패 기록이 9,999개일 때 서로 다른 새 번호 10개가 동시에 와도 모두 받되 빈 1자리만 기록해 상한(1만 개)을 넘지 않는다")
+    @DisplayName("실패 기록이 9,999개일 때 서로 다른 새 번호 10개가 동시에 와도 자리를 확보한 하나만 휴대폰을 확인하고 나머지는 429로 막는다")
     void concurrentNewNumbersStayWithinLimit() throws Exception {
         // 기록을 만드는 순간을 늦춰, 상한 확인과 추가 사이에 다른 요청이 끼어들 틈을 벌린다
         AtomicBoolean slow = new AtomicBoolean();
@@ -326,10 +352,14 @@ class ReservationAccessStoreTest {
         }
         slow.set(true);
 
+        AtomicInteger checks = new AtomicInteger();
         List<Callable<LookupStatus>> requests = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
             String newNo = "IE-NEW" + i;
-            requests.add(() -> slowStore.lookup(newNo, WRONG_PHONE).status());
+            requests.add(() -> slowStore.lookup(newNo, () -> {
+                checks.incrementAndGet();
+                return Optional.empty();
+            }).status());
         }
         List<LookupStatus> statuses = new ArrayList<>();
         try (ExecutorService pool = Executors.newFixedThreadPool(requests.size())) {
@@ -339,22 +369,11 @@ class ReservationAccessStoreTest {
         }
         slow.set(false);
 
-        assertThat(Collections.frequency(statuses, LookupStatus.FAILED)).isEqualTo(10);
-        // 기존 기록은 지워지지 않아 5번째 실패 뒤 차단된다
+        assertThat(Collections.frequency(statuses, LookupStatus.FAILED)).isEqualTo(1);
+        assertThat(Collections.frequency(statuses, LookupStatus.LIMITED)).isEqualTo(9);
+        assertThat(checks.get()).isEqualTo(1);
         assertThat(slowStore.lookup("IE-0", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
         assertThat(slowStore.lookup("IE-0", WRONG_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
-
-        // 10개 중 빈 1자리에 기록된 정확히 1개만 5회 누적 후 차단되고 나머지 9개는 기록되지 않는다
-        List<LookupStatus> sixthStatuses = new ArrayList<>();
-        for (int i = 0; i < 10; i++) {
-            String newNo = "IE-NEW" + i;
-            for (int f = 0; f < 4; f++) {
-                assertThat(slowStore.lookup(newNo, WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
-            }
-            sixthStatuses.add(slowStore.lookup(newNo, WRONG_PHONE).status());
-        }
-        assertThat(Collections.frequency(sixthStatuses, LookupStatus.LIMITED)).isEqualTo(1);
-        assertThat(Collections.frequency(sixthStatuses, LookupStatus.FAILED)).isEqualTo(9);
     }
 
     @Test
