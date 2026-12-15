@@ -7,6 +7,7 @@ import { Notice } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { NotFound } from '../../../components/NotFound.jsx'
 import { safeReturnPath } from '../../../layouts/adminAuth.js'
+import { koreaToday } from '../../../utils/dates.js'
 import { formatBirthDate, formatDate, formatDateTime, formatPhone, formatPrice } from '../../../utils/format.js'
 import {
   ADMIN_DEPARTURE_STATUS_LABEL, AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_STATUS_LABEL,
@@ -15,6 +16,7 @@ import {
 import { idParam } from '../../../utils/query.js'
 import { AdminPaymentPanel } from './AdminPaymentPanel.jsx'
 import { ReservationCancellation } from './ReservationCancellation.jsx'
+import { ReservationCompletion } from './ReservationCompletion.jsx'
 import { ReservationConfirmation } from './ReservationConfirmation.jsx'
 import { detailState } from './cancellation.js'
 import { historyEntryView, paymentSchedule, visibleActionNotice } from './detail.js'
@@ -53,7 +55,7 @@ function Reservation({ id, back }) {
       .then((data) => {
         if (ignore) return
         if (lastPayment(id) !== marker || unconfirmedPayment(id) !== sent) reload()
-        else setLoaded({ retry, data, marker })
+        else setLoaded({ retry, data, marker, today: koreaToday() })
       })
       .catch((error) => { if (!ignore) setLoaded((prev) => ({ ...prev, retry, error })) })
     return () => { ignore = true }
@@ -67,14 +69,14 @@ function Reservation({ id, back }) {
           최신 내용을 불러오지 못했습니다. <button onClick={reload}>다시 불러오기</button>
         </p>
       )}
-      {loaded.data ? <Detail reservation={loaded.data} blocked={blocked} reload={reload} marker={loaded.marker} />
+      {loaded.data ? <Detail today={loaded.today} reservation={loaded.data} blocked={blocked} reload={reload} marker={loaded.marker} />
         : pending ? <Loading /> : <ErrorMessage error={loaded.error} onRetry={missing ? undefined : reload} />}
     </div>
   )
 }
 
 /** 예약 상태와 신청 내역, 입금 내역을 나란히 보여 준다. */
-export function Detail({ reservation: r, blocked, reload, marker }) {
+export function Detail({ reservation: r, today = koreaToday(), blocked, reload, marker }) {
   const [actionNotice, setActionNotice] = useState(null)
   const topNotice = visibleActionNotice(actionNotice, r)
   return (
@@ -112,6 +114,7 @@ export function Detail({ reservation: r, blocked, reload, marker }) {
             </Table>
           </section>
           <ReservationConfirmation reservation={r} blocked={blocked} reload={reload} onResult={setActionNotice} />
+          <ReservationCompletion key={r.status} reservation={r} today={today} blocked={blocked} reload={reload} onResult={setActionNotice} />
           <ReservationCancellation reservation={r} blocked={blocked} reload={reload} onResult={setActionNotice} />
           <section className={styles.card}>
             <h2 className={styles.cardTitle}>상태 이력</h2>

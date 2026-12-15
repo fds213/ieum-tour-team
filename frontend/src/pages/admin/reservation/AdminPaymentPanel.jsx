@@ -270,7 +270,9 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker, cla
           onSubmit={(reason) => run({ reason }, target)} onError={setReasonError}
           onClose={() => { setEditing(null); opener.current?.focus() }} />
       )}
-      {!editable && <p className={panel.hint}>취소·환불 등이 진행된 예약이라 입금을 등록하거나 정정할 수 없습니다.</p>}
+      {!editable && <p className={panel.hint}>{r.status === 'COMPLETED'
+        ? '여행완료한 예약은 입금을 등록하거나 정정할 수 없습니다. 완료한 날에는 예약확정으로 되돌린 뒤 처리할 수 있습니다.'
+        : '취소·환불 등이 진행된 예약이라 입금을 등록하거나 정정할 수 없습니다.'}</p>}
       {pending ? (
         <Notice>
           <strong>등록 결과를 확인하지 못했습니다.</strong>
