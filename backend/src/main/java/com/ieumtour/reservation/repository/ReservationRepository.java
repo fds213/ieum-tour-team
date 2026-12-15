@@ -2,11 +2,13 @@ package com.ieumtour.reservation.repository;
 
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.reservation.dto.ReservationDetail.Traveler;
+import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatusHistory;
 import com.ieumtour.reservation.entity.ReservationTraveler;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +48,19 @@ public class ReservationRepository {
                         """, Reservation.class)
                 .setParameter("id", id)
                 .getSingleResultOrNull();
+    }
+
+    public record CustomerPayment(Payment.Type type, long amount, Instant paidAt) { }
+
+    /** 정정하지 않은 입금에서 고객에게 보여 줄 세 항목만 입금 순서로 읽는다. */
+    public List<CustomerPayment> findCustomerPayments(long reservationId) {
+        return entityManager.createQuery("""
+                        select p.type, p.amount, p.paidAt from Payment p
+                        where p.reservationId = :reservationId and p.voidedAt is null
+                        order by p.paidAt, p.id
+                        """, CustomerPayment.class)
+                .setParameter("reservationId", reservationId)
+                .getResultList();
     }
 
     /** 여행자 연락처를 제외하고 연령·신청 순서로 읽는다. */
