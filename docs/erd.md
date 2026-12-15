@@ -402,6 +402,7 @@ erDiagram
 | status | 코드 | ✓ | 예약상태(user-flow.md 4.1) |
 | payment_status | 코드 | ✓ | 결제상태(user-flow.md 4.2). 입금·환불 기록으로 갱신한다 |
 | customer_request | 문자열 | | 요청사항 500자 이하 |
+| cash_receipt_requested | 참/거짓 | | 현금영수증 신청 여부. `true`는 신청, `false`는 미신청, `null`은 미기록 |
 | requested_at | 일시 | ✓ | 신청 시각 |
 | confirmed_at | 일시 | | 확정 시각 |
 | cancel_requested_at | 일시 | | **취소 요청 접수 시각**. 서버의 지금 시각(수수료 기준) |
@@ -409,6 +410,7 @@ erDiagram
 
 - 금액·기한은 서버가 계산한다. 계산 규칙은 reservation.md 1.5에 있고 여기에 다시 적지 않는다.
 - 새 신청은 언제나 `REQUESTED` + `UNPAID`. 두 값은 DB 기본값으로도 둔다.
+- [22_reservation_cash_receipt_requested.sql](../db/22_reservation_cash_receipt_requested.sql)은 현금영수증 신청 여부 칸을 기본값 없이 추가한다. 기존 예약은 `null`로 둔다.
 - A-30의 최신순 조회에는 `requested_at` 내림차순, 같은 시각이면 `id` 내림차순 인덱스를 쓴다. 상품·출발건별 조회 인덱스도 둔다.
 
 ### 3.8 RESERVATION_TRAVELER (MVP)

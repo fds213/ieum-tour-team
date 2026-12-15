@@ -251,7 +251,7 @@
 | `options[].optionId` | 정수 | `options`에 항목이 있으면 ✓ | 상품 옵션 `id` |
 | `options[].qty` | 정수 | `options`에 항목이 있으면 ✓ | 사용 인원 수(1 이상, 성인+아동 수 이하, 유아 제외) |
 | `customerRequest` | 문자열? | | 요청사항 |
-| `cashReceiptRequested` | 참/거짓 | ✓ | 현금영수증 신청 여부 [가정: 저장 칸은 #97(`jbjsw0716`)과 맞춘 뒤 확정] |
+| `cashReceiptRequested` | 참/거짓 | ✓ | 현금영수증 신청 여부. `reservation.cash_receipt_requested`에 저장한다. C-10 저장 연결은 별도 PR에서 진행한다(#438) |
 | `agreedTermIds` | 목록(정수) | ✓ | 동의한 약관 `id` |
 
 ```json
@@ -648,13 +648,14 @@
 | `departure` | `id`, `productId`, `productName`, `departureDate`, `returnDate`, `status`, `maxPax`, `reservedPax`. 최대 인원 미지정은 null, 확보한 좌석은 대리 등록 포함. 최대 20석에 18석을 잡고 있으면 두 값은 20과 18 |
 | `infantOccupiesSeat` | 참/거짓. 서버가 좌석 계산에 쓰는 현재 사이트 설정값. 설정이 없을 때의 기본값은 `true` [가정]이다([표 설계 5.2](../erd.md#52-예약인원과-초과-예약-막기)). A-34는 이 값이 참일 때만 성인·아동 수에 유아 수를 더해 수정 전후의 점유 좌석을 각각 구한다 |
 | `paxAdult`, `paxChild`, `paxInfant`, `travelers[]` | 인원과 여행자별 `ageType`, `name`, `birthDate`, `gender`, `phone`, `email`(선택, null 가능), `price` |
-| `bookerName`, `bookerPhone`, `bookerEmail`, `customerRequest`, `cashReceiptRequested` | 담당자가 업무에 쓰는 상세 화면에서만 연락처 전체를 보낸다(1.3). 현금영수증은 신청 여부만 표시한다. 기존 예약의 미기록값 표시는 [미확정: #97] |
+| `bookerName`, `bookerPhone`, `bookerEmail`, `customerRequest` | 담당자가 업무에 쓰는 상세 화면에서만 연락처 전체를 보낸다(1.3) |
+| `cashReceiptRequested` | 저장된 현금영수증 신청 여부. 화면에서 `true`는 「신청」, `false`는 「미신청」, `null`은 「기록 없음」으로 표시한다 |
 | `totalAmount`, `depositAmount`, `depositDueAt`, `balanceDueAt`, `options[]` | 금액·기한과 신청 시점 옵션. `FULL`의 잔금 기한은 null. 1인실 옵션은 저장한 `name`, `qty`, `price`, `amount`를 반환한다. 이미 총액에 포함돼 있다 |
 | `paidAmount`, `balanceAmount`, `payments[]` | 실제 받은 돈(정정분 제외, 추가요금 포함), 남은 잔금(0원 이상, 추가요금 제외), 입금 이력. 각 행에는 `id`, `paymentType`, `amount`, `depositorName`, `paidAt`, `voidedAt`, `voidReason`을 담는다. 정정한 행도 이력에 표시한다 |
 | `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
 | `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
 
-목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. [미확정] 현금영수증·옵션·입금·메모의 저장 준비와 이전 예약의 표시 방법은 각 표 담당자와 확인한다. 1인실과 메모 쓰기는 이번에 만들지 않아(#357) 지금 `options`·`memos`는 늘 빈 배열이다.
+목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. 1인실과 메모 쓰기는 이번에 만들지 않아(#357) 지금 `options`·`memos`는 늘 빈 배열이다.
 
 [가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모에만 포함한다.
 
