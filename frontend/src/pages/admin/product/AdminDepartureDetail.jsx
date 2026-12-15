@@ -1,6 +1,6 @@
 // A-23 출발건 상세·명단(관리자). 명세: docs/api/product.md 「A-21 출발건 하나」·「A-23 출발건 명단·합계」·「A-23 출발건 예약 목록」
 import { useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   changeAdminDepartureStatus,
   getAdminDeparture,
@@ -12,7 +12,7 @@ import { Notice } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { Pagination } from '../../../components/Pagination.jsx'
 import { koreaToday } from '../../../utils/dates.js'
-import { formatDate, formatDateTime, formatPrice } from '../../../utils/format.js'
+import { formatBirthDate, formatCount, formatDate, formatDateTime, formatPrice } from '../../../utils/format.js'
 import {
   ADMIN_DEPARTURE_STATUS_LABEL,
   AGE_TYPE_LABEL,
@@ -21,6 +21,12 @@ import {
   RESERVATION_STATUS_LABEL,
 } from '../../../utils/labels.js'
 import { intParam, linkWith } from '../../../utils/query.js'
+import {
+  adultPriceOf,
+  generalPaidAmount,
+  shouldIgnoreRowClick,
+  statusChangeConfirmMessage,
+} from './departureDetail.js'
 import { STATUS_ACTIONS } from './departureStatus.js'
 import styles from './AdminDepartureDetail.module.css'
 import listStyles from './AdminProductList.module.css'
@@ -77,8 +83,9 @@ function AdminDepartureDetail() {
     }
   }, [id, page, listKey])
 
-  // 상태 바꾸기: 화면이 본 상태를 함께 보내고, 끝나면(실패해도) 다시 읽는다
+  // 상태 바꾸기: 출발일과 바뀔 상태를 확인한 뒤 보내고, 끝나면(실패해도) 다시 읽는다
   async function handleStatus(status) {
+    if (!window.confirm(statusChangeConfirmMessage(head.departure.departureDate, status))) return
     setBusy(true)
     setMessage('')
     try {
@@ -112,35 +119,70 @@ function AdminDepartureDetail() {
   // 서버는 출발일이 지난 출발건의 상태 바꾸기·수정을 막는다(409) — 한국 날짜로 어제까지는 단추를 숨긴다
   const open = d.departureDate >= koreaToday()
   const editable = open && !['CANCELLED', 'DEPARTED'].includes(d.status)
-  const generalPaid = summary.paidAmount - summary.extraPaidAmount
+  const statusActions = open ? (STATUS_ACTIONS[d.status] ?? []) : []
+  const generalPaid = generalPaidAmount(summary)
+  const adultPrice = adultPriceOf(d)
+  const transportText = [d.startTime && `${d.startTime.slice(0, 5)} 시작`, d.departurePlace, d.flightInfo]
+    .filter(Boolean)
+    .join(' · ')
   const listLink = `/admin/departures?productId=${d.productId}&month=${d.departureDate.slice(0, 7)}`
+  const productEditLink = `/admin/products/${d.productId}/edit`
   const reservations = list.key === listKey ? list.data : null
 
   return (
     <div>
-      <div className={`${listStyles.header} ${styles.noPrint}`}>
-        <div>
-          <p className={listStyles.sub}>
-            <Link to={listLink}>출발일</Link> › 상세
+      <div className={`${listStyles.header} ${styles.header} ${styles.noPrint}`}>
+        <div className={styles.titleBlock}>
+          <p className={styles.breadcrumb}>
+            <Link to={listLink} className={styles.inlineLink}>
+              출발일
+            </Link>{' '}
+            › 상세
           </p>
-          <h1>
-            {d.productName} · {formatDate(d.departureDate)}
-          </h1>
-        </div>
-        <div className={listStyles.buttons}>
-          {(open ? (STATUS_ACTIONS[d.status] ?? []) : []).map(({ status, label }) => (
-            <button key={status} type="button" className={listStyles.secondary} disabled={busy} onClick={() => handleStatus(status)}>
-              {label}
-            </button>
-          ))}
-          <button type="button" className={listStyles.secondary} onClick={() => window.print()} disabled={roster.travelers.length === 0}>
-            명단 인쇄
-          </button>
-          {editable && (
-            <Link to={`/admin/departures/${d.id}/edit`} className={listStyles.secondary}>
-              수정
+          <div className={styles.titleRow}>
+            <h1>
+              {d.productName} · <span className="num">{formatDate(d.departureDate)}</span>
+            </h1>
+            <StatusBadge code={d.status} labels={ADMIN_DEPARTURE_STATUS_LABEL} />
+          </div>
+          <p className={styles.titleMeta}>
+            <Link to={productEditLink} className={styles.inlineLink}>
+              상품 수정
             </Link>
+            {d.productCode && <span className="num">상품코드 {d.productCode}</span>}
+          </p>
+        </div>
+        <div className={styles.actionBar}>
+          {statusActions.length > 0 && (
+            <div className={styles.statusActions} role="group" aria-label="출발건 상태 변경">
+              {statusActions.map(({ status, label }) => (
+                <button
+                  key={status}
+                  type="button"
+                  className={`${styles.statusButton} ${status === 'CLOSED' ? styles.statusClose : styles.statusAdvance}`}
+                  disabled={busy}
+                  onClick={() => handleStatus(status)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           )}
+          <div className={styles.utilityActions} role="group" aria-label="출발건 관리">
+            <button
+              type="button"
+              className={listStyles.secondary}
+              onClick={() => window.print()}
+              disabled={roster.travelers.length === 0}
+            >
+              명단 인쇄
+            </button>
+            {editable && (
+              <Link to={`/admin/departures/${d.id}/edit`} className={listStyles.secondary}>
+                수정
+              </Link>
+            )}
+          </div>
         </div>
       </div>
 
@@ -151,26 +193,98 @@ function AdminDepartureDetail() {
       )}
 
       <section className={`${styles.summary} ${styles.noPrint}`} aria-label="요약">
-        <span className={styles.badge}>{ADMIN_DEPARTURE_STATUS_LABEL[d.status]}</span>
-        <span className="num">
-          {formatDate(d.departureDate)} – {formatDate(d.returnDate)}
-          {d.startTime && ` · ${d.startTime.slice(0, 5)} 시작`}
-          {d.flightInfo && ` · ${d.flightInfo}`}
-        </span>
-        <span className="num">
-          예약 <strong>{d.reservedPax}</strong> / 최소 {d.minPax} / 최대 {d.maxPax ?? '제한 없음'}
-        </span>
-        {d.maxPax != null && <PaxBar reserved={d.reservedPax} min={d.minPax} max={d.maxPax} />}
-        <span className="num">
-          입금 합계 <strong>{formatPrice(generalPaid)}</strong> / 총액 {formatPrice(summary.totalAmount)}
-          {summary.extraPaidAmount > 0 && ` · 추가요금 ${formatPrice(summary.extraPaidAmount)}`}
-        </span>
+        <div className={styles.summaryGroup}>
+          <h2 className={styles.summaryTitle}>일정</h2>
+          <dl className={styles.summaryList}>
+            <div className={styles.summaryItem}>
+              <dt>여행 기간</dt>
+              <dd className="num">
+                {formatDate(d.departureDate)} – {formatDate(d.returnDate)}
+              </dd>
+            </div>
+            {transportText && (
+              <div className={styles.summaryItem}>
+                <dt>출발·교통</dt>
+                <dd>{transportText}</dd>
+              </div>
+            )}
+            <div className={styles.summaryItem}>
+              <dt>출발 코드</dt>
+              <dd className="num">{d.departureCode || '—'}</dd>
+            </div>
+            <div className={styles.summaryItem}>
+              <dt>예약 마감</dt>
+              <dd className="num">{d.bookingDeadline ? formatDateTime(d.bookingDeadline) : '출발 전날까지'}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className={styles.summaryGroup}>
+          <h2 className={styles.summaryTitle}>인원</h2>
+          <p className={`${styles.paxNumbers} num`}>
+            예약 <strong>{formatCount(d.reservedPax)}명</strong> / 최소 {formatCount(d.minPax)}명 / 최대{' '}
+            {d.maxPax != null ? `${formatCount(d.maxPax)}명` : '제한 없음'}
+          </p>
+          <div className={styles.paxBarBlock}>
+            {d.maxPax != null && <PaxBar reserved={d.reservedPax} min={d.minPax} max={d.maxPax} />}
+            <p className={styles.barLegend}>
+              {d.maxPax != null && <span className={styles.barLegendMark} aria-hidden="true" />}
+              <span>
+                {d.maxPax != null
+                  ? `빨간 선: 최소 출발 인원 (${formatCount(d.minPax)}명)`
+                  : `최소 출발 인원: ${formatCount(d.minPax)}명 (최대 인원 제한 없음)`}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <div className={styles.summaryGroup}>
+          <h2 className={styles.summaryTitle}>금액</h2>
+          <dl className={styles.summaryList}>
+            <div className={styles.summaryItem}>
+              <dt>성인 1인</dt>
+              <dd className="num">{adultPrice != null ? formatPrice(adultPrice) : '—'}</dd>
+            </div>
+            <div className={styles.summaryItem}>
+              <dt>예약 총액</dt>
+              <dd className="num">{formatPrice(summary.totalAmount)}</dd>
+            </div>
+            <div className={styles.summaryItem}>
+              <dt>일반 입금</dt>
+              <dd className="num">
+                <strong>{formatPrice(generalPaid)}</strong>
+                <span className={styles.amountNote}> (예약 총액 대비)</span>
+              </dd>
+            </div>
+            <div className={styles.summaryItem}>
+              <dt>추가요금</dt>
+              <dd className="num">
+                {formatPrice(summary.extraPaidAmount)}
+                <span className={styles.amountNote}> (총액 외 별도)</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
       </section>
 
       <section className={`${styles.section} ${styles.noPrint}`}>
-        <h2>
-          예약 ({reservations ? reservations.page.totalElements : '…'}건 · 활성 {summary.reservationCount}건 {summary.travelerCount}명)
-        </h2>
+        <div className={styles.sectionHeader}>
+          <h2>예약 목록</h2>
+          <p className={styles.sectionMeta}>
+            <span>
+              전체{' '}
+              <strong className="num">
+                {reservations ? `${formatCount(reservations.page.totalElements)}건` : '불러오는 중'}
+              </strong>
+            </span>
+            <span>
+              활성{' '}
+              <strong className="num">
+                {formatCount(summary.reservationCount)}건 · {formatCount(summary.travelerCount)}명
+              </strong>
+            </span>
+          </p>
+        </div>
         {list.key === listKey && list.error ? (
           <ErrorMessage error={list.error} onRetry={() => setReload((n) => n + 1)} />
         ) : !reservations ? (
@@ -188,13 +302,27 @@ function AdminDepartureDetail() {
       </section>
 
       <section className={`${styles.section} ${styles.printArea}`}>
-        <h2>
-          여행자 명단 — {d.productName} {formatDate(d.departureDate)} ({summary.travelerCount}명, 취소완료·예약불가 제외)
-        </h2>
+        <div className={styles.sectionHeader}>
+          <h2>여행자 명단</h2>
+          <p className={styles.printTitle}>
+            {d.productName} · <span className="num">{formatDate(d.departureDate)}</span>
+          </p>
+          <p className={styles.sectionMeta}>
+            <span>
+              명단 인원 <strong className="num">{formatCount(summary.travelerCount)}명</strong>
+            </span>
+            <span>취소완료·예약불가 제외</span>
+          </p>
+        </div>
         <TravelerTable travelers={roster.travelers} />
       </section>
     </div>
   )
+}
+
+// 출발건·예약·결제 상태를 색과 한글 이름이 있는 배지로 표시한다
+function StatusBadge({ code, labels }) {
+  return <span className={`${styles.badge} ${styles[code] ?? ''}`}>{labels[code] ?? code}</span>
 }
 
 /** 예약/최대 막대. 빨간 줄이 최소 인원 자리 */
@@ -208,22 +336,36 @@ function PaxBar({ reserved, min, max }) {
   )
 }
 
-/** 예약 목록 표. 누르면 예약 상세(A-31) */
+/** 예약 목록 표. 행 아무 곳이나 누르면 예약 상세(A-31)로 이동한다 */
 function ReservationTable({ rows }) {
+  const navigate = useNavigate()
+
+  // 행의 아무 곳이나 누르면 예약 상세로 간다. 링크·단추 클릭이나 글자 선택은 그대로 둔다(키보드는 예약번호 링크)
+  function openReservation(event, reservationId) {
+    if (shouldIgnoreRowClick(event.target, window.getSelection()?.toString())) return
+    navigate(`/admin/reservations/${reservationId}`)
+  }
+
   return (
     <div className={listStyles.tableBox}>
-      <table className={listStyles.table}>
+      <table className={`${listStyles.table} ${styles.reservationTable}`}>
         <thead>
           <tr>
             <th scope="col">예약번호</th>
             <th scope="col">신청</th>
             <th scope="col">예약자</th>
             <th scope="col">휴대폰</th>
-            <th scope="col" className={listStyles.right}>인원</th>
+            <th scope="col" className={listStyles.right}>
+              인원
+            </th>
             <th scope="col">예약상태</th>
             <th scope="col">결제상태</th>
-            <th scope="col" className={listStyles.right}>총액</th>
-            <th scope="col" className={listStyles.right}>입금</th>
+            <th scope="col" className={listStyles.right}>
+              총액
+            </th>
+            <th scope="col" className={listStyles.right}>
+              입금
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -235,20 +377,28 @@ function ReservationTable({ rows }) {
             </tr>
           )}
           {rows.map((r) => (
-            <tr key={r.id}>
+            <tr key={r.id} className={listStyles.clickable} onClick={(event) => openReservation(event, r.id)}>
               <td className="num">
-                <Link to={`/admin/reservations/${r.id}`}>{r.reservationNo}</Link>
+                <Link to={`/admin/reservations/${r.id}`} className={styles.reservationLink}>
+                  {r.reservationNo}
+                </Link>
               </td>
-              <td className="num">{formatDateTime(r.requestedAt)}</td>
-              <td>{r.bookerName}</td>
+              <td className={`${styles.dateTimeCell} num`}>{formatDateTime(r.requestedAt)}</td>
+              <td className={styles.bookerCell}>{r.bookerName}</td>
               <td className="num">{r.bookerPhone}</td>
               <td className={`${listStyles.right} num`}>{r.paxAdult + r.paxChild + r.paxInfant}</td>
-              <td>{RESERVATION_STATUS_LABEL[r.status]}</td>
-              <td>{PAYMENT_STATUS_LABEL[r.paymentStatus]}</td>
+              <td className={styles.statusCell}>
+                <StatusBadge code={r.status} labels={RESERVATION_STATUS_LABEL} />
+              </td>
+              <td className={styles.statusCell}>
+                <StatusBadge code={r.paymentStatus} labels={PAYMENT_STATUS_LABEL} />
+              </td>
               <td className={`${listStyles.right} num`}>{formatPrice(r.totalAmount)}</td>
-              <td className={`${listStyles.right} num`}>
-                {formatPrice(r.paidAmount)}
-                {r.extraPaidAmount > 0 && <span className={listStyles.sub}> (추가 {formatPrice(r.extraPaidAmount)})</span>}
+              <td className={`${listStyles.right} ${styles.amountCell} num`}>
+                <span>{formatPrice(r.paidAmount)}</span>
+                {r.extraPaidAmount > 0 && (
+                  <span className={styles.extraPaidSub}>추가 {formatPrice(r.extraPaidAmount)} 포함</span>
+                )}
               </td>
             </tr>
           ))}
@@ -261,8 +411,8 @@ function ReservationTable({ rows }) {
 /** 여행자 명단 표(인쇄 대상) */
 function TravelerTable({ travelers }) {
   return (
-    <div className={listStyles.tableBox}>
-      <table className={listStyles.table}>
+    <div className={`${listStyles.tableBox} ${styles.printTableBox}`}>
+      <table className={`${listStyles.table} ${styles.travelerTable}`}>
         <thead>
           <tr>
             <th scope="col">#</th>
@@ -284,11 +434,16 @@ function TravelerTable({ travelers }) {
           {travelers.map((t, i) => (
             <tr key={`${t.reservationId}-${i}`}>
               <td className="num">{i + 1}</td>
-              <td>{t.name}</td>
-              <td>{AGE_TYPE_LABEL[t.ageType]}</td>
-              <td className="num">{t.birthDate}</td>
-              <td>{GENDER_LABEL[t.gender]}</td>
-              <td className="num">{t.reservationNo}</td>
+              <td className={styles.travelerName}>{t.name}</td>
+              <td>{AGE_TYPE_LABEL[t.ageType] ?? t.ageType}</td>
+              <td className="num">{t.birthDate ? formatBirthDate(t.birthDate) : '—'}</td>
+              <td>{GENDER_LABEL[t.gender] ?? t.gender}</td>
+              <td className="num">
+                <Link to={`/admin/reservations/${t.reservationId}`} className={`${styles.reservationLink} ${styles.screenOnly}`}>
+                  {t.reservationNo}
+                </Link>
+                <span className={styles.printOnly}>{t.reservationNo}</span>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -297,4 +452,4 @@ function TravelerTable({ travelers }) {
   )
 }
 
-export { AdminDepartureDetail }
+export { AdminDepartureDetail, PaxBar, ReservationTable, StatusBadge, TravelerTable }
