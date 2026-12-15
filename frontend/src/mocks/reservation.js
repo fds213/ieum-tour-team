@@ -669,9 +669,22 @@ function ensureSeeded(now) {
   saveStore()
 }
 
+/** 상품 가짜 데이터에 실제로 있는 관리자 출발건을 상품별로 모은다. */
+function availableAdminDepartures(products, now) {
+  const baseMonth = koreaToday(now).slice(0, 7)
+  const months = [0, 1, 2, 3, 4].map((offset) => addMonths(baseMonth, offset))
+  return products
+    .map((product) => ({
+      product,
+      departures: months.flatMap((month) => adminDeparturesMock({ productId: product.id, month }, now)),
+    }))
+    .filter(({ departures }) => departures.length > 0)
+}
+
 /** 페이지 이동과 복수 경로를 확인할 수 있는 관리자 목록용 가짜 예약을 만든다. */
 function adminSamples(now) {
   const { content: products } = adminProductListMock({ size: 100 }, now)
+  const departureGroups = availableAdminDepartures(products, now)
   const states = [
     ['REQUESTED', 'UNPAID', 'WEB'],
     ['CONFIRMED', 'DEPOSIT_PAID', 'PHONE'],
@@ -684,28 +697,42 @@ function adminSamples(now) {
   return Array.from({ length: 24 }, (_, index) => {
     const id = index + 1
     const [status, paymentStatus, channel] = states[index % states.length]
-    const product = products[index % products.length]
+    const group = departureGroups.length ? departureGroups[index % departureGroups.length] : null
+    const product = group ? group.product : products[index % products.length]
+    const linked = group ? group.departures[Math.floor(index / departureGroups.length) % group.departures.length] : null
     const completed = status === 'COMPLETED'
+    const paxAdult = 2
+    const paxChild = index % 2
+    const paxInfant = index % 3 === 0 ? 1 : 0
+    const seats = paxAdult + paxChild + paxInfant
+    const holdsSeats = ['REQUESTED', 'CONFIRMED', 'CANCEL_REQUESTED'].includes(status)
     const requestedAt = koreaIso(now.getTime() - (id + (completed ? 30 * 24 : 0)) * 3_600_000)
     // 신청 뒤 몇 분이 지났는지로 입금·확정 시각을 정한다.
     const after = (minutes) => koreaIso(Date.parse(requestedAt) + minutes * 60_000)
-    const departureDate = addDays(koreaToday(now), completed ? -14 : 2 + id)
+    // shortcut: 상품 mock에 과거 출발건이 없어 COMPLETED는 지난 일정과 DEPARTED 상태를 유지한 채 같은 상품의 실제 출발건 번호를 가리킨다.
+    const fallbackDate = addDays(koreaToday(now), completed ? -14 : 2 + id)
+    const departureDate = completed || !linked ? fallbackDate : linked.departureDate
+    const returnDate = completed || !linked ? addDays(departureDate, product.days - 1) : linked.returnDate
     const partial = paymentStatus === 'DEPOSIT_PAID'
     const row = {
       id, status, paymentStatus, channel, requestedAt,
       reservationNo: `IE-${requestedAt.slice(2, 10).replaceAll('-', '')}-A30${String(id).padStart(3, '0')}`,
       departure: {
-        id, departureDate, returnDate: addDays(departureDate, product.days - 1),
+        id: linked ? linked.id : id,
+        departureDate,
+        returnDate,
         productId: product.id,
         productName: product.name,
-        status: completed ? 'DEPARTED' : 'GUARANTEED', maxPax: 20, reservedPax: 18,
+        status: completed ? 'DEPARTED' : (linked?.status ?? 'GUARANTEED'),
+        maxPax: linked ? linked.maxPax : 20,
+        reservedPax: linked ? (holdsSeats ? Math.max(linked.reservedPax, seats) : linked.reservedPax) : 18,
       },
       bookerName: `시험 예약자 ${id}`,
       bookerPhone: `0100000${String(id).padStart(4, '0')}`,
       bookerEmail: `sample${id}@example.com`,
-      paxAdult: 2,
-      paxChild: index % 2,
-      paxInfant: index % 3 === 0 ? 1 : 0,
+      paxAdult,
+      paxChild,
+      paxInfant,
       confirmedAt: ['CONFIRMED', 'COMPLETED', 'CANCEL_REQUESTED'].includes(status) ? after(30) : null,
       paymentPlan: partial ? 'DEPOSIT' : 'FULL', payments: [],
       depositDueAt: depositDueAtOf(requestedAt.slice(0, 10), departureDate),
@@ -841,7 +868,7 @@ export function adminReservationDetailMock(id, now = new Date()) {
 function releaseReservationSeats(r) {
   const seats = r.paxAdult + r.paxChild + r.paxInfant
   if (r.departure.status) {
-    r.departure.reservedPax -= seats
+    r.departure.reservedPax = Math.max(0, r.departure.reservedPax - seats)
   } else if (!DEMO_RESERVATIONS.some((sample) => sample.reservationNo === r.reservationNo)) {
     const { extraReserved } = mockStore()
     const id = r.departure.id

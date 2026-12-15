@@ -128,6 +128,7 @@ function AdminDepartureDetail() {
   const listLink = `/admin/departures?productId=${d.productId}&month=${d.departureDate.slice(0, 7)}`
   const productEditLink = `/admin/products/${d.productId}/edit`
   const reservations = list.key === listKey ? list.data : null
+  const listError = list.key === listKey ? list.error : null
 
   return (
     <div>
@@ -274,7 +275,7 @@ function AdminDepartureDetail() {
             <span>
               전체{' '}
               <strong className="num">
-                {reservations ? `${formatCount(reservations.page.totalElements)}건` : '불러오는 중'}
+                {listError ? '—' : reservations ? `${formatCount(reservations.page.totalElements)}건` : '불러오는 중'}
               </strong>
             </span>
             <span>
@@ -285,8 +286,8 @@ function AdminDepartureDetail() {
             </span>
           </p>
         </div>
-        {list.key === listKey && list.error ? (
-          <ErrorMessage error={list.error} onRetry={() => setReload((n) => n + 1)} />
+        {listError ? (
+          <ErrorMessage error={listError} onRetry={() => setReload((n) => n + 1)} />
         ) : !reservations ? (
           <Loading />
         ) : (
