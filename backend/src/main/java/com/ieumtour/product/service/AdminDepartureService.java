@@ -5,6 +5,8 @@ import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.product.dto.AdminDeparture;
 import com.ieumtour.product.dto.AdminDepartureBulkRequest;
 import com.ieumtour.product.dto.AdminDepartureBulkResponse;
+import com.ieumtour.product.dto.AdminDepartureCancelRequest;
+import com.ieumtour.product.dto.AdminDepartureCancelResult;
 import com.ieumtour.product.dto.AdminDepartureListItem;
 import com.ieumtour.product.dto.AdminDeparturePrice;
 import com.ieumtour.product.dto.AdminDepartureSaveRequest;
@@ -18,6 +20,7 @@ import com.ieumtour.product.entity.Product;
 import com.ieumtour.product.repository.DeparturePriceRepository;
 import com.ieumtour.product.repository.DepartureRepository;
 import com.ieumtour.product.repository.ProductRepository;
+import com.ieumtour.reservation.entity.Refund.ReasonType;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -26,6 +29,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -59,6 +63,9 @@ public class AdminDepartureService {
     /** A-20에서 바꿀 수 있는 상태. 행사취소는 A-24로만 한다. */
     private static final Set<DepartureStatus> CHANGEABLE_TARGETS =
             EnumSet.of(DepartureStatus.OPEN, DepartureStatus.GUARANTEED, DepartureStatus.CLOSED);
+
+    /** A-24 행사취소 사유. 직접 취소에 쓰는 고객 사정·기타는 받지 않는다. */
+    private static final Set<ReasonType> CANCEL_REASONS = EnumSet.of(ReasonType.MIN_PAX_NOT_MET, ReasonType.AGENCY);
 
     /**
      * 한 상품의 한 달 치 출발건(A-20 목록·달력). statuses가 비면 모두, 있으면 그 상태만(지난 모객중·출발확정·예약마감은 DEPARTED로 보고 거른다).
@@ -169,6 +176,50 @@ public class AdminDepartureService {
 
         // ③ 바꾸기 — save 없이 트랜잭션이 끝날 때 UPDATE가 나간다(변경 감지)
         departure.changeStatus(request.status());
+    }
+
+    /**
+     * 출발건 행사취소(A-24). 출발건을 잠가 상태·출발일을 보고, 담당자가 입력한 날짜가 출발일과 같을 때만 행사취소로 바꾼다.
+     * 지금 상태가 fromStatus와 다르거나, 이미 행사취소했거나, 출발일이 오늘보다 앞이면 DEPARTURE_INVALID_STATUS(당일은 된다).
+     */
+    @Transactional
+    public AdminDepartureCancelResult cancel(long id, AdminDepartureCancelRequest request, long adminId) {
+        // ① 입력 형식 — 잠그기 전에 400
+        if (!CANCEL_REASONS.contains(request.reasonType())) {
+            throw BusinessException.invalidField("reasonType", "인원 미달이나 여행사 사정만 고를 수 있습니다.");
+        }
+        LocalDate confirmationDate = parseConfirmationDate(request.confirmationDate());
+
+        // ② 잠가 읽기 — 같은 출발건의 예약 신청·상태 바꾸기는 여기서 기다린다(잠금 순서: 출발건 → 예약)
+        Departure departure = departureRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND));
+
+        // ③ 상태 확인 — 행사취소는 A-20의 canChangeTo와 따로 본다(준비중에서도 된다)
+        boolean departed = departure.getDepartureDate().isBefore(LocalDate.now(clock));
+        boolean sameAsSeen = departure.getStatus() == request.fromStatus();
+        boolean cancelled = departure.getStatus() == DepartureStatus.CANCELLED;
+        if (departed || !sameAsSeen || cancelled) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_INVALID_STATUS);
+        }
+
+        // ④ 담당자가 입력한 날짜가 잠근 출발일과 같은지
+        if (!confirmationDate.isEqual(departure.getDepartureDate())) {
+            throw BusinessException.invalidField("confirmationDate", "출발일과 같은 날짜를 입력해 주세요.");
+        }
+
+        // ⑤ 행사취소로 바꾸고 소속 예약을 일괄 취소한다 — 예약 쪽이 예외를 던지면 출발건 변경도 함께 되돌아간다
+        departure.changeStatus(DepartureStatus.CANCELLED);
+        // shortcut: 예약 일괄 취소(#414 cancelForDeparture)가 main에 없어 건수 0 — #414 병합 뒤 호출로 바꾸기 전에는 PR을 열지 않는다
+        return new AdminDepartureCancelResult(departure.getId(), departure.getStatus(), 0, 0);
+    }
+
+    /** A-24 확인 날짜 글을 날짜로 바꾼다. 형식이 틀리면 칸 이름 confirmationDate로 400. */
+    private static LocalDate parseConfirmationDate(String text) {
+        try {
+            return LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw BusinessException.invalidField("confirmationDate", "출발일을 YYYY-MM-DD 모양으로 입력해 주세요.");
+        }
     }
 
     /**
