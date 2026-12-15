@@ -17,7 +17,7 @@ const ADMIN_PRODUCTS_PATH = '/admin/products'
  *   <Link to={`/admin/products/${id}/edit`} state={{ from: `${location.pathname}${location.search}` }}>
  *   「← 상품 목록」·「목록으로」는 그 주소로, 넘겨받지 못했으면(주소로 바로 열었으면) /admin/products 로 간다.
  *   관리자 틀의 비밀번호 바꾸기 링크와 같은 방식이다 — 돌아갈 주소를 화면 주소 뒤 값으로 받지 않는다(layouts/adminAuth.js).
- * - 등록을 마쳐도 주소는 /admin/products/new 그대로다. 폼이 그 자리에서 「상품 수정」으로 바뀌고 저장 확인을 보여 준다.
+ * - 임시저장에서 등록하면 새 상품의 수정 주소로 간다. 일반 등록은 같은 자리에서 수정 폼으로 바뀐다.
  */
 function AdminProductEditorPage() {
   const { id } = useParams()
@@ -34,7 +34,12 @@ function AdminProductEditorPage() {
 
   const back = productListReturnPath(location.state?.from) ?? ADMIN_PRODUCTS_PATH
   // key: 상품이 바뀌면 폼을 새로 그린다 — 앞 상품의 입력값이 남지 않게
-  return <AdminProductForm key={productId ?? 'new'} productId={productId} onBack={() => navigate(back)} />
+  return (
+    <AdminProductForm key={productId ?? 'new'} productId={productId} onBack={() => navigate(back)}
+      onSaved={(saved, fromDraft) => {
+        if (fromDraft) navigate('/admin/products/' + saved.id + '/edit', { replace: true, state: { from: back } })
+      }} />
+  )
 }
 
 /** state 로 받은 「돌아갈 주소」가 상품 목록(검색 조건 포함)이면 그대로, 아니면 null */

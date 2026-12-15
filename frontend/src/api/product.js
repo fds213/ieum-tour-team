@@ -44,6 +44,8 @@ import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
 /** 없거나 고객에게 보이지 않는 상품(404)의 오류 코드 */
 export const PRODUCT_NOT_FOUND = 'PRODUCT_NOT_FOUND'
+export const PRODUCT_DRAFT_NOT_FOUND = 'PRODUCT_DRAFT_NOT_FOUND'
+export const PRODUCT_DRAFT_REGISTERED = 'PRODUCT_DRAFT_REGISTERED'
 
 // ── 고객 화면 ───────────────────────────────────────────────────
 
@@ -150,7 +152,10 @@ export function getAdminProductForEdit(id) {
 
 /** A-11 신규 상품 기본정보를 저장하고 상품 번호를 받는다. */
 export function createAdminProduct(request) {
-  if (isMocked('admin/products')) return mockResponse(() => createAdminProductMock(request))
+  if (isMocked('admin/products')) {
+    if (request.draftId != null) return withDraftMock((mock) => mock.registerAdminProductMock(request))
+    return mockResponse(() => createAdminProductMock(request))
+  }
   return api.post('/api/admin/products', request)
 }
 
@@ -158,6 +163,43 @@ export function createAdminProduct(request) {
 export function updateAdminProduct(id, request) {
   if (isMocked('admin/products')) return mockResponse(() => updateAdminProductMock(id, request))
   return api.put(`/api/admin/products/${id}`, request)
+}
+
+const PRODUCT_DRAFTS_PATH = '/api/admin/product-drafts'
+
+/** 임시저장 가짜 데이터는 가짜 모드의 호출에서만 불러온다. */
+function withDraftMock(action) {
+  return import('../mocks/productDraft.js').then((mock) => mockResponse(() => action(mock)))
+}
+
+/** A-11 등록 전 임시저장 목록. 쪽 번호는 0부터 센다. */
+export function getAdminProductDrafts(params = {}) {
+  if (isMocked('admin/product-drafts')) return withDraftMock((mock) => mock.adminProductDraftListMock(params))
+  return api.get(PRODUCT_DRAFTS_PATH + toQueryString(params))
+}
+
+/** A-11 임시저장과 연결된 상품 번호를 읽는다. */
+export function getAdminProductDraft(id) {
+  if (isMocked('admin/product-drafts')) return withDraftMock((mock) => mock.adminProductDraftMock(id))
+  return api.get(PRODUCT_DRAFTS_PATH + '/' + id)
+}
+
+/** A-11 입력 중인 폼을 새 임시저장으로 보관한다. */
+export function createAdminProductDraft(request) {
+  if (isMocked('admin/product-drafts')) return withDraftMock((mock) => mock.createAdminProductDraftMock(request))
+  return api.post(PRODUCT_DRAFTS_PATH, request)
+}
+
+/** A-11 기존 임시저장의 폼을 통째로 바꾼다. */
+export function updateAdminProductDraft(id, request) {
+  if (isMocked('admin/product-drafts')) return withDraftMock((mock) => mock.updateAdminProductDraftMock(id, request))
+  return api.put(PRODUCT_DRAFTS_PATH + '/' + id, request)
+}
+
+/** A-11 등록되지 않은 임시저장을 버린다. */
+export function deleteAdminProductDraft(id) {
+  if (isMocked('admin/product-drafts')) return withDraftMock((mock) => mock.deleteAdminProductDraftMock(id))
+  return api.delete(PRODUCT_DRAFTS_PATH + '/' + id)
 }
 
 /**
