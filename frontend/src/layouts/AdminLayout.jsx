@@ -6,6 +6,7 @@ import { getMe, logout } from '../api/member.js'
 import { ErrorMessage } from '../components/ErrorMessage.jsx'
 import { Loading } from '../components/Loading.jsx'
 import { Logo } from '../components/Logo.jsx'
+import { PageErrorBoundary } from '../components/PageErrorBoundary.jsx'
 import { useMountedRef } from '../utils/mounted.js'
 import { ADMIN_LOGIN_PATH, ADMIN_PASSWORD_PATH, useAdminAuthRedirect } from './adminAuth.js'
 import { ADMIN_MENU } from './adminMenu.js'
@@ -19,6 +20,7 @@ import styles from './AdminLayout.module.css'
  * 영역 화면은 로그인을 따로 확인하지 않는다.
  */
 function AdminLayout() {
+  const location = useLocation()
   const redirect = useAdminAuthRedirect()
   const [me, setMe] = useState(null)
   const [error, setError] = useState(null)
@@ -92,7 +94,14 @@ function AdminLayout() {
       </aside>
       <div className={styles.body}>
         {me && <AdminHeader me={me} />}
-        <main className={styles.main}>{content}</main>
+        <main className={styles.main}>
+          <PageErrorBoundary
+            resetKey={location.key}
+            message="잠시 후 다시 시도해 주세요. 오류가 계속되면 새로고침하거나 관리자 메뉴에서 다른 화면을 열어 주세요."
+          >
+            {content}
+          </PageErrorBoundary>
+        </main>
       </div>
     </div>
   )
