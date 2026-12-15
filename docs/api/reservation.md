@@ -251,7 +251,7 @@
 | `options[].optionId` | 정수 | `options`에 항목이 있으면 ✓ | 상품 옵션 `id` |
 | `options[].qty` | 정수 | `options`에 항목이 있으면 ✓ | 사용 인원 수(1 이상, 성인+아동 수 이하, 유아 제외) |
 | `customerRequest` | 문자열? | | 요청사항 |
-| `cashReceiptRequested` | 참/거짓 | ✓ | 현금영수증 신청 여부. `reservation.cash_receipt_requested`에 저장한다. C-10 저장 연결은 별도 PR에서 진행한다(#438) |
+| `cashReceiptRequested` | 참/거짓 | ✓ | 현금영수증 신청 여부. 요청의 `true` 또는 `false`를 `reservation.cash_receipt_requested`에 그대로 저장한다 |
 | `agreedTermIds` | 목록(정수) | ✓ | 동의한 약관 `id` |
 
 ```json

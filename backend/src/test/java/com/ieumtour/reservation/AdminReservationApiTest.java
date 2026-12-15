@@ -339,7 +339,7 @@ class AdminReservationApiTest {
     private static ReservationSaveCommand webReservation() {
         return new ReservationSaveCommand(RESERVATION_NO, 1011, PaymentPlan.FULL,
                 "가짜 예약자", "01099991234", "booker@example.test", 550000, 100000,
-                Instant.parse("2026-12-01T14:59:59Z"), null, null,
+                Instant.parse("2026-12-01T14:59:59Z"), null, null, false,
                 List.of(new Traveler(AgeType.ADULT, "가짜 여행자", LocalDate.of(1985, 3, 2), Gender.FEMALE,
                                 "01099991234", "adult@example.test", 500000),
                         new Traveler(AgeType.INFANT, "가짜 유아", LocalDate.of(2025, 5, 1), Gender.MALE,

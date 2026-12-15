@@ -151,6 +151,7 @@ public class Reservation extends BaseTimeEntity {
         this.status = ReservationStatus.REQUESTED;
         this.paymentStatus = PaymentStatus.UNPAID;
         this.customerRequest = command.customerRequest();
+        this.cashReceiptRequested = command.cashReceiptRequested();
         this.requestedAt = requestedAt;
     }
 }

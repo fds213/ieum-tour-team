@@ -5,12 +5,14 @@ import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
+import com.ieumtour.support.WithLoginAdmin;
 import jakarta.servlet.http.Cookie;
 import java.sql.Connection;
 import java.time.LocalDate;
@@ -183,6 +185,47 @@ class ReservationApplyApiTest {
                 .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.data.accessExpiresAt").value(org.hamcrest.Matchers.endsWith("+09:00")))
                 .andExpect(jsonPath("$.data.id").doesNotExist());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @WithLoginAdmin
+    @Sql({"/member/fixtures.sql", "/reservation/apply-fixtures.sql"})
+    @Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql", "/member/cleanup.sql"},
+            executionPhase = AFTER_TEST_METHOD)
+    @DisplayName("현금영수증 신청 여부는 보낸 참·거짓 그대로 저장되고 관리자 상세에 표시된다")
+    void storesCashReceiptChoice(boolean requested) throws Exception {
+        String request = VALID.replace("\"cashReceiptRequested\": false", "\"cashReceiptRequested\":" + requested);
+        assertThat(request).isNotEqualTo(VALID);
+        var response = mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cashReceiptRequested").doesNotExist())
+                .andReturn().getResponse();
+        String reservationNo = mapper.readTree(response.getContentAsByteArray())
+                .path("data").path("reservationNo").asString();
+
+        assertThat(jdbc.queryForObject("select cash_receipt_requested from reservation where reservation_no = ?",
+                Boolean.class, reservationNo)).isEqualTo(requested);
+        Long reservationId = jdbc.queryForObject("select id from reservation where reservation_no = ?",
+                Long.class, reservationNo);
+        mockMvc.perform(get("/api/admin/reservations/{id}", reservationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cashReceiptRequested").value(requested));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ", \"cashReceiptRequested\": null"})
+    @DisplayName("현금영수증 신청 여부가 누락되거나 null이면 해당 칸 오류를 반환한다")
+    void requiresCashReceiptChoice(String field) throws Exception {
+        String request = VALID.replace(",\n  \"cashReceiptRequested\": false", field);
+        assertThat(request).isNotEqualTo(VALID);
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("cashReceiptRequested"));
+        assertNoReservationOrSeatChange();
     }
 
     @ParameterizedTest
