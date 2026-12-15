@@ -10,8 +10,8 @@
 | [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 서버 |
 | [`GET /api/notices`](#c-30-공지-목록--get-apinotices) | C-30 | 서버 |
 | [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 서버 |
-| [`GET /api/admin/notices`](#a-40-관리자-공지-목록--get-apiadminnotices) | A-40 | 명세 [제안] |
-| [`GET /api/admin/notices/{id}`](#a-40-관리자-공지-상세--get-apiadminnoticesid) | A-40 | 명세 [제안] |
+| [`GET /api/admin/notices`](#a-40-관리자-공지-목록--get-apiadminnotices) | A-40 | 서버 |
+| [`GET /api/admin/notices/{id}`](#a-40-관리자-공지-상세--get-apiadminnoticesid) | A-40 | 서버 |
 | [`POST /api/admin/notices`](#a-40-관리자-공지-등록--post-apiadminnotices) | A-40 | 명세 [제안] |
 | [`PUT /api/admin/notices/{id}`](#a-40-관리자-공지-수정--put-apiadminnoticesid) | A-40 | 명세 [제안] |
 | [`GET /api/faqs`](#c-31-faq--get-apifaqs) | C-31 | 서버 |
@@ -354,9 +354,9 @@
 | 화면 | A-40 ([공지사항 관리](../ui/admin.md#a-40-공지사항-관리)) |
 |---|---|
 | 권한 | 관리자 세션 |
-| 상태 | 명세 [제안] |
+| 상태 | 서버 |
 
-- 공개·숨김 공지를 모두 읽는다. [가정] 상단고정 먼저, 그다음 등록 시각과 ID의 내림차순으로 정렬한다. 화면에서 정렬이나 검색 조건(`sort`, `q`)을 보내지 않는다.
+- 공개·숨김 공지를 모두 읽는다. 상단고정 먼저, 그다음 등록 시각과 ID의 내림차순으로 정렬한다. 화면에서 정렬이나 검색 조건(`sort`, `q`)을 보내지 않는다.
 - [공통 목록 규칙](README.md#35-목록)에 따라 쪽을 나눈다. 공지가 없으면 `content`는 `[]`다.
 
 **요청** (주소 뒤 값)
@@ -383,7 +383,7 @@
 | 화면 | A-40 (수정 양식의 기존 값) |
 |---|---|
 | 권한 | 관리자 세션 |
-| 상태 | 명세 [제안] |
+| 상태 | 서버 |
 
 - 주소의 `id`로 공지를 읽으며, 숨긴 공지도 조회할 수 있다. 공지가 없으면 `404 NOTICE_NOT_FOUND`를 반환한다.
 - 응답 `data`는 `AdminNoticeDetail`이며, `AdminNoticeListItem`의 칸에 본문 `contentHtml`(HTML)을 더한다.
