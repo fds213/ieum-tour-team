@@ -29,7 +29,7 @@ function ReservationDetail() {
   const settings = useSiteSettings()
 
   return (
-    <div className={styles.container}>
+    <div className={detailStyles.page}>
       <meta name="robots" content="noindex, nofollow" />
       {access.status !== 'ready' || settings === undefined ? (
         <ReservationNotReady access={access} />
@@ -40,65 +40,78 @@ function ReservationDetail() {
   )
 }
 
-// 예약 머리 · 상태 안내 · 입금 안내 · 여행 정보 · 금액 · 여행자 · 예약자 · 취소 규정 · 단추
+// 넓은 화면(1280x720)에서 한 화면에 가깝게: 위는 [예약 머리·상태 | 입금 안내], 가운데는 두 줄 [여행 정보·여행자 | 금액·예약자],
+// 아래는 취소 규정·단추. 좁은 화면은 한 줄로 쌓고 순서는 예전과 같다(여행 정보 · 금액 · 여행자 · 예약자).
+// 입금 내역(#372)은 금액 카드 안에서 늘어나므로 오른쪽 줄에 자리가 있다.
 function DetailView({ reservation, bankAccount }) {
+  const card = (order) => `${styles.sectionCompact} ${detailStyles[order]}`
   return (
-    <div className={styles.stack}>
-      <header>
-        <p className={detailStyles.numberLabel}>예약번호</p>
-        <h1 className={`${styles.pageTitle} ${detailStyles.number} ${styles.mono}`}>{reservation.reservationNo}</h1>
-        <div className={detailStyles.badges}>
-          <ReservationStatusBadge status={reservation.status} />
-          <PaymentStatusBadge status={reservation.paymentStatus} />
+    <div className={detailStyles.stack}>
+      <div className={reservation.nextPayment ? `${detailStyles.top} ${detailStyles.topWithPayment}` : detailStyles.top}>
+        <div className={detailStyles.topInfo}>
+          <header>
+            <p className={detailStyles.numberLabel}>예약번호</p>
+            <h1 className={`${styles.pageTitle} ${detailStyles.number} ${styles.mono}`}>{reservation.reservationNo}</h1>
+            <div className={detailStyles.badges}>
+              <ReservationStatusBadge status={reservation.status} />
+              <PaymentStatusBadge status={reservation.paymentStatus} />
+            </div>
+            <p className={detailStyles.times}>
+              신청 {formatDateTime(reservation.requestedAt)}
+              {reservation.confirmedAt && ` · 확정 ${formatDateTime(reservation.confirmedAt)}`}
+            </p>
+          </header>
+
+          <StatusNotice reservation={reservation} />
         </div>
-        <p className={detailStyles.times}>
-          신청 {formatDateTime(reservation.requestedAt)}
-          {reservation.confirmedAt && ` · 확정 ${formatDateTime(reservation.confirmedAt)}`}
-        </p>
-      </header>
 
-      <StatusNotice reservation={reservation} />
-
-      <PaymentGuide
-        nextPayment={reservation.nextPayment}
-        bankAccount={bankAccount}
-        depositorName={reservation.bookerName}
-      />
-
-      <Section title="여행 정보">
-        <DepartureSummary departure={reservation.departure} />
-        <p className={detailStyles.pax}>{paxText(reservation)}</p>
-      </Section>
-
-      <Section title="금액">
-        <AmountTable reservation={reservation} />
-      </Section>
-
-      <Section title="여행자">
-        <ul className={detailStyles.travelers}>
-          {reservation.travelers.map((traveler, i) => (
-            <li key={i}>
-              <span className={detailStyles.travelerAge}>{AGE_TYPE_LABEL[traveler.ageType]}</span>
-              <span className={detailStyles.travelerName}>{traveler.name}</span>
-              <span className={`${detailStyles.travelerFacts} num`}>
-                {formatBirthDate(traveler.birthDate)} · {GENDER_LABEL[traveler.gender]}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <p className={detailStyles.passportNote}>여권 정보는 예약이 확정된 뒤 담당자가 따로 연락드려 받습니다.</p>
-      </Section>
-
-      <Section title="예약자">
-        <DefinitionList
-          rows={[
-            ['이름', reservation.bookerName],
-            ['휴대폰', <span className="num">{reservation.bookerPhone}</span>],
-            ['이메일', reservation.bookerEmail],
-            ...(reservation.customerRequest ? [['요청사항', reservation.customerRequest]] : []),
-          ]}
+        <PaymentGuide
+          nextPayment={reservation.nextPayment}
+          bankAccount={bankAccount}
+          depositorName={reservation.bookerName}
         />
-      </Section>
+      </div>
+
+      <div className={detailStyles.columns}>
+        <div className={detailStyles.column}>
+          <Section title="여행 정보" className={card('first')}>
+            <DepartureSummary departure={reservation.departure} />
+            <p className={detailStyles.pax}>{paxText(reservation)}</p>
+          </Section>
+
+          <Section title="여행자" className={card('third')}>
+            <ul className={detailStyles.travelers}>
+              {reservation.travelers.map((traveler, i) => (
+                <li key={i}>
+                  <span className={detailStyles.travelerAge}>{AGE_TYPE_LABEL[traveler.ageType]}</span>
+                  <span className={detailStyles.travelerName}>{traveler.name}</span>
+                  <span className={`${detailStyles.travelerFacts} num`}>
+                    {formatBirthDate(traveler.birthDate)} · {GENDER_LABEL[traveler.gender]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className={detailStyles.passportNote}>여권 정보는 예약이 확정된 뒤 담당자가 따로 연락드려 받습니다.</p>
+          </Section>
+        </div>
+
+        <div className={detailStyles.column}>
+          <Section title="금액" className={card('second')}>
+            <AmountTable reservation={reservation} />
+          </Section>
+
+          <Section title="예약자" className={card('fourth')}>
+            <DefinitionList
+              rows={[
+                ['이름', reservation.bookerName],
+                ['휴대폰', <span className="num">{reservation.bookerPhone}</span>],
+                ['이메일', reservation.bookerEmail],
+                ...(reservation.customerRequest ? [['요청사항', reservation.customerRequest]] : []),
+              ]}
+            />
+          </Section>
+        </div>
+      </div>
 
       {reservation.cancelPolicyHtml && (
         <details className={detailStyles.policy}>

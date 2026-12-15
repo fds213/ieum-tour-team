@@ -26,7 +26,7 @@ import sharedStyles from './Reservation.module.css'
 import styles from './ReservationForm.module.css'
 import { agreedTermIdsOf, termsRejected } from './termsAgreement.js'
 
-const PHONE_MESSAGE = '휴대폰 번호를 확인해 주세요. 예: 010-1234-5678'
+const PHONE_MESSAGE = '휴대폰 번호는 010으로 시작하는 숫자 11자리로 입력해 주세요. 하이픈(-)은 넣어도 빼도 됩니다.'
 const EMAIL_MESSAGE = '이메일 주소를 확인해 주세요. 예: ieum@example.com'
 const BIRTH_MESSAGE = '생년월일을 확인해 주세요. 예: 1985-03-02 또는 19850302'
 
@@ -247,7 +247,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
               value={booker.phone}
               error={err('bookerPhone')}
               autoComplete="tel"
-              placeholder="010-1234-5678"
+              placeholder="01012345678"
               maxLength={20}
               onChange={(value) => {
                 setBooker((c) => ({ ...c, phone: value }))
@@ -353,7 +353,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                       value={person.phone}
                       error={err(key('phone'))}
                       readOnly={linked}
-                      placeholder="010-1234-5678"
+                      placeholder="01012345678"
                       maxLength={20}
                       onChange={(value) => updatePerson(i, { phone: value }, key('phone'))}
                     />

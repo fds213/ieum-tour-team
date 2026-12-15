@@ -1,5 +1,67 @@
 /* C-13 예약 상세(ReservationDetail.jsx)만 쓰는 모양 */
 
+/* 화면 틀: 넓은 두 줄(최대 64rem). 위아래 여백과 묶음 사이 간격을 줄여 1280x720 에서 스크롤을 줄인다 */
+.page {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* 위: 예약 머리·상태 안내 | 입금 안내(낼 돈이 있을 때만 두 줄) */
+.top,
+.topInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.topInfo {
+  min-width: 0;
+}
+
+/*
+ * 가운데: 좁은 화면은 한 줄로 쌓는다. 두 줄 틀(.column)은 풀어(display: contents) 카드를 원래 순서(여행 정보 ·
+ * 금액 · 여행자 · 예약자)로 세운다. 넓은 화면은 왼쪽 [여행 정보·여행자], 오른쪽 [금액·예약자].
+ */
+.columns {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.column {
+  display: contents;
+}
+.first {
+  order: 1;
+}
+.second {
+  order: 2;
+}
+.third {
+  order: 3;
+}
+.fourth {
+  order: 4;
+}
+@media (min-width: 56rem) {
+  .top.topWithPayment,
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .column {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
+}
+
 /* 예약 머리 */
 .numberLabel {
   color: var(--gray-600);
@@ -26,7 +88,7 @@
 
 /* 여행 정보 */
 .pax {
-  margin-top: 1rem;
+  margin-top: 0.75rem;
   color: var(--gray-700);
   font-size: 0.875rem;
   line-height: 1.25rem;
@@ -75,8 +137,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-  margin-top: 1rem;
-  padding: 1rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
   border-radius: 0.75rem;
   background: var(--gray-50);
 }
@@ -103,7 +165,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.125rem 0.75rem;
-  padding: 0.625rem 0;
+  padding: 0.5rem 0;
 }
 .travelers li + li {
   border-top: 1px solid var(--gray-100);
@@ -134,7 +196,7 @@
 }
 .policy summary {
   cursor: pointer;
-  padding: 1.25rem;
+  padding: 1rem;
   border-radius: 1rem;
   color: var(--gray-900);
   font-weight: 700;

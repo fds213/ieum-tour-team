@@ -119,7 +119,7 @@ function LookupForm({ initialReservationNo }) {
           inputMode="tel"
           autoComplete="tel"
           error={fieldError('bookerPhone')}
-          placeholder="010-1234-5678"
+          placeholder="01012345678"
           maxLength={20}
           required
         />
