@@ -173,6 +173,7 @@
 
 .table tbody tr:last-child > * { border-bottom: 0; }
 .table tbody tr:hover { background: var(--brand-50); }
+.clickable { cursor: pointer; }
 .table .number { text-align: right; }
 
 .link { color: var(--brand-700); }
