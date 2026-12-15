@@ -87,6 +87,36 @@ class ReservationApplyApiTest {
                 .andExpect(jsonPath("$.data.id").doesNotExist());
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            ", 2027-01-10, 2026-12-03",
+            "0, 2027-01-10, 2026-12-01",
+            "7, 2027-01-10, 2026-12-08",
+            "30, 2027-01-10, 2026-12-31",
+            "7, 2026-12-03, 2026-12-02",
+            "7, 2026-12-01, 2026-12-01"
+    })
+    @DisplayName("첫 입금 기한을 설정 일수와 출발일에 맞춰 한국 시간 23:59:59로 저장한다")
+    void storesDepositDueAt(Integer releaseDays, LocalDate departureDate, LocalDate expectedDate) throws Exception {
+        if (releaseDays != null) {
+            jdbc.update("insert into site_setting (setting_key, setting_value) values (?, ?)",
+                    "unpaid_release_days", releaseDays.toString());
+        }
+        jdbc.update("""
+                update travel_departure
+                set departure_date = ?, return_date = ?, booking_deadline = '2026-12-01 18:00:00+09'
+                where id = 4001
+                """, departureDate, departureDate.plusDays(2));
+
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID)))
+                .andExpect(status().isOk());
+
+        OffsetDateTime depositDueAt = jdbc.queryForObject(
+                "select deposit_due_at from reservation where departure_id = 4001", OffsetDateTime.class);
+        assertThat(depositDueAt).isEqualTo(OffsetDateTime.parse(expectedDate + "T23:59:59+09:00"));
+    }
+
     @Test
     @DisplayName("화면이 본 총액이 다르면 409 RESERVATION_PRICE_CHANGED다")
     void priceChanged() throws Exception {
@@ -244,16 +274,24 @@ class ReservationApplyApiTest {
         assertNoReservationOrSeatChange();
     }
 
-    @Test
-    @DisplayName("예약금 방식의 정상 정수 expectedTotalAmount·expectedDepositAmount는 통과한다")
-    void acceptsIntegerExpectedDepositAmount() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"0, 200", "4, 200", "5, 400", "7, 400"})
+    @DisplayName("금액이 맞아도 첫 입금 기한이 잔금 기한과 같거나 늦으면 예약금 방식을 거절한다")
+    void checksDepositPlanAgainstConfiguredDeadline(String releaseDays, int expectedStatus) throws Exception {
+        jdbc.update("insert into site_setting (setting_key, setting_value) values (?, ?)",
+                "unpaid_release_days", releaseDays);
         String request = VALID.replace("\"paymentPlan\": \"FULL\"", "\"paymentPlan\": \"DEPOSIT\"")
                 .replace("\"expectedTotalAmount\": 500000,",
                         "\"expectedTotalAmount\": 500000,\n  \"expectedDepositAmount\": 100000,");
-        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+        var result = mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
                         .contentType(MediaType.APPLICATION_JSON).content(request)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.reservationNo").isNotEmpty());
+                .andExpect(status().is(expectedStatus));
+        if (expectedStatus == 200) {
+            result.andExpect(jsonPath("$.data.reservationNo").isNotEmpty());
+        } else {
+            result.andExpect(jsonPath("$.error.fieldErrors[0].field").value("paymentPlan"));
+            assertNoReservationOrSeatChange();
+        }
     }
 
     @ParameterizedTest
