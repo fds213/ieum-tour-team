@@ -1,14 +1,13 @@
 // A-40 관리자 공지 등록·수정 서랍
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createAdminNotice, getAdminNotice, updateAdminNotice } from '../../../api/content.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
+import { RichTextEditor } from '../../../components/RichTextEditor.jsx'
 import { useMountedRef } from '../../../utils/mounted.js'
 import styles from './AdminNotices.module.css'
 
-const RichTextEditor = lazy(() => import('../../../components/RichTextEditor.jsx')
-  .then((module) => ({ default: module.RichTextEditor })))
 const EMPTY_NOTICE = { title: '', contentHtml: '', pinned: false, visible: false }
 
 /** 기존 공지를 읽거나 숨김 상태의 새 공지 양식을 연다. */
@@ -109,34 +108,32 @@ function NoticeEditor({ id, onDismiss, onSaved }) {
           setRetry((value) => value + 1)
         }} />
       ) : !draft ? <Loading /> : (
-        <Suspense fallback={<Loading text="편집기를 불러오는 중입니다…" />}>
-          <form className={styles.form} onSubmit={save} noValidate aria-busy={saving}>
-            <Field id="notice-title" label="제목" required error={errors.title}>
-              <TextInput id="notice-title" value={draft.title} error={errors.title} required disabled={saving}
-                onChange={(event) => change('title', event.target.value)} />
+        <form className={styles.form} onSubmit={save} noValidate aria-busy={saving}>
+          <Field id="notice-title" label="제목" required error={errors.title}>
+            <TextInput id="notice-title" value={draft.title} error={errors.title} required disabled={saving}
+              onChange={(event) => change('title', event.target.value)} />
+          </Field>
+          <Field id="notice-content" label="본문" required error={errors.contentHtml}>
+            <RichTextEditor id="notice-content" value={draft.contentHtml} error={errors.contentHtml}
+              onChange={(html) => change('contentHtml', html)} disabled={saving} />
+          </Field>
+          <div className={styles.options}>
+            <Field id="notice-pinned" label="상단고정" error={errors.pinned}>
+              <input id="notice-pinned" type="checkbox" checked={draft.pinned} disabled={saving}
+                aria-describedby={errors.pinned ? 'notice-pinned-error' : undefined}
+                onChange={(event) => change('pinned', event.target.checked)} />
             </Field>
-            <Field id="notice-content" label="본문" required error={errors.contentHtml}>
-              <RichTextEditor id="notice-content" value={draft.contentHtml} error={errors.contentHtml}
-                onChange={(html) => change('contentHtml', html)} disabled={saving} />
+            <Field id="notice-visible" label="고객에게 공개" error={errors.visible}>
+              <input id="notice-visible" type="checkbox" checked={draft.visible} disabled={saving}
+                aria-describedby={errors.visible ? 'notice-visible-error' : undefined}
+                onChange={(event) => change('visible', event.target.checked)} />
             </Field>
-            <div className={styles.options}>
-              <Field id="notice-pinned" label="상단고정" error={errors.pinned}>
-                <input id="notice-pinned" type="checkbox" checked={draft.pinned} disabled={saving}
-                  aria-describedby={errors.pinned ? 'notice-pinned-error' : undefined}
-                  onChange={(event) => change('pinned', event.target.checked)} />
-              </Field>
-              <Field id="notice-visible" label="고객에게 공개" error={errors.visible}>
-                <input id="notice-visible" type="checkbox" checked={draft.visible} disabled={saving}
-                  aria-describedby={errors.visible ? 'notice-visible-error' : undefined}
-                  onChange={(event) => change('visible', event.target.checked)} />
-              </Field>
-            </div>
-            {message && <Notice>{message}</Notice>}
-            <footer className={styles.footer}>
-              <button className={styles.primary} type="submit" disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
-            </footer>
-          </form>
-        </Suspense>
+          </div>
+          {message && <Notice>{message}</Notice>}
+          <footer className={styles.footer}>
+            <button className={styles.primary} type="submit" disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
+          </footer>
+        </form>
       )}
     </dialog>
   )

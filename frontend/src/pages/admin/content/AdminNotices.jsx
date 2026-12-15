@@ -1,5 +1,5 @@
 // A-40 관리자 공지사항 관리
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { getAdminNotices } from '../../../api/content.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
@@ -9,10 +9,10 @@ import { Pagination } from '../../../components/Pagination.jsx'
 import { formatDateOfDateTime } from '../../../utils/format.js'
 import { usePageTitle } from '../../../utils/pageTitle.js'
 import { intParam, linkWith } from '../../../utils/query.js'
-import { NoticeEditor } from './NoticeEditor.jsx'
 import styles from './AdminNotices.module.css'
 
 const LIST_PATH = '/admin/notices'
+const NoticeEditor = lazy(() => import('./NoticeEditor.jsx').then((module) => ({ default: module.NoticeEditor })))
 
 /** 공지 목록과 등록·수정 서랍을 연다. */
 function AdminNotices() {
@@ -103,12 +103,14 @@ function AdminNotices() {
       )}
 
       {editing !== null && (
-        <NoticeEditor
-          key={editing}
-          id={editing === 'new' ? null : editing}
-          onDismiss={() => setEditing(null)}
-          onSaved={onSaved}
-        />
+        <Suspense fallback={<Loading text="편집기를 불러오는 중입니다…" />}>
+          <NoticeEditor
+            key={editing}
+            id={editing === 'new' ? null : editing}
+            onDismiss={() => setEditing(null)}
+            onSaved={onSaved}
+          />
+        </Suspense>
       )}
     </section>
   )
