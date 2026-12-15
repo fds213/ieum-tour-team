@@ -30,4 +30,7 @@ public interface FaqRepository extends Repository<Faq, Long> {
 
     /** 새 FAQ를 저장한다. */
     Faq save(Faq faq);
+
+    /** 수정을 확인한 FAQ 한 건을 삭제한다. */
+    void delete(Faq faq);
 }

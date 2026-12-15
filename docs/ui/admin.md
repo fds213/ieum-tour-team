@@ -369,7 +369,7 @@ A-31 위에 뜨는 창이다.
 
 ![A-41 FAQ 관리](img/A-41.png)
 
-명세: [api/content.md](../api/content.md#a-41-faq-목록--get-apiadminfaqs) A-41 — 아직 명세만 있다(서버 없음).
+명세와 서버 API는 [api/content.md](../api/content.md#a-41-faq-목록--get-apiadminfaqs) A-41을 따른다.
 
 > 5·6은 그림에 번호 없이 있고 7–10은 그림에 없다(1–4의 자세한 동작과 함께 그림 뒤에 정했다). 그림의 분류 칸(2)은 고르기 상자이지만, 새 분류도 적을 수 있게 글 칸에 기존 분류 목록을 붙인다.
 

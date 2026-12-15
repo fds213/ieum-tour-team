@@ -5,13 +5,17 @@ import static java.time.temporal.ChronoUnit.SECONDS;
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.util.HtmlSanitizer;
 import com.ieumtour.content.dto.AdminFaq;
+import com.ieumtour.content.dto.AdminFaqOrderRequest;
 import com.ieumtour.content.dto.AdminFaqSaveRequest;
 import com.ieumtour.content.dto.AdminFaqUpdateRequest;
 import com.ieumtour.content.entity.Faq;
 import com.ieumtour.content.repository.FaqRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
 import org.springframework.stereotype.Service;
@@ -47,16 +51,51 @@ public class AdminFaqService {
         AdminFaqSaveRequest values = request.values();
         String answer = cleanAnswer(values.answerHtml());
         repository.lockForUpdate();
-        Faq faq = repository.findById(id).orElseThrow(() -> new BusinessException(ContentErrorCode.FAQ_NOT_FOUND));
-        Instant before = faq.getUpdatedAt().truncatedTo(SECONDS);
-        if (!before.equals(request.updatedAt())) {
-            throw new BusinessException(ContentErrorCode.FAQ_CHANGED);
-        }
+        Faq faq = findAtVersion(id, request.updatedAt());
+        Instant before = request.updatedAt();
         int order = faq.getCategory().equals(values.category()) ? faq.getDisplayOrder() : nextDisplayOrder();
         Instant now = clock.instant().truncatedTo(SECONDS);
         Instant next = now.isAfter(before) ? now : before.plusSeconds(1);
         faq.update(values.category(), values.question(), answer, values.visible(), order, adminId, next);
         return AdminFaq.from(faq);
+    }
+
+    /** 쓰기 잠금 뒤 화면의 이전 목록과 대조하고, 순서 칸만 1부터 다시 매긴다. */
+    @Transactional
+    public List<AdminFaq> reorder(AdminFaqOrderRequest request) {
+        repository.lockForUpdate();
+        List<Faq> current = repository.findAllByOrderByDisplayOrderAscIdAsc();
+        var before = current.stream()
+                .map(faq -> new AdminFaqOrderRequest.Before(faq.getId(), faq.getCategory())).toList();
+        if (!before.equals(request.before())) {
+            throw new BusinessException(ContentErrorCode.FAQ_CHANGED,
+                    "그사이 다른 관리자가 질문이나 순서를 바꿨습니다. 목록을 다시 불러와 주세요.");
+        }
+
+        var byId = current.stream().collect(Collectors.toMap(Faq::getId, Function.identity()));
+        List<AdminFaq> ordered = new ArrayList<>(current.size());
+        for (long id : request.faqIds()) {
+            Faq faq = byId.get(id);
+            faq.changeDisplayOrder(ordered.size() + 1);
+            ordered.add(AdminFaq.from(faq));
+        }
+        return ordered;
+    }
+
+    /** 현재 수정 시각과 일치하는 질문만 지운다. 다른 질문의 순서는 유지한다. */
+    @Transactional
+    public void delete(long id, Instant updatedAt) {
+        repository.lockForUpdate();
+        repository.delete(findAtVersion(id, updatedAt));
+    }
+
+    /** 쓰기 잠금 뒤 질문이 존재하고 조회 당시 수정 시각과 같은지 검사한다. */
+    private Faq findAtVersion(long id, Instant updatedAt) {
+        Faq faq = repository.findById(id).orElseThrow(() -> new BusinessException(ContentErrorCode.FAQ_NOT_FOUND));
+        if (!faq.getUpdatedAt().truncatedTo(SECONDS).equals(updatedAt)) {
+            throw new BusinessException(ContentErrorCode.FAQ_CHANGED);
+        }
+        return faq;
     }
 
     /** 쓰기 잠금이 잡힌 상태에서 숨김 항목을 포함한 최대 순서의 다음 번호를 계산한다. */
