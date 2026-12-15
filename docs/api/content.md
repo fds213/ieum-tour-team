@@ -10,6 +10,10 @@
 | [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 서버 |
 | [`GET /api/notices`](#c-30-공지-목록--get-apinotices) | C-30 | 서버 |
 | [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 서버 |
+| [`GET /api/admin/notices`](#a-40-관리자-공지-목록--get-apiadminnotices) | A-40 | 명세 [제안] |
+| [`GET /api/admin/notices/{id}`](#a-40-관리자-공지-상세--get-apiadminnoticesid) | A-40 | 명세 [제안] |
+| [`POST /api/admin/notices`](#a-40-관리자-공지-등록--post-apiadminnotices) | A-40 | 명세 [제안] |
+| [`PUT /api/admin/notices/{id}`](#a-40-관리자-공지-수정--put-apiadminnoticesid) | A-40 | 명세 [제안] |
 | [`GET /api/faqs`](#c-31-faq--get-apifaqs) | C-31 | 서버 |
 | [`GET /api/company-histories`](#c-40-회사-연혁--get-apicompany-histories) | C-40 | 서버 |
 
@@ -337,6 +341,77 @@
 | 상태 | 코드 | 언제 · 화면이 하는 일 |
 |---|---|---|
 | 404 | `NOTICE_NOT_FOUND` | 없거나 숨긴 공지. 화면은 "없는 주소" 화면을 보인다 |
+
+### A-40 관리자 공지 목록 — `GET /api/admin/notices`
+
+| 화면 | A-40 ([공지사항 관리](../ui/admin.md#a-40-공지사항-관리)) |
+|---|---|
+| 권한 | 관리자 세션 |
+| 상태 | 명세 [제안] |
+
+- 공개·숨김 공지를 모두 읽는다. [가정] 상단고정 먼저, 그다음 등록 시각과 ID의 내림차순으로 정렬한다. 화면에서 정렬이나 검색 조건(`sort`, `q`)을 보내지 않는다.
+- [공통 목록 규칙](README.md#35-목록)에 따라 쪽을 나눈다. 공지가 없으면 `content`는 `[]`다.
+
+**요청** (주소 뒤 값)
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `page` | 정수 | 0부터. 기본 `0` |
+| `size` | 정수 | 기본 `20`, 1~100 |
+
+**응답 `data`**는 `PagedModel<AdminNoticeListItem>`이다.
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 관리자 상세·수정에서 사용한다 |
+| `title` | 문자열 | 제목 |
+| `pinned` | 참/거짓 | 상단고정 여부 |
+| `visible` | 참/거짓 | 고객 노출 여부 |
+| `createdAt` | 날짜+시각 | 등록 시각 |
+
+`page`·`size`가 허용 범위를 벗어나거나 `sort`를 보내면 `400 INVALID_INPUT`으로 응답한다. 칸 이름은 `fieldErrors`에 담는다.
+
+### A-40 관리자 공지 상세 — `GET /api/admin/notices/{id}`
+
+| 화면 | A-40 (수정 양식의 기존 값) |
+|---|---|
+| 권한 | 관리자 세션 |
+| 상태 | 명세 [제안] |
+
+- 주소의 `id`로 공지를 읽으며, 숨긴 공지도 조회할 수 있다. 공지가 없으면 `404 NOTICE_NOT_FOUND`를 반환한다.
+- 응답 `data`는 `AdminNoticeDetail`이며, `AdminNoticeListItem`의 칸에 본문 `contentHtml`(HTML)을 더한다.
+- 저장된 공개 공지의 「사이트에서 보기」는 `/notices/{id}`를 새 탭에서 연다. 숨긴 공지는 고객 상세(C-30)에서 `404 NOTICE_NOT_FOUND`이므로 링크를 표시하지 않는다.
+
+### A-40 관리자 공지 등록 — `POST /api/admin/notices`
+
+| 화면 | A-40 (등록 저장) |
+|---|---|
+| 권한 | 관리자 세션, `X-XSRF-TOKEN` 헤더 |
+| 상태 | 명세 [제안] |
+
+**요청** (JSON, 네 칸 모두 필수)
+
+| 칸 | 형식 | 입력 규칙 |
+|---|---|---|
+| `title` | 문자열 | 앞뒤 공백을 제거한 뒤 1~200자 |
+| `contentHtml` | HTML | 공통 `HtmlSanitizer`로 정리해 저장한다. 정리한 뒤 표시할 글자가 없으면(예: `<p><br></p>`) 입력 오류다 |
+| `pinned` | 참/거짓 | 상단고정 여부 |
+| `visible` | 참/거짓 | 고객 노출 여부 |
+
+- [가정] 등록 화면에서 `pinned`와 `visible`의 초기 선택값은 모두 `false`다. 서버에 저장할 값은 화면이 각각 명시한다.
+- 서버가 등록·수정 시각(`createdAt`, `updatedAt`)과 세션의 관리자 ID(`createdBy`, `updatedBy`)를 기록한다.
+- 성공하면 `200`과 저장한 공지의 `AdminNoticeDetail`을 반환한다. 필수값 누락·`null`·형식 오류나 제목·본문 검증 실패에는 `400 INVALID_INPUT`을 반환한다. 화면은 `fieldErrors`의 이유를 해당 입력칸 아래에 표시한다.
+
+### A-40 관리자 공지 수정 — `PUT /api/admin/notices/{id}`
+
+| 화면 | A-40 (수정 저장) |
+|---|---|
+| 권한 | 관리자 세션, `X-XSRF-TOKEN` 헤더 |
+| 상태 | 명세 [제안] |
+
+- 주소의 `id`에 해당하는 공지의 편집값 네 칸을 모두 보낸다. 요청·검증은 등록과 같다. 성공하면 `200`과 수정된 `AdminNoticeDetail`을 반환한다. 공지가 없으면 `404 NOTICE_NOT_FOUND`를 반환한다.
+- 최초 등록 시각·관리자를 보존하고, 서버가 수정 시각·관리자를 기록한다.
+- `visible`을 `false`로 저장하면 고객 목록(C-30)과 메인(C-01)에서 제외되며 고객 상세는 `404 NOTICE_NOT_FOUND`가 된다. `pinned`는 고객에게 노출되는 공지의 정렬에 적용된다.
 
 ### C-31 FAQ — `GET /api/faqs`
 
