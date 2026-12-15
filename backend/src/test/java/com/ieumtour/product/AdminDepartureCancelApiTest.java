@@ -25,13 +25,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * 출발건 행사취소(A-24, POST …/cancel). 시계 2026-12-01 12:00. 상품 픽스처에는 예약이 없어 건수는 0이다.
- * 소속 예약 취소·환불 대기·여행완료가 섞인 경우는 예약 일괄 취소(#414)가 들어온 뒤 더한다.
+ * 출발건 행사취소(A-24, POST …/cancel). 시계 2026-12-01 12:00.
+ * 예약 픽스처: 1011번(예약 인원 5)에 예약접수 7101(성인 2·유아 1)·취소요청 7103·예약접수 7105와 이미 취소한 7104.
+ * 예약 쪽 규칙(이력·결제상태 하나하나)은 예약 담당의 ReservationDepartureCancelTest가 본다. 여기서는 API로 이어지는지만 본다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
-@Sql({"/member/fixtures.sql", "/product/fixtures.sql"})
+@Sql({"/member/fixtures.sql", "/product/fixtures.sql", "/reservation/list-fixtures.sql"})
 @Sql(scripts = {"/product/cleanup.sql", "/member/cleanup.sql"}, executionPhase = AFTER_TEST_METHOD)
 @WithLoginAdmin
 class AdminDepartureCancelApiTest {
@@ -55,6 +56,12 @@ class AdminDepartureCancelApiTest {
                 + "\",\"confirmationDate\":\"" + confirmationDate + "\"}";
     }
 
+    /** 예약 하나에 입금 한 건을 넣는다. */
+    void pay(long reservationId, String type, long amount) {
+        jdbcTemplate.update("insert into payment (reservation_id, payment_type, method, amount, paid_at) "
+                + "values (?, ?, 'BANK_TRANSFER', ?, now())", reservationId, type, amount);
+    }
+
     /** 출발건 상태 칸을 DB에서 바로 읽는다. */
     String statusOf(long id) {
         return jdbcTemplate.queryForObject("select status from travel_departure where id = ?", String.class, id);
@@ -71,6 +78,42 @@ class AdminDepartureCancelApiTest {
                 .andExpect(jsonPath("$.data.cancelledReservationCount").value(0))
                 .andExpect(jsonPath("$.data.pendingRefundCount").value(0));
         assertThat(statusOf(1018)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    @DisplayName("소속 예약이 있으면 취소완료로 바꾸고 받은 돈이 있는 예약만 환불 대기, 좌석은 모두 풀린다")
+    void cancelWithReservations() throws Exception {
+        pay(7103, "FULL", 450_000);
+
+        cancel(1011, body("OPEN", "MIN_PAX_NOT_MET", "2026-12-10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.cancelledReservationCount").value(3))   // 7104는 이미 취소
+                .andExpect(jsonPath("$.data.pendingRefundCount").value(1));
+        assertThat(statusOf(1011)).isEqualTo("CANCELLED");
+        assertThat(jdbcTemplate.queryForList(
+                "select status from reservation where departure_id = 1011", String.class)).containsOnly("CANCELLED");
+        assertThat(jdbcTemplate.queryForObject(
+                "select reserved_pax from travel_departure where id = 1011", Integer.class)).isZero();
+        assertThat(jdbcTemplate.queryForList(
+                "select reservation_id from refund where status = 'PENDING'", Long.class)).containsExactly(7103L);
+    }
+
+    @Test
+    @DisplayName("여행완료 예약이 섞이면 409이고 출발건 상태·예약·좌석이 모두 그대로다")
+    void completedReservationRollsBack() throws Exception {
+        jdbcTemplate.update("update reservation set status = 'COMPLETED' where id = 7105");
+
+        cancel(1011, body("OPEN", "AGENCY", "2026-12-10"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_INVALID_STATUS"))
+                .andExpect(jsonPath("$.error.message")
+                        .value("여행완료 예약이 있어 행사취소할 수 없습니다. 출발건 상세에서 예약 목록을 확인해 주세요."));
+        assertThat(statusOf(1011)).isEqualTo("OPEN");
+        assertThat(jdbcTemplate.queryForObject(
+                "select status from reservation where id = 7101", String.class)).isEqualTo("REQUESTED");
+        assertThat(jdbcTemplate.queryForObject(
+                "select reserved_pax from travel_departure where id = 1011", Integer.class)).isEqualTo(5);
     }
 
     @Test

@@ -20,7 +20,9 @@ import com.ieumtour.product.entity.Product;
 import com.ieumtour.product.repository.DeparturePriceRepository;
 import com.ieumtour.product.repository.DepartureRepository;
 import com.ieumtour.product.repository.ProductRepository;
+import com.ieumtour.reservation.dto.ReservationDepartureCancelResult;
 import com.ieumtour.reservation.entity.Refund.ReasonType;
+import com.ieumtour.reservation.service.ReservationService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -58,6 +60,7 @@ public class AdminDepartureService {
     private final DepartureRepository departureRepository;
     private final DeparturePriceRepository departurePriceRepository;
     private final TransactionTemplate transactionTemplate;
+    private final ReservationService reservationService;
     private final Clock clock;
 
     /** A-20에서 바꿀 수 있는 상태. 행사취소는 A-24로만 한다. */
@@ -209,8 +212,9 @@ public class AdminDepartureService {
 
         // ⑤ 행사취소로 바꾸고 소속 예약을 일괄 취소한다 — 예약 쪽이 예외를 던지면 출발건 변경도 함께 되돌아간다
         departure.changeStatus(DepartureStatus.CANCELLED);
-        // shortcut: 예약 일괄 취소(#414 cancelForDeparture)가 main에 없어 건수 0 — #414 병합 뒤 호출로 바꾸기 전에는 PR을 열지 않는다
-        return new AdminDepartureCancelResult(departure.getId(), departure.getStatus(), 0, 0);
+        ReservationDepartureCancelResult result = reservationService.cancelForDeparture(id, request.reasonType(), adminId);
+        return new AdminDepartureCancelResult(departure.getId(), departure.getStatus(),
+                result.cancelledReservationCount(), result.pendingRefundCount());
     }
 
     /** A-24 확인 날짜 글을 날짜로 바꾼다. 형식이 틀리면 칸 이름 confirmationDate로 400. */
