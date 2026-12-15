@@ -1,11 +1,15 @@
 import {
+  adminNoticeDetailMock,
+  adminNoticeListMock,
   adminSiteSettingsMock,
   companyHistoriesMock,
+  createAdminNoticeMock,
   faqsMock,
   noticeDetailMock,
   noticeListMock,
   siteSettingsMock,
   termsMock,
+  updateAdminNoticeMock,
   updateAdminSiteSettingsMock,
 } from '../mocks/content.js'
 import { api, isMocked, mockResponse, toQueryString } from './client.js'
@@ -70,6 +74,30 @@ export function getNotices(params = {}) {
 export function getNotice(id) {
   if (isMocked('notices')) return mockResponse(() => noticeDetailMock(id))
   return api.get(`/api/notices/${id}`)
+}
+
+/** 관리자 공지 목록(A-40). 공개·숨김을 모두 읽고 정렬은 서버에 맡긴다. */
+export function getAdminNotices(params = {}) {
+  if (isMocked('admin/notices')) return mockResponse(() => adminNoticeListMock(params))
+  return api.get(`/api/admin/notices${toQueryString(params)}`)
+}
+
+/** 수정 양식에 넣을 공지의 본문과 노출 여부를 읽는다. */
+export function getAdminNotice(id) {
+  if (isMocked('admin/notices')) return mockResponse(() => adminNoticeDetailMock(id))
+  return api.get(`/api/admin/notices/${id}`)
+}
+
+/** 제목, 본문, 고정·노출 여부를 보내 새 공지를 만든다. */
+export function createAdminNotice(notice) {
+  if (isMocked('admin/notices')) return mockResponse(() => createAdminNoticeMock(notice))
+  return api.post('/api/admin/notices', notice)
+}
+
+/** 기존 공지의 편집값 전체를 바꾼다. */
+export function updateAdminNotice(id, notice) {
+  if (isMocked('admin/notices')) return mockResponse(() => updateAdminNoticeMock(id, notice))
+  return api.put(`/api/admin/notices/${id}`, notice)
 }
 
 /**
