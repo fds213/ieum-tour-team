@@ -558,13 +558,14 @@ erDiagram
 
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| category | 문자열 | ✓ | 분류 이름을 글로 적는다("예약·결제") [가정]. 분류 표를 따로 두지 않는다 |
+| category | 문자열 | ✓ | 분류 이름을 글로 적는다("예약·결제"). 분류 표를 따로 두지 않고, A-41에서 기존 분류를 고르거나 새로 적는다 |
 | question | 문자열 | ✓ | |
 | answer_html | HTML | ✓ | |
-| display_order | 정수 | ✓ | 오름차순 |
+| display_order | 정수 | ✓ | 오름차순. 분류와 상관없이 전체 FAQ에 하나의 순서다 — 분류의 순서는 분류마다 가장 앞 FAQ의 자리로 정해진다. 같은 값이면 `id` 순 |
 | visible | 참/거짓 | ✓ | |
 
 - [15_content_faq_history_table.sql](../db/15_content_faq_history_table.sql)에서 만든다. 분류는 50자, 질문은 300자까지다 [가정]. 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`도 둔다. 개발용 예시(보이는 FAQ 셋·숨긴 FAQ 하나)는 `db/15_content_faq_history_values_sample.sql`이다.
+- 관리자는 A-41에서 쓰고 고친다([content.md](api/content.md) A-41). 새 FAQ는 가장 큰 `display_order` + 1로 맨 뒤에 붙는다. 수정·삭제 충돌은 `updated_at`(초까지 — 저장마다 앞으로만 바뀌게 적는다)을 견주어 막는다. FAQ는 운영 데이터가 아니라(5.3) 지울 때 행을 지운다.
 
 ### 3.19 COMPANY_HISTORY (MVP) — 회사 연혁
 
