@@ -479,7 +479,7 @@ function nextPaymentOf(r, balanceAmount) {
       ? { paymentType: 'FULL', amount: r.totalAmount, dueAt: r.depositDueAt }
       : { paymentType: 'DEPOSIT', amount: r.depositAmount, dueAt: r.depositDueAt }
   }
-  if (r.paymentStatus === 'DEPOSIT_PAID') {
+  if (r.paymentStatus === 'DEPOSIT_PAID' && balanceAmount > 0 && balanceAmount < r.totalAmount) {
     return {
       paymentType: 'BALANCE',
       amount: balanceAmount,

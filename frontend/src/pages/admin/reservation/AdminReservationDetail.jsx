@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { getAdminReservation, RESERVATION_NOT_FOUND } from '../../../api/reservation.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
+import { Notice } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { NotFound } from '../../../components/NotFound.jsx'
 import { safeReturnPath } from '../../../layouts/adminAuth.js'
 import { formatBirthDate, formatDate, formatDateTime, formatPhone, formatPrice } from '../../../utils/format.js'
 import {
-  ADMIN_DEPARTURE_STATUS_LABEL, AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL, PAYMENT_STATUS_LABEL,
+  ADMIN_DEPARTURE_STATUS_LABEL, AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_STATUS_LABEL,
   RESERVATION_CHANNEL_LABEL, RESERVATION_STATUS_LABEL,
 } from '../../../utils/labels.js'
 import { idParam } from '../../../utils/query.js'
@@ -16,6 +17,7 @@ import { AdminPaymentPanel } from './AdminPaymentPanel.jsx'
 import { ReservationCancellation } from './ReservationCancellation.jsx'
 import { ReservationConfirmation } from './ReservationConfirmation.jsx'
 import { detailState } from './cancellation.js'
+import { historyEntryView, paymentSchedule, visibleActionNotice } from './detail.js'
 import { lastPayment, unconfirmedPayment } from './pendingPayment.js'
 import { StatusBadge } from './StatusBadge.jsx'
 import { Table } from './Table.jsx'
@@ -72,116 +74,167 @@ function Reservation({ id, back }) {
 }
 
 /** 예약 상태와 신청 내역, 입금 내역을 나란히 보여 준다. */
-function Detail({ reservation: r, blocked, reload, marker }) {
+export function Detail({ reservation: r, blocked, reload, marker }) {
+  const [actionNotice, setActionNotice] = useState(null)
+  const topNotice = visibleActionNotice(actionNotice, r)
   return (
     <>
       <h1>예약 {r.reservationNo}</h1>
       <div className={styles.columns}>
-        <div className={styles.content}>
+        <div className={styles.lead}>
           <div className={styles.status}>
             <StatusBadge code={r.status} labels={RESERVATION_STATUS_LABEL} />
             <StatusBadge code={r.paymentStatus} labels={PAYMENT_STATUS_LABEL} />
             <span>
-              신청 {formatDateTime(r.requestedAt)} · {RESERVATION_CHANNEL_LABEL[r.channel]}
+              신청 {formatDateTime(r.requestedAt)} · {RESERVATION_CHANNEL_LABEL[r.channel] ?? r.channel}
               {r.confirmedAt && ` · 확정 ${formatDateTime(r.confirmedAt)}`}
             </span>
           </div>
-          <ReservationConfirmation reservation={r} blocked={blocked} reload={reload} />
-          <ReservationCancellation reservation={r} blocked={blocked} reload={reload} />
+          {topNotice && <Notice tone={topNotice.tone}>{topNotice.text}</Notice>}
           <Summary reservation={r} />
-          <section>
-            <h2>여행자</h2>
-            <Table name="여행자" columns={['연령', '이름', '생년월일', '성별', '휴대폰', '이메일', '1인 가격']}>
+        </div>
+        <AdminPaymentPanel reservation={r} blocked={blocked} reload={reload} marker={marker} className={styles.paymentColumn} />
+        <div className={styles.rest}>
+          <section className={styles.card}>
+            <h2 className={styles.cardTitle}>여행자</h2>
+            <Table name="여행자" className={styles.travelerTable} columns={['연령', '이름', '생년월일', '성별', '휴대폰', '이메일', '1인 가격']}>
               {r.travelers.map((t, i) => (
                 <tr key={i}>
-                  <td>{AGE_TYPE_LABEL[t.ageType]}</td><td className={styles.wrap}>{t.name}</td>
-                  <td>{formatBirthDate(t.birthDate)}</td><td>{GENDER_LABEL[t.gender]}</td>
-                  <td>{formatPhone(t.phone) || '–'}</td><td className={styles.wrap}>{t.email || '–'}</td>
-                  <td>{formatPrice(t.price)}</td>
+                  <td>{AGE_TYPE_LABEL[t.ageType] ?? t.ageType}</td>
+                  <td className={styles.travelerWrap}>{t.name}</td>
+                  <td>{t.birthDate ? formatBirthDate(t.birthDate) : '–'}</td>
+                  <td>{GENDER_LABEL[t.gender] ?? t.gender}</td>
+                  <td className={styles.travelerWrap}>{formatPhone(t.phone) || '–'}</td>
+                  <td className={styles.travelerWrap}>{t.email || '–'}</td>
+                  <td className={styles.amountCell}>{formatPrice(t.price)}</td>
                 </tr>
               ))}
             </Table>
           </section>
-          <section>
-            <h2>상태 이력</h2>
-            <ol>{r.statusHistory.map((entry, i) => <HistoryEntry key={i} entry={entry} />)}</ol>
+          <ReservationConfirmation reservation={r} blocked={blocked} reload={reload} onResult={setActionNotice} />
+          <ReservationCancellation reservation={r} blocked={blocked} reload={reload} onResult={setActionNotice} />
+          <section className={styles.card}>
+            <h2 className={styles.cardTitle}>상태 이력</h2>
+            {r.statusHistory.length === 0 ? (
+              <p className={styles.muted}>상태 이력이 없습니다.</p>
+            ) : (
+              <ol className={styles.historyList}>
+                {r.statusHistory.map((entry, i) => <HistoryEntry key={i} entry={entry} />)}
+              </ol>
+            )}
           </section>
           {r.memos.length > 0 && (
-            <section>
-              <h2>메모</h2>
-              {r.memos.map((memo) => (
-                <div key={memo.id}>
-                  {formatDateTime(memo.createdAt)} · {memo.adminName}
-                  <p className={styles.text}>{memo.content}</p>
-                </div>
-              ))}
+            <section className={styles.card}>
+              <h2 className={styles.cardTitle}>메모</h2>
+              <div className={styles.memoList}>
+                {r.memos.map((memo) => (
+                  <div key={memo.id} className={styles.memoItem}>
+                    {formatDateTime(memo.createdAt)} · {memo.adminName}
+                    <p className={styles.text}>{memo.content}</p>
+                  </div>
+                ))}
+              </div>
             </section>
           )}
         </div>
-        <AdminPaymentPanel reservation={r} blocked={blocked} reload={reload} marker={marker} />
       </div>
     </>
   )
 }
 
-/** 연령과 가격이 같은 여행자만 묶고, 실제 총액과 맞을 때만 계산식을 붙인다. */
-function totalText({ travelers, options, totalAmount }) {
-  const sum = travelers.reduce((n, t) => n + t.price, 0) + options.reduce((n, o) => n + o.amount, 0)
-  const total = formatPrice(totalAmount)
-  if (sum !== totalAmount) return total
-  const groups = Object.groupBy(travelers, (t) => `${AGE_TYPE_LABEL[t.ageType]} ${formatPrice(t.price)}`)
-  const parts = Object.entries(groups).map(([label, group]) => group.length > 1 ? `${label} × ${group.length}` : label)
-  parts.push(...options.map((o) => `${o.name} ${formatPrice(o.amount)}`))
-  return `${total} (${parts.join(' + ')})`
-}
-
-/** 결제 방식에 따라 예약금과 기한을 표시한다. */
-function planText({ paymentPlan, depositAmount, depositDueAt, balanceDueAt }) {
-  const plan = PAYMENT_PLAN_LABEL[paymentPlan]
-  const due = depositDueAt && formatDateTime(depositDueAt)
-  if (paymentPlan === 'FULL') return plan + (due ? ` · 입금 기한 ${due}` : '')
-  return `${plan} · 예약금 ${formatPrice(depositAmount)}` + (due ? ` (기한 ${due})` : '')
-    + (balanceDueAt ? ` · 잔금 기한 ${formatDateTime(balanceDueAt)}` : '')
-}
-
-/** 출발 일정과 신청 당시의 금액·예약자 정보를 표시한다. */
+/** 출발 일정과 예약자 연락처, 결제 방식·기한을 구역별로 나눠 표시한다. */
 function Summary({ reservation: r }) {
   const d = r.departure
   const pax = { ADULT: r.paxAdult, CHILD: r.paxChild, INFANT: r.paxInfant }
+  const paxText = Object.keys(pax).filter((age) => pax[age]).map((age) => `${AGE_TYPE_LABEL[age] ?? age} ${pax[age]}명`).join(' · ')
   const receipt = r.cashReceiptRequested
+  const schedule = paymentSchedule(r)
   return (
-    <section>
-      <h2>출발건·금액</h2>
-      <dl>
-        <dt>상품·출발</dt>
-        <dd>{d.productName} · {formatDate(d.departureDate)} – {formatDate(d.returnDate)} · {ADMIN_DEPARTURE_STATUS_LABEL[d.status]}</dd>
-        <dt>인원</dt>
-        <dd>{Object.keys(pax).filter((age) => pax[age]).map((age) => `${AGE_TYPE_LABEL[age]} ${pax[age]}명`).join(' · ')}</dd>
-        <dt>총액</dt><dd>{totalText(r)}</dd>
-        {r.options.length > 0 && (
-          <><dt>옵션</dt><dd>{r.options.map((o, i) => (
-            <p key={i}>{o.name} · {o.qty}명 × {formatPrice(o.price)} = {formatPrice(o.amount)}</p>
-          ))}</dd></>
-        )}
-        <dt>결제 방식</dt><dd>{planText(r)}</dd>
-        <dt>예약자</dt><dd>{[r.bookerName, formatPhone(r.bookerPhone), r.bookerEmail].filter(Boolean).join(' · ')}</dd>
-        <dt>고객 요청사항</dt><dd className={styles.text}>{r.customerRequest || '없음'}</dd>
-        <dt>현금영수증</dt><dd>{receipt == null ? '기록 없음' : receipt ? '신청' : '미신청'}</dd>
-      </dl>
+    <section className={styles.card}>
+      <h2 className={styles.cardTitle}>예약 요약</h2>
+      <div className={styles.summaryGroups}>
+        <div className={styles.summaryGroup}>
+          <h3 className={styles.groupTitle}>상품·출발</h3>
+          <dl className={styles.metaList}>
+            <dt>상품명</dt>
+            <dd>{d.productName}</dd>
+            <dt>출발 일정</dt>
+            <dd className={styles.departureLine}>
+              <span className="num">{formatDate(d.departureDate)} – {formatDate(d.returnDate)}</span>
+              <span className={styles.departureStatus}>{ADMIN_DEPARTURE_STATUS_LABEL[d.status] ?? d.status}</span>
+              <Link className={styles.link} to={`/admin/departures/${d.id}`}>출발건 상세</Link>
+            </dd>
+            <dt>인원</dt>
+            <dd>{paxText || '–'}</dd>
+            {r.options.length > 0 && (
+              <>
+                <dt>옵션</dt>
+                <dd>
+                  {r.options.map((o, i) => (
+                    <p key={i}>{o.name} · {o.qty}명 × {formatPrice(o.price)} = {formatPrice(o.amount)}</p>
+                  ))}
+                </dd>
+              </>
+            )}
+          </dl>
+        </div>
+        <div className={styles.summaryGroup}>
+          <h3 className={styles.groupTitle}>예약자</h3>
+          <dl className={styles.metaList}>
+            <dt>이름</dt>
+            <dd>{r.bookerName}</dd>
+            <dt>휴대폰</dt>
+            <dd className="num">{formatPhone(r.bookerPhone) || '–'}</dd>
+            <dt>이메일</dt>
+            <dd>{r.bookerEmail || '–'}</dd>
+            <dt>고객 요청사항</dt>
+            <dd className={styles.text}>{r.customerRequest || '없음'}</dd>
+            <dt>현금영수증</dt>
+            <dd>{receipt == null ? '기록 없음' : receipt ? '신청' : '미신청'}</dd>
+          </dl>
+        </div>
+        <div className={styles.summaryGroup}>
+          <h3 className={styles.groupTitle}>결제 방식·기한</h3>
+          <dl className={styles.metaList}>
+            {schedule.map(({ label, value, numeric }) => (
+              <div key={label} className={styles.metaRow}>
+                <dt>{label}</dt>
+                <dd className={numeric ? 'num' : undefined}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
     </section>
   )
 }
 
 /** 변경 전후의 상태와 담당자, 사유를 한 건씩 보여 준다. */
 function HistoryEntry({ entry }) {
-  const { field, fromValue, toValue, changedByType, changedByName, createdAt, reason } = entry
-  const booking = field === 'STATUS'
-  const labels = booking ? RESERVATION_STATUS_LABEL : PAYMENT_STATUS_LABEL
-  const actor = changedByType === 'ADMIN' ? changedByName || '관리자' : changedByType === 'CUSTOMER' ? '고객' : '시스템'
+  const item = historyEntryView(entry)
+  const kindClass = item.kindCode === 'STATUS' ? styles.historyKindBooking
+    : item.kindCode === 'PAYMENT_STATUS' ? styles.historyKindPayment : styles.historyKindOther
   return (
-    <li>
-      {formatDateTime(createdAt)} · {booking ? '예약상태' : '결제상태'} {fromValue && `${labels[fromValue]} → `}{labels[toValue]} · {actor}
-      {reason && <p className={styles.text}>{reason}</p>}
+    <li className={styles.historyItem}>
+      <div className={styles.historyMeta}>
+        <span className={`${styles.historyKind} ${kindClass}`}>{item.kind}</span>
+        <span className="num">{formatDateTime(item.createdAt)}</span>
+        <span>· {item.actor}</span>
+      </div>
+      <div className={styles.historyChange}>
+        {item.fromLabel && (
+          <>
+            <span className={styles.historyFrom}>{item.fromLabel}</span>
+            <span className={styles.historyArrow} aria-hidden="true">→</span>
+          </>
+        )}
+        {item.kindCode === 'OTHER' ? (
+          <span className={styles.historyTo}>{item.toLabel}</span>
+        ) : (
+          <StatusBadge code={item.toValue} labels={item.labels} />
+        )}
+      </div>
+      {item.reason && <p className={`${styles.text} ${styles.historyReason}`}>{item.reason}</p>}
     </li>
   )
 }

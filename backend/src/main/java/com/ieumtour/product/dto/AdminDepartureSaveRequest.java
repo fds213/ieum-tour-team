@@ -3,6 +3,7 @@ package com.ieumtour.product.dto;
 import com.ieumtour.product.entity.AgeType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -52,7 +53,8 @@ public record AdminDepartureSaveRequest(
      */
     public record Price(
             @NotNull AgeType ageType,
-            @NotNull @PositiveOrZero @Digits(integer = 15, fraction = 0, message = "원 단위 정수로 입력해 주세요.") BigDecimal price,
+            @NotNull @PositiveOrZero @Digits(integer = 15, fraction = 0, message = "원 단위 정수로 입력해 주세요.")
+            @Max(value = 100_000_000, message = "1인 판매가는 1억 원까지 입력해 주세요.") BigDecimal price,
             @Positive @Digits(integer = 15, fraction = 0, message = "원 단위 정수로 입력해 주세요.") BigDecimal listPrice,
             @Size(max = 100) String ageRuleText) {
 
