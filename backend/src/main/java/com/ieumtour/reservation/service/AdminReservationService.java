@@ -6,10 +6,12 @@ import com.ieumtour.reservation.dto.AdminReservationListItem;
 import com.ieumtour.reservation.dto.AdminReservationSearchCondition;
 import com.ieumtour.reservation.dto.AdminReservationStatusRequest;
 import com.ieumtour.reservation.dto.AdminReservationStatusResponse;
+import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatus;
 import com.ieumtour.reservation.entity.ReservationStatusHistory;
 import com.ieumtour.reservation.repository.AdminReservationRepository;
+import com.ieumtour.reservation.repository.PaymentRepository;
 import com.ieumtour.reservation.repository.ReservationRepository;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
@@ -25,28 +27,45 @@ public class AdminReservationService {
 
     private final AdminReservationRepository repository;
     private final ReservationRepository reservations;
+    private final ReservationService reservationService;
+    private final PaymentRepository payments;
     private final Clock clock;
 
-    /** 입금 등록·정정과 같은 행을 잠근 뒤 화면에서 본 두 상태가 그대로일 때만 확정한다. */
+    /** 확정은 예약만 잠그고, 좌석을 반환하는 거절·취소는 출발건부터 잠근다. */
     @Transactional
-    public AdminReservationStatusResponse confirm(long id, AdminReservationStatusRequest request, long adminId) {
-        if (request.status() != ReservationStatus.CONFIRMED) {
-            throw new BusinessException(ReservationErrorCode.RESERVATION_INVALID_STATUS);
+    public AdminReservationStatusResponse changeStatus(long id, AdminReservationStatusRequest request, long adminId) {
+        Reservation reservation = switch (request.status()) {
+            case CONFIRMED -> confirm(id, request, adminId);
+            case REJECTED, CANCELLED -> cancelOrReject(id, request, adminId);
+            default -> throw new BusinessException(ReservationErrorCode.RESERVATION_INVALID_STATUS);
+        };
+        return new AdminReservationStatusResponse(id, reservation.getStatus(), reservation.getPaymentStatus());
+    }
+
+    /** 상태 충돌을 먼저 알리고, 추가요금까지 정정되지 않은 입금이 하나라도 있으면 환불로 안내한다. */
+    private Reservation cancelOrReject(long id, AdminReservationStatusRequest request, long adminId) {
+        Reservation reservation = reservationService.lockForRefund(id);
+        ReservationStatusPolicy.requireDirectCancelOrReject(reservation.getStatus(), request.fromStatus(), request.status());
+        if (payments.sumActive(id, true, Payment.Type.EXTRA).signum() > 0) {
+            throw new BusinessException(ReservationErrorCode.RESERVATION_REFUND_REQUIRED);
         }
+        reservationService.changeForRefund(reservation, request.fromStatus(), request.status(), request.reason(), adminId);
+        return reservation;
+    }
+
+    /** 입금 등록·정정과 같은 행을 잠근 뒤 화면에서 본 두 상태가 그대로일 때만 확정한다. */
+    private Reservation confirm(long id, AdminReservationStatusRequest request, long adminId) {
         if (request.fromPaymentStatus() == null) {
             throw BusinessException.invalidField("fromPaymentStatus", "상세에서 확인한 결제상태가 필요합니다.");
         }
-        Reservation reservation = reservations.findForUpdate(id);
-        if (reservation == null) {
-            throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_FOUND);
-        }
+        Reservation reservation = reservationService.lockReservation(id);
         if (reservation.getStatus() != ReservationStatus.REQUESTED || request.fromStatus() != reservation.getStatus()
                 || request.fromPaymentStatus() != reservation.getPaymentStatus()) {
             throw new BusinessException(ReservationErrorCode.RESERVATION_INVALID_STATUS);
         }
         reservation.confirm(adminId, clock.instant());
         reservations.saveHistory(new ReservationStatusHistory(reservation, request.reason(), adminId));
-        return new AdminReservationStatusResponse(id, reservation.getStatus(), reservation.getPaymentStatus());
+        return reservation;
     }
 
     /** 목록에서 필요한 값과 가린 연락처를 담아 돌려준다. */

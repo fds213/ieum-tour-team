@@ -55,6 +55,8 @@ export const RESERVATION_LOOKUP_LIMITED = 'RESERVATION_LOOKUP_LIMITED'
 export const RESERVATION_ACCESS_DENIED = 'RESERVATION_ACCESS_DENIED'
 /** 예약상태를 바꿀 수 없거나 화면에서 본 상태와 다르다(409) */
 export const RESERVATION_INVALID_STATUS = 'RESERVATION_INVALID_STATUS'
+/** 직접 거절·취소하려는 예약에 받은 돈이 남아 있다(409) */
+export const RESERVATION_REFUND_REQUIRED = 'RESERVATION_REFUND_REQUIRED'
 
 /** 조회 확인(accessToken)을 보내는 요청 머리글 이름 (명세 1.2) */
 export const ACCESS_TOKEN_HEADER = 'X-Reservation-Token'
@@ -172,7 +174,7 @@ export function getAdminReservation(id) {
   return api.get(`/api/admin/reservations/${id}`)
 }
 
-/** A-31 예약 확정. 상세에서 본 두 상태가 달라졌으면 409 RESERVATION_INVALID_STATUS. */
+/** A-31 예약 확정·거절·취소. 확정할 때만 상세에서 본 결제상태를 함께 보낸다. */
 export function changeAdminReservationStatus(id, request) {
   if (isMocked('admin/reservations')) return mockResponse(() => changeAdminReservationStatusMock(id, request))
   return api.patch(`/api/admin/reservations/${id}/status`, request)

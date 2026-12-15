@@ -13,7 +13,9 @@ import {
 } from '../../../utils/labels.js'
 import { idParam } from '../../../utils/query.js'
 import { AdminPaymentPanel } from './AdminPaymentPanel.jsx'
+import { ReservationCancellation } from './ReservationCancellation.jsx'
 import { ReservationConfirmation } from './ReservationConfirmation.jsx'
+import { detailState } from './cancellation.js'
 import { lastPayment, unconfirmedPayment } from './pendingPayment.js'
 import { StatusBadge } from './StatusBadge.jsx'
 import { Table } from './Table.jsx'
@@ -34,7 +36,7 @@ export function AdminReservationDetail() {
 function Reservation({ id, back }) {
   const [loaded, setLoaded] = useState({})
   const [retry, setRetry] = useState(0)
-  const pending = loaded.retry !== retry
+  const { pending, blocked } = detailState(loaded, retry)
   const missing = loaded.error?.code === RESERVATION_NOT_FOUND || loaded.error?.status === 404
 
   // 같은 요청을 다시 보낸 뒤에는 앞선 조회 결과를 무시한다.
@@ -63,7 +65,7 @@ function Reservation({ id, back }) {
           최신 내용을 불러오지 못했습니다. <button onClick={reload}>다시 불러오기</button>
         </p>
       )}
-      {loaded.data ? <Detail reservation={loaded.data} blocked={pending || !!loaded.error} reload={reload} marker={loaded.marker} />
+      {loaded.data ? <Detail reservation={loaded.data} blocked={blocked} reload={reload} marker={loaded.marker} />
         : pending ? <Loading /> : <ErrorMessage error={loaded.error} onRetry={missing ? undefined : reload} />}
     </div>
   )
@@ -85,6 +87,7 @@ function Detail({ reservation: r, blocked, reload, marker }) {
             </span>
           </div>
           <ReservationConfirmation reservation={r} blocked={blocked} reload={reload} />
+          <ReservationCancellation reservation={r} blocked={blocked} reload={reload} />
           <Summary reservation={r} />
           <section>
             <h2>여행자</h2>

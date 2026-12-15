@@ -6,6 +6,7 @@ import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TES
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_CLASS;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -62,10 +63,11 @@ class ReservationInfantSeatApiTest {
     JdbcTemplate jdbc;
 
     @ParameterizedTest
-    @CsvSource(value = {"false, 1", "true, 2", "NULL, 2"}, nullValues = "NULL")
+    @CsvSource(value = {"false, 1, REFUND", "true, 2, REFUND", "NULL, 2, REFUND",
+            "false, 1, REJECTED", "true, 2, REJECTED", "false, 1, CANCELLED", "true, 2, CANCELLED"}, nullValues = "NULL")
     @WithLoginAdmin
-    @DisplayName("성인 1·유아 1 신청은 설정이 false면 1석, true나 미설정이면 2석을 잡고 환불 API로 거절하면 신청 전 값으로 돌아간다")
-    void applyAndRefundUseSameSeatCount(String setting, int seats) throws Exception {
+    @DisplayName("성인 1·유아 1 신청은 설정에 따라 1석 또는 2석을 잡고 직접 거절·취소와 환불 뒤 신청 전 값으로 돌아간다")
+    void applyAndReturnSeats(String setting, int seats, String action) throws Exception {
         jdbc.update("insert into departure_price (departure_id, age_type, price) values (4001, 'INFANT', 0)");
         if (setting != null) {
             jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', ?)", setting);
@@ -77,6 +79,15 @@ class ReservationInfantSeatApiTest {
             assertThat(reservedPax()).isEqualTo(5 + seats);
 
             long reservationId = jdbc.queryForObject("select id from reservation", Long.class);
+            if (!action.equals("REFUND")) {
+                mockMvc.perform(withCsrf(mockMvc, patch("/api/admin/reservations/{id}/status", reservationId)
+                                .contentType(MediaType.APPLICATION_JSON).content("""
+                                        {"fromStatus":"REQUESTED","status":"%s","reason":"담당자 확인"}
+                                        """.formatted(action))))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value(action));
+                assertThat(reservedPax()).isEqualTo(5);
+                return;
+            }
             // 환불 요청은 받은 돈이 1원 이상이어야 한다
             jdbc.update("""
                     insert into payment (reservation_id, payment_type, method, amount, paid_at)
@@ -95,6 +106,7 @@ class ReservationInfantSeatApiTest {
         }
     }
 
+    /** 신청한 출발건의 점유 좌석을 읽는다. */
     private int reservedPax() {
         return jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class);
     }

@@ -12,7 +12,7 @@ let prices
 mock.module('../src/mocks/product.js', {
   namedExports: {
     adminDeparturesMock: () => [],
-    adminProductListMock: () => [],
+    adminProductListMock: () => ({ content: [{ id: 1, name: '시험 상품', days: 1 }] }),
     departuresMock: () => [],
     departureWithProductMock: (id) => ({
       departure: {
@@ -27,7 +27,8 @@ mock.module('../src/mocks/product.js', {
   },
 })
 
-const { bookingDepartureMock, createReservationMock, resetReservationMock } = await import('../src/mocks/reservation.js')
+const { bookingDepartureMock, changeAdminReservationStatusMock, createReservationMock, resetReservationMock } =
+  await import('../src/mocks/reservation.js')
 
 beforeEach(() => {
   resetReservationMock()
@@ -78,6 +79,15 @@ test('남은 자리가 양수이면 인원 상한을 검사하고 신청한 인�
   assert.throws(() => reserve(3), { code: 'DEPARTURE_FULL' })
   assert.ok(reserve(2).reservationNo)
   assert.equal(bookingDepartureMock(departureId, now).remainingPax, 0)
+})
+
+test('직접 취소하면 다른 고객이 신청한 좌석은 그대로 남고 취소한 자리만 다시 신청할 수 있다', () => {
+  remainingPax = 3
+  reserve(2)
+  reserve(1)
+  changeAdminReservationStatusMock(1000, { fromStatus: 'REQUESTED', status: 'CANCELLED', reason: '일정 변경' }, now)
+  assert.equal(bookingDepartureMock(departureId, now).remainingPax, 2)
+  assert.ok(reserve(2).reservationNo)
 })
 
 test('제한 없는 출발건도 상품 쪽에서 예약 불가면 신청을 막는다', () => {
