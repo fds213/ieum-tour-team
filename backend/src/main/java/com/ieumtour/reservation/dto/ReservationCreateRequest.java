@@ -21,7 +21,8 @@ public record ReservationCreateRequest(
         @NotBlank @Size(max = 50) String bookerName,
         @NotBlank @Pattern(regexp = "010\\d{8}", message = "010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.") String bookerPhone,
         @NotBlank @Email @Size(max = 100) String bookerEmail,
-        @NotEmpty List<@NotNull @Valid TravelerInput> travelers,
+        @NotEmpty @Size(max = 99, message = "한 번에 최대 99명까지 신청할 수 있습니다. 인원을 줄여 주세요.")
+        List<@NotNull @Valid TravelerInput> travelers,
         @Size(max = 500) String customerRequest,
         @NotNull List<@NotNull @Positive Long> agreedTermIds,
         @NotNull Boolean cashReceiptRequested
