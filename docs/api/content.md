@@ -18,8 +18,8 @@
 | [`GET /api/admin/faqs`](#a-41-faq-목록--get-apiadminfaqs) | A-41 | 서버 |
 | [`POST /api/admin/faqs`](#a-41-faq-등록--post-apiadminfaqs) | A-41 | 서버 |
 | [`PUT /api/admin/faqs/{id}`](#a-41-faq-수정--put-apiadminfaqsid) | A-41 | 서버 |
-| [`PATCH /api/admin/faqs/order`](#a-41-faq-순서-바꾸기--patch-apiadminfaqsorder) | A-41 | 명세 |
-| [`DELETE /api/admin/faqs/{id}`](#a-41-faq-삭제--delete-apiadminfaqsid) | A-41 | 명세 |
+| [`PATCH /api/admin/faqs/order`](#a-41-faq-순서-바꾸기--patch-apiadminfaqsorder) | A-41 | 서버 |
+| [`DELETE /api/admin/faqs/{id}`](#a-41-faq-삭제--delete-apiadminfaqsid) | A-41 | 서버 |
 | [`GET /api/company-histories`](#c-40-회사-연혁--get-apicompany-histories) | C-40 | 서버 |
 
 약관은 예약 신청서(C-10)의 약관 동의도 쓴다. 카카오톡 상담(C-32)은 따로 API가 없고 사이트 설정의 `kakaoChannelUrl`을 쓴다.
@@ -116,7 +116,7 @@
 
 - 저장 화면을 열 때 [SITE_SETTING](../erd.md#320-site_setting-mvp)의 값을 한 번에 읽는다. 고객용 `GET /api/site-settings`와 공통인 칸은 같은 이름과 형식을 쓴다.
 - 아래 표는 A-49의 조회 필드다. 비어 있는 선택 값은 `null`, 비어 있는 링크 목록은 `[]`로 돌려준다. 은행명·계좌번호·예금주 중 하나라도 없으면 `bankAccount`는 `null`이다.
-- `unpaidReleaseDays`와 `infantOccupiesSeat`는 관리자 조회와 서버 내부 운영 설정에서만 읽는다. 기본값 `2`, `true`는 ERD 5.7의 가정이다.
+- `unpaidReleaseDays`와 `infantOccupiesSeat`는 관리자 조회와 서버 내부 운영 설정에서만 읽는다. `unpaidReleaseDays`의 기본값은 `2`다. `infantOccupiesSeat`의 기본값 `true`는 ERD 5.7의 가정이다.
 - 서버 내부의 `SiteSettingService.getUnpaidReleaseDays()`는 저장된 `unpaid_release_days`를 일 단위 정수로 반환한다. 저장된 값이 없으면 관리자 조회와 같은 기본값인 `2`를 반환하고, 저장된 `0`은 그대로 반환한다(#395).
 
 **요청**: 없음
@@ -133,7 +133,7 @@
 | 2. 상담 | `kakaoChannelUrl` | URL? |
 | 3. 입금 계좌 | `bankAccount` | 객체? · `bankName`, `accountNo`, `accountHolder`는 모두 문자열 |
 | 4. 관련 링크·SNS | `relatedLinks`, `snsLinks` | 목록 · 고객 설정과 같은 항목 형식과 코드. 목록 안의 순서 유지 |
-| 5. 운영 설정 | `unpaidReleaseDays` | 정수 · 미입금 자리 해제 기간(일). 값이 없으면 `2` [가정] |
+| 5. 운영 설정 | `unpaidReleaseDays` | 정수 · 미입금 자리 해제 기간(일). 값이 없으면 `2` |
 | 5. 운영 설정 | `domesticFullPaymentLimitAmount` | 0~9,007,199,254,740,991원 또는 `null`(기준 없음). 고객 사이트 설정에서는 공개하지 않는다 |
 | 5. 운영 설정 | `infantOccupiesSeat` | 참/거짓 · 유아 좌석 포함 여부. 읽기 전용 [가정]. 값이 없으면 `true` [가정] |
 | 저장 | `version` | 설정 전체의 버전(정수). 첫 저장 전에는 `0`이고 저장할 때마다 1씩 늘어난다. 관리자만 조회한다 |
@@ -177,7 +177,7 @@
 - 저장 버튼은 위 표의 편집 가능한 필드 전체를 `PUT`으로 한 번에 보낸다. 편집 가능한 필드가 하나라도 누락되면 `400 INVALID_INPUT`을 반환한다. 서버는 요청 전체가 검증을 통과했을 때 한 트랜잭션에서 저장한다.
 - [가정] `infantOccupiesSeat`는 읽기 전용이다. 값을 변경하면 [ERD 5.2](../erd.md#52-예약인원과-초과-예약-막기)에 따라 출발일이 지나지 않은 출발건의 예약 인원을 다시 계산해야 한다. 저장 요청에 이 필드가 포함되면 `400 INVALID_INPUT`을 반환한다.
 - `domesticFullPaymentLimitAmount`는 브라우저가 정확히 표현할 수 있는 0~9,007,199,254,740,991원의 JSON 정수 또는 `null`이다. 범위 밖의 값·소수·문자열은 `400 INVALID_INPUT`과 해당 칸 오류를 돌려준다.
-- `unpaidReleaseDays`는 0일부터 30일까지의 JSON 정수다. 0일은 신청 당일을 뜻한다. 범위를 벗어나면 `400 INVALID_INPUT`을 반환한다. 현재 예약에는 저장한 값과 관계없이 2일을 쓴다.
+- `unpaidReleaseDays`는 0일부터 30일까지의 JSON 정수다. 0일이면 첫 입금 기한은 한국 시간으로 신청 당일 23:59:59다. 범위를 벗어나면 `400 INVALID_INPUT`을 반환한다. 신청서용 출발건 조회와 예약 신청은 `SiteSettingService.getUnpaidReleaseDays()`로 이 값을 읽는다. 이 메서드는 저장한 일수를 `int`로 반환하며 값이 없으면 2를 반환한다.
 - `companyName`은 공백만으로 저장할 수 없다. 입금 계좌는 세 칸을 모두 채우거나 `bankAccount`를 `null`로 보낸다. 관련 링크와 SNS의 항목 순서는 요청 배열 순서를 유지한다.
 - `lunchHours`는 24시 표기 `HH:mm~HH:mm` 또는 `null`로 보낸다. 비우면 점심시간 설정을 해제하고, 형식이 틀리면 `400 INVALID_INPUT`의 `lunchHours` 칸 오류를 반환한다.
 - `logoUrl`, `kakaoChannelUrl`, `relatedLinks[].url`, `snsLinks[].url`에 입력한 주소는 호스트가 있는 `http` 또는 `https` 절대 URL이어야 한다. 포트 번호는 생략하거나 0부터 65535까지 숫자로 쓴다. `:-1`처럼 부호가 붙거나 사용자 이름·비밀번호가 들어간 주소는 거절한다. `snsLinks[].type`은 `INSTAGRAM`·`FACEBOOK`·`THREADS`·`YOUTUBE`·`BLOG` 중 하나여야 한다. 형식이나 코드가 잘못되면 `400 INVALID_INPUT`을 반환한다.
@@ -581,7 +581,7 @@
 | 화면 | A-41 (목록에서 끌어 놓기, ↑·↓ 단추, 분류 순서 단추) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 전체 FAQ의 순서를 한 번에 정한다. 화면은 옮긴 뒤 **모든 FAQ 번호**(숨긴 것, 지금 고르지 않은 분류의 것까지)를 새 순서대로 보내고, 옮기기 전에 목록에서 받은 순서를 분류와 함께 보낸다(`before`).
@@ -631,7 +631,7 @@
 | 화면 | A-41 (서랍의 「삭제」) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - FAQ 하나를 지운다. FAQ는 운영 데이터(상품·출발건·예약·결제·환불)가 아니고 다른 표가 가리키지 않아 행을 지운다([README.md](README.md) 3.2 `DELETE`). 되살릴 수 없으니 화면이 먼저 확인을 받는다. 고객에게서만 감추려면 숨긴다(`visible` 거짓).

@@ -14,9 +14,14 @@ public record AdminFaqUpdateRequest(AdminFaqSaveRequest values, Instant updatedA
     public static AdminFaqUpdateRequest read(JsonNode body) {
         AdminFaqSaveRequest values = AdminFaqSaveRequest.read(body);
         JsonNode timestamp = body.path("updatedAt");
-        if (timestamp.isString()) {
+        return new AdminFaqUpdateRequest(values, readUpdatedAt(timestamp.isString() ? timestamp.stringValue() : null));
+    }
+
+    /** 수정·삭제에서 시간대가 포함된 조회 당시의 수정 시각을 읽는다. */
+    public static Instant readUpdatedAt(String timestamp) {
+        if (timestamp != null) {
             try {
-                return new AdminFaqUpdateRequest(values, OffsetDateTime.parse(timestamp.stringValue()).toInstant());
+                return OffsetDateTime.parse(timestamp).toInstant();
             } catch (DateTimeParseException ignored) {
                 // 시간대가 포함되지 않거나 날짜·시각이 잘못되면 같은 칸 오류를 반환한다.
             }

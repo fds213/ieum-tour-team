@@ -5,16 +5,19 @@ import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
+import com.ieumtour.support.WithLoginAdmin;
 import jakarta.servlet.http.Cookie;
 import java.sql.Connection;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -34,7 +37,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 예약 신청 API(C-10, POST /api/reservations)의 응답과 필수 약관 누락 시 롤백을 확인한다. 시계 2026-12-01 12:00. */
 @SpringBootTest
@@ -43,6 +48,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Sql(scripts = "/reservation/apply-fixtures.sql", executionPhase = BEFORE_TEST_METHOD)
 @Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql"}, executionPhase = AFTER_TEST_METHOD)
 class ReservationApplyApiTest {
+
+    private static final String TRAVELER_LIMIT_MESSAGE = "한 번에 최대 99명까지 신청할 수 있습니다. 인원을 줄여 주세요.";
 
     @Autowired
     MockMvc mockMvc;
@@ -74,6 +81,99 @@ class ReservationApplyApiTest {
             }
             """;
 
+    @ParameterizedTest
+    @CsvSource(value = {"NULL", "105"}, nullValues = "NULL")
+    @DisplayName("정원을 비웠거나 자리가 충분하면 성인 99명을 접수한다")
+    void accepts99Travelers(Integer capacity) throws Exception {
+        jdbc.update("update travel_departure set max_pax = ? where id = 4001", capacity);
+
+        applyTravelers(99, 0, 49_500_000L).andExpect(status().isOk());
+        assertSavedTravelersAndSeats(99, 104);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL", "105"}, nullValues = "NULL")
+    @DisplayName("정원을 비웠거나 자리가 충분해도 성인 100명은 저장이나 좌석 변경 없이 거절한다")
+    void rejects100Travelers(Integer capacity) throws Exception {
+        jdbc.update("update travel_departure set max_pax = ? where id = 4001", capacity);
+
+        assertTravelerLimitError(applyTravelers(100, 0, 50_000_000L));
+    }
+
+    @Test
+    @DisplayName("좌석을 쓰지 않는 무료 유아도 여행자 수에 포함해 100명은 거절하고 99명은 접수한다")
+    void countsInfantsWithoutSeats() throws Exception {
+        jdbc.update("update travel_departure set max_pax = 6 where id = 4001");
+        jdbc.update("insert into departure_price (departure_id, age_type, price) values (4001, 'INFANT', 0)");
+        jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', 'false')");
+        try {
+            assertTravelerLimitError(applyTravelers(1, 99, 500_000L));
+            applyTravelers(1, 98, 500_000L).andExpect(status().isOk());
+            assertSavedTravelersAndSeats(99, 6);
+        } finally {
+            jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
+        }
+    }
+
+    @Test
+    @DisplayName("99명 이내라도 필요한 좌석이 부족하면 예약과 좌석 변경 없이 거절한다")
+    void rejectsWithinLimitWhenSeatsAreInsufficient() throws Exception {
+        applyTravelers(16, 0, 8_000_000L)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_FULL"));
+        assertNoReservationOrSeatChange();
+    }
+
+    @Test
+    @DisplayName("99명이라도 총액이 1,000억 원을 넘으면 총액 오류로 거절하고 좌석을 되돌린다")
+    void stillChecksTotalAmountAt99Travelers() throws Exception {
+        jdbc.update("update travel_departure set max_pax = null where id = 4001");
+        jdbc.update("update departure_price set price = ? where departure_id = 4001 and age_type = 'ADULT'",
+                1_100_000_000L);
+
+        applyTravelers(99, 0, 108_900_000_000L)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("travelers"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].reason")
+                        .value("예약 총액은 1,000억 원을 넘을 수 없습니다. 인원을 줄여 주세요."));
+        assertNoReservationOrSeatChange();
+    }
+
+    /** 기본 요청의 여행자와 예상 총액을 바꿔 신청한다. */
+    private ResultActions applyTravelers(int adults, int infants, long total) throws Exception {
+        var request = (ObjectNode) mapper.readTree(VALID);
+        var adult = (ObjectNode) request.path("travelers").get(0);
+        var infant = adult.deepCopy();
+        infant.put("ageType", "INFANT");
+        request.putArray("travelers")
+                .addAll(Collections.nCopies(adults, adult))
+                .addAll(Collections.nCopies(infants, infant));
+        request.put("expectedTotalAmount", total);
+        return mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(request))));
+    }
+
+    /** 목록 전체 오류와 예약·여행자·좌석 수를 확인한다. */
+    private void assertTravelerLimitError(ResultActions result) throws Exception {
+        result.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("travelers"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].reason").value(TRAVELER_LIMIT_MESSAGE));
+        assertNoReservationOrSeatChange();
+    }
+
+    /** 예약 한 건과 여행자 수, 기존 예약을 포함한 점유 좌석 수를 확인한다. */
+    private void assertSavedTravelersAndSeats(int travelers, int reservedPax) {
+        assertThat(jdbc.queryForObject("select count(*) from reservation where departure_id = 4001", Integer.class))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from reservation_traveler", Integer.class))
+                .isEqualTo(travelers);
+        assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class))
+                .isEqualTo(reservedPax);
+    }
+
     @Test
     @DisplayName("신청하면 순번 id 없이 예약번호와 조회 토큰·만료 시각(+09:00)을 돌려준다")
     void returnsReservationNoAndToken() throws Exception {
@@ -85,6 +185,77 @@ class ReservationApplyApiTest {
                 .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.data.accessExpiresAt").value(org.hamcrest.Matchers.endsWith("+09:00")))
                 .andExpect(jsonPath("$.data.id").doesNotExist());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @WithLoginAdmin
+    @Sql({"/member/fixtures.sql", "/reservation/apply-fixtures.sql"})
+    @Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql", "/member/cleanup.sql"},
+            executionPhase = AFTER_TEST_METHOD)
+    @DisplayName("현금영수증 신청 여부는 보낸 참·거짓 그대로 저장되고 관리자 상세에 표시된다")
+    void storesCashReceiptChoice(boolean requested) throws Exception {
+        String request = VALID.replace("\"cashReceiptRequested\": false", "\"cashReceiptRequested\":" + requested);
+        assertThat(request).isNotEqualTo(VALID);
+        var response = mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cashReceiptRequested").doesNotExist())
+                .andReturn().getResponse();
+        String reservationNo = mapper.readTree(response.getContentAsByteArray())
+                .path("data").path("reservationNo").asString();
+
+        assertThat(jdbc.queryForObject("select cash_receipt_requested from reservation where reservation_no = ?",
+                Boolean.class, reservationNo)).isEqualTo(requested);
+        Long reservationId = jdbc.queryForObject("select id from reservation where reservation_no = ?",
+                Long.class, reservationNo);
+        mockMvc.perform(get("/api/admin/reservations/{id}", reservationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cashReceiptRequested").value(requested));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ", \"cashReceiptRequested\": null"})
+    @DisplayName("현금영수증 신청 여부가 누락되거나 null이면 해당 칸 오류를 반환한다")
+    void requiresCashReceiptChoice(String field) throws Exception {
+        String request = VALID.replace(",\n  \"cashReceiptRequested\": false", field);
+        assertThat(request).isNotEqualTo(VALID);
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("cashReceiptRequested"));
+        assertNoReservationOrSeatChange();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            ", 2027-01-10, 2026-12-03",
+            "0, 2027-01-10, 2026-12-01",
+            "7, 2027-01-10, 2026-12-08",
+            "30, 2027-01-10, 2026-12-31",
+            "7, 2026-12-03, 2026-12-02",
+            "7, 2026-12-01, 2026-12-01"
+    })
+    @DisplayName("첫 입금 기한을 설정 일수와 출발일에 맞춰 한국 시간 23:59:59로 저장한다")
+    void storesDepositDueAt(Integer releaseDays, LocalDate departureDate, LocalDate expectedDate) throws Exception {
+        if (releaseDays != null) {
+            jdbc.update("insert into site_setting (setting_key, setting_value) values (?, ?)",
+                    "unpaid_release_days", releaseDays.toString());
+        }
+        jdbc.update("""
+                update travel_departure
+                set departure_date = ?, return_date = ?, booking_deadline = '2026-12-01 18:00:00+09'
+                where id = 4001
+                """, departureDate, departureDate.plusDays(2));
+
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID)))
+                .andExpect(status().isOk());
+
+        OffsetDateTime depositDueAt = jdbc.queryForObject(
+                "select deposit_due_at from reservation where departure_id = 4001", OffsetDateTime.class);
+        assertThat(depositDueAt).isEqualTo(OffsetDateTime.parse(expectedDate + "T23:59:59+09:00"));
     }
 
     @Test
@@ -244,16 +415,24 @@ class ReservationApplyApiTest {
         assertNoReservationOrSeatChange();
     }
 
-    @Test
-    @DisplayName("예약금 방식의 정상 정수 expectedTotalAmount·expectedDepositAmount는 통과한다")
-    void acceptsIntegerExpectedDepositAmount() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"0, 200", "4, 200", "5, 400", "7, 400"})
+    @DisplayName("금액이 맞아도 첫 입금 기한이 잔금 기한과 같거나 늦으면 예약금 방식을 거절한다")
+    void checksDepositPlanAgainstConfiguredDeadline(String releaseDays, int expectedStatus) throws Exception {
+        jdbc.update("insert into site_setting (setting_key, setting_value) values (?, ?)",
+                "unpaid_release_days", releaseDays);
         String request = VALID.replace("\"paymentPlan\": \"FULL\"", "\"paymentPlan\": \"DEPOSIT\"")
                 .replace("\"expectedTotalAmount\": 500000,",
                         "\"expectedTotalAmount\": 500000,\n  \"expectedDepositAmount\": 100000,");
-        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+        var result = mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
                         .contentType(MediaType.APPLICATION_JSON).content(request)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.reservationNo").isNotEmpty());
+                .andExpect(status().is(expectedStatus));
+        if (expectedStatus == 200) {
+            result.andExpect(jsonPath("$.data.reservationNo").isNotEmpty());
+        } else {
+            result.andExpect(jsonPath("$.error.fieldErrors[0].field").value("paymentPlan"));
+            assertNoReservationOrSeatChange();
+        }
     }
 
     @ParameterizedTest

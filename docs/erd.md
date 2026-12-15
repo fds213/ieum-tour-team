@@ -38,16 +38,16 @@
 | 표 | 단계 | 하는 일 | 화면 · 명세 |
 |---|---|---|---|
 | CATEGORY | MVP | 2단계 메뉴·필터(국내여행 › 제주). 지역 필터를 겸한다 | C-50, C-02, A-16 · [product.md](api/product.md) |
-| TRAVEL_PRODUCT | MVP | 상품 | C-01–C-04, A-10–A-12 · product.md |
+| TRAVEL_PRODUCT | MVP | 상품 | C-01–C-04, A-10–A-12, A-25 · product.md |
 | PRODUCT_IMAGE | MVP | 대표·상세 이미지 | C-04, A-13 |
-| PRODUCT_ITINERARY | MVP | 일차별 일정 | C-04, A-14 |
-| TRAVEL_DEPARTURE | MVP | 출발건(출발일) | C-04, A-20–A-24 |
+| PRODUCT_ITINERARY | MVP | 일차별 일정 | C-04, A-14, A-25 |
+| TRAVEL_DEPARTURE | MVP | 출발건(출발일) | C-04, A-20–A-25 |
 | DEPARTURE_PRICE | MVP | 출발건 × 연령 구분 가격 | C-04, A-21 |
 | PRODUCT_DRAFT | MVP | 상품 임시저장(등록 전 A-11 기본정보) | A-11 · product.md |
 | PRODUCT_COLLECTION | MVP | 상품 묶음(추천·이벤트·가성비 등) | C-01, C-02, C-50, A-16 · product.md |
 | PRODUCT_COLLECTION_ITEM | MVP | 묶음에 넣은 상품 | C-01, C-02, A-16 |
-| RESERVATION | MVP | 예약 | C-10–C-14, A-30–A-34 · [reservation.md](api/reservation.md) |
-| RESERVATION_TRAVELER | MVP | 여행자 | C-10, C-13, A-23, A-31 |
+| RESERVATION | MVP | 예약 | C-10–C-14, A-25, A-30–A-34 · [reservation.md](api/reservation.md) |
+| RESERVATION_TRAVELER | MVP | 여행자 | C-10, C-13, A-23, A-25, A-31 |
 | PAYMENT | MVP | 입금 기록(예약금·잔금 각각 한 행) | C-13, A-32 |
 | REFUND | MVP | 환불 기록 | A-24, A-35 |
 | RESERVATION_STATUS_HISTORY | MVP | 예약상태·결제상태가 바뀐 이력 | C-14, A-31 |
@@ -402,6 +402,7 @@ erDiagram
 | status | 코드 | ✓ | 예약상태(user-flow.md 4.1) |
 | payment_status | 코드 | ✓ | 결제상태(user-flow.md 4.2). 입금·환불 기록으로 갱신한다 |
 | customer_request | 문자열 | | 요청사항 500자 이하 |
+| cash_receipt_requested | 참/거짓 | | 현금영수증 신청 여부. `true`는 신청, `false`는 미신청, `null`은 미기록 |
 | requested_at | 일시 | ✓ | 신청 시각 |
 | confirmed_at | 일시 | | 확정 시각 |
 | cancel_requested_at | 일시 | | **취소 요청 접수 시각**. 서버의 지금 시각(수수료 기준) |
@@ -409,6 +410,7 @@ erDiagram
 
 - 금액·기한은 서버가 계산한다. 계산 규칙은 reservation.md 1.5에 있고 여기에 다시 적지 않는다.
 - 새 신청은 언제나 `REQUESTED` + `UNPAID`. 두 값은 DB 기본값으로도 둔다.
+- [22_reservation_cash_receipt_requested.sql](../db/22_reservation_cash_receipt_requested.sql)은 현금영수증 신청 여부 칸을 기본값 없이 추가한다. 기존 예약은 `null`로 둔다.
 - A-30의 최신순 조회에는 `requested_at` 내림차순, 같은 시각이면 `id` 내림차순 인덱스를 쓴다. 상품·출발건별 조회 인덱스도 둔다.
 
 ### 3.8 RESERVATION_TRAVELER (MVP)
@@ -717,7 +719,7 @@ erDiagram
 ### 5.4 개인정보 보호
 - 받는 개인정보: 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌. **여권번호 같은 고유식별정보는 받지 않는다.**
 - [제안] 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다. 다른 담당자에게 원문 인계가 필요하면 저장·열람 방식을 별도로 정한다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
-- 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록).
+- 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록). 예외로 발권·현지 전달용 명단 파일(A-25)은 여행자·예약자 휴대폰 원문을 담는다 — 파일은 서버에 남기지 않는다([api/product.md](api/product.md#a-25-명단-파일-받기--get-apiadmindeparturesidrosterfile)).
 
 ### 5.5 비회원 예약 조회
 - 예약 신청이 끝났거나 `reservation_no`와 `booker_phone`이 일치하면 토큰을 발급하고, 서버 메모리에 해시와 만료 시각을 보관한다(3.13). 이어지는 호출은 토큰으로 확인한다.
@@ -754,7 +756,7 @@ erDiagram
 | `sns_links` | JSON 목록 `[{"type","url"}]` | ✓ | | `snsLinks` |
 | `domestic_full_payment_limit_amount` | 0~9,007,199,254,740,991원 정수, 기본 미설정 | | | `domesticFullPaymentLimitAmount` — 국내 상품 전액 결제 기준 금액(#94) |
 | `version` | 설정을 저장할 때마다 1씩 증가, 행이 없으면 0 | | | `version` — A-49 동시 수정 확인 |
-| `unpaid_release_days` | 정수, 기본 `2` | | | `unpaidReleaseDays` — 첫 입금 기한(reservation.md 1.5) [가정] |
+| `unpaid_release_days` | 0–30 정수, 미설정 시 `2` | | | `unpaidReleaseDays` — 첫 입금 기한(reservation.md 1.5). 0이면 한국 시간으로 신청 당일 23:59:59 |
 | `infant_occupies_seat` | 참/거짓, 기본 `true` | | | `infantOccupiesSeat` — 5.2 [가정] |
 | `min_pax_cancel_notice` | [미확정] | | | — 인원 미달 취소를 정하는 기한. 기본은 표준약관 기준 [가정]. 값의 모양(출발 N일 전, 국내 당일·숙박 구분)은 약관 문구를 받은 뒤 정한다 |
 

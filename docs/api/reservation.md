@@ -5,7 +5,7 @@
 | API | 화면 | 상태 |
 |---|---|---|
 | [`GET /api/departures/{id}`](#c-10-신청서용-출발건--get-apideparturesid) | C-10 | 서버 |
-| [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 서버(한 건당 99명 상한은 명세) |
+| [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 서버·화면(한 건당 99명 상한 반영) |
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 서버 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 서버 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
@@ -83,7 +83,8 @@
   - 1인 가격(연령별 판매가 `price`)은 100,000,000원 이하다. 출발건 가격을 저장할 때 검사한다(A-21). 정가(`listPrice`)는 금액 계산에 쓰지 않으므로 상한을 두지 않는다.
   - 예약 총액(`totalAmount`, 1인실 추가 요금 포함)은 100,000,000,000원 이하다. 넘으면 예약을 만들지 않고 `400 INVALID_INPUT`이며 `fieldErrors`에 `travelers`를 담는다. 화면(C-10)은 예상 총액이 넘으면 이유를 알리고 신청을 막는다.
   - 1인실 추가 요금의 단가 상한은 따로 두지 않는다. 1인실 추가 요금을 더한 예약 총액에 위 상한을 적용한다.
-- **첫 입금 기한** `depositDueAt` = 신청한 날(한국 날짜) + 미입금 자리 해제 기간(운영 설정 A-49) 일째 23:59:59(`+09:00`). [가정: 기본 2일]
+- **첫 입금 기한** `depositDueAt`은 한국 날짜로 신청일에 A-49의 미입금 자리 해제 기간(`unpaid_release_days`, 0–30일)을 더한 날의 23:59:59(`+09:00`)다. 설정값이 없으면 2일이고, 0일이면 신청 당일 23:59:59다.
+  - 신청서용 출발건 조회는 `paymentPlans`를 계산할 때, 실제 예약 신청은 결제 방식과 첫 입금 기한을 계산할 때 같은 설정값을 각각 읽는다.
   - **출발 전날을 넘지 않는다.** 출발이 코앞이면 기한이 여행 시작 뒤가 되지 않도록 줄인다. 신청한 날보다 앞서지도 않는다(당일 출발이면 신청한 날 23:59:59). [가정]
 - **잔금 기한** `balanceDueAt` = 출발일 − `balanceDueDays`일의 23:59:59(`+09:00`). `DEPOSIT`일 때만 있고 `FULL`이면 `null`.
 - 잔금 기한이 첫 입금 기한(위 상한을 적용한 값)보다 늦지 않으면(같은 날이거나 이르면) 그 출발건은 `DEPOSIT`을 고를 수 없다(→ 신청서용 출발건의 `paymentPlans`).
@@ -105,7 +106,7 @@
 
 ### 1.6 좌석
 
-- **고객 신청 한 건의 여행자 수**는 출발건 정원과 별도로 성인·아동·유아를 합쳐 1–99명이다([#417 합의](https://github.com/fds213/ieum-tour-team/issues/417#issuecomment-7724703850), 서버 검사와 신청서 안내는 반영 예정). 좌석을 쓰지 않거나 무료인 유아도 한 명으로 센다.
+- **고객 신청 한 건의 여행자 수**는 출발건 정원과 별도로 성인·아동·유아를 합쳐 1–99명이다([#417 합의](https://github.com/fds213/ieum-tour-team/issues/417#issuecomment-7724703850)). 좌석을 쓰지 않거나 무료인 유아도 한 명으로 센다.
   - 예를 들어 유아가 좌석을 쓰지 않는다면 성인 1명과 유아 98명은 여행자 99명이고 필요한 좌석은 1석이다. 유아를 한 명 더 넣으면 좌석이 남아도 신청할 수 없다.
 - 신청하면 **그 자리에 바로 좌석을 잡는다**([user-flow.md](../user-flow.md) 2.1). 입금하지 않으면 담당자가 해제한다(P2에서 자동).
 - 점유 인원의 기준은 [erd.md](../erd.md) 5.2다. 유아도 좌석을 차지하는지는 사이트 설정이고 기본은 차지한다 [가정: [product.md](product.md) 「C-04 출발일」과 같다].
@@ -204,7 +205,7 @@
 | 화면 | C-10 (신청서), C-11 (완료) |
 |---|---|
 | 권한 | 누구나 (회원 로그인은 P2) |
-| 상태 | 서버(한 건당 99명 상한은 명세) |
+| 상태 | 서버·화면(한 건당 99명 상한 반영) |
 
 **하는 일·업무 규칙**
 - 예약 한 건을 만든다. 예약자 1명 + 여행자 N명, 선택한 옵션(있는 경우), 그리고 동의한 약관.
@@ -250,7 +251,7 @@
 | `options[].optionId` | 정수 | `options`에 항목이 있으면 ✓ | 상품 옵션 `id` |
 | `options[].qty` | 정수 | `options`에 항목이 있으면 ✓ | 사용 인원 수(1 이상, 성인+아동 수 이하, 유아 제외) |
 | `customerRequest` | 문자열? | | 요청사항 |
-| `cashReceiptRequested` | 참/거짓 | ✓ | 현금영수증 신청 여부 [가정: 저장 칸은 #97(`jbjsw0716`)과 맞춘 뒤 확정] |
+| `cashReceiptRequested` | 참/거짓 | ✓ | 현금영수증 신청 여부. 요청의 `true` 또는 `false`를 `reservation.cash_receipt_requested`에 그대로 저장한다 |
 | `agreedTermIds` | 목록(정수) | ✓ | 동의한 약관 `id` |
 
 ```json
@@ -483,7 +484,7 @@
 }
 ```
 
-예시의 날짜는 모두 신청일 2026-11-24 기준이다: 출발 12-24, 잔금 기한 = 출발일 − 14일 = 12-10, 첫 입금 기한 = 신청일 + 2일 = 11-26. 위 예시는 1인실을 고르지 않아 `"options": []`인 경우다. 1인실을 고르면 `"options": [{ "name": "1인실 추가", "qty": 1, "price": 50000, "amount": 50000 }]`처럼 내려간다(`optionId`는 미노출).
+예시의 날짜는 모두 신청일 2026-11-24 기준이다: 출발 12-24, 잔금 기한 = 출발일 − 14일 = 12-10, 첫 입금 기한 = 신청일 + 기본값 2일 = 11-26. 위 예시는 1인실을 고르지 않아 `"options": []`인 경우다. 1인실을 고르면 `"options": [{ "name": "1인실 추가", "qty": 1, "price": 50000, "amount": 50000 }]`처럼 내려간다(`optionId`는 미노출).
 
 **오류** (화면이 따로 처리하는 것만)
 
@@ -647,13 +648,14 @@
 | `departure` | `id`, `productId`, `productName`, `departureDate`, `returnDate`, `status`, `maxPax`, `reservedPax`. 최대 인원 미지정은 null, 확보한 좌석은 대리 등록 포함. 최대 20석에 18석을 잡고 있으면 두 값은 20과 18 |
 | `infantOccupiesSeat` | 참/거짓. 서버가 좌석 계산에 쓰는 현재 사이트 설정값. 설정이 없을 때의 기본값은 `true` [가정]이다([표 설계 5.2](../erd.md#52-예약인원과-초과-예약-막기)). A-34는 이 값이 참일 때만 성인·아동 수에 유아 수를 더해 수정 전후의 점유 좌석을 각각 구한다 |
 | `paxAdult`, `paxChild`, `paxInfant`, `travelers[]` | 인원과 여행자별 `ageType`, `name`, `birthDate`, `gender`, `phone`, `email`(선택, null 가능), `price` |
-| `bookerName`, `bookerPhone`, `bookerEmail`, `customerRequest`, `cashReceiptRequested` | 담당자가 업무에 쓰는 상세 화면에서만 연락처 전체를 보낸다(1.3). 현금영수증은 신청 여부만 표시한다. 기존 예약의 미기록값 표시는 [미확정: #97] |
+| `bookerName`, `bookerPhone`, `bookerEmail`, `customerRequest` | 담당자가 업무에 쓰는 상세 화면에서만 연락처 전체를 보낸다(1.3) |
+| `cashReceiptRequested` | 저장된 현금영수증 신청 여부. 화면에서 `true`는 「신청」, `false`는 「미신청」, `null`은 「기록 없음」으로 표시한다 |
 | `totalAmount`, `depositAmount`, `depositDueAt`, `balanceDueAt`, `options[]` | 금액·기한과 신청 시점 옵션. `FULL`의 잔금 기한은 null. 1인실 옵션은 저장한 `name`, `qty`, `price`, `amount`를 반환한다. 이미 총액에 포함돼 있다 |
 | `paidAmount`, `balanceAmount`, `payments[]` | 실제 받은 돈(정정분 제외, 추가요금 포함), 남은 잔금(0원 이상, 추가요금 제외), 입금 이력. 각 행에는 `id`, `paymentType`, `amount`, `depositorName`, `paidAt`, `voidedAt`, `voidReason`을 담는다. 정정한 행도 이력에 표시한다 |
 | `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
 | `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
 
-목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. [미확정] 현금영수증·옵션·입금·메모의 저장 준비와 이전 예약의 표시 방법은 각 표 담당자와 확인한다. 1인실과 메모 쓰기는 이번에 만들지 않아(#357) 지금 `options`·`memos`는 늘 빈 배열이다.
+목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. 1인실과 메모 쓰기는 이번에 만들지 않아(#357) 지금 `options`·`memos`는 늘 빈 배열이다.
 
 [가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모에만 포함한다.
 
