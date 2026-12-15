@@ -15,9 +15,9 @@
 | [`POST /api/admin/notices`](#a-40-관리자-공지-등록--post-apiadminnotices) | A-40 | 서버 |
 | [`PUT /api/admin/notices/{id}`](#a-40-관리자-공지-수정--put-apiadminnoticesid) | A-40 | 서버 |
 | [`GET /api/faqs`](#c-31-faq--get-apifaqs) | C-31 | 서버 |
-| [`GET /api/admin/faqs`](#a-41-faq-목록--get-apiadminfaqs) | A-41 | 명세 |
-| [`POST /api/admin/faqs`](#a-41-faq-등록--post-apiadminfaqs) | A-41 | 명세 |
-| [`PUT /api/admin/faqs/{id}`](#a-41-faq-수정--put-apiadminfaqsid) | A-41 | 명세 |
+| [`GET /api/admin/faqs`](#a-41-faq-목록--get-apiadminfaqs) | A-41 | 서버 |
+| [`POST /api/admin/faqs`](#a-41-faq-등록--post-apiadminfaqs) | A-41 | 서버 |
+| [`PUT /api/admin/faqs/{id}`](#a-41-faq-수정--put-apiadminfaqsid) | A-41 | 서버 |
 | [`PATCH /api/admin/faqs/order`](#a-41-faq-순서-바꾸기--patch-apiadminfaqsorder) | A-41 | 명세 |
 | [`DELETE /api/admin/faqs/{id}`](#a-41-faq-삭제--delete-apiadminfaqsid) | A-41 | 명세 |
 | [`GET /api/company-histories`](#c-40-회사-연혁--get-apicompany-histories) | C-40 | 서버 |
@@ -462,7 +462,7 @@
 | 화면 | A-41 ([화면 설계](../ui/admin.md#a-41-faq-관리)) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 숨긴 FAQ까지 모든 FAQ를 고객 조회(C-31)와 같은 순서(`display_order` 오름차순, 같으면 `id` 오름차순)로 돌려준다. 개수가 정해진 목록이라 쪽을 나누지 않는다(배열). 분류로 거르는 값은 받지 않는다. 화면이 받은 목록에서 고른 분류의 FAQ만 보인다.
@@ -500,7 +500,7 @@
 | 화면 | A-41 (「+ 질문 추가」로 연 서랍의 「저장」) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - FAQ 하나를 만든다. 서버는 아래 차례로 확인한다.
@@ -540,7 +540,7 @@
 | 화면 | A-41 (「수정」으로 연 서랍의 「저장」) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 분류·질문·답·노출을 통째로 고친다. 칸 검사와 답 거르기는 [등록](#a-41-faq-등록--post-apiadminfaqs)과 같다. 서버는 아래 차례로 확인한다.
