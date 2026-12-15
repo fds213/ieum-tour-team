@@ -18,6 +18,7 @@ import { AGE_TYPES, estimateAmount, MAX_TOTAL_AMOUNT } from '../../utils/estimat
 import { formatDate, formatPrice } from '../../utils/format.js'
 import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
 import { isValidEmail, isValidPhone, normalizeBirthDate } from '../../utils/validation.js'
+import { formatBirthDateInput, formatPhoneInput } from './inputFormat.js'
 import { DepartureSummary } from './DepartureSummary.jsx'
 import { fullPaymentOnlyReason } from './paymentPlan.js'
 import { saveAccess } from './reservationAccess.js'
@@ -26,9 +27,9 @@ import sharedStyles from './Reservation.module.css'
 import styles from './ReservationForm.module.css'
 import { agreedTermIdsOf, termsRejected } from './termsAgreement.js'
 
-const PHONE_MESSAGE = '휴대폰 번호는 010으로 시작하는 숫자 11자리로 입력해 주세요. 하이픈(-)은 넣어도 빼도 됩니다.'
+const PHONE_MESSAGE = '휴대폰 번호는 010으로 시작하는 숫자 11자리로 입력해 주세요. 예: 010-1234-5678'
 const EMAIL_MESSAGE = '이메일 주소를 확인해 주세요. 예: ieum@example.com'
-const BIRTH_MESSAGE = '생년월일을 확인해 주세요. 예: 1985-03-02 또는 19850302'
+const BIRTH_MESSAGE = '생년월일을 확인해 주세요. 예: 1985-03-02'
 
 /** 성별 코드(MALE·FEMALE) — 단추 순서 */
 const GENDERS = Object.keys(GENDER_LABEL)
@@ -247,10 +248,10 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
               value={booker.phone}
               error={err('bookerPhone')}
               autoComplete="tel"
-              placeholder="01012345678"
+              placeholder="010-1234-5678"
               maxLength={20}
               onChange={(value) => {
-                setBooker((c) => ({ ...c, phone: value }))
+                setBooker((c) => ({ ...c, phone: formatPhoneInput(value) }))
                 clearError('bookerPhone')
                 if (sameAsBooker) clearError('travelers[0].phone')
               }}
@@ -312,7 +313,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                       inputMode="numeric"
                       placeholder="1985-03-02"
                       maxLength={10}
-                      onChange={(value) => updatePerson(i, { birthDate: value }, key('birthDate'))}
+                      onChange={(value) => updatePerson(i, { birthDate: formatBirthDateInput(value) }, key('birthDate'))}
                     />
                     <fieldset className={styles.genderField}>
                       <legend>
@@ -353,9 +354,9 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                       value={person.phone}
                       error={err(key('phone'))}
                       readOnly={linked}
-                      placeholder="01012345678"
+                      placeholder="010-1234-5678"
                       maxLength={20}
-                      onChange={(value) => updatePerson(i, { phone: value }, key('phone'))}
+                      onChange={(value) => updatePerson(i, { phone: formatPhoneInput(value) }, key('phone'))}
                     />
                     <TextField
                       id={key('email')}

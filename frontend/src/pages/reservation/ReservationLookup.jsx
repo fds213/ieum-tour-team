@@ -6,6 +6,7 @@ import { Field, Notice, TextInput } from '../../components/FormField.jsx'
 import { useMountedRef } from '../../utils/mounted.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
 import { isReservationNo, normalizeReservationNo } from '../../utils/validation.js'
+import { formatPhoneInput } from './inputFormat.js'
 import styles from './Reservation.module.css'
 import lookupStyles from './ReservationLookup.module.css'
 import { saveAccess } from './reservationAccess.js'
@@ -119,8 +120,11 @@ function LookupForm({ initialReservationNo }) {
           inputMode="tel"
           autoComplete="tel"
           error={fieldError('bookerPhone')}
-          placeholder="01012345678"
+          placeholder="010-1234-5678"
           maxLength={20}
+          onChange={(event) => {
+            event.target.value = formatPhoneInput(event.target.value)
+          }}
           required
         />
       </Field>
