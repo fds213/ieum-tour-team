@@ -13,6 +13,7 @@ public enum ReservationErrorCode implements ErrorCode {
     RESERVATION_LOOKUP_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "잠시 뒤에 다시 시도해 주세요."),
     RESERVATION_PRICE_CHANGED(CONFLICT, "금액이 변경되었습니다."),
     RESERVATION_INVALID_STATUS(CONFLICT, "현재 예약 상태에서 이 작업을 할 수 없습니다."),
+    RESERVATION_REFUND_REQUIRED(CONFLICT, "받은 돈이 있어 환불 처리가 필요합니다."),
     RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."),
     PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "입금 기록을 찾을 수 없습니다."),
     PAYMENT_NOT_EDITABLE(CONFLICT, "현재 예약의 입금을 등록하거나 정정할 수 없습니다."),

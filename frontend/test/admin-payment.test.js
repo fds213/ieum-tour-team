@@ -3,6 +3,7 @@ import { after, beforeEach, test } from 'node:test'
 import { startNewAdminSession } from '../src/api/client.js'
 import { meMock } from '../src/mocks/member.js'
 import { confirmationRequest } from '../src/pages/admin/reservation/confirmation.js'
+import { detailState, directActions } from '../src/pages/admin/reservation/cancellation.js'
 import {
   changeAdminReservationStatusMock as changeStatus,
   adminReservationDetailMock as detail, adminReservationListMock, cancelRequestMock, DEMO_PHONE, lookupReservationMock,
@@ -112,6 +113,59 @@ test('추가요금만 남으면 받은 돈에는 포함하되 결제상태는 �
   assert.equal(result.paymentStatus, 'UNPAID')
   assert.equal(result.paidAmount, 5000)
   assert.equal(result.balanceAmount, detail(2).totalAmount)
+})
+
+test('직접 취소 409 뒤 재조회가 실패하면 이전 0원으로 처리하지 않고, 정정 후 새 상세에서만 다시 연다', () => {
+  const old = detail(1)
+  const { id } = register(1, request)
+  assert.throws(() => changeStatus(1, { fromStatus: old.status, status: 'CANCELLED', reason: '일정 변경' }),
+    { status: 409, code: 'RESERVATION_REFUND_REQUIRED' })
+  const actions = (loaded, retry) => directActions(loaded.data, detailState(loaded, retry).blocked)
+  assert.deepEqual(actions({ data: old, retry: 0 }, 1), [])
+  assert.deepEqual(actions({ data: old, retry: 1, error: { status: 503 } }, 1), [])
+  assert.deepEqual(actions({ data: detail(1), retry: 2 }, 2), [])
+  correct(1, id, '입금 정정')
+  assert.deepEqual(actions({ data: detail(1), retry: 3 }, 3), ['REJECTED', 'CANCELLED'])
+})
+
+test('직접 거절·취소는 최신 조회에 성공하고 받은 돈이 0원일 때만 가능하다', () => {
+  const r = detail(1)
+  assert.deepEqual(directActions(r, false), ['REJECTED', 'CANCELLED'])
+  assert.deepEqual(directActions(r, true), [])
+  assert.deepEqual(directActions({ ...r, paidAmount: 5000 }, false), [])
+  assert.deepEqual(directActions({ ...r, status: 'CONFIRMED' }, false), ['CANCELLED'])
+  assert.deepEqual(directActions({ ...r, status: 'CANCEL_REQUESTED' }, false), [])
+})
+
+test('확정할 때 결제상태가 빠지면 fromPaymentStatus를 가리키고, 거절 뒤 확정은 충돌한다', () => {
+  const change = { fromStatus: 'REQUESTED', status: 'CONFIRMED', reason: '일정 확인' }
+  assert.throws(() => changeStatus(1, change), (e) => e.status === 400 && e.fieldErrors[0].field === 'fromPaymentStatus')
+  const seats = detail(1).departure.reservedPax
+  changeStatus(1, { ...change, status: 'REJECTED' })
+  assert.throws(() => changeStatus(1, { ...change, fromPaymentStatus: 'UNPAID' }), { status: 409 })
+  const r = detail(1)
+  assert.equal(r.status, 'REJECTED')
+  assert.equal(r.confirmedAt, null)
+  assert.equal(r.departure.reservedPax, seats - 3)
+})
+
+test('추가요금만 남아도 취소할 수 없다. 모두 정정한 뒤 취소하면 좌석을 한 번만 반환한다', () => {
+  const cancel = { fromStatus: 'CONFIRMED', status: 'CANCELLED', reason: '  일정 변경  ' }
+  const original = detail(2)
+  const seats = original.departure.reservedPax
+  correct(2, 20, '중복')
+  assert.equal(detail(2).paidAmount, 5000)
+  assert.throws(() => changeStatus(2, { ...cancel, status: 'REJECTED' }), { code: 'RESERVATION_INVALID_STATUS' })
+  assert.throws(() => changeStatus(2, cancel), { code: 'RESERVATION_REFUND_REQUIRED' })
+  assert.equal(detail(2).departure.reservedPax, seats)
+  correct(2, 22, '중복')
+  changeStatus(2, cancel)
+  assert.throws(() => changeStatus(2, cancel), { code: 'RESERVATION_INVALID_STATUS' })
+  const r = detail(2)
+  assert.equal(r.status, 'CANCELLED')
+  assert.equal(r.confirmedAt, original.confirmedAt)
+  assert.equal(r.departure.reservedPax, seats - 3)
+  assert.equal(r.statusHistory[0].reason, '일정 변경')
 })
 
 test('고객에게 세 칸만 보이고 정정분은 목록과 받은 돈에서 빠지며 취소 요청 뒤에는 기존 키만 통한다', () => {

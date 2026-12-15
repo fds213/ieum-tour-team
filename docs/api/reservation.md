@@ -11,7 +11,7 @@
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
 | [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 서버 |
 | [`GET /api/admin/reservations/{id}`](#a-31-관리자-예약-상세--get-apiadminreservationsid) | A-31 | 명세 [제안] |
-| [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 서버(예약 확정만) |
+| [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 서버(예약 확정·직접 거절·취소) |
 | [`POST /api/admin/reservations/{id}/payments`](#a-32-입금-등록--post-apiadminreservationsidpayments) | A-32 | 명세 [제안] |
 | [`PATCH /api/admin/reservations/{id}/payments/{paymentId}/void`](#a-32-입금-정정--patch-apiadminreservationsidpaymentspaymentidvoid) | A-32 | 명세 [제안] |
 | [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 명세 [제안] |
@@ -670,9 +670,11 @@
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
-**서버(예약 확정만)** · 관리자 세션과 CSRF 머리글. 성공 응답 이름은 `AdminReservationStatusResponse`다.
+**서버(예약 확정·직접 거절·취소)** · 관리자 세션과 CSRF 머리글. 성공 응답 이름은 `AdminReservationStatusResponse`다.
 
-현재 서버는 [예약접수 → 예약확정](https://github.com/fds213/ieum-tour-team/issues/364)만 처리한다. 거절·취소·여행완료 요청은 각 기능을 구현하기 전까지 `409 RESERVATION_INVALID_STATUS`로 거절한다. 아래의 직접 거절·취소 규칙은 환불 서버가 들어온 뒤 적용한다.
+현재 서버는 [예약 확정](https://github.com/fds213/ieum-tour-team/issues/364)과 [받은 돈이 없는 예약의 직접 거절·취소](https://github.com/fds213/ieum-tour-team/issues/386)를 처리한다. 여행완료는 별도 작업이다. 아래 A-35 환불 양식을 연결하기 전까지는 받은 돈이 있으면 화면에 “환불 처리가 필요합니다”라고 안내하고 직접 거절·취소 요청을 보내지 않는다. 409 뒤 최신 상세를 읽지 못하면 다시 읽을 때까지 처리를 막는다.
+
+신청과 반환은 각각 그때의 유아 좌석 설정을 읽는다. 현재 [사이트 설정(A-49)](content.md#a-49-관리자-사이트-설정-저장--put-apiadminsite-settings)에서 `infantOccupiesSeat`는 읽기 전용이며 저장 요청에 넣으면 400이다. 신청 뒤 DB에서 설정만 바꾸면 유아 수만큼 좌석이 남거나 더 풀릴 수 있다. 반환할 좌석이 점유 좌석보다 많으면 500으로 실패하고 상태·이력도 되돌린다. 편집을 허용하려면 [ERD 5.2](../erd.md#52-예약인원과-초과-예약-막기)에 따라 출발일이 지나지 않은 출발건의 점유 좌석도 함께 다시 계산해야 한다.
 
 `PATCH /api/admin/reservations/{id}/status`. 본문의 `fromStatus`는 상세 화면에서 본 예약상태, `status`는 목표 예약상태다. 확정 요청에는 그 화면에서 본 결제상태(`paymentStatus`)도 `fromPaymentStatus`로 보낸다. 확정할 때 이 값이 없거나 1.4의 결제상태 코드가 아니면 `400 INVALID_INPUT`이다. 직접 거절·취소 요청에서는 이 칸을 생략한다. 서버도 그 두 동작에서는 결제상태를 비교하지 않는다. 여행완료와 되돌리기 요청에서도 생략한다(아래 「여행완료」). `reason`은 공백을 지운 뒤 1–500자 [제안]이다. 처리자와 변경 시각은 서버가 기록한다.
 

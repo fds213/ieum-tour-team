@@ -837,28 +837,51 @@ export function adminReservationDetailMock(id, now = new Date()) {
   }
 }
 
-/** A-31 확정은 신청 때 잡은 좌석과 입금 상태를 유지한다. */
+/** 관리자 예시에는 자체 좌석 수가 있다. 조회용 예시 넷은 신청 때 좌석을 잡지 않았다. */
+function releaseReservationSeats(r) {
+  const seats = r.paxAdult + r.paxChild + r.paxInfant
+  if (r.departure.status) {
+    r.departure.reservedPax -= seats
+  } else if (!DEMO_RESERVATIONS.some((sample) => sample.reservationNo === r.reservationNo)) {
+    const { extraReserved } = mockStore()
+    const id = r.departure.id
+    extraReserved.set(id, extraReserved.get(id) - seats)
+  }
+}
+
+/** A-31 확정은 결제상태를 비교하고, 직접 거절·취소는 정정되지 않은 입금 합계를 확인한다. */
 export function changeAdminReservationStatusMock(id, request, now = new Date()) {
   const { fromStatus, fromPaymentStatus, status } = request ?? {}
   const reason = text(request?.reason)
-  if (!reason || reason.length > 500) throw invalidInput([{ field: 'reason', reason: '확정 사유를 1–500자로 입력해 주세요.' }])
+  if (!reason || reason.length > 500) throw invalidInput([{ field: 'reason', reason: '처리 사유를 1–500자로 입력해 주세요.' }])
   const statuses = ['REQUESTED', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'CANCEL_REQUESTED', 'COMPLETED']
   const payments = ['UNPAID', 'DEPOSIT_PAID', 'PAID', 'REFUND_PENDING', 'REFUNDED']
-  if (!statuses.includes(status) || !statuses.includes(fromStatus)
-      || ((status === 'CONFIRMED' || fromPaymentStatus != null) && !payments.includes(fromPaymentStatus))) {
-    throw invalidInput([{ field: 'status', reason: '예약상태와 결제상태를 확인해 주세요.' }])
+  if (!statuses.includes(status) || !statuses.includes(fromStatus)) {
+    throw invalidInput([{ field: 'status', reason: '예약상태를 확인해 주세요.' }])
+  }
+  const confirming = status === 'CONFIRMED'
+  if ((confirming || fromPaymentStatus != null) && !payments.includes(fromPaymentStatus)) {
+    throw invalidInput([{ field: 'fromPaymentStatus', reason: '상세에서 확인한 결제상태가 필요합니다.' }])
   }
   const r = adminReservation(id, now)
-  if (status !== 'CONFIRMED' || r.status !== 'REQUESTED' || r.status !== fromStatus || r.paymentStatus !== fromPaymentStatus) {
+  const allowed = confirming
+    ? r.status === 'REQUESTED' && r.paymentStatus === fromPaymentStatus
+    : (r.status === 'REQUESTED' && ['REJECTED', 'CANCELLED'].includes(status))
+      || (r.status === 'CONFIRMED' && status === 'CANCELLED')
+  if (r.status !== fromStatus || !allowed) {
     throw new ApiError(409, 'RESERVATION_INVALID_STATUS', '현재 예약 상태에서 이 작업을 할 수 없습니다.')
+  }
+  if (!confirming && paymentTotals(r).paidAmount > 0) {
+    throw new ApiError(409, 'RESERVATION_REFUND_REQUIRED', '받은 돈이 있어 환불 처리가 필요합니다.')
   }
   const admin = meMock()
   r.statusHistory ??= adminHistory(r)
   r.status = status
-  r.confirmedAt = koreaIso(now)
+  if (confirming) r.confirmedAt = koreaIso(now)
+  else releaseReservationSeats(r)
   r.statusHistory.unshift({
     field: 'STATUS', fromValue: fromStatus, toValue: status, changedByType: 'ADMIN', changedById: admin.id,
-    changedByName: admin.name, reason, createdAt: r.confirmedAt,
+    changedByName: admin.name, reason, createdAt: koreaIso(now),
   })
   saveStore()
   return { id, status, paymentStatus: r.paymentStatus }

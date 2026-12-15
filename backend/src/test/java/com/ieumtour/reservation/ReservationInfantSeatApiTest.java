@@ -6,7 +6,10 @@ import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TES
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_CLASS;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 신청(C-10)이 잡는 좌석 수와 환불·취소(A-35)가 푸는 좌석 수가 사이트 설정 infant_occupies_seat에서 같은지 확인한다(#356). */
 @SpringBootTest
@@ -61,11 +65,15 @@ class ReservationInfantSeatApiTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    JsonMapper mapper;
+
     @ParameterizedTest
-    @CsvSource(value = {"false, 1", "true, 2", "NULL, 2"}, nullValues = "NULL")
+    @CsvSource(value = {"false, 1, REFUND", "true, 2, REFUND", "NULL, 2, REFUND",
+            "false, 1, REJECTED", "true, 2, REJECTED", "false, 1, CANCELLED", "true, 2, CANCELLED"}, nullValues = "NULL")
     @WithLoginAdmin
-    @DisplayName("성인 1·유아 1 신청은 설정이 false면 1석, true나 미설정이면 2석을 잡고 환불 API로 거절하면 신청 전 값으로 돌아간다")
-    void applyAndRefundUseSameSeatCount(String setting, int seats) throws Exception {
+    @DisplayName("성인 1·유아 1 신청은 설정에 따라 1석 또는 2석을 잡고 직접 거절·취소와 환불 뒤 신청 전 값으로 돌아간다")
+    void applyAndReturnSeats(String setting, int seats, String action) throws Exception {
         jdbc.update("insert into departure_price (departure_id, age_type, price) values (4001, 'INFANT', 0)");
         if (setting != null) {
             jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', ?)", setting);
@@ -77,6 +85,16 @@ class ReservationInfantSeatApiTest {
             assertThat(reservedPax()).isEqualTo(5 + seats);
 
             long reservationId = jdbc.queryForObject("select id from reservation", Long.class);
+            if (!action.equals("REFUND")) {
+                assertSeatSettingReadOnly(Boolean.parseBoolean(setting));
+                mockMvc.perform(withCsrf(mockMvc, patch("/api/admin/reservations/{id}/status", reservationId)
+                                .contentType(MediaType.APPLICATION_JSON).content("""
+                                        {"fromStatus":"REQUESTED","status":"%s","reason":"담당자 확인"}
+                                        """.formatted(action))))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value(action));
+                assertThat(reservedPax()).isEqualTo(5);
+                return;
+            }
             // 환불 요청은 받은 돈이 1원 이상이어야 한다
             jdbc.update("""
                     insert into payment (reservation_id, payment_type, method, amount, paid_at)
@@ -95,6 +113,19 @@ class ReservationInfantSeatApiTest {
         }
     }
 
+    /** 신청과 반환 사이에 A-49로 유아 좌석 포함 여부만 뒤집을 수 없어야 한다. */
+    private void assertSeatSettingReadOnly(boolean current) throws Exception {
+        String url = "/api/admin/site-settings";
+        var response = mockMvc.perform(get(url)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.infantOccupiesSeat").value(current)).andReturn().getResponse();
+        var body = mapper.readTree(response.getContentAsByteArray()).get("data").asObject()
+                .put("companyName", "이음여행").put("infantOccupiesSeat", !current);
+        mockMvc.perform(withCsrf(mockMvc, put(url).contentType(MediaType.APPLICATION_JSON).content(body.toString())))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("infantOccupiesSeat"));
+    }
+
+    /** 신청한 출발건의 점유 좌석을 읽는다. */
     private int reservedPax() {
         return jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class);
     }

@@ -58,12 +58,12 @@ public class AdminReservationController {
         return ApiResponse.ok(detailService.getDetail(id));
     }
 
-    /** A-31에서 관리자가 확인한 두 상태와 확정 사유를 받는다. */
+    /** A-31에서 확인한 예약상태와 처리 사유를 받는다. 확정할 때는 결제상태도 받는다. */
     @PatchMapping("/api/admin/reservations/{id}/status")
     public ApiResponse<AdminReservationStatusResponse> changeStatus(
             @PathVariable @Positive long id, @Valid @RequestBody AdminReservationStatusRequest request,
             @AuthenticationPrincipal LoginAdmin admin) {
-        return ApiResponse.ok(service.confirm(id, request, admin.getId()));
+        return ApiResponse.ok(service.changeStatus(id, request, admin.getId()));
     }
 
     /** A-30 날짜 필터에서 YYYY-MM-DD 형식과 실제 달력 날짜를 확인한다. 빈 값은 조건에서 뺀다. */
