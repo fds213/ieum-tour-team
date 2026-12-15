@@ -122,7 +122,6 @@ function LookupForm({ initialReservationNo }) {
           autoComplete="tel"
           error={fieldError('bookerPhone')}
           placeholder="010-1234-5678"
-          maxLength={20}
           onChange={(event) => {
             phone.current = reformatInput(event.target, formatPhoneInput, PHONE_DIGITS, phone.current)
           }}

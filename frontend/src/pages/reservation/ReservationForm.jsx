@@ -249,7 +249,6 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
               error={err('bookerPhone')}
               autoComplete="tel"
               placeholder="010-1234-5678"
-              maxLength={20}
               onChange={(value, event) => {
                 const phone = reformatInput(event.target, formatPhoneInput, PHONE_DIGITS, booker.phone)
                 setBooker((c) => ({ ...c, phone }))
@@ -313,7 +312,6 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                       error={err(key('birthDate'))}
                       inputMode="numeric"
                       placeholder="1985-03-02"
-                      maxLength={10}
                       onChange={(value, event) =>
                         updatePerson(
                           i,
@@ -362,7 +360,6 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                       error={err(key('phone'))}
                       readOnly={linked}
                       placeholder="010-1234-5678"
-                      maxLength={20}
                       onChange={(value, event) =>
                         updatePerson(
                           i,

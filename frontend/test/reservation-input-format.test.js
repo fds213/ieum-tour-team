@@ -70,6 +70,18 @@ test('자릿수를 넘는 입력은 받지 않고 이전 값과 커서를 그대
   assert.equal(formatPhoneInput('010123456789'), '010-1234-56789')
 })
 
+test('칸 전체를 골라 점 찍힌 날짜를 한 번에 넣어도 숫자가 넘치면 받지 않는다(글자 수 제한으로 잘리기 전 값)', () => {
+  // 1985-03-02 를 모두 골라 1985.11.101(11자, 숫자 9개)을 넣은 직후 — maxLength 가 없어 끝자리까지 그대로 들어온다
+  const dotted = edit('1985-03-02', 0, 10, '1985.11.101', formatBirthDateInput, BIRTH_DATE_DIGITS)
+  assert.equal(dotted.value, '1985-03-02')
+  assert.equal(dotted.cursor, 10) // 고르기 전 범위는 알 수 없어 넣은 길이만큼 앞으로 — 여기서는 칸 끝
+  // 하이픈 날짜 끝에 한 자리 더
+  const appended = edit('1985-03-02', 10, 10, '1', formatBirthDateInput, BIRTH_DATE_DIGITS)
+  assert.equal(appended.value, '1985-03-02')
+  // 숫자 아닌 긴 글자는 지워져 칸을 넘치게 하지 않는다
+  assert.equal(edit('', 0, 0, '전화번호를 여기에 길게 적었습니다').value, '')
+})
+
 test('붙여 넣은 번호·날짜는 빈칸·점을 빼고 맞추며 커서는 붙여 넣은 끝에 둔다', () => {
   const phone = edit('', 0, 0, '010 1234 5678')
   assert.equal(phone.value, '010-1234-5678')
