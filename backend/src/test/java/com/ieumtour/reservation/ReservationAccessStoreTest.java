@@ -139,20 +139,97 @@ class ReservationAccessStoreTest {
     }
 
     @Test
-    @DisplayName("실패 기록이 1만 개 차면 새 번호는 막고, 하루 지난 기록을 지운 뒤에는 다시 받는다")
-    void limitRecordCount() {
-        for (int i = 0; i < 10_000; i++) {
+    @DisplayName("실패 기록이 1만 개 차도 새 번호의 첫 조회와 실패를 받고, 잠기지 않은 가장 오래된 기록부터 지운다")
+    void evictsOldestUnlockedWhenRecordCapReached() {
+        failTimes("IE-0", 4);
+        failTimes("IE-1", 4);
+        failTimes("IE-2", 4);
+        for (int i = 3; i < 10_000; i++) {
             store.lookup("IE-" + i, WRONG_PHONE);
         }
 
-        assertThat(store.lookup("IE-NEW", WRONG_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
+        assertThat(store.lookup("IE-NEW-FAIL", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        assertThat(store.lookup("IE-NEW-OK", RIGHT_PHONE).status()).isEqualTo(LookupStatus.SUCCESS);
 
-        clock.advance(Duration.ofDays(1));
-        assertThat(store.lookup("IE-NEW", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        // 축출되지 않은 IE-2는 4회 기록이 남아 1번 더 틀리면 잠긴다
+        assertThat(store.lookup("IE-2", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        assertThat(store.lookup("IE-2", WRONG_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
+
+        // 먼저 지워진 IE-0·IE-1은 실패 횟수가 초기화되어 2번 연속 틀려도 잠기지 않는다
+        failTimes("IE-0", 2);
+        failTimes("IE-1", 2);
     }
 
     @Test
-    @DisplayName("실패 기록이 9,999개일 때 서로 다른 새 번호 10개가 동시에 와도 하나만 받는다")
+    @DisplayName("상한에서 기록을 지울 때 잠긴 기록은 건너뛰고 그다음 미잠금 기록을 지운다")
+    void preservesLockedRecordsWhenEvicting() {
+        failTimes("IE-LOCKED", 5);
+        failTimes("IE-UNLOCKED", 4);
+        for (int i = 2; i < 10_000; i++) {
+            store.lookup("IE-" + i, WRONG_PHONE);
+        }
+
+        assertThat(store.lookup("IE-NEW", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+
+        assertThat(store.lookup("IE-LOCKED", RIGHT_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
+        failTimes("IE-UNLOCKED", 2);
+    }
+
+    @Test
+    @DisplayName("최근에 다시 실패한 미잠금 기록보다 더 오래된 미잠금 기록을 먼저 지운다")
+    void evictsOldestByLastFailureTime() {
+        failTimes("IE-0", 1);
+        failTimes("IE-1", 4);
+        failTimes("IE-0", 3);
+        for (int i = 2; i < 10_000; i++) {
+            store.lookup("IE-" + i, WRONG_PHONE);
+        }
+
+        assertThat(store.lookup("IE-NEW", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+
+        assertThat(store.lookup("IE-0", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        assertThat(store.lookup("IE-0", WRONG_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
+        failTimes("IE-1", 2);
+    }
+
+    @Test
+    @DisplayName("1만 개 기록이 전부 잠긴 상태면 새 번호는 막고, 잠금이 풀린 뒤에는 다시 받는다")
+    void limitsNewNumberWhenAllRecordsAreLocked() {
+        for (int i = 0; i < 10_000; i++) {
+            failTimes("IE-" + i, 5);
+        }
+
+        AtomicInteger checks = new AtomicInteger();
+        LookupResult blocked = store.lookup("IE-NEW", () -> {
+            checks.incrementAndGet();
+            return Optional.of(1L);
+        });
+        assertThat(blocked.status()).isEqualTo(LookupStatus.LIMITED);
+        assertThat(checks.get()).isZero();
+
+        clock.advance(Duration.ofMinutes(10));
+        assertThat(store.lookup("IE-NEW", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        assertThat(store.lookup("IE-NEW-OK", RIGHT_PHONE).status()).isEqualTo(LookupStatus.SUCCESS);
+    }
+
+    @Test
+    @DisplayName("상한에 닿았을 때 하루 지난 기록이 있으면 미잠금 기록보다 만료 기록을 먼저 정리한다")
+    void cleanUpExpiredBeforeEvictingUnlocked() {
+        failTimes("IE-OLD", 1);
+        clock.advance(Duration.ofDays(1));
+        failTimes("IE-RECENT", 4);
+        for (int i = 2; i < 10_000; i++) {
+            store.lookup("IE-" + i, WRONG_PHONE);
+        }
+
+        assertThat(store.lookup("IE-NEW", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+
+        assertThat(store.lookup("IE-RECENT", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        assertThat(store.lookup("IE-RECENT", WRONG_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
+    }
+
+    @Test
+    @DisplayName("실패 기록이 9,999개일 때 서로 다른 새 번호 10개가 동시에 와도 모두 받고 상한(1만 개)을 넘지 않는다")
     void concurrentNewNumbersStayWithinLimit() throws Exception {
         // 기록을 만드는 순간을 늦춰, 상한 확인과 추가 사이에 다른 요청이 끼어들 틈을 벌린다
         AtomicBoolean slow = new AtomicBoolean();
@@ -162,7 +239,12 @@ class ReservationAccessStoreTest {
             return clock.instant();
         });
         ReservationAccessStore slowStore = new ReservationAccessStore(slowClock);
-        for (int i = 0; i < 9_999; i++) {
+        for (int i = 0; i < 10; i++) {
+            for (int f = 0; f < 4; f++) {
+                slowStore.lookup("IE-" + i, WRONG_PHONE);
+            }
+        }
+        for (int i = 10; i < 9_999; i++) {
             slowStore.lookup("IE-" + i, WRONG_PHONE);
         }
         slow.set(true);
@@ -178,9 +260,16 @@ class ReservationAccessStoreTest {
                 statuses.add(future.get());
             }
         }
+        slow.set(false);
 
-        assertThat(Collections.frequency(statuses, LookupStatus.FAILED)).isEqualTo(1);
-        assertThat(Collections.frequency(statuses, LookupStatus.LIMITED)).isEqualTo(9);
+        assertThat(Collections.frequency(statuses, LookupStatus.FAILED)).isEqualTo(10);
+        // 1개는 빈 자리에 들어가고 나머지 9개는 가장 오래된 IE-0..IE-8을 지워 IE-9부터 남는다
+        assertThat(slowStore.lookup("IE-9", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        assertThat(slowStore.lookup("IE-9", WRONG_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
+        assertThat(slowStore.lookup("IE-8", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        assertThat(slowStore.lookup("IE-8", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        assertThat(slowStore.lookup("IE-0", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+        assertThat(slowStore.lookup("IE-0", WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
     }
 
     @Test
@@ -216,8 +305,13 @@ class ReservationAccessStoreTest {
 
     /** 같은 예약번호로 틀린 휴대폰 조회를 times번 하고, 모두 FAILED인지 본다. */
     private void failTimes(int times) {
+        failTimes(NO, times);
+    }
+
+    /** 지정한 예약번호로 틀린 휴대폰 조회를 times번 하고, 모두 FAILED인지 본다. */
+    private void failTimes(String reservationNo, int times) {
         for (int i = 0; i < times; i++) {
-            assertThat(store.lookup(NO, WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+            assertThat(store.lookup(reservationNo, WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
         }
     }
 }

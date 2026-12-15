@@ -13,6 +13,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -28,8 +31,8 @@ public class ReservationAccessStore {
 
     private final Clock clock;
     private final ConcurrentHashMap<String, TokenEntry> tokens = new ConcurrentHashMap<>();
-    // 예약번호 → 실패 기록
-    private final ConcurrentHashMap<String, Attempt> attempts = new ConcurrentHashMap<>();
+    // 예약번호 → 실패 기록 (최근 실패 순으로 유지, synchronized 안에서만 접근)
+    private final Map<String, Attempt> attempts = new LinkedHashMap<>();
 
 
     //조회 확인 토큰의 유효 시간. [가정] docs/api/reservation.md 1.2
@@ -62,39 +65,66 @@ public class ReservationAccessStore {
         Optional<Long> reservationId = phoneCheck.get();
 
         if (reservationId.isPresent()) {
-            attempts.remove(reservationNo);
+            clearAttempt(reservationNo);
             return new LookupResult(LookupStatus.SUCCESS, reservationId.get());
         }
 
         return new LookupResult(LookupStatus.FAILED, null);
-
     }
 
-
-    // 시도 1번을 센다. 상한이 차서 새 번호를 받을 수 없으면 null.
-    // synchronized: 상한 확인과 새 기록 추가 사이에 다른 번호가 끼어들면 상한을 넘는다
+    // 시도 1번을 센다. 상한이 차면 잠기지 않은 가장 오래된 기록을 지우고, 지울 기록이 없으면 null.
+    // synchronized: 상한 확인·축출·기록 갱신을 함께 묶어 상한 초과와 LinkedHashMap 동시 수정을 막는다
     private synchronized Attempt countAttempt(String reservationNo) {
-        if (!attempts.containsKey(reservationNo) && attempts.size() >= MAX_ATTEMPT_RECORDS) {
-            cleanUp();
-            if (attempts.size() >= MAX_ATTEMPT_RECORDS) {
+        Instant now = Instant.now(clock);
+        Attempt old = attempts.get(reservationNo);
+
+        if (old == null && attempts.size() >= MAX_ATTEMPT_RECORDS) {
+            cleanUpAttempts(now);
+            if (attempts.size() >= MAX_ATTEMPT_RECORDS && !evictOldestUnlocked(now)) {
+                // shortcut: 상한(10,000개)이 전부 잠긴(차단 중인) 기록으로 차면 새 번호도 429로 거절한다. 잠금(10분)이 풀린 뒤에는 축출되어 다시 받을 수 있다.
                 return null;
             }
         }
 
-        return attempts.compute(reservationNo, (no, old) -> {
-            Instant now = Instant.now(clock);
-
-            if(old != null && old.lockedUntil() != null && !now.isBefore(old.lockedUntil())) old = null;
-
-            int failures = (old == null ? 0 : old.failures()) + 1;
-
-            Instant lockedUntil = (old == null ? null : old.lockedUntil());
-            if (failures == MAX_FAILURES) {
-                lockedUntil = now.plus(LOCK_TIME);
+        if (old != null) {
+            attempts.remove(reservationNo);
+            if (old.lockedUntil() != null && !now.isBefore(old.lockedUntil())) {
+                old = null;
             }
+        }
 
-            return new Attempt(Math.min(failures, MAX_FAILURES +1), lockedUntil, now);
-        });
+        int failures = (old == null ? 0 : old.failures()) + 1;
+
+        Instant lockedUntil = (old == null ? null : old.lockedUntil());
+        if (failures == MAX_FAILURES) {
+            lockedUntil = now.plus(LOCK_TIME);
+        }
+
+        Attempt updated = new Attempt(Math.min(failures, MAX_FAILURES + 1), lockedUntil, now);
+        attempts.put(reservationNo, updated);
+        return updated;
+    }
+
+    // 잠기지 않은(또는 잠금이 만료된) 가장 오래된 기록 하나를 지운다
+    private boolean evictOldestUnlocked(Instant now) {
+        Iterator<Map.Entry<String, Attempt>> it = attempts.entrySet().iterator();
+        while (it.hasNext()) {
+            if (!isLocked(it.next().getValue(), now)) {
+                it.remove();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 현재 잠금 기간이 남아 차단 중인 기록인지 확인한다
+    private static boolean isLocked(Attempt attempt, Instant now) {
+        return attempt.lockedUntil() != null && now.isBefore(attempt.lockedUntil());
+    }
+
+    // 조회에 성공한 예약번호의 실패 기록을 지운다
+    private synchronized void clearAttempt(String reservationNo) {
+        attempts.remove(reservationNo);
     }
 
     //예약 하나에 쓸 조회 확인 토큰
@@ -129,10 +159,12 @@ public class ReservationAccessStore {
         Instant now = Instant.now(clock);
 
         tokens.values().removeIf(entry -> !now.isBefore(entry.expiresAt()));
+        cleanUpAttempts(now);
+    }
+
+    // 하루 지난 실패 기록을 제거한다
+    private synchronized void cleanUpAttempts(Instant now) {
         attempts.values().removeIf(attempt -> !now.isBefore(attempt.lastFailedAt().plus(ATTEMPT_KEEP)));
-
-
-
     }
 
 
