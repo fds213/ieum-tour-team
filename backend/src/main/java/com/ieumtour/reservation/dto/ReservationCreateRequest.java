@@ -5,16 +5,19 @@ import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.entity.ReservationTraveler;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
 
 import java.time.LocalDate;
 import java.util.List;
 
-/** 예약 신청 요청(C-10 POST /api/reservations). 칸 하나로 알 수 있는 것만 검사하고, 칸끼리 견주는 것은 서비스가 본다 */
+/** 예약 신청 요청(C-10 POST /api/reservations). 칸 하나로 알 수 있는 것만 검사하고, 칸끼리 견주는 것은 서비스가 본다. 예상 금액은 소수를 받지 않으려고 BigDecimal로 받아 검사한다. */
 public record ReservationCreateRequest(
         @NotNull @Positive Long departureId,
         @NotNull PaymentPlan paymentPlan,
-        @NotNull @PositiveOrZero Long expectedTotalAmount,
-        @PositiveOrZero Long expectedDepositAmount,
+        @NotNull @DecimalMin("0") @DecimalMax("9223372036854775807")
+        @Digits(integer = 19, fraction = 0, message = "원 단위 정수로 입력해 주세요.") BigDecimal expectedTotalAmount,
+        @DecimalMin("0") @DecimalMax("9223372036854775807")
+        @Digits(integer = 19, fraction = 0, message = "원 단위 정수로 입력해 주세요.") BigDecimal expectedDepositAmount,
         @NotBlank @Size(max = 50) String bookerName,
         @NotBlank @Pattern(regexp = "010\\d{8}", message = "010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.") String bookerPhone,
         @NotBlank @Email @Size(max = 100) String bookerEmail,
@@ -31,7 +34,7 @@ public record ReservationCreateRequest(
     public record TravelerInput(
             @NotNull AgeType ageType,
             @NotBlank @Size(max = 50) String name,
-            @NotNull @Past LocalDate birthDate,
+            @NotNull @PastKoreaDate LocalDate birthDate,
             @NotNull ReservationTraveler.Gender gender,
             @NotBlank @Pattern(regexp = "010\\d{8}", message = "010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.") String phone,
             @Email @Size(max = 100) String email

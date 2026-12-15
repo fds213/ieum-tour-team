@@ -57,20 +57,18 @@ public class ReservationApplyService {
     /** 신청 결과. Controller가 커밋 뒤 이 id로 조회 토큰을 발급하고, 예약번호를 응답에 담는다 */
     public record Applied(long reservationId, String reservationNo) { }
 
-    /** 고객 예약 신청(C-10): 출발건 공개 확인부터 첫 상태 이력까지 한 트랜잭션으로 처리한다 */
+    /** 고객 예약 신청(C-10): 출발건 잠금 뒤 상품 재확인부터 첫 상태 이력까지 한 트랜잭션으로 처리한다 */
     @Transactional
     public Applied apply(ReservationCreateRequest request) {
-        // 오늘부터 보이는 출발건만 좌석 검사로 넘긴다. 마감 여부는 좌석 서비스가 확인한다.
-        LocalDate today = LocalDate.now(clock);
+        // 오늘부터 보이는 출발건과 판매 중 상품만 좌석 잠금으로 넘긴다. 잠금 뒤 상품을 다시 읽어 최신 값으로 재확인한다.
+        LocalDate preLockToday = Instant.now(clock).atZone(KoreaTime.ZONE).toLocalDate();
         Departure departure = reservationRepository.findDeparture(request.departureId());
         if (departure == null || !VISIBLE_DEPARTURE_STATUSES.contains(departure.getStatus())
-                || departure.getDepartureDate().isBefore(today)) {
+                || departure.getDepartureDate().isBefore(preLockToday)) {
             throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
         }
         Product product = departure.getProduct();
-        if (product.getStatus() != ProductStatus.ON_SALE || !product.isVisible()) {
-            throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
-        }
+        checkProductOnSale(product);
 
         // 유아가 자리를 차지하는지는 사이트 설정을 따른다. 환불·취소가 푸는 수와 같은 계산을 쓴다(#356)
         int adults = 0;
@@ -84,6 +82,14 @@ public class ReservationApplyService {
             }
         }
         departureSeatService.occupySeats(departure.getId(), reservationService.occupiedSeats(adults, children, infants));
+
+        // 출발건 잠금을 얻은 뒤 상품을 다시 읽어 공개·판매상태와 예약금 규칙을 최신 값으로 맞춘다(#396).
+        reservationRepository.refreshProduct(product);
+        checkProductOnSale(product);
+
+        // 출발건 잠금을 얻은 뒤 접수 시각 하나를 확정해 번호 날짜·첫 입금 기한 기준일·결제 방식 판정·requestedAt에 같이 쓴다.
+        Instant requestedAt = Instant.now(clock);
+        LocalDate today = requestedAt.atZone(KoreaTime.ZONE).toLocalDate();
 
         // 성인이 포함됐는지 확인하고, 여행자 연령을 출발건 가격표와 대조한다.
         Map<AgeType, Long> unitPrices = departureSeatService.getUnitPrices(departure.getId());
@@ -104,25 +110,24 @@ public class ReservationApplyService {
                 unitPrices, paxCounts, product.getDepositType(), product.getDepositAmount(), product.getDepositRate());
 
         // 화면이 본 총액과 다르면 409 RESERVATION_PRICE_CHANGED
-        priceCalculator.verifyExpectedTotal(price.totalAmount(), request.expectedTotalAmount());
+        priceCalculator.verifyExpectedTotal(price.totalAmount(), request.expectedTotalAmount().longValueExact());
 
         if (request.paymentPlan() == PaymentPlan.DEPOSIT) {
+            if (request.expectedDepositAmount() == null) {
+                throw BusinessException.invalidField("expectedDepositAmount", "예약금을 확인해 주세요.");
+            }
+            // 화면이 본 예약금과 다르면 결제 방식 허용 여부보다 먼저 409 가격 변경을 알린다
+            if (request.expectedDepositAmount().longValueExact() != price.depositAmount()) {
+                throw new BusinessException(ReservationErrorCode.RESERVATION_PRICE_CHANGED);
+            }
             // 예약금이 총액 이상이면 나눠 낼 잔금이 없다
             if (price.depositAmount() >= price.totalAmount()) {
                 throw BusinessException.invalidField("paymentPlan", "이 인원은 전액 결제만 할 수 있습니다.");
-            }
-
-            if (request.expectedDepositAmount() == null) {
-                throw BusinessException.invalidField("expectedDepositAmount", "예약금을 확인해 주세요.");
             }
             // 잔금 기한이 첫 입금 기한보다 늦지 않으면 예약금 방식을 고를 수 없다
             if (!ReservationPaymentRule.canPayByDeposit(today, departure.getDepartureDate(),
                     product.getBalanceDueDays(), UNPAID_RELEASE_DAYS)) {
                 throw BusinessException.invalidField("paymentPlan", "이 출발일은 전액 결제만 할 수 있습니다.");
-            }
-            // 화면이 본 예약금과 다르면 409
-            if (request.expectedDepositAmount() != price.depositAmount()) {
-                throw new BusinessException(ReservationErrorCode.RESERVATION_PRICE_CHANGED);
             }
             // 가격이 바뀌지 않았을 때만 신청 시점의 국내 전액 결제 기준과 비교한다.
             if (product.getRegionType() == RegionType.DOMESTIC) {
@@ -154,7 +159,7 @@ public class ReservationApplyService {
                 reservationNo, departure.getId(), request.paymentPlan(),
                 request.bookerName(), request.bookerPhone(), request.bookerEmail(),
                 price.totalAmount(), price.depositAmount(), depositDueAt, balanceDueAt,
-                request.customerRequest(), travelers));
+                request.customerRequest(), travelers), requestedAt);
 
         // 5. 예약 ID가 필요하므로 저장 직후 같은 트랜잭션에서 약관 동의를 확인하고 기록한다.
         termService.recordAgreements(reservationId, product.getRegionType(), request.agreedTermIds());
@@ -163,6 +168,13 @@ public class ReservationApplyService {
         reservationService.saveInitialStatusHistory(reservationId);
         return new Applied(reservationId, reservationNo);
     }
+    /** 상품이 판매 중이면서 공개 상태인지 확인한다. 아니면 DEPARTURE_NOT_FOUND로 거절한다. */
+    private void checkProductOnSale(Product product) {
+        if (product.getStatus() != ProductStatus.ON_SALE || !product.isVisible()) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
+        }
+    }
+
     /** 예약번호 IE-YYMMDD-XXXXXX를 만든다(reservation.md 1.1) */
     private String newReservationNo(LocalDate today) {
         StringBuilder no = new StringBuilder("IE-").append(today.format(NO_DATE)).append('-');
