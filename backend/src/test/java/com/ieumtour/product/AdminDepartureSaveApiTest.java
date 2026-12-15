@@ -371,6 +371,42 @@ class AdminDepartureSaveApiTest {
     }
 
     @Test
+    @DisplayName("출발 당일(12-01) 출발건은 출발일·귀국일을 바꾸면 409이고 날짜는 그대로, 날짜를 두면 다른 칸은 고친다. 내일 출발건은 날짜를 바꾼다")
+    void sameDayDateChange() throws Exception {
+        // 1001: 12-01 출발·12-03 귀국(오늘 출발)
+        String sameDay = JsonPath.parse(VALID)
+                .set("$.departureDate", "2026-12-01")
+                .set("$.returnDate", "2026-12-03")
+                .set("$.bookingDeadline", null)
+                .jsonString();
+
+        update(1001, JsonPath.parse(sameDay).set("$.returnDate", "2026-12-04").jsonString())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_EDITABLE"));
+        update(1001, JsonPath.parse(sameDay).set("$.departureDate", "2026-12-02").jsonString())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DEPARTURE_NOT_EDITABLE"));
+        assertThat(jdbcTemplate.queryForList(
+                "select departure_date::text || '~' || return_date::text from travel_departure where id = 1001", String.class))
+                .containsExactly("2026-12-01~2026-12-03");
+
+        update(1001, JsonPath.parse(sameDay).set("$.maxPax", 30).jsonString())
+                .andExpect(status().isOk());
+        assertThat(jdbcTemplate.queryForObject("select max_pax from travel_departure where id = 1001", Integer.class))
+                .isEqualTo(30);
+
+        // 1019: 12-02 출발(내일) → 하루 미루기
+        update(1019, JsonPath.parse(VALID)
+                .set("$.departureDate", "2026-12-03")
+                .set("$.returnDate", "2026-12-05")
+                .set("$.bookingDeadline", null)
+                .jsonString())
+                .andExpect(status().isOk());
+        assertThat(jdbcTemplate.queryForObject("select departure_date::text from travel_departure where id = 1019", String.class))
+                .isEqualTo("2026-12-03");
+    }
+
+    @Test
     @DisplayName("수정도 입력 검사는 등록과 같다 — 정가 ≤ 판매가면 400, 가격은 그대로")
     void updateInvalid() throws Exception {
         update(1011, edit("$.prices[0].listPrice", 100))

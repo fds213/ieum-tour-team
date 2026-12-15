@@ -1,6 +1,6 @@
 // A-20 출발일 목록(관리자). 명세: docs/api/product.md 「A-20 출발일 목록」·「A-20 출발건 상태 바꾸기」
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { changeAdminDepartureStatus, getAdminDepartures, getAdminProducts } from '../../../api/product.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Notice } from '../../../components/FormField.jsx'
@@ -27,6 +27,7 @@ function AdminDepartureList() {
   const [loaded, setLoaded] = useState({ key: null, data: null, error: null })
   const [retry, setRetry] = useState(0)
   const [busyId, setBusyId] = useState(null)
+  const navigate = useNavigate()
   const [message, setMessage] = useState('')
 
   const productId = intParam(searchParams, 'productId')
@@ -66,6 +67,12 @@ function AdminDepartureList() {
       ignore = true
     }
   }, [requestKey, productId, month, status])
+
+  // 행의 아무 곳이나 누르면 상세로 간다. 링크·단추를 직접 누른 때와 글자를 끌어 고른 때는 그대로 둔다(키보드는 출발일 링크)
+  function openDetail(event, id) {
+    if (event.target.closest('a, button, input, select') || window.getSelection()?.toString()) return
+    navigate(`${PATH}/${id}`)
+  }
 
   // 상태 바꾸기 단추: 화면이 본 상태를 함께 보내고, 끝나면(실패해도) 목록을 다시 부른다
   async function handleStatus(departure, status) {
@@ -188,7 +195,7 @@ function AdminDepartureList() {
                 </tr>
               )}
               {departures.map((d) => (
-                <tr key={d.id}>
+                <tr key={d.id} className={styles.clickable} onClick={(event) => openDetail(event, d.id)}>
                   <td className="num">
                     <Link to={`${PATH}/${d.id}`}>{formatDate(d.departureDate)}</Link>
                     {d.startTime && <span className={styles.sub}>{d.startTime.slice(0, 5)} 시작</span>}

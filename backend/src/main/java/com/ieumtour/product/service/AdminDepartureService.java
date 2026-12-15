@@ -207,10 +207,15 @@ public class AdminDepartureService {
         Departure departure = departureRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND));
 
-        // ② 고칠 수 있는 출발건인가 — 행사취소·지난 출발건은 409
+        // ② 고칠 수 있는 출발건인가 — 행사취소·지난 출발건, 출발 당일의 날짜 변경은 409
+        LocalDate today = LocalDate.now(clock);
         boolean cancelled = departure.getStatus() == DepartureStatus.CANCELLED;
-        boolean past = departure.getDepartureDate().isBefore(LocalDate.now(clock));
-        if (cancelled || past) {
+        boolean past = departure.getDepartureDate().isBefore(today);
+        // 당일치기는 그날 여행완료할 수 있어, 날짜를 미루면 귀국일이 미래인 여행완료 예약이 남는다(#382)
+        boolean sameDayDateChange = departure.getDepartureDate().isEqual(today)
+                && (!request.departureDate().isEqual(departure.getDepartureDate())
+                        || !request.returnDate().isEqual(departure.getReturnDate()));
+        if (cancelled || past || sameDayDateChange) {
             throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_EDITABLE);
         }
 

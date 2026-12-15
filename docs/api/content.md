@@ -10,6 +10,10 @@
 | [`GET /api/terms`](#c-10-c-41-약관--get-apiterms) | C-10, C-41 | 서버 |
 | [`GET /api/notices`](#c-30-공지-목록--get-apinotices) | C-30 | 서버 |
 | [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 서버 |
+| [`GET /api/admin/notices`](#a-40-관리자-공지-목록--get-apiadminnotices) | A-40 | 명세 [제안] |
+| [`GET /api/admin/notices/{id}`](#a-40-관리자-공지-상세--get-apiadminnoticesid) | A-40 | 명세 [제안] |
+| [`POST /api/admin/notices`](#a-40-관리자-공지-등록--post-apiadminnotices) | A-40 | 명세 [제안] |
+| [`PUT /api/admin/notices/{id}`](#a-40-관리자-공지-수정--put-apiadminnoticesid) | A-40 | 명세 [제안] |
 | [`GET /api/faqs`](#c-31-faq--get-apifaqs) | C-31 | 서버 |
 | [`GET /api/admin/faqs`](#a-41-faq-목록--get-apiadminfaqs) | A-41 | 명세 |
 | [`POST /api/admin/faqs`](#a-41-faq-등록--post-apiadminfaqs) | A-41 | 명세 |
@@ -59,7 +63,7 @@
 | `bankAccount.accountNo` | 문자열 | 계좌번호 |
 | `bankAccount.accountHolder` | 문자열 | 예금주 |
 | `kakaoChannelUrl` | URL? | 카카오톡 채널(C-32) [가정: 채널을 연 뒤]. 비어 있으면 C-32는 전화 안내를 보인다 |
-| `companyIntroHtml` | HTML? | 회사 소개 글(C-40). 관리자가 A-51에서 리치텍스트로 쓴다. 규칙은 [상품 API](product.md)의 `…Html`과 같다. 비어 있으면 C-40은 소개 글 줄을 그리지 않는다 |
+| `companyIntroHtml` | HTML? | 회사 소개 글(C-40). 관리자가 A-51에서 리치텍스트로 쓴다(A-51은 이번에 만들지 않아(#357) 지금은 DB에 넣은 값을 보낸다). 규칙은 [상품 API](product.md)의 `…Html`과 같다. 비어 있으면 C-40은 「소개 글을 준비하고 있습니다.」를 보인다 |
 | `cityTourUrl` | URL? | 머리글 시티투어 메뉴가 여는 기존 시티투어 예약 사이트 주소. 비어 있으면 메뉴를 그리지 않는다 |
 | `relatedLinks` | 목록 | 패밀리 사이트·관련 링크(시티투어, 지역 관광 정보 등). 관리자가 넣은 순서대로 |
 | `relatedLinks[].name` | 문자열 | |
@@ -176,7 +180,7 @@
 - `companyName`은 공백만으로 저장할 수 없다. 입금 계좌는 세 칸을 모두 채우거나 `bankAccount`를 `null`로 보낸다. 관련 링크와 SNS의 항목 순서는 요청 배열 순서를 유지한다.
 - `lunchHours`는 24시 표기 `HH:mm~HH:mm` 또는 `null`로 보낸다. 비우면 점심시간 설정을 해제하고, 형식이 틀리면 `400 INVALID_INPUT`의 `lunchHours` 칸 오류를 반환한다.
 - `logoUrl`, `kakaoChannelUrl`, `relatedLinks[].url`, `snsLinks[].url`에 입력한 주소는 호스트가 있는 `http` 또는 `https` 절대 URL이어야 한다. 포트 번호는 생략하거나 0부터 65535까지 숫자로 쓴다. `:-1`처럼 부호가 붙거나 사용자 이름·비밀번호가 들어간 주소는 거절한다. `snsLinks[].type`은 `INSTAGRAM`·`FACEBOOK`·`THREADS`·`YOUTUBE`·`BLOG` 중 하나여야 한다. 형식이나 코드가 잘못되면 `400 INVALID_INPUT`을 반환한다.
-- 편집을 시작할 때 읽은 `version`과 편집 가능한 필드만 받는다. 회사 소개 글(`companyIntroHtml`)은 A-51에서 편집한다. `cityTourUrl`은 전용 입력 위치가 확인되면 편집 범위에 넣을지 정한다.
+- 편집을 시작할 때 읽은 `version`과 편집 가능한 필드만 받는다. 회사 소개 글(`companyIntroHtml`)은 A-51에서 편집한다(A-51은 이번에 만들지 않음 — #357). `cityTourUrl`은 전용 입력 위치가 확인되면 편집 범위에 넣을지 정한다.
 - 저장 잠금을 얻은 뒤 버전을 비교하고 일치할 때만 설정과 버전을 함께 갱신한다. 바뀐 키에만 수정자와 수정 시각을 기록한다.
 
 **요청**: `AdminSiteSettingsUpdateRequest` · 조회 표에서 읽기 전용인 `infantOccupiesSeat`를 제외한 필드의 JSON 객체. 선택 값을 비울 때는 `null`, 링크 목록을 비울 때는 `[]`를 보낸다. 저장 요청에는 공통 CSRF 헤더 `X-XSRF-TOKEN`을 사용한다.
@@ -189,7 +193,7 @@
 
 - [가정] 대표·사업자등록번호·관광사업자 등록번호·주소·보증보험·입금 계좌는 비울 수 있다.
 - [미확정] 인원 미달 취소 결정 기한(`min_pax_cancel_notice`)의 값 형식과, 유아 좌석 포함을 편집 가능하게 할 때의 좌석 수 재계산 방식을 관련 영역과 정한다.
-- [미확정] 로고 파일 업로드 방식과 시티투어 주소의 편집 위치를 확인한다. 위 요청에는 로고의 저장된 URL만 들어간다. 회사 소개 글은 A-51에서 편집하며 저장 계약은 해당 명세에서 정한다.
+- [미확정] 로고 파일 업로드 방식과 시티투어 주소의 편집 위치를 확인한다. 위 요청에는 로고의 저장된 URL만 들어간다. 회사 소개 글은 A-51에서 편집하며 저장 계약은 해당 명세에서 정한다(A-51은 이번에 만들지 않음 — #357).
 
 ### C-10, C-41 약관 — `GET /api/terms`
 
@@ -205,6 +209,7 @@
 - 소비자분쟁해결기준은 공정거래위원회 고시 문구를 그대로 싣고 판을 표시한다 [가정]. 개인정보처리방침 문구는 [미확정]이다. 가짜 데이터에는 "(예시 글)"로 시작하는 자리 채움 글을 쓴다.
 - `contentHtml`은 [상품 API](product.md)의 `…Html`과 같은 규칙이다.
 - 종류별 성질은 서버가 정해 보낸다. 관리자가 바꾸지 않는다. 예약의 마케팅 정보 수신 동의는 선택이다 [확정].
+- 약관 관리(A-42)는 이번에 만들지 않는다(#357). 판은 DB에 넣은 것을 돌려주며, 지금은 개발용 예시 데이터에만 있다([mvp-scope.md](../mvp-scope.md) 0장). 예시 데이터 없이 만든 DB에는 [architecture.md](../architecture.md) 6.2의 등록 SQL로 넣는다 [제안]. 위 첫 줄의 「관리자가 새로 등록(A-42)」은 A-42를 만들 때의 기준이다.
 
 | `termsType` | 이름 | `required` | `agreeAtBooking` | `appliesTo` | `listed` |
 |---|---|---|---|---|---|
@@ -348,6 +353,77 @@
 | 상태 | 코드 | 언제 · 화면이 하는 일 |
 |---|---|---|
 | 404 | `NOTICE_NOT_FOUND` | 없거나 숨긴 공지. 화면은 "없는 주소" 화면을 보인다 |
+
+### A-40 관리자 공지 목록 — `GET /api/admin/notices`
+
+| 화면 | A-40 ([공지사항 관리](../ui/admin.md#a-40-공지사항-관리)) |
+|---|---|
+| 권한 | 관리자 세션 |
+| 상태 | 명세 [제안] |
+
+- 공개·숨김 공지를 모두 읽는다. [가정] 상단고정 먼저, 그다음 등록 시각과 ID의 내림차순으로 정렬한다. 화면에서 정렬이나 검색 조건(`sort`, `q`)을 보내지 않는다.
+- [공통 목록 규칙](README.md#35-목록)에 따라 쪽을 나눈다. 공지가 없으면 `content`는 `[]`다.
+
+**요청** (주소 뒤 값)
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `page` | 정수 | 0부터. 기본 `0` |
+| `size` | 정수 | 기본 `20`, 1~100 |
+
+**응답 `data`**는 `PagedModel<AdminNoticeListItem>`이다.
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `id` | 정수 | 관리자 상세·수정에서 사용한다 |
+| `title` | 문자열 | 제목 |
+| `pinned` | 참/거짓 | 상단고정 여부 |
+| `visible` | 참/거짓 | 고객 노출 여부 |
+| `createdAt` | 날짜+시각 | 등록 시각 |
+
+`page`·`size`가 허용 범위를 벗어나거나 `sort`를 보내면 `400 INVALID_INPUT`으로 응답한다. 칸 이름은 `fieldErrors`에 담는다.
+
+### A-40 관리자 공지 상세 — `GET /api/admin/notices/{id}`
+
+| 화면 | A-40 (수정 양식의 기존 값) |
+|---|---|
+| 권한 | 관리자 세션 |
+| 상태 | 명세 [제안] |
+
+- 주소의 `id`로 공지를 읽으며, 숨긴 공지도 조회할 수 있다. 공지가 없으면 `404 NOTICE_NOT_FOUND`를 반환한다.
+- 응답 `data`는 `AdminNoticeDetail`이며, `AdminNoticeListItem`의 칸에 본문 `contentHtml`(HTML)을 더한다.
+- 저장된 공개 공지의 「사이트에서 보기」는 `/notices/{id}`를 새 탭에서 연다. 숨긴 공지는 고객 상세(C-30)에서 `404 NOTICE_NOT_FOUND`이므로 링크를 표시하지 않는다.
+
+### A-40 관리자 공지 등록 — `POST /api/admin/notices`
+
+| 화면 | A-40 (등록 저장) |
+|---|---|
+| 권한 | 관리자 세션, `X-XSRF-TOKEN` 헤더 |
+| 상태 | 명세 [제안] |
+
+**요청** (JSON, 네 칸 모두 필수)
+
+| 칸 | 형식 | 입력 규칙 |
+|---|---|---|
+| `title` | 문자열 | 앞뒤 공백을 제거한 뒤 1~200자 |
+| `contentHtml` | HTML | 공통 `HtmlSanitizer`로 정리해 저장한다. 정리한 뒤 표시할 글자가 없으면(예: `<p><br></p>`) 입력 오류다 |
+| `pinned` | 참/거짓 | 상단고정 여부 |
+| `visible` | 참/거짓 | 고객 노출 여부 |
+
+- [가정] 등록 화면에서 `pinned`와 `visible`의 초기 선택값은 모두 `false`다. 서버에 저장할 값은 화면이 각각 명시한다.
+- 서버가 등록·수정 시각(`createdAt`, `updatedAt`)과 세션의 관리자 ID(`createdBy`, `updatedBy`)를 기록한다.
+- 성공하면 `200`과 저장한 공지의 `AdminNoticeDetail`을 반환한다. 필수값 누락·`null`·형식 오류나 제목·본문 검증 실패에는 `400 INVALID_INPUT`을 반환한다. 화면은 `fieldErrors`의 이유를 해당 입력칸 아래에 표시한다.
+
+### A-40 관리자 공지 수정 — `PUT /api/admin/notices/{id}`
+
+| 화면 | A-40 (수정 저장) |
+|---|---|
+| 권한 | 관리자 세션, `X-XSRF-TOKEN` 헤더 |
+| 상태 | 명세 [제안] |
+
+- 주소의 `id`에 해당하는 공지의 편집값 네 칸을 모두 보낸다. 요청·검증은 등록과 같다. 성공하면 `200`과 수정된 `AdminNoticeDetail`을 반환한다. 공지가 없으면 `404 NOTICE_NOT_FOUND`를 반환한다.
+- 최초 등록 시각·관리자를 보존하고, 서버가 수정 시각·관리자를 기록한다.
+- `visible`을 `false`로 저장하면 고객 목록(C-30)과 메인(C-01)에서 제외되며 고객 상세는 `404 NOTICE_NOT_FOUND`가 된다. `pinned`는 고객에게 노출되는 공지의 정렬에 적용된다.
 
 ### C-31 FAQ — `GET /api/faqs`
 
@@ -592,7 +668,7 @@
 | 상태 | 서버 |
 
 **하는 일·업무 규칙**
-- 관리자가 A-51에 넣은 연혁을 `displayOrder` 오름차순으로 돌려준다. 같은 순서의 항목은 `id` 오름차순이다. [가정: 기본은 최근 것 먼저] 개수가 정해진 목록이라 쪽을 나누지 않는다(배열).
+- 관리자가 A-51에 넣은 연혁을 `displayOrder` 오름차순으로 돌려준다(A-51은 이번에 만들지 않아(#357) 지금은 DB에 넣은 연혁). 같은 순서의 항목은 `id` 오름차순이다. [가정: 기본은 최근 것 먼저] 개수가 정해진 목록이라 쪽을 나누지 않는다(배열).
 - 화면은 `year`가 처음 나온 순서대로 연도별로 묶고, 안에서는 받은 순서를 그대로 쓴다. 정렬은 화면이 다시 하지 않는다.
 - `month`가 `null`이면 그 해의 일(월을 특정하지 않는 일)이다.
 - 표는 COMPANY_HISTORY([erd.md](../erd.md) 3.19).
