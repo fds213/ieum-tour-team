@@ -103,12 +103,12 @@ function hwaseongStay(type) {
 
 const originalPhoto = [16, 16, 7, 0, 5, 22, 9, 11, 22, 15]
 
-// 기본 설치 예시의 SVG 대표 이미지에만 생성 사진을 연결한다.
+// 기본 설치 예시의 대표 이미지(서버 예시 파일)에만 같은 생성 사진의 화면 쪽 파일을 연결한다 — 서버 없이도 보이게.
 export function sampleProductImage(productId, url) {
   const index = originalPhoto[productId - 1]
   if (index === undefined || !url) return url
-  const path = `/dev-images/${productId}-0.svg`
-  return [path, `http://localhost:8080${path}`].includes(url) ? homePhoto(index) : url
+  const paths = ['svg', 'webp'].map((type) => `/dev-images/${productId}-0.${type}`)
+  return paths.some((path) => [path, `http://localhost:8080${path}`].includes(url)) ? homePhoto(index) : url
 }
 
 export const HOME_MOCK_CATEGORIES = [

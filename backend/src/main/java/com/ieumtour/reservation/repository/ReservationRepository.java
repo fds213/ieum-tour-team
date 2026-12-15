@@ -1,12 +1,15 @@
 package com.ieumtour.reservation.repository;
 
 import com.ieumtour.product.entity.Departure;
+import com.ieumtour.product.entity.Product;
 import com.ieumtour.reservation.dto.ReservationDetail.Traveler;
+import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatusHistory;
 import com.ieumtour.reservation.entity.ReservationTraveler;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +24,11 @@ public class ReservationRepository {
     /** 상품 ID를 출발건에서 얻을 수 있도록 출발건을 읽는다. 좌석 잠금은 상품 서비스가 맡는다. */
     public Departure findDeparture(long id) {
         return entityManager.find(Departure.class, id);
+    }
+
+    /** 출발건을 잠근 뒤 상품을 DB의 최신 값으로 다시 읽는다(#396). */
+    public void refreshProduct(Product product) {
+        entityManager.refresh(product);
     }
 
     /** 출발건을 먼저 잠그려고, 예약 행은 잠그지 않고 출발건 번호만 읽는다. */
@@ -46,6 +54,19 @@ public class ReservationRepository {
                         """, Reservation.class)
                 .setParameter("id", id)
                 .getSingleResultOrNull();
+    }
+
+    public record CustomerPayment(Payment.Type type, long amount, Instant paidAt) { }
+
+    /** 정정하지 않은 입금에서 고객에게 보여 줄 세 항목만 입금 순서로 읽는다. */
+    public List<CustomerPayment> findCustomerPayments(long reservationId) {
+        return entityManager.createQuery("""
+                        select p.type, p.amount, p.paidAt from Payment p
+                        where p.reservationId = :reservationId and p.voidedAt is null
+                        order by p.paidAt, p.id
+                        """, CustomerPayment.class)
+                .setParameter("reservationId", reservationId)
+                .getResultList();
     }
 
     /** 여행자 연락처를 제외하고 연령·신청 순서로 읽는다. */
@@ -80,6 +101,28 @@ public class ReservationRepository {
     /** 이력과 결제 상태를 안전하게 바꾸도록 예약 행을 잠그고 조회한다. */
     public Reservation findForUpdate(long id) {
         return entityManager.find(Reservation.class, id, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /** 호출자가 이미 잠근 출발건의 소속 예약을 번호 순으로 모두 잠근다. */
+    public List<Reservation> findByDepartureForUpdate(long departureId) {
+        return entityManager.createQuery("""
+                        select r from Reservation r where r.departure.id = :departureId order by r.id
+                        """, Reservation.class)
+                .setParameter("departureId", departureId)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+    }
+
+    /** 마지막 여행완료 시각을 돌려준다. 완료 이력이 없으면 null이다. */
+    public Instant lastCompletedAt(long id) {
+        return entityManager.createQuery("""
+                        select max(h.createdAt) from ReservationStatusHistory h
+                        where h.reservation.id = :id and h.field = :field
+                          and h.fromValue = 'CONFIRMED' and h.toValue = 'COMPLETED'
+                        """, Instant.class)
+                .setParameter("id", id)
+                .setParameter("field", ReservationStatusHistory.Field.STATUS)
+                .getSingleResult();
     }
 
     /** 해당 예약에 기존 예약 상태 이력이 있는지 확인한다. */

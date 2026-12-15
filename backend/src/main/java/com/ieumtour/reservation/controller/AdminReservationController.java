@@ -58,7 +58,7 @@ public class AdminReservationController {
         return ApiResponse.ok(detailService.getDetail(id));
     }
 
-    /** A-31에서 확인한 예약상태와 처리 사유를 받는다. 확정할 때는 결제상태도 받는다. */
+    /** A-31에서 확인한 예약상태와 처리 사유를 받는다. 예약접수에서 확정할 때만 결제상태도 받는다. */
     @PatchMapping("/api/admin/reservations/{id}/status")
     public ApiResponse<AdminReservationStatusResponse> changeStatus(
             @PathVariable @Positive long id, @Valid @RequestBody AdminReservationStatusRequest request,

@@ -41,7 +41,8 @@ public final class ReservationStatusPolicy {
                 case CONFIRMED -> target == CANCELLED || target == COMPLETED;
                 case CANCEL_REQUESTED -> target == CANCELLED || (
                         target == beforeCancelRequest && (target == REQUESTED || target == CONFIRMED));
-                case CANCELLED, REJECTED, COMPLETED -> false;
+                case COMPLETED -> target == CONFIRMED;
+                case CANCELLED, REJECTED -> false;
             };
             case SYSTEM -> false;
         };

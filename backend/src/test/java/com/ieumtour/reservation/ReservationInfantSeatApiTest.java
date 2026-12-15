@@ -13,6 +13,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ieumtour.product.entity.DepartureStatus;
+import com.ieumtour.product.repository.DepartureRepository;
+import com.ieumtour.reservation.dto.ReservationDepartureCancelResult;
+import com.ieumtour.reservation.entity.Refund;
+import com.ieumtour.reservation.service.ReservationService;
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
@@ -27,9 +32,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 신청(C-10)이 잡는 좌석 수와 환불·취소(A-35)가 푸는 좌석 수가 사이트 설정 infant_occupies_seat에서 같은지 확인한다(#356). */
+/** 신청(C-10) 때 잡은 좌석과 행사취소(A-24)·직접 거절·취소(A-31)·환불(A-35) 때 푸는 좌석이 같은지 확인한다. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
@@ -68,11 +74,29 @@ class ReservationInfantSeatApiTest {
     @Autowired
     JsonMapper mapper;
 
+    @Autowired
+    DepartureRepository departures;
+
+    @Autowired
+    ReservationService reservations;
+
+    @Autowired
+    TransactionTemplate transaction;
+
+    /** 출발건을 잠그고 행사취소로 바꾼 트랜잭션에서 예약을 일괄 취소한다. */
+    private ReservationDepartureCancelResult cancelDeparture() {
+        return transaction.execute(status -> {
+            departures.findByIdForUpdate(4001).orElseThrow().changeStatus(DepartureStatus.CANCELLED);
+            return reservations.cancelForDeparture(4001, Refund.ReasonType.AGENCY, 9001);
+        });
+    }
+
     @ParameterizedTest
     @CsvSource(value = {"false, 1, REFUND", "true, 2, REFUND", "NULL, 2, REFUND",
+            "false, 1, DEPARTURE", "true, 2, DEPARTURE",
             "false, 1, REJECTED", "true, 2, REJECTED", "false, 1, CANCELLED", "true, 2, CANCELLED"}, nullValues = "NULL")
     @WithLoginAdmin
-    @DisplayName("성인 1·유아 1 신청은 설정에 따라 1석 또는 2석을 잡고 직접 거절·취소와 환불 뒤 신청 전 값으로 돌아간다")
+    @DisplayName("성인 1·유아 1 신청은 설정에 따라 1석 또는 2석을 잡고 행사취소·직접 거절·취소·환불 뒤 신청 전 값으로 돌아간다")
     void applyAndReturnSeats(String setting, int seats, String action) throws Exception {
         jdbc.update("insert into departure_price (departure_id, age_type, price) values (4001, 'INFANT', 0)");
         if (setting != null) {
@@ -83,6 +107,13 @@ class ReservationInfantSeatApiTest {
                             .contentType(MediaType.APPLICATION_JSON).content(ADULT_AND_INFANT)))
                     .andExpect(status().isOk());
             assertThat(reservedPax()).isEqualTo(5 + seats);
+
+            if (action.equals("DEPARTURE")) {
+                assertSeatSettingReadOnly(Boolean.parseBoolean(setting));
+                assertThat(cancelDeparture()).isEqualTo(new ReservationDepartureCancelResult(1, 0));
+                assertThat(reservedPax()).isEqualTo(5);
+                return;
+            }
 
             long reservationId = jdbc.queryForObject("select id from reservation", Long.class);
             if (!action.equals("REFUND")) {

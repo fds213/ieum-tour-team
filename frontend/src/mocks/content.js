@@ -240,22 +240,28 @@ const NOTICES = [
   }),
 ]
 
-/** 보이는 공지를 상단고정 먼저, 그다음 최신 등록 순으로(서버가 하는 일) */
-function visibleNotices() {
-  return NOTICES.filter((n) => n.visible).sort(
-    (a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt),
-  )
-}
-
 /** GET /api/notices — 공지 목록(PagedModel<NoticeListItem>). 한 쪽 기본 10개, 많아야 100개 */
 export function noticeListMock(params = {}) {
   const size = Math.min(Math.max(params.size ?? 10, 1), 100)
   const page = Math.max(params.page ?? 0, 0)
-  const all = visibleNotices()
+  return noticePage(NOTICES.filter((n) => n.visible), page, size, ({ id, title, pinned, createdAt }) => ({
+    id, title, pinned, createdAt,
+  }))
+}
+
+/** 관리자 목록은 숨긴 공지도 포함하고 노출 여부를 함께 반환한다. */
+export function adminNoticeListMock({ page = 0, size = 20 } = {}) {
+  return noticePage(NOTICES, page, size, ({ id, title, pinned, visible, createdAt }) => ({
+    id, title, pinned, visible, createdAt,
+  }))
+}
+
+/** 두 공지 목록을 서버와 같은 고정 순서로 나눈다. */
+function noticePage(notices, page, size, toListItem) {
+  const all = notices.toSorted((a, b) => Number(b.pinned) - Number(a.pinned)
+    || Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id)
   return {
-    content: all
-      .slice(page * size, page * size + size)
-      .map(({ id, title, pinned, createdAt }) => ({ id, title, pinned, createdAt })),
+    content: all.slice(page * size, page * size + size).map(toListItem),
     page: { size, number: page, totalElements: all.length, totalPages: Math.ceil(all.length / size) },
   }
 }
@@ -266,6 +272,40 @@ export function noticeDetailMock(id) {
   if (!found) throw new ApiError(404, 'NOTICE_NOT_FOUND', '없거나 삭제된 공지입니다.')
   const { title, pinned, createdAt, contentHtml } = found
   return { id: found.id, title, pinned, createdAt, contentHtml }
+}
+
+/** 관리자 상세는 숨긴 공지도 읽을 수 있다. */
+export function adminNoticeDetailMock(id) {
+  const found = NOTICES.find((n) => n.id === Number(id))
+  if (!found) throw new ApiError(404, 'NOTICE_NOT_FOUND', '공지를 찾을 수 없습니다.')
+  return found
+}
+
+/** 가짜 데이터 모드에서 새 공지를 현재 목록에 추가한다. */
+export function createAdminNoticeMock(fields) {
+  const id = Math.max(...NOTICES.map((n) => n.id)) + 1
+  const saved = { ...mockNoticeFields(fields), id, createdAt: new Date().toISOString() }
+  NOTICES.push(saved)
+  return saved
+}
+
+/** 가짜 데이터 모드에서 기존 공지의 편집값을 바꾼다. */
+export function updateAdminNoticeMock(id, fields) {
+  return Object.assign(adminNoticeDetailMock(id), mockNoticeFields(fields))
+}
+
+/** 서버의 HTML 정리를 거치지 않는 가짜 데이터는 본문을 안전한 글자로만 보관한다. */
+function mockNoticeFields({ title, contentHtml, pinned, visible }) {
+  const template = document.createElement('template')
+  template.innerHTML = contentHtml
+  const paragraph = document.createElement('p')
+  paragraph.textContent = template.content.textContent.trim()
+  if (!paragraph.textContent) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [
+      { field: 'contentHtml', reason: '공지 본문을 입력해 주세요.' },
+    ])
+  }
+  return { title, contentHtml: paragraph.outerHTML, pinned, visible }
 }
 
 // ── FAQ (GET /api/faqs) ────────────────────────────────────────────

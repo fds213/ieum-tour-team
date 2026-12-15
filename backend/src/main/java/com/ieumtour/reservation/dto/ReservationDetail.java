@@ -1,6 +1,7 @@
 package com.ieumtour.reservation.dto;
 
 import com.ieumtour.product.entity.AgeType;
+import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.entity.PaymentStatus;
 import com.ieumtour.reservation.entity.ReservationStatus;
@@ -47,11 +48,9 @@ public record ReservationDetail(
 
     public record Traveler(AgeType ageType, String name, LocalDate birthDate, Gender gender, long price) { }
 
-    public enum PaymentType { FULL, DEPOSIT, BALANCE, EXTRA }
+    public record NextPayment(Payment.Type paymentType, long amount, OffsetDateTime dueAt) { }
 
-    public record NextPayment(PaymentType paymentType, long amount, OffsetDateTime dueAt) { }
-
-    public record PaymentSummary(PaymentType paymentType, long amount, OffsetDateTime paidAt) { }
+    public record PaymentSummary(Payment.Type paymentType, long amount, OffsetDateTime paidAt) { }
 
     public record Option(String name, int qty, long price, long amount) { }
 }

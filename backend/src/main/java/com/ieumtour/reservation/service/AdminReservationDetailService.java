@@ -54,14 +54,13 @@ public class AdminReservationDetailService {
                 row.toValue(), row.changedByType(), row.changedById(), row.changedByName(), row.reason(),
                 KoreaTime.toApi(row.createdAt()))).toList();
 
-        // 현재 스키마에는 현금영수증 신청 여부·예약 옵션·예약 메모의 저장소가 없다.
         return new AdminReservationDetailResponse(id, reservation.getReservationNo(), reservation.getChannel(),
                 KoreaTime.toApi(reservation.getRequestedAt()), KoreaTime.toApi(reservation.getConfirmedAt()),
                 reservation.getStatus(), reservation.getPaymentStatus(), reservation.getPaymentPlan(), departureDetail,
                 details.infantOccupiesSeat(), reservation.getPaxAdult(), reservation.getPaxChild(),
                 reservation.getPaxInfant(), details.findTravelers(id), reservation.getBookerName(),
                 reservation.getBookerPhone(), reservation.getBookerEmail(), reservation.getCustomerRequest(),
-                null, reservation.getTotalAmount(), reservation.getDepositAmount(),
+                reservation.getCashReceiptRequested(), reservation.getTotalAmount(), reservation.getDepositAmount(),
                 KoreaTime.toApi(reservation.getDepositDueAt()), KoreaTime.toApi(reservation.getBalanceDueAt()),
                 List.of(), paidAmount, Math.max(reservation.getTotalAmount() - regularAmount, 0), payments,
                 history, List.of(), product.getCancelPolicyHtml());

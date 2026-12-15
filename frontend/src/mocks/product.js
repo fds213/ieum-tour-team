@@ -52,11 +52,11 @@ const INFANT_2 = '만 2세 미만'
 /** 마지막으로 고친 시각(관리자 목록). 서버는 DB 를 만든 시각이라 PC 마다 다르다 */
 const UPDATED_AT = '2026-12-01T09:00:00+09:00'
 
-/** 상품 그림. 서버가 내보내는 예시 그림(backend/src/main/resources/static/dev-images) — 서버(8080)가 켜져 있어야 보인다 */
+/** 상품 그림. 서버가 내보내는 예시 사진(backend/src/main/resources/static/dev-images, db/21_product_photos_values_sample.sql 과 같은 값) — 서버(8080)가 켜져 있어야 보인다 */
 function images(productId, altTexts) {
   return altTexts.map((altText, i) => ({
     imageType: i === 0 ? 'THUMBNAIL' : 'GALLERY',
-    fileUrl: `http://localhost:8080/dev-images/${productId}-${i}.svg`,
+    fileUrl: `http://localhost:8080/dev-images/${productId}-${i}.webp`,
     altText,
   }))
 }
@@ -158,7 +158,7 @@ const SAMPLE_PRODUCTS = [
     status: 'ON_SALE',
     visible: true,
     displayOrder: 125,
-    images: images(2, ['전곡항 요트', '누에섬 앞바다']),
+    images: images(2, ['전곡항 요트', '누에섬 앞바다', '전곡항 요트 마리나']),
     itineraries: [
       day(
         1,
@@ -267,7 +267,7 @@ const SAMPLE_PRODUCTS = [
     status: 'ON_SALE',
     visible: true,
     displayOrder: 9,
-    images: images(4, ['외돌개', '박수기정']),
+    images: images(4, ['외돌개', '박수기정', '올레 해안 숲길']),
     itineraries: [
       day(1, '김포 → 제주, 서귀포', '<p>서귀포 숙소에 짐을 풀고 이중섭 거리를 걷습니다.</p>', '서귀포 게스트하우스', [
         null,
@@ -316,7 +316,7 @@ const SAMPLE_PRODUCTS = [
     status: 'ON_SALE',
     visible: true,
     displayOrder: 6,
-    images: images(5, ['경복궁 근정전', '북촌 한옥 골목']),
+    images: images(5, ['경복궁 근정전', '북촌 한옥 골목', '창덕궁 후원']),
     itineraries: [
       day(1, '병점역 → 경복궁 → 북촌', null, '북촌 한옥 스테이', [null, '한정식', '자유식']),
       day(2, '창덕궁 후원 → 병점역', null, null, ['한식', '자유식', null]),
@@ -359,7 +359,7 @@ const SAMPLE_PRODUCTS = [
     status: 'ON_SALE',
     visible: true,
     displayOrder: 7,
-    images: images(6, ['설악산 눈꽃', '대포항']),
+    images: images(6, ['설악산 눈꽃', '대포항', '설악산 울산바위 설경']),
     itineraries: [
       day(1, '화성시청 → 설악산', null, '속초 리조트', [null, '산채비빔밥', '자유식']),
       day(2, '속초 중앙시장 → 화성시청', null, null, ['리조트 조식', '자유식', null]),
@@ -468,7 +468,7 @@ const SAMPLE_PRODUCTS = [
     status: 'ON_SALE',
     visible: true,
     displayOrder: 4,
-    images: images(8, ['바나힐', '호이안 등불 거리']),
+    images: images(8, ['바나힐', '호이안 등불 거리', '미케 해변']),
     itineraries: [
       day(1, '인천 → 다낭', null, '미케 해변 리조트', [null, null, '기내식']),
       day(2, '바나힐', null, '미케 해변 리조트', ['리조트식', '뷔페', '해산물']),
@@ -514,7 +514,7 @@ const SAMPLE_PRODUCTS = [
     status: 'ON_SALE',
     visible: true,
     displayOrder: 8,
-    images: images(9, ['테를지 겨울 밤하늘', '게르']),
+    images: images(9, ['테를지 겨울 밤하늘', '테를지 게르', '설원 개썰매']),
     itineraries: [
       day(1, '인천 → 울란바토르', null, '울란바토르 호텔', [null, '기내식', '현지식']),
       day(2, '테를지 국립공원', null, '테를지 게르', ['호텔식', '허르헉', '게르식']),
@@ -560,7 +560,7 @@ const SAMPLE_PRODUCTS = [
     status: 'ON_SALE',
     visible: true,
     displayOrder: 10,
-    images: images(10, ['비에이 설원']),
+    images: images(10, ['비에이 설원', '노보리베쓰 지옥계곡', '눈 내리는 노천탕']),
     itineraries: [],
     plan: null, // 출발건이 아직 없는 상품 — 화면은 "출발일 준비 중"
   },

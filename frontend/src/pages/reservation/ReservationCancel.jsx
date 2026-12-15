@@ -1,7 +1,7 @@
 // C-14 취소 요청. 명세: docs/api/reservation.md 「C-14 취소 요청」 · 모양: docs/ui/customer.md C-14
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, RESERVATION_ACCESS_DENIED, requestCancel } from '../../api/reservation.js'
+import { ApiError, requestCancel } from '../../api/reservation.js'
 import { Field, Notice, TextArea } from '../../components/FormField.jsx'
 import { PageNotFound } from '../../components/NotFound.jsx'
 import { RichText } from '../../components/RichText.jsx'
@@ -10,7 +10,7 @@ import { usePageTitle } from '../../utils/pageTitle.js'
 import { DepartureSummary } from './DepartureSummary.jsx'
 import styles from './Reservation.module.css'
 import cancelStyles from './ReservationCancel.module.css'
-import { lookupHref, readAccess, useReservation } from './reservationAccess.js'
+import { deniedLookupHref, lookupHref, readAccess, useReservation } from './reservationAccess.js'
 import { ReservationNotReady } from './ReservationNotReady.jsx'
 import { Section } from './ReservationSection.jsx'
 import { ReservationStatusBadge } from './StatusBadge.jsx'
@@ -98,6 +98,7 @@ function CancelView({ reservation }) {
 function CancelForm({ reservationNo }) {
   const navigate = useNavigate()
   const mounted = useMountedRef()
+  const submitting = useRef(false)
   const [reason, setReason] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const [pending, setPending] = useState(false)
@@ -108,24 +109,34 @@ function CancelForm({ reservationNo }) {
   /** 취소 요청을 보낸다. 접수되면 예약 상세로, 조회 확인이 끝났으면 예약 조회로 간다 */
   async function onSubmit(event) {
     event.preventDefault()
-    if (pending) return
+    if (submitting.current || !confirmed) return
+    // 앞뒤 공백을 지우고 줄바꿈은 1자로 센다(명세 C-14)
+    const normalizedReason = reason.replaceAll('\r\n', '\n').trim()
+    if (!normalizedReason || normalizedReason.length > 500) {
+      setFailure({ fieldErrors: [{ field: 'reason', reason: '취소 사유를 1~500자로 적어 주세요.' }] })
+      event.currentTarget.elements.namedItem('reason')?.focus()
+      return
+    }
     const token = readAccess(reservationNo)
     if (!token) {
+      submitting.current = true
       navigate(lookupHref(reservationNo), { replace: true })
       return
     }
+    submitting.current = true
     setPending(true)
     setFailure(null)
     try {
-      // 줄바꿈은 1자로 센다(명세 C-14) — 혹시 \r\n 으로 들어온 줄바꿈은 \n 하나로 바꾼다
-      await requestCancel(reservationNo, token, reason.replaceAll('\r\n', '\n'))
+      await requestCancel(reservationNo, token, normalizedReason)
     } catch (error) {
       if (!mounted.current) return // 기다리는 사이 다른 화면으로 옮겼다
-      setPending(false)
-      if (error instanceof ApiError && error.code === RESERVATION_ACCESS_DENIED) {
-        navigate(lookupHref(reservationNo, true), { replace: true })
+      const expiredHref = deniedLookupHref(reservationNo, error)
+      if (expiredHref) {
+        navigate(expiredHref, { replace: true })
         return
       }
+      submitting.current = false
+      setPending(false)
       setFailure(
         error instanceof ApiError
           ? { code: error.code, message: error.message, fieldErrors: error.fieldErrors ?? [] }
@@ -137,7 +148,7 @@ function CancelForm({ reservationNo }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className={cancelStyles.form}>
+    <form onSubmit={onSubmit} noValidate className={cancelStyles.form}>
       {generalMessage && (
         <Notice>
           {generalMessage}{' '}
@@ -152,7 +163,10 @@ function CancelForm({ reservationNo }) {
           name="reason"
           error={reasonError}
           value={reason}
-          onChange={(event) => setReason(event.target.value)}
+          onChange={(event) => {
+            setReason(event.target.value)
+            setFailure(null)
+          }}
           rows={4}
           maxLength={500}
           required

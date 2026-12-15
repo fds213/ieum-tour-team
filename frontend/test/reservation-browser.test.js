@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { accessSync, constants } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { env } from 'node:process'
+import test from 'node:test'
+import react from '@vitejs/plugin-react'
+import { createServer } from 'vite'
+
+// 기존 Chrome·Chromium을 찾는다. 다른 위치에 설치했으면 CHROME_PATH로 지정한다
+function findChrome() {
+  if (env.CHROME_PATH) return env.CHROME_PATH
+  const candidates = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    ...[env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].filter(Boolean)
+      .map((base) => join(base, 'Google', 'Chrome', 'Application', 'chrome.exe')),
+    ...(env.PATH ?? '').split(delimiter).filter(Boolean)
+      .flatMap((dir) => ['chrome', 'google-chrome', 'chromium', 'chromium-browser'].map((name) => join(dir, name))),
+  ]
+  return candidates.find((file) => {
+    try {
+      accessSync(file, constants.X_OK)
+      return true
+    } catch {
+      return false
+    }
+  })
+}
+
+const chromePath = findChrome()
+
+test('C-10 브라우저에서 인원 상한과 신청 오류를 안내하고 이중 제출을 차단한다', {
+  skip: !chromePath && 'Chrome 또는 Chromium 설치나 CHROME_PATH 지정이 필요합니다.',
+  timeout: 30_000,
+}, async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'ieum-reservation-browser-'))
+  t.after(() => rm(profile, { recursive: true, force: true, maxRetries: 3 }))
+  const { promise: report, resolve } = Promise.withResolvers()
+  const vite = await createServer({
+    configFile: false,
+    cacheDir: join(profile, 'vite-cache'),
+    plugins: [react(), {
+      name: 'reservation-browser-result',
+      configureServer(server) {
+        server.middlewares.use('/__reservation-test-result', async (request, response) => {
+          request.setEncoding('utf8')
+          let body = ''
+          for await (const chunk of request) body += chunk
+          response.end()
+          resolve(JSON.parse(body))
+        })
+      },
+    }],
+    server: { host: '127.0.0.1', port: 0, ws: false },
+  })
+  t.after(() => vite.close())
+  await vite.listen(0)
+  const page = new URL('/test/fixtures/reservation-submit.html', vite.resolvedUrls.local[0])
+  const browserArgs = ['--headless', ...(env.CI ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, page.href]
+  const browser = spawn(chromePath, browserArgs, { stdio: 'ignore' })
+  const closed = once(browser, 'close')
+  let result
+  try {
+    result = await Promise.race([
+      report,
+      closed.then(([code]) => { throw new Error(`시험 결과를 받기 전에 브라우저가 종료됐습니다 (${code}).`) }),
+      once(t.signal, 'abort').then(() => { throw t.signal.reason }),
+    ])
+  } finally {
+    browser.kill()
+    await closed
+  }
+  assert.equal(result.error, undefined)
+
+  await t.test('무료 유아를 합쳐 99명은 신청서가 열리고 100명은 막는다', () => {
+    assert.equal(result.opened99, true)
+    assert.equal(result.blocked100, true)
+  })
+  await t.test('서버의 travelers 오류를 인원 영역에 표시하고 인원 변경 링크로 초점을 옮긴다', () => {
+    assert.equal(result.serverTravelerErrorShown, true)
+  })
+  await t.test('같은 틱의 제출 두 번에서 API에는 예약금 방식으로 한 번만 요청한다', () => {
+    assert.deepEqual(result.submitted, ['DEPOSIT'])
+  })
+  await t.test('PRICE_CHANGED 재조회 안내와 새 금액이 보이면서 예약금 결제 선택이 유지된다', () => {
+    assert.equal(result.updatedAmountShown, true)
+    assert.equal(result.reloadNoticeShown, true)
+    assert.equal(result.depositSelected, true)
+    assert.equal(result.depositShown, true)
+  })
+})

@@ -128,6 +128,27 @@ class AdminDepartureSaveApiTest {
     }
 
     @Test
+    @DisplayName("등록할 때 성인 판매가는 1억 원까지이고 정가는 더 높아도 된다")
+    void createPriceLimit() throws Exception {
+        String body = JsonPath.parse(VALID)
+                .set("$.prices[0].price", 100_000_000)
+                .set("$.prices[0].listPrice", 110_000_000)
+                .jsonString();
+        int before = departureCount();
+        create(JsonPath.parse(body).set("$.prices[0].price", 100_000_001).jsonString())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("prices[0].price")));
+        assertThat(departureCount()).isEqualTo(before);
+
+        String response = create(body).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        Number id = JsonPath.read(response, "$.data.id");
+        mockMvc.perform(get("/api/admin/departures/" + id))
+                .andExpect(jsonPath("$.data.prices[0].price").value(100_000_000))
+                .andExpect(jsonPath("$.data.prices[0].listPrice").value(110_000_000));
+    }
+
+    @Test
     @DisplayName("마감일시를 비우면 출발 3일 전 23:59:59(한국 시간)로 채운다")
     void defaults() throws Exception {
         String body = with("$.bookingDeadline", null);
@@ -214,6 +235,18 @@ class AdminDepartureSaveApiTest {
                 .andExpect(jsonPath("$.data.prices[*].ageType", contains("ADULT", "CHILD")));  // 유아 줄은 지워짐
         assertThat(jdbcTemplate.queryForObject(
                 "select updated_by from travel_departure where id = 1011", Long.class)).isEqualTo(9001L);
+    }
+
+    @Test
+    @DisplayName("아동 판매가를 1억 원으로 수정하고 1원 더 올리면 거절하고 기존 값을 유지한다")
+    void updatePriceLimit() throws Exception {
+        update(1011, edit("$.prices[1].price", 100_000_000)).andExpect(status().isOk());
+        update(1011, edit("$.prices[1].price", 100_000_001))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("prices[1].price")));
+        mockMvc.perform(get("/api/admin/departures/1011"))
+                .andExpect(jsonPath("$.data.prices[1].price").value(100_000_000));
     }
 
     @Test

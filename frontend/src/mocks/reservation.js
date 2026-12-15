@@ -1,4 +1,5 @@
 import { ApiError, isMocked } from '../api/client.js'
+import { completionAction } from '../pages/admin/reservation/completion.js'
 import { addDays, addMonths, endOfKoreaDay, isDate, koreaIso, koreaToday } from '../utils/dates.js'
 import { AGE_TYPES, estimateAmount, MAX_TOTAL_AMOUNT, totalPax } from '../utils/estimate.js'
 import {
@@ -10,7 +11,7 @@ import {
 } from '../utils/validation.js'
 import { termsMock } from './content.js'
 import { meMock } from './member.js'
-import { adminDeparturesMock, adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
+import { adminDeparturesMock, adminProductEditMock, adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
 
 /*
  * 예약 영역의 가짜 데이터(가짜 서버). 서버가 없을 때 src/api/reservation.js 의 함수가 이 값을 돌려준다.
@@ -30,7 +31,7 @@ const LOOKUP_BLOCK_MS = 10 * 60 * 1000 // 넘으면 막는 시간
 // 국내 기준은 10만 원으로 둔다. 성인 5만 9천 원 상품은 한 명이면 전액만, 두 명이면 예약금도 가능하다.
 const DOMESTIC_FULL_PAYMENT_LIMIT = 100_000
 
-const PHONE_REASON = '휴대폰 번호를 확인해 주세요. 예: 010-1234-5678'
+const PHONE_REASON = '휴대폰 번호는 010으로 시작하는 숫자 11자리로 입력해 주세요. 예: 010-1234-5678'
 const EMAIL_REASON = '이메일 주소를 확인해 주세요. 예: ieum@example.com'
 
 // ── 가짜 서버가 기억해 두는 것 (실제로는 서버의 DB) ──────────────────
@@ -155,6 +156,7 @@ export function bookingDepartureMock(id, now = new Date()) {
     productName: product.name,
     thumbnailUrl: product.thumbnailUrl,
     regionType: product.regionType,
+    productType: adminProductEditMock(product.id).productType,
     nights: product.nights,
     days: product.days,
     depositType: product.depositType,
@@ -163,6 +165,7 @@ export function bookingDepartureMock(id, now = new Date()) {
     balanceDueDays: product.balanceDueDays,
     paymentPlans: paymentPlansOf(departure.departureDate, product.balanceDueDays, koreaToday(now)),
     paymentLimitAmount: product.regionType === 'DOMESTIC' ? DOMESTIC_FULL_PAYMENT_LIMIT : null,
+    singleRoomOption: null,
   }
 }
 
@@ -273,11 +276,11 @@ function validateCreate(input, departure, today) {
   }
 
   const terms = termsMock()
+    .filter((term) => term.agreeAtBooking && (term.appliesTo === 'ALL' || term.appliesTo === departure.regionType))
   const agreed = Array.isArray(input.agreedTermIds) ? input.agreedTermIds : []
-  const required = terms.filter((t) => t.required && (t.appliesTo === 'ALL' || t.appliesTo === departure.regionType))
   if (agreed.some((id) => !terms.some((t) => t.id === id))) {
-    add('agreedTermIds', '알 수 없는 약관입니다.')
-  } else if (required.some((t) => !agreed.includes(t.id))) {
+    add('agreedTermIds', '이 예약에 적용되지 않는 약관입니다.')
+  } else if (agreed.length === 0 || terms.some((term) => term.required && !agreed.includes(term.id))) {
     add('agreedTermIds', '필수 약관에 모두 동의해 주세요.')
   }
   return errors
@@ -477,7 +480,7 @@ function nextPaymentOf(r, balanceAmount) {
       ? { paymentType: 'FULL', amount: r.totalAmount, dueAt: r.depositDueAt }
       : { paymentType: 'DEPOSIT', amount: r.depositAmount, dueAt: r.depositDueAt }
   }
-  if (r.paymentStatus === 'DEPOSIT_PAID') {
+  if (r.paymentStatus === 'DEPOSIT_PAID' && balanceAmount > 0 && balanceAmount < r.totalAmount) {
     return {
       paymentType: 'BALANCE',
       amount: balanceAmount,
@@ -517,6 +520,7 @@ function toDetail(r) {
     bookerEmail: maskEmail(r.bookerEmail),
     customerRequest: r.customerRequest,
     travelers: r.travelers.map(({ ageType, name, birthDate, gender, price }) => ({ ageType, name, birthDate, gender, price })),
+    options: [],
     cancelPolicyHtml: r.cancelPolicyHtml,
   }
 }
@@ -669,9 +673,22 @@ function ensureSeeded(now) {
   saveStore()
 }
 
+/** 상품 가짜 데이터에 실제로 있는 관리자 출발건을 상품별로 모은다. */
+function availableAdminDepartures(products, now) {
+  const baseMonth = koreaToday(now).slice(0, 7)
+  const months = [0, 1, 2, 3, 4].map((offset) => addMonths(baseMonth, offset))
+  return products
+    .map((product) => ({
+      product,
+      departures: months.flatMap((month) => adminDeparturesMock({ productId: product.id, month }, now)),
+    }))
+    .filter(({ departures }) => departures.length > 0)
+}
+
 /** 페이지 이동과 복수 경로를 확인할 수 있는 관리자 목록용 가짜 예약을 만든다. */
 function adminSamples(now) {
   const { content: products } = adminProductListMock({ size: 100 }, now)
+  const departureGroups = availableAdminDepartures(products, now)
   const states = [
     ['REQUESTED', 'UNPAID', 'WEB'],
     ['CONFIRMED', 'DEPOSIT_PAID', 'PHONE'],
@@ -684,28 +701,42 @@ function adminSamples(now) {
   return Array.from({ length: 24 }, (_, index) => {
     const id = index + 1
     const [status, paymentStatus, channel] = states[index % states.length]
-    const product = products[index % products.length]
+    const group = departureGroups.length ? departureGroups[index % departureGroups.length] : null
+    const product = group ? group.product : products[index % products.length]
+    const linked = group ? group.departures[Math.floor(index / departureGroups.length) % group.departures.length] : null
     const completed = status === 'COMPLETED'
+    const paxAdult = 2
+    const paxChild = index % 2
+    const paxInfant = index % 3 === 0 ? 1 : 0
+    const seats = paxAdult + paxChild + paxInfant
+    const holdsSeats = ['REQUESTED', 'CONFIRMED', 'CANCEL_REQUESTED'].includes(status)
     const requestedAt = koreaIso(now.getTime() - (id + (completed ? 30 * 24 : 0)) * 3_600_000)
     // 신청 뒤 몇 분이 지났는지로 입금·확정 시각을 정한다.
     const after = (minutes) => koreaIso(Date.parse(requestedAt) + minutes * 60_000)
-    const departureDate = addDays(koreaToday(now), completed ? -14 : 2 + id)
+    // shortcut: 상품 mock에 과거 출발건이 없어 COMPLETED는 지난 일정과 DEPARTED 상태를 유지한 채 같은 상품의 실제 출발건 번호를 가리킨다.
+    const fallbackDate = addDays(koreaToday(now), completed ? -14 : 2 + id)
+    const departureDate = completed || !linked ? fallbackDate : linked.departureDate
+    const returnDate = completed || !linked ? addDays(departureDate, product.days - 1) : linked.returnDate
     const partial = paymentStatus === 'DEPOSIT_PAID'
     const row = {
       id, status, paymentStatus, channel, requestedAt,
       reservationNo: `IE-${requestedAt.slice(2, 10).replaceAll('-', '')}-A30${String(id).padStart(3, '0')}`,
       departure: {
-        id, departureDate, returnDate: addDays(departureDate, product.days - 1),
+        id: linked ? linked.id : id,
+        departureDate,
+        returnDate,
         productId: product.id,
         productName: product.name,
-        status: completed ? 'DEPARTED' : 'GUARANTEED', maxPax: 20, reservedPax: 18,
+        status: completed ? 'DEPARTED' : (linked?.status ?? 'GUARANTEED'),
+        maxPax: linked ? linked.maxPax : 20,
+        reservedPax: linked ? (holdsSeats ? Math.max(linked.reservedPax, seats) : linked.reservedPax) : 18,
       },
       bookerName: `시험 예약자 ${id}`,
       bookerPhone: `0100000${String(id).padStart(4, '0')}`,
       bookerEmail: `sample${id}@example.com`,
-      paxAdult: 2,
-      paxChild: index % 2,
-      paxInfant: index % 3 === 0 ? 1 : 0,
+      paxAdult,
+      paxChild,
+      paxInfant,
       confirmedAt: ['CONFIRMED', 'COMPLETED', 'CANCEL_REQUESTED'].includes(status) ? after(30) : null,
       paymentPlan: partial ? 'DEPOSIT' : 'FULL', payments: [],
       depositDueAt: depositDueAtOf(requestedAt.slice(0, 10), departureDate),
@@ -738,7 +769,10 @@ function adminSamples(now) {
         row.payments.push({ ...payment, id: 22, paymentType: 'EXTRA', amount: 5000, paidAt: after(20) })
       }
     }
-    return { ...row, statusHistory: adminHistory(row) }
+    const statusHistory = adminHistory(row)
+    // 지난 일정을 오늘 완료한 한 건으로 당일 되돌리기도 확인한다.
+    if (id === 6 && completed) statusHistory[0].createdAt = koreaIso(now)
+    return { ...row, statusHistory }
   })
 }
 
@@ -841,7 +875,7 @@ export function adminReservationDetailMock(id, now = new Date()) {
 function releaseReservationSeats(r) {
   const seats = r.paxAdult + r.paxChild + r.paxInfant
   if (r.departure.status) {
-    r.departure.reservedPax -= seats
+    r.departure.reservedPax = Math.max(0, r.departure.reservedPax - seats)
   } else if (!DEMO_RESERVATIONS.some((sample) => sample.reservationNo === r.reservationNo)) {
     const { extraReserved } = mockStore()
     const id = r.departure.id
@@ -859,26 +893,28 @@ export function changeAdminReservationStatusMock(id, request, now = new Date()) 
   if (!statuses.includes(status) || !statuses.includes(fromStatus)) {
     throw invalidInput([{ field: 'status', reason: '예약상태를 확인해 주세요.' }])
   }
-  const confirming = status === 'CONFIRMED'
+  const confirming = fromStatus === 'REQUESTED' && status === 'CONFIRMED'
   if ((confirming || fromPaymentStatus != null) && !payments.includes(fromPaymentStatus)) {
     throw invalidInput([{ field: 'fromPaymentStatus', reason: '상세에서 확인한 결제상태가 필요합니다.' }])
   }
   const r = adminReservation(id, now)
+  const cancelling = ['REJECTED', 'CANCELLED'].includes(status)
   const allowed = confirming
     ? r.status === 'REQUESTED' && r.paymentStatus === fromPaymentStatus
-    : (r.status === 'REQUESTED' && ['REJECTED', 'CANCELLED'].includes(status))
-      || (r.status === 'CONFIRMED' && status === 'CANCELLED')
+    : cancelling
+      ? r.status === 'REQUESTED' || (r.status === 'CONFIRMED' && status === 'CANCELLED')
+      : completionAction(adminReservationDetailMock(id, now), koreaToday(now)) === status
   if (r.status !== fromStatus || !allowed) {
     throw new ApiError(409, 'RESERVATION_INVALID_STATUS', '현재 예약 상태에서 이 작업을 할 수 없습니다.')
   }
-  if (!confirming && paymentTotals(r).paidAmount > 0) {
+  if (cancelling && paymentTotals(r).paidAmount > 0) {
     throw new ApiError(409, 'RESERVATION_REFUND_REQUIRED', '받은 돈이 있어 환불 처리가 필요합니다.')
   }
   const admin = meMock()
   r.statusHistory ??= adminHistory(r)
   r.status = status
   if (confirming) r.confirmedAt = koreaIso(now)
-  else releaseReservationSeats(r)
+  else if (cancelling) releaseReservationSeats(r)
   r.statusHistory.unshift({
     field: 'STATUS', fromValue: fromStatus, toValue: status, changedByType: 'ADMIN', changedById: admin.id,
     changedByName: admin.name, reason, createdAt: koreaIso(now),

@@ -130,6 +130,19 @@ class AdminReservationApiTest {
                 .andExpect(jsonPath("$.data.balanceAmount").value(330000));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @WithLoginAdmin
+    @Transactional
+    @DisplayName("예약 상세는 저장된 현금영수증 신청 여부를 그대로 반환한다")
+    void detailReadsCashReceiptRequest(boolean requested) throws Exception {
+        jdbc.update("update reservation set cash_receipt_requested = ? where id = 7101", requested);
+
+        mockMvc.perform(get(URL + "/7101"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cashReceiptRequested").value(requested));
+    }
+
     private static final String URL = "/api/admin/reservations";
     private static final String RESERVATION_NO = "IE-261201-NEWWEB";
 
@@ -326,7 +339,7 @@ class AdminReservationApiTest {
     private static ReservationSaveCommand webReservation() {
         return new ReservationSaveCommand(RESERVATION_NO, 1011, PaymentPlan.FULL,
                 "가짜 예약자", "01099991234", "booker@example.test", 550000, 100000,
-                Instant.parse("2026-12-01T14:59:59Z"), null, null,
+                Instant.parse("2026-12-01T14:59:59Z"), null, null, false,
                 List.of(new Traveler(AgeType.ADULT, "가짜 여행자", LocalDate.of(1985, 3, 2), Gender.FEMALE,
                                 "01099991234", "adult@example.test", 500000),
                         new Traveler(AgeType.INFANT, "가짜 유아", LocalDate.of(2025, 5, 1), Gender.MALE,

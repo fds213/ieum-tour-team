@@ -103,14 +103,17 @@ function BookingForm({ departure, terms, searchParams, onReload, reloading, relo
     CHILD: has('CHILD') ? (intParam(searchParams, 'child') ?? 0) : 0,
     INFANT: has('INFANT') ? (intParam(searchParams, 'infant') ?? 0) : 0,
   }
-  if (typeof departure.remainingPax === 'number' && totalPax(pax) > departure.remainingPax) {
+  const travelerCount = totalPax(pax)
+  if (travelerCount > 99) {
+    return <Blocked backHref={backHref}>한 번에 최대 99명까지 신청할 수 있습니다. 인원을 줄여 주세요.</Blocked>
+  }
+  if (typeof departure.remainingPax === 'number' && travelerCount > departure.remainingPax) {
     return (
       <Blocked backHref={backHref}>
         남은 자리({departure.remainingPax}석)보다 많은 인원입니다. 인원을 다시 골라 주세요.
       </Blocked>
     )
   }
-
   // 신청 때 동의받는 약관 가운데 이 상품(국내·해외)에 맞는 것만
   const bookingTerms = terms
     .filter((term) => term.agreeAtBooking && (term.appliesTo === 'ALL' || term.appliesTo === departure.regionType))
@@ -155,4 +158,4 @@ function DepartureNotFound() {
   )
 }
 
-export { ReservationNew }
+export { BookingForm, ReservationNew }
