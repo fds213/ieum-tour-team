@@ -25,28 +25,35 @@ public class Payment extends BaseTimeEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id")
     private Long id;
     @Column(name = "reservation_id", nullable = false, updatable = false)
     private long reservationId;
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_type", nullable = false, length = 10)
     private Type type;
-    @Column(nullable = false, length = 20)
+    @Column(name = "method", nullable = false, length = 20)
     private String method = "BANK_TRANSFER";
-    @Column(nullable = false)
+    @Column(name = "amount", nullable = false)
     private long amount;
 
+    @Column(name = "depositor_name")
     private String depositorName;
-    @Column(nullable = false)
+    @Column(name = "paid_at", nullable = false)
     private Instant paidAt;
-    @Column(updatable = false)
+    @Column(name = "request_id", updatable = false)
     private UUID requestId;
+    @Column(name = "recorded_by")
     private Long recordedBy;
+    @Column(name = "voided_at")
     private Instant voidedAt;
+    @Column(name = "voided_by")
     private Long voidedBy;
+    @Column(name = "void_reason")
     private String voidReason;
-    @Column(updatable = false)
+    @Column(name = "created_by", updatable = false)
     private Long createdBy;
+    @Column(name = "updated_by")
     private Long updatedBy;
 
     public Payment(long reservationId, Type type, long amount, String depositorName,
