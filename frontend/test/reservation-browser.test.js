@@ -32,7 +32,7 @@ function findChrome() {
 
 const chromePath = findChrome()
 
-test('C-10 브라우저에서 이중 제출을 차단하고 가격 변경 뒤 예약금 선택을 유지한다', {
+test('C-10 브라우저에서 인원 상한과 신청 오류를 안내하고 이중 제출을 차단한다', {
   skip: !chromePath && 'Chrome 또는 Chromium 설치나 CHROME_PATH 지정이 필요합니다.',
   timeout: 30_000,
 }, async (t) => {
@@ -75,6 +75,13 @@ test('C-10 브라우저에서 이중 제출을 차단하고 가격 변경 뒤 �
   }
   assert.equal(result.error, undefined)
 
+  await t.test('무료 유아를 합쳐 99명은 신청서가 열리고 100명은 막는다', () => {
+    assert.equal(result.opened99, true)
+    assert.equal(result.blocked100, true)
+  })
+  await t.test('서버의 travelers 오류를 인원 영역에 표시하고 인원 변경 링크로 초점을 옮긴다', () => {
+    assert.equal(result.serverTravelerErrorShown, true)
+  })
   await t.test('같은 틱의 제출 두 번에서 API에는 예약금 방식으로 한 번만 요청한다', () => {
     assert.deepEqual(result.submitted, ['DEPOSIT'])
   })

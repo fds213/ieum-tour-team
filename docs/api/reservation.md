@@ -5,7 +5,7 @@
 | API | 화면 | 상태 |
 |---|---|---|
 | [`GET /api/departures/{id}`](#c-10-신청서용-출발건--get-apideparturesid) | C-10 | 서버 |
-| [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 서버(한 건당 99명 상한은 명세) |
+| [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 서버·화면(한 건당 99명 상한 반영) |
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 서버 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 서버 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
@@ -106,7 +106,7 @@
 
 ### 1.6 좌석
 
-- **고객 신청 한 건의 여행자 수**는 출발건 정원과 별도로 성인·아동·유아를 합쳐 1–99명이다([#417 합의](https://github.com/fds213/ieum-tour-team/issues/417#issuecomment-7724703850), 서버 검사와 신청서 안내는 반영 예정). 좌석을 쓰지 않거나 무료인 유아도 한 명으로 센다.
+- **고객 신청 한 건의 여행자 수**는 출발건 정원과 별도로 성인·아동·유아를 합쳐 1–99명이다([#417 합의](https://github.com/fds213/ieum-tour-team/issues/417#issuecomment-7724703850)). 좌석을 쓰지 않거나 무료인 유아도 한 명으로 센다.
   - 예를 들어 유아가 좌석을 쓰지 않는다면 성인 1명과 유아 98명은 여행자 99명이고 필요한 좌석은 1석이다. 유아를 한 명 더 넣으면 좌석이 남아도 신청할 수 없다.
 - 신청하면 **그 자리에 바로 좌석을 잡는다**([user-flow.md](../user-flow.md) 2.1). 입금하지 않으면 담당자가 해제한다(P2에서 자동).
 - 점유 인원의 기준은 [erd.md](../erd.md) 5.2다. 유아도 좌석을 차지하는지는 사이트 설정이고 기본은 차지한다 [가정: [product.md](product.md) 「C-04 출발일」과 같다].
@@ -205,7 +205,7 @@
 | 화면 | C-10 (신청서), C-11 (완료) |
 |---|---|
 | 권한 | 누구나 (회원 로그인은 P2) |
-| 상태 | 서버(한 건당 99명 상한은 명세) |
+| 상태 | 서버·화면(한 건당 99명 상한 반영) |
 
 **하는 일·업무 규칙**
 - 예약 한 건을 만든다. 예약자 1명 + 여행자 N명, 선택한 옵션(있는 경우), 그리고 동의한 약관.
