@@ -1660,7 +1660,8 @@
   - `departureDate`는 오늘(한국 날짜)이거나 뒤다. [가정]
   - `minPax` ≥ 1. `maxPax`는 비울 수 있고(인원 제한 없음), 값이 있으면 `maxPax` ≥ `minPax`.
   - `bookingDeadline`은 출발일 0시(한국 시간)보다 앞이다. [가정]
-  - `prices`에 `ADULT`가 꼭 하나 있다. 같은 `ageType`이 두 번 나오지 않는다. `price`는 0 이상의 정수.
+  - `prices`에 `ADULT`가 꼭 하나 있다. 같은 `ageType`이 두 번 나오지 않는다.
+  - 성인·아동·유아의 1인 판매가(`price`)는 0원부터 100,000,000원까지다([예약 API 1.5](reservation.md#15-결제-방식과-금액)). 1원이라도 넘으면 `400 INVALID_INPUT`이고 `fieldErrors`에 해당 칸(예: `prices[1].price`)을 담는다. 정가에는 이 상한을 적용하지 않는다.
   - `listPrice`를 넣었으면 `price`보다 크다(칸 이름 `prices[0].listPrice` 모양). 같으면 할인이 아니므로 비운다.
   - 비운 연령(아동·유아)은 `prices`에 넣지 않는다. 그 연령은 고객이 고를 수 없다(C-04).
 
@@ -1681,7 +1682,7 @@
 | `adminNote` | 문자열? | | 내부 메모 |
 | `prices` | 목록 | ✓ | 연령별 1인 가격 |
 | `prices[].ageType` | 코드(`ADULT`·`CHILD`·`INFANT`) | ✓ | |
-| `prices[].price` | 금액 | ✓ | 판매가(할인했으면 할인가) — 예약 총액에 쓰는 값. 0 이상 |
+| `prices[].price` | 금액 | ✓ | 판매가(할인했으면 할인가) — 예약 총액에 쓰는 값. 0원 이상 100,000,000원 이하의 정수 |
 | `prices[].listPrice` | 금액? | | 정가. 비우면 할인 없음. 있으면 `price`보다 크다. 금액 계산에는 쓰지 않는다 |
 | `prices[].ageRuleText` | 문자열? | | "만 12세 이상" 같은 기준 글. 100자까지 |
 
@@ -1728,7 +1729,7 @@
 **하는 일·업무 규칙**
 - 등록 양식 전체를 통째로 고친다. 연령별 가격도 보낸 목록으로 통째로 바꾼다(빠진 연령의 가격은 지운다).
 - 본문은 등록과 같은 `AdminDepartureSaveRequest`이되, **`productId`는 받지 않는다**(보내면 무시한다). 출발건을 다른 상품으로 옮기지 않는다 [가정]. 상태는 수정 양식에서 보이기만 하고, [`PATCH …/status`](#a-20-출발건-상태-바꾸기--patch-apiadmindeparturesidstatus)로 바꾼다(행사취소는 [A-24](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel)).
-- 입력 검사는 등록과 같다.
+- 입력 검사는 등록과 같다. 연령별 1인 판매가가 100,000,000원을 넘으면 `400 INVALID_INPUT`이고 `fieldErrors`에 해당 칸(예: `prices[1].price`)을 담는다.
 - 정원은 **줄일 때만** 예약 인원과 견준다: 새 `maxPax`가 지금 `maxPax`보다 작고 `reservedPax`보다도 작으면 `409 DEPARTURE_MAX_PAX_TOO_SMALL`. 비어 있던(인원 제한 없음) `maxPax`에 숫자를 넣는 것도 줄이는 것으로 보고, `maxPax`를 비우는 것은 줄이는 것이 아니다(#110). 관리자가 정원을 넘겨 받은 출발건(#91)도 정원을 그대로 두거나 늘리는 수정은 된다. 정원이 찬 출발건을 다시 열려면 정원을 늘린다([user-flow.md](../user-flow.md) 4.3).
 - 마감일시를 비워 보내면 등록과 같은 기본값(출발일 3일 전 23:59:59)으로 채운다 [가정].
 - 출발건을 잠금 조회(`@Lock(PESSIMISTIC_WRITE)`, 좌석 잡기와 같은 조회)로 읽은 뒤 검사하고 저장한다. 정원을 줄이는 수정과 고객 신청이 겹쳐도 늦게 온 쪽이 앞의 결과를 보고 판단한다([AGENTS.md](../../AGENTS.md) 「핵심 로직」).
@@ -1792,6 +1793,7 @@
 | `openNow` | 참/거짓 | | 참이면 모객중으로 만든다. 비우면 거짓 |
 | `departures` | 목록 | ✓ | 만들 출발건. 1–366줄 |
 | `departures[]` | | | [A-21 등록](#a-21-출발일-등록--post-apiadmindepartures)의 `AdminDepartureSaveRequest`에서 `productId`를 뺀 모양 |
+| `departures[].prices[].price` | 금액 | ✓ | 연령별 1인 판매가. 0원 이상 100,000,000원 이하의 정수. 상한을 넘으면 `400 INVALID_INPUT`이고 `fieldErrors`에 해당 줄과 칸(예: `departures[1].prices[0].price`)을 담는다 |
 
 ```json
 {

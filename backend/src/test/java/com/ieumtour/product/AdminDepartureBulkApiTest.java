@@ -23,6 +23,7 @@ import com.ieumtour.support.WithLoginAdmin;
 import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -188,6 +189,26 @@ class AdminDepartureBulkApiTest {
                 .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("departures[0].minPax")));
 
         assertThat(departureCount()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("일괄 등록에서 둘째 줄 유아 판매가가 1억 원을 넘으면 모두 거절하고 1억 원이면 저장한다")
+    void bulkPriceLimit() throws Exception {
+        String body = JsonPath.parse(VALID)
+                .add("$.departures[1].prices", Map.of("ageType", "INFANT", "price", 100_000_000))
+                .jsonString();
+        int before = departureCount();
+        bulk(JsonPath.parse(body).set("$.departures[1].prices[1].price", 100_000_001).jsonString())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("departures[1].prices[1].price")));
+        assertThat(departureCount()).isEqualTo(before);
+
+        List<Long> ids = ids(bulk(body).andExpect(status().isOk()));
+        assertThat(ids).hasSize(2);
+        mockMvc.perform(get("/api/admin/departures/" + ids.get(1)))
+                .andExpect(jsonPath("$.data.prices[1].ageType").value("INFANT"))
+                .andExpect(jsonPath("$.data.prices[1].price").value(100_000_000));
     }
 
     @Test
