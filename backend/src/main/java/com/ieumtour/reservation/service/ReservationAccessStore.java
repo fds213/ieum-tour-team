@@ -14,7 +14,6 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,8 +30,8 @@ public class ReservationAccessStore {
 
     private final Clock clock;
     private final ConcurrentHashMap<String, TokenEntry> tokens = new ConcurrentHashMap<>();
-    // 예약번호 → 실패 기록 (최근 실패 순으로 유지, synchronized 안에서만 접근)
-    private final Map<String, Attempt> attempts = new LinkedHashMap<>();
+    // 예약번호 → 실패 기록 (synchronized 안에서만 접근)
+    private final Map<String, Attempt> attempts = new HashMap<>();
     // 예약번호 → 현재 휴대폰 확인이 진행 중인 동시 시도 수 (synchronized 안에서만 접근)
     private final Map<String, Integer> inFlight = new HashMap<>();
 
@@ -79,8 +78,8 @@ public class ReservationAccessStore {
         return new LookupResult(LookupStatus.FAILED, null);
     }
 
-    // 조회 시작 시 잠금·동시 시도 한도·상한을 확인하고 진행 중 시도를 등록한다. 다른 번호의 기록은 지우지 않는다.
-    // synchronized: 잠금·동시 시도 수·상한 확인과 진행 중 등록을 함께 묶어 5회 초과 확인과 맵 동시 수정을 막는다
+    // 조회 시작 시 잠금과 같은 번호의 동시 시도 한도(5회)를 확인하고 진행 중 시도를 등록한다. 다른 번호의 기록은 지우지 않는다.
+    // synchronized: 잠금·동시 시도 수 확인과 진행 중 등록을 함께 묶어 5회 초과 확인과 맵 동시 수정을 막는다
     private synchronized boolean beginLookup(String reservationNo) {
         Instant now = Instant.now(clock);
         Attempt old = attempts.get(reservationNo);
@@ -100,14 +99,6 @@ public class ReservationAccessStore {
             return false;
         }
 
-        if (old == null && attempts.size() >= MAX_ATTEMPT_RECORDS) {
-            cleanUpAttempts(now);
-            if (attempts.size() >= MAX_ATTEMPT_RECORDS && !hasEvictableUnlocked(now)) {
-                // shortcut: 상한(10,000개)이 전부 잠긴(차단 중인) 기록으로 차면 새 번호도 429로 거절한다. 잠금(10분)이 풀린 뒤에는 축출되어 다시 받을 수 있다.
-                return false;
-            }
-        }
-
         inFlight.put(reservationNo, active + 1);
         return true;
     }
@@ -123,7 +114,7 @@ public class ReservationAccessStore {
         attempts.remove(reservationNo);
     }
 
-    // 조회가 실패했을 때만 실패 기록을 남기고, 상한이 가득 차면 만료 정리 뒤 미잠금 최소 실패 기록 하나를 지운다
+    // 조회가 실패했을 때 실패 기록을 남긴다. 상한이 차면 하루 지난 기록만 정리하고, 그래도 가득 차면 새 번호의 기록은 남기지 않는다.
     private synchronized void finishFailure(String reservationNo) {
         decrementInFlight(reservationNo);
         Instant now = Instant.now(clock);
@@ -131,17 +122,14 @@ public class ReservationAccessStore {
 
         if (old == null && attempts.size() >= MAX_ATTEMPT_RECORDS) {
             cleanUpAttempts(now);
-            if (attempts.size() >= MAX_ATTEMPT_RECORDS && !evictLowestFailureOldestUnlocked(now)) {
-                // shortcut: 확인 도중 상한(10,000개)이 전부 잠긴 기록으로 바뀌면 잠긴 기록을 지우지 않고 이번 실패 기록만 생략한다.
+            if (attempts.size() >= MAX_ATTEMPT_RECORDS) {
+                // shortcut: 상한(10,000개)이 만료 전 기록으로 가득 찬 동안에는 새 번호 조회를 허용하되 실패 기록은 남기지 않는다(같은 새 번호를 반복 시도해도 5회 차단이 걸리지 않음).
                 return;
             }
         }
 
-        if (old != null) {
-            attempts.remove(reservationNo);
-            if (old.lockedUntil() != null && !now.isBefore(old.lockedUntil())) {
-                old = null;
-            }
+        if (old != null && old.lockedUntil() != null && !now.isBefore(old.lockedUntil())) {
+            old = null;
         }
 
         int failures = (old == null ? 0 : old.failures()) + 1;
@@ -162,43 +150,6 @@ public class ReservationAccessStore {
         } else {
             inFlight.put(reservationNo, active - 1);
         }
-    }
-
-    // 현재 지울 수 있는(잠기지 않았거나 잠금이 만료된) 기록이 하나라도 있는지 확인한다
-    private boolean hasEvictableUnlocked(Instant now) {
-        for (Attempt attempt : attempts.values()) {
-            if (!isLocked(attempt, now)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // 잠기지 않은(또는 잠금이 만료된) 기록 중 실패 횟수가 가장 적고 가장 오래된 기록 하나를 지운다
-    private boolean evictLowestFailureOldestUnlocked(Instant now) {
-        String victimKey = null;
-        int minFailures = Integer.MAX_VALUE;
-
-        for (Map.Entry<String, Attempt> entry : attempts.entrySet()) {
-            Attempt attempt = entry.getValue();
-            if (isLocked(attempt, now)) {
-                continue;
-            }
-            int effectiveFailures = (attempt.lockedUntil() != null) ? 0 : attempt.failures();
-            if (effectiveFailures < minFailures) {
-                minFailures = effectiveFailures;
-                victimKey = entry.getKey();
-                if (minFailures == 0) {
-                    break;
-                }
-            }
-        }
-
-        if (victimKey == null) {
-            return false;
-        }
-        attempts.remove(victimKey);
-        return true;
     }
 
     // 현재 잠금 기간이 남아 차단 중인 기록인지 확인한다
@@ -241,9 +192,11 @@ public class ReservationAccessStore {
         cleanUpAttempts(now);
     }
 
-    // 하루 지난 실패 기록을 제거한다
+    // 진행 중이 아닌 하루 지난 실패 기록을 제거한다
     private synchronized void cleanUpAttempts(Instant now) {
-        attempts.values().removeIf(attempt -> !now.isBefore(attempt.lastFailedAt().plus(ATTEMPT_KEEP)));
+        attempts.entrySet().removeIf(entry ->
+                !inFlight.containsKey(entry.getKey())
+                        && !now.isBefore(entry.getValue().lastFailedAt().plus(ATTEMPT_KEEP)));
     }
 
 
