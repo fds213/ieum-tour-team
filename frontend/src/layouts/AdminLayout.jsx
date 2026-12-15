@@ -48,8 +48,10 @@ function AdminLayout() {
   const [openLocationKey, setOpenLocationKey] = useState(null)
   const isDesktop = useSyncExternalStore(subscribeDesktop, getDesktopSnapshot, getDesktopServerSnapshot)
   const menuOpen = !isDesktop && openLocationKey === location.key
+  const sidebarRef = useRef(null)
   const menuButtonRef = useRef(null)
   const closeButtonRef = useRef(null)
+  const returnFocusRef = useRef(false)
 
   // 주소가 바뀌거나 데스크톱 폭으로 넓어지면 열린 메뉴 상태를 비운다.
   if (openLocationKey !== null && !menuOpen) setOpenLocationKey(null)
@@ -73,10 +75,10 @@ function AdminLayout() {
     }
   }, [redirect, retry])
 
-  // 모바일 메뉴를 닫고 필요하면 햄버거 버튼으로 초점을 돌린다.
+  // 모바일 메뉴를 닫고 필요하면 inert 해제 뒤 햄버거 버튼으로 초점을 돌린다.
   function closeMenu(returnFocus = true) {
+    returnFocusRef.current = returnFocus
     setOpenLocationKey(null)
-    if (returnFocus) menuButtonRef.current?.focus({ preventScroll: true })
   }
 
   // 모바일 메뉴 열림 상태를 바꾼다.
@@ -92,9 +94,16 @@ function AdminLayout() {
 
   // 모바일 메뉴가 열리면 뒤 화면 스크롤을 막고 Esc 닫기와 초기 초점을 처리한다.
   useEffect(() => {
-    if (!menuOpen) return
+    if (!menuOpen) {
+      if (returnFocusRef.current) {
+        returnFocusRef.current = false
+        menuButtonRef.current?.focus({ preventScroll: true })
+      }
+      return
+    }
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    if (sidebarRef.current) sidebarRef.current.scrollTop = 0
     closeButtonRef.current?.focus({ preventScroll: true })
 
     // 열린 모바일 메뉴에서 Esc를 누르면 메뉴를 닫는다.
@@ -128,6 +137,7 @@ function AdminLayout() {
       {me && (
         <AdminHeader
           me={me}
+          inert={menuOpen}
           menuOpen={menuOpen}
           menuButtonRef={menuButtonRef}
           onToggleMenu={toggleMenu}
@@ -140,6 +150,7 @@ function AdminLayout() {
         onClick={() => closeMenu(true)}
       />
       <aside
+        ref={sidebarRef}
         id="admin-sidebar"
         className={styles.sidebar}
         data-open={menuOpen}
@@ -187,7 +198,7 @@ function AdminLayout() {
           </Link>
         </div>
       </aside>
-      <main className={styles.main}>
+      <main className={styles.main} inert={menuOpen}>
         <PageErrorBoundary
           resetKey={location.key}
           message="잠시 후 다시 시도해 주세요. 오류가 계속되면 새로고침하거나 관리자 메뉴에서 다른 화면을 열어 주세요."
@@ -200,7 +211,7 @@ function AdminLayout() {
 }
 
 // 머리: 로그인한 관리자 이름, 비밀번호 바꾸기(쓸 수 있을 때만 — api/member.js), 로그아웃
-function AdminHeader({ me, menuOpen, menuButtonRef, onToggleMenu }) {
+function AdminHeader({ me, inert, menuOpen, menuButtonRef, onToggleMenu }) {
   const navigate = useNavigate()
   const location = useLocation()
   const mounted = useMountedRef()
@@ -225,7 +236,7 @@ function AdminHeader({ me, menuOpen, menuButtonRef, onToggleMenu }) {
   }
 
   return (
-    <header className={styles.header}>
+    <header className={styles.header} inert={inert}>
       <button
         ref={menuButtonRef}
         type="button"
