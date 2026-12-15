@@ -65,7 +65,8 @@ test('신청한 여행자의 연락처와 현금영수증 신청 여부는 관�
   const { reservationNo, accessToken } = createReservationMock({
     departureId: d.id, paymentPlan: 'FULL', expectedTotalAmount: d.prices.find((p) => p.ageType === 'ADULT').price,
     bookerName: '박이음', bookerPhone: '01000000000', bookerEmail: 'booker@example.com',
-    travelers: [traveler], cashReceiptRequested: true, agreedTermIds: termsMock().map((term) => term.id),
+    travelers: [traveler], cashReceiptRequested: true,
+    agreedTermIds: termsMock().filter((term) => term.agreeAtBooking && term.appliesTo !== 'OVERSEAS').map((term) => term.id),
   }, now)
   const [row] = adminReservationListMock({ q: reservationNo }, now).content
   const admin = adminReservationDetailMock(row.id, now)

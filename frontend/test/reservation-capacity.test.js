@@ -12,6 +12,7 @@ let prices
 mock.module('../src/mocks/product.js', {
   namedExports: {
     adminDeparturesMock: () => [],
+    adminProductEditMock: () => ({ productType: 'PACKAGE' }),
     adminProductListMock: () => ({ content: [{ id: 1, name: '시험 상품', days: 1 }] }),
     departuresMock: () => [],
     departureWithProductMock: (id) => ({
@@ -27,7 +28,7 @@ mock.module('../src/mocks/product.js', {
   },
 })
 
-const { bookingDepartureMock, changeAdminReservationStatusMock, createReservationMock, resetReservationMock } =
+const { bookingDepartureMock, changeAdminReservationStatusMock, createReservationMock, reservationDetailMock, resetReservationMock } =
   await import('../src/mocks/reservation.js')
 
 beforeEach(() => {
@@ -36,7 +37,8 @@ beforeEach(() => {
   prices = [{ ageType: 'ADULT', price: 500_000 }]
 })
 
-function reserve(pax = 1, extra = []) {
+// 시험용 성인과 선택한 다른 연령으로 예약을 신청한다
+function reserve(pax = 1, extra = [], additionalTermIds = []) {
   const traveler = {
     ageType: 'ADULT',
     name: '시험 여행자',
@@ -53,7 +55,10 @@ function reserve(pax = 1, extra = []) {
     bookerPhone: '01000000001',
     bookerEmail: 'booker@example.test',
     travelers,
-    agreedTermIds: termsMock().filter((term) => term.required && term.appliesTo !== 'OVERSEAS').map((term) => term.id),
+    agreedTermIds: [
+      ...termsMock().filter((term) => term.required && term.appliesTo !== 'OVERSEAS').map((term) => term.id),
+      ...additionalTermIds,
+    ],
     cashReceiptRequested: false,
   }, now)
 }
@@ -64,6 +69,28 @@ test('남은 자리가 null이면 신청을 받고 신청 후에도 제한 없�
   const departure = bookingDepartureMock(departureId, now)
   assert.equal(departure.remainingPax, null)
   assert.equal(departure.bookable, true)
+})
+
+test('예약 목은 상품 유형과 비어 있는 옵션 칸을 명세대로 돌려준다', () => {
+  remainingPax = 5
+  const departure = bookingDepartureMock(departureId, now)
+  assert.equal(departure.productType, 'PACKAGE')
+  assert.equal(departure.singleRoomOption, null)
+  const { reservationNo, accessToken } = reserve(2)
+  assert.deepEqual(reservationDetailMock(reservationNo, accessToken, now).options, [])
+})
+
+test('예약 목은 예약 시 받지 않는 약관과 다른 지역 약관을 거절한다', () => {
+  remainingPax = 5
+  const terms = termsMock()
+  const disallowed = [terms.find((term) => !term.agreeAtBooking), terms.find((term) => term.appliesTo === 'OVERSEAS')]
+  for (const { id } of disallowed) {
+    assert.throws(() => reserve(1, [], [id]), (error) =>
+      error.status === 400 && error.code === 'INVALID_INPUT'
+        && error.fieldErrors.some(({ field }) => field === 'agreedTermIds'),
+    )
+  }
+  assert.equal(bookingDepartureMock(departureId, now).remainingPax, 5)
 })
 
 test('남은 자리가 0이면 신청을 막는다', () => {

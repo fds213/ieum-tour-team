@@ -4,6 +4,7 @@ import { formatPrice } from '../../utils/format.js'
 import { PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
 import { DepartureSummary } from './DepartureSummary.jsx'
+import { reservationPaxSummary } from './paxSummary.js'
 import { PaymentGuide } from './PaymentGuide.jsx'
 import styles from './Reservation.module.css'
 import completeStyles from './ReservationComplete.module.css'
@@ -79,6 +80,10 @@ function CompleteView({ reservation, bankAccount }) {
         <DepartureSummary departure={reservation.departure} />
         <dl className={completeStyles.facts}>
           <div>
+            <dt>인원</dt>
+            <dd>{reservationPaxSummary(reservation)}</dd>
+          </div>
+          <div>
             <dt>결제 방식</dt>
             <dd>{PAYMENT_PLAN_LABEL[reservation.paymentPlan]}</dd>
           </div>
@@ -112,4 +117,4 @@ function CompleteView({ reservation, bankAccount }) {
   )
 }
 
-export { ReservationComplete }
+export { CompleteView, ReservationComplete }

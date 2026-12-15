@@ -17,43 +17,28 @@
   border-radius: 1rem;
   box-shadow: 0 0 0 1px var(--gray-200);
 }
-/* 좁은 화면: 두 줄 틀을 풀고(display: contents) order 로 읽는 순서를 맞춘다 */
-.column {
-  display: contents;
-}
-.o1 { order: 1; }
-.o2 { order: 2; }
-.o3 { order: 3; }
-.o4 { order: 4; }
-.o5 { order: 5; }
-.o6 { order: 6; }
-.o7 { order: 7; }
 @media (min-width: 64rem) {
   .sheet {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .column {
-    display: block;
-    min-width: 0;
+  .header {
+    grid-column: 1 / -1;
   }
-  .column + .column {
+  .sheet > section:nth-child(odd) {
     border-left: 1px solid var(--gray-200);
-  }
-  .column > .row:first-child {
-    border-top: 0;
   }
 }
 /* 한 항목: 좁은 화면은 이름 아래 내용, 넓은 화면은 왼쪽 이름 칸(7rem) · 오른쪽 내용 */
 .row {
   display: grid;
+  min-width: 0;
+  align-content: start;
   gap: 0.625rem;
   padding: 1.25rem 1rem;
-}
-.row {
   border-top: 1px solid var(--gray-200);
 }
-.row.o1 {
+.row.header {
   border-top: 0;
 }
 @media (min-width: 40rem) {

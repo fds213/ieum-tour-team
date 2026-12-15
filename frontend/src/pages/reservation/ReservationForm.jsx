@@ -1,14 +1,11 @@
 // C-10 예약 신청서의 입력 양식과 결제 금액. 명세: docs/api/reservation.md 「C-10 예약 신청」 · 모양: docs/ui/customer.md C-10
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMountedRef } from '../../utils/mounted.js'
 import {
   ApiError,
   createReservation,
-  DEPARTURE_FULL,
-  DEPARTURE_NOT_BOOKABLE,
   DEPARTURE_NOT_FOUND,
-  RESERVATION_PRICE_CHANGED,
 } from '../../api/reservation.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { Field, Notice, TextArea, TextInput } from '../../components/FormField.jsx'
@@ -18,16 +15,17 @@ import { AGE_TYPES, estimateAmount, MAX_TOTAL_AMOUNT } from '../../utils/estimat
 import { formatDate, formatPrice } from '../../utils/format.js'
 import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
 import { isValidEmail, isValidPhone, normalizeBirthDate } from '../../utils/validation.js'
-import { BIRTH_DATE_DIGITS, formatBirthDateInput, formatPhoneInput, PHONE_DIGITS, reformatInput } from './inputFormat.js'
+import { bookingFailureActions } from './bookingLoad.js'
+import { BIRTH_DATE_DIGITS, formatBirthDateInput, formatPhoneInput, PHONE_DIGITS, PHONE_MESSAGE, reformatInput } from './inputFormat.js'
 import { DepartureSummary } from './DepartureSummary.jsx'
 import { fullPaymentOnlyReason } from './paymentPlan.js'
+import { paxSummary } from './paxSummary.js'
 import { saveAccess } from './reservationAccess.js'
 import { Section } from './ReservationSection.jsx'
 import sharedStyles from './Reservation.module.css'
 import styles from './ReservationForm.module.css'
-import { agreedTermIdsOf, termsRejected } from './termsAgreement.js'
+import { agreedTermIdsOf } from './termsAgreement.js'
 
-const PHONE_MESSAGE = '휴대폰 번호는 010으로 시작하는 숫자 11자리로 입력해 주세요. 예: 010-1234-5678'
 const EMAIL_MESSAGE = '이메일 주소를 확인해 주세요. 예: ieum@example.com'
 const BIRTH_MESSAGE = '생년월일을 확인해 주세요. 예: 1985-03-02'
 
@@ -50,6 +48,7 @@ const RENDERED_FIELDS = ['agreedTermIds', 'bookerName', 'bookerPhone', 'bookerEm
 function ReservationForm({ departure, pax, terms, backHref, onReload, reloading, reloadError }) {
   const navigate = useNavigate()
   const mounted = useMountedRef()
+  const submitting = useRef(false)
   const [pending, setPending] = useState(false)
 
   // 여행자는 성인 → 아동 → 유아 순으로 인원수만큼
@@ -77,16 +76,22 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
     i === 0 && sameAsBooker ? { ...person, name: booker.name, phone: booker.phone, email: booker.email } : person,
   )
   const sortedTerms = [...terms].sort((a, b) => Number(b.required) - Number(a.required))
-  const allAgreed = terms.every((term) => agreed.has(term.id))
+  const noTerms = terms.length === 0
+  const allAgreed = !noTerms && terms.every((term) => agreed.has(term.id))
 
-  // 칸 하나의 오류를 지운다(고치기 시작하면)
-  const clearError = (key) =>
+  // 고치기 시작한 칸의 오류를 지운다
+  const clearError = (...keys) =>
     setErrors((current) => {
-      if (!(key in current)) return current
+      if (!keys.some((key) => Object.hasOwn(current, key))) return current
       const next = { ...current }
-      delete next[key]
+      keys.forEach((key) => delete next[key])
       return next
     })
+  // 결제 방식을 바꾸면 이전 선택에 대한 오류도 지운다
+  const selectPlan = (value) => {
+    setChosenPlan(value)
+    clearError('paymentPlan')
+  }
   // 여행자 한 명의 칸을 바꾼다
   const updatePerson = (index, patch, key) => {
     setPeople((current) => current.map((p, i) => (i === index ? { ...p, ...patch } : p)))
@@ -140,7 +145,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
   /** 신청 단추: 화면에서 먼저 검사하고, 맞으면 서버에 보낸다. 성공하면 신청 완료(C-11)로 간다 */
   async function onSubmit(event) {
     event.preventDefault()
-    if (pending || reloading || reloadError || overLimit) return
+    if (submitting.current || reloading || reloadError || overLimit || noTerms) return
     const found = validate()
     setErrors(found)
     setFailure(null)
@@ -172,6 +177,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
       cashReceiptRequested: cashReceipt,
     }
 
+    submitting.current = true
     setPending(true)
     let created
     try {
@@ -180,18 +186,16 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
       if (!mounted.current) return // 기다리는 사이 다른 화면으로 옮겼다
       const result = toFailure(error)
       const byField = Object.fromEntries(result.fieldErrors.map((e) => [e.field, e.reason]))
-      setPending(false)
       setFailure(result)
       setErrors(byField)
       focusFirst(Object.keys(byField))
-      // 신청서를 연 뒤 가격·결제 방식이 바뀌었다 — 출발건을 다시 불러 새 값으로 보여 준다(명세 C-10 오류)
-      if (result.code === RESERVATION_PRICE_CHANGED || byField.paymentPlan) {
-        setChosenPlan('FULL')
-        onReload()
-      } else if (termsRejected(result.fieldErrors)) {
-        // 신청서를 연 뒤 새 약관 판이 시행됐을 수 있다 — 입력한 내용은 두고 출발건·약관을 다시 불러온다
-        onReload()
-      }
+      const { reloadPrice, reloadPlan, reloadTerms } = bookingFailureActions(result)
+      // 결제 방식 자체가 거절된 경우에만 전액으로 돌린다
+      if (reloadPlan) setChosenPlan('FULL')
+      // 신청서를 연 뒤 바뀐 값은 다시 불러오고 입력한 내용은 둔다(명세 C-10 오류)
+      if (reloadPrice || reloadPlan || reloadTerms) onReload()
+      submitting.current = false
+      setPending(false)
       return
     }
     // 조회 확인을 두고 신청 완료로 간다. 이동하면 이 화면은 사라지므로 단추는 잠긴 채로 둔다.
@@ -205,13 +209,8 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
   // 화면에 칸이 없는 서버 오류(출발건·여행자 전체·총액 등)는 알림에 같이 보인다
   const strayErrors = Object.entries(errors)
     .filter(([key]) => !isRenderedField(key, travelers.length))
-    .map(([, reason]) => reason)
-  const stale =
-    failure?.code === DEPARTURE_FULL ||
-    failure?.code === DEPARTURE_NOT_BOOKABLE ||
-    failure?.code === DEPARTURE_NOT_FOUND
-  // 서버가 약관 동의를 거절해 약관을 다시 불러왔다
-  const termsReloaded = failure !== null && termsRejected(failure.fieldErrors)
+  const { chooseDeparture, reloadPrice, reloadPlan, reloadTerms } = bookingFailureActions(failure)
+  const planErrorId = err('paymentPlan') ? 'field-paymentPlan-error' : undefined
   // 다시 불러오다 실패해 아직 옛 금액·약관이다(다시 시도하는 중이면 불러오는 중으로 본다)
   const reloadFailed = Boolean(reloadError) && !reloading
 
@@ -275,7 +274,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
           </div>
         </Section>
 
-        <Section title="여행자 정보" description="여행하는 분 모두의 정보를 입력해 주세요. 모든 칸이 필수입니다.">
+        <Section title="여행자 정보" description="여행하는 분 모두의 정보를 입력해 주세요. 이메일은 선택입니다.">
           <div className={styles.travelers}>
             {travelers.map((person, i) => {
               const key = (field) => `travelers[${i}].${field}`
@@ -290,7 +289,10 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                       <input
                         type="checkbox"
                         checked={sameAsBooker}
-                        onChange={(event) => setSameAsBooker(event.target.checked)}
+                        onChange={(event) => {
+                          setSameAsBooker(event.target.checked)
+                          clearError(key('name'), key('phone'), key('email'))
+                        }}
                       />
                       예약자와 동일
                     </label>
@@ -334,6 +336,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                             <input
                               // 첫 칸에 id 를 달아 틀렸을 때 여기로 초점을 옮긴다
                               id={g === 0 ? `field-${key('gender')}` : undefined}
+                              aria-invalid={err(key('gender')) ? true : undefined}
                               aria-describedby={err(key('gender')) ? `field-${key('gender')}-error` : undefined}
                               type="radio"
                               name={key('gender')}
@@ -401,7 +404,10 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
               id="field-customerRequest"
               error={err('customerRequest')}
               value={customerRequest}
-              onChange={(event) => setCustomerRequest(event.target.value)}
+              onChange={(event) => {
+                setCustomerRequest(event.target.value)
+                clearError('customerRequest')
+              }}
               rows={3}
               maxLength={500}
               placeholder="좌석, 식사, 유모차 등 미리 알려 주실 내용이 있으면 적어 주세요."
@@ -410,38 +416,46 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
         </Section>
 
         <Section title="결제 방식" description="무통장입금입니다. 입금 계좌와 기한은 신청 직후 알려 드립니다.">
-          {depositChoosable && err('paymentPlan') && (
-            <p role="alert" className={styles.planError}>
-              {err('paymentPlan')}
-            </p>
-          )}
-          {depositChoosable ? (
-            <div role="radiogroup" aria-label="결제 방식" className={styles.plans}>
-              <PlanOption
-                selected={plan === 'FULL'}
-                title={PAYMENT_PLAN_LABEL.FULL}
-                amount={estimate.totalAmount}
-                note="신청 뒤 총액을 한 번에 입금합니다."
-                onSelect={() => setChosenPlan('FULL')}
-              />
-              <PlanOption
-                selected={plan === 'DEPOSIT'}
-                title={PAYMENT_PLAN_LABEL.DEPOSIT}
-                amount={estimate.depositAmount}
-                note={`잔금 ${formatPrice(estimate.totalAmount - estimate.depositAmount)}은 출발 ${departure.balanceDueDays}일 전인 ${formatDate(
-                  addDays(departure.departureDate, -departure.balanceDueDays),
-                )}까지 입금합니다.`}
-                onSelect={() => setChosenPlan('DEPOSIT')}
-              />
-            </div>
-          ) : (
-            <p className={styles.fullOnly} role={err('paymentPlan') ? 'alert' : undefined}>
-              <strong>{PAYMENT_PLAN_LABEL.FULL}</strong>로 진행합니다.{' '}
-              {fullOnlyReason}
-            </p>
-          )}
+          <div
+            id="field-paymentPlan"
+            tabIndex={-1}
+            role={depositChoosable ? 'radiogroup' : 'group'}
+            aria-label="결제 방식"
+            aria-describedby={planErrorId}
+          >
+            {planErrorId && (
+              <p id={planErrorId} role="alert" className={styles.planError}>
+                {err('paymentPlan')}
+              </p>
+            )}
+            {depositChoosable ? (
+              <div className={styles.plans}>
+                <PlanOption
+                  selected={plan === 'FULL'}
+                  title={PAYMENT_PLAN_LABEL.FULL}
+                  amount={estimate.totalAmount}
+                  note="신청 뒤 총액을 한 번에 입금합니다."
+                  onSelect={() => selectPlan('FULL')}
+                />
+                <PlanOption
+                  selected={plan === 'DEPOSIT'}
+                  title={PAYMENT_PLAN_LABEL.DEPOSIT}
+                  amount={estimate.depositAmount}
+                  note={`잔금 ${formatPrice(estimate.totalAmount - estimate.depositAmount)}은 출발 ${departure.balanceDueDays}일 전인 ${formatDate(
+                    addDays(departure.departureDate, -departure.balanceDueDays),
+                  )}까지 입금합니다.`}
+                  onSelect={() => selectPlan('DEPOSIT')}
+                />
+              </div>
+            ) : (
+              <p className={styles.fullOnly}>
+                <strong>{PAYMENT_PLAN_LABEL.FULL}</strong>로 진행합니다.{' '}
+                {fullOnlyReason}
+              </p>
+            )}
+          </div>
           {/* 신청 여부만 받는다. 발급은 담당자가 사이트 밖에서 한다(명세 C-10, ui/customer.md C-10) */}
-          <label className={styles.sameAsBooker}>
+          <label className={`${styles.sameAsBooker} ${styles.cashReceipt}`}>
             <input
               type="checkbox"
               checked={cashReceipt}
@@ -459,6 +473,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                 id="field-agreedTermIds"
                 type="checkbox"
                 checked={allAgreed}
+                disabled={noTerms}
                 onChange={(event) => toggleAllTerms(event.target.checked)}
                 aria-invalid={err('agreedTermIds') ? true : undefined}
                 aria-describedby={err('agreedTermIds') ? 'field-agreedTermIds-error' : undefined}
@@ -466,6 +481,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
               전체 동의
             </label>
           </div>
+          {noTerms && <Notice>동의할 약관을 준비 중입니다. 잠시 뒤 다시 확인해 주세요.</Notice>}
           {err('agreedTermIds') && (
             <p id="field-agreedTermIds-error" role="alert" className={`${styles.fieldError} ${styles.termsError}`}>
               {err('agreedTermIds')}
@@ -533,12 +549,12 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
             <div className={styles.failure}>
               <Notice>
                 <p>{failure.message}</p>
-                {strayErrors.map((message) => (
-                  <p key={message} className={styles.failureLine}>
+                {strayErrors.map(([field, message]) => (
+                  <p key={field} className={styles.failureLine}>
                     {message}
                   </p>
                 ))}
-                {stale && (
+                {chooseDeparture && (
                   <Link
                     to={failure.code === DEPARTURE_NOT_FOUND ? '/products' : backHref}
                     className={styles.failureLink}
@@ -546,7 +562,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                     {failure.code === DEPARTURE_NOT_FOUND ? '여행 상품 보기' : '출발일·인원 다시 고르기'}
                   </Link>
                 )}
-                {failure.code === RESERVATION_PRICE_CHANGED && (
+                {reloadPrice && (
                   <p className={styles.failureLine}>
                     {reloading
                       ? '새 금액을 불러오는 중입니다…'
@@ -555,7 +571,16 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                         : '새 금액으로 다시 불러왔습니다. 확인하고 다시 신청해 주세요.'}
                   </p>
                 )}
-                {termsReloaded && (
+                {reloadPlan && (
+                  <p className={styles.failureLine}>
+                    {reloading
+                      ? '결제 방식을 다시 확인하는 중입니다…'
+                      : reloadFailed
+                        ? '결제 방식을 다시 확인하지 못했습니다.'
+                        : '이 출발일의 결제 방식을 다시 불러왔습니다. 확인하고 다시 신청해 주세요.'}
+                  </p>
+                )}
+                {reloadTerms && (
                   <p className={styles.failureLine}>
                     {reloading
                       ? '최신 약관을 불러오는 중입니다…'
@@ -585,7 +610,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
           {/* 새 금액·약관을 다시 불러오는 동안(reloading)과 불러오지 못했을 때(reloadError)도 잠근다 — 옛 금액·약관으로 다시 보내지 않게 */}
           <button
             type="submit"
-            disabled={pending || reloading || Boolean(reloadError) || overLimit}
+            disabled={pending || reloading || Boolean(reloadError) || overLimit || noTerms}
             className={styles.submit}
           >
             {pending ? '신청하는 중…' : '예약 신청하기'}
@@ -614,13 +639,6 @@ function isRenderedField(key, travelerCount) {
   if (RENDERED_FIELDS.includes(key)) return true
   const match = /^travelers\[(\d+)\]\.(name|birthDate|gender|phone|email)$/.exec(key)
   return match !== null && Number(match[1]) < travelerCount
-}
-
-/** 인원 한 줄. { ADULT: 2, INFANT: 1 } → "성인 2명 · 유아 1명" */
-function paxSummary(pax) {
-  return AGE_TYPES.filter((ageType) => pax[ageType] > 0)
-    .map((ageType) => `${AGE_TYPE_LABEL[ageType]} ${pax[ageType]}명`)
-    .join(' · ')
 }
 
 // 이름표 + 글자 입력 칸. id 는 서버 오류의 칸 이름(예: travelers[0].name)과 같고, 입력 칸 id 는 "field-" 를 붙인다
