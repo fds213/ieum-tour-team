@@ -12,8 +12,8 @@
 | [`GET /api/notices/{id}`](#c-30-공지-상세--get-apinoticesid) | C-30 | 서버 |
 | [`GET /api/admin/notices`](#a-40-관리자-공지-목록--get-apiadminnotices) | A-40 | 서버 |
 | [`GET /api/admin/notices/{id}`](#a-40-관리자-공지-상세--get-apiadminnoticesid) | A-40 | 서버 |
-| [`POST /api/admin/notices`](#a-40-관리자-공지-등록--post-apiadminnotices) | A-40 | 명세 [제안] |
-| [`PUT /api/admin/notices/{id}`](#a-40-관리자-공지-수정--put-apiadminnoticesid) | A-40 | 명세 [제안] |
+| [`POST /api/admin/notices`](#a-40-관리자-공지-등록--post-apiadminnotices) | A-40 | 서버 |
+| [`PUT /api/admin/notices/{id}`](#a-40-관리자-공지-수정--put-apiadminnoticesid) | A-40 | 서버 |
 | [`GET /api/faqs`](#c-31-faq--get-apifaqs) | C-31 | 서버 |
 | [`GET /api/company-histories`](#c-40-회사-연혁--get-apicompany-histories) | C-40 | 서버 |
 
@@ -394,7 +394,7 @@
 | 화면 | A-40 (등록 저장) |
 |---|---|
 | 권한 | 관리자 세션, `X-XSRF-TOKEN` 헤더 |
-| 상태 | 명세 [제안] |
+| 상태 | 서버 |
 
 **요청** (JSON, 네 칸 모두 필수)
 
@@ -414,7 +414,7 @@
 | 화면 | A-40 (수정 저장) |
 |---|---|
 | 권한 | 관리자 세션, `X-XSRF-TOKEN` 헤더 |
-| 상태 | 명세 [제안] |
+| 상태 | 서버 |
 
 - 주소의 `id`에 해당하는 공지의 편집값 네 칸을 모두 보낸다. 요청·검증은 등록과 같다. 성공하면 `200`과 수정된 `AdminNoticeDetail`을 반환한다. 공지가 없으면 `404 NOTICE_NOT_FOUND`를 반환한다.
 - 최초 등록 시각·관리자를 보존하고, 서버가 수정 시각·관리자를 기록한다.
