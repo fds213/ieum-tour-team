@@ -2,6 +2,8 @@ package com.ieumtour.product.controller;
 
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.product.dto.CategoryResponse;
+import com.ieumtour.product.dto.MainResponse;
+import com.ieumtour.product.dto.ProductCollectionResponse;
 import com.ieumtour.product.dto.ProductDeparture;
 import com.ieumtour.product.dto.ProductDetail;
 import com.ieumtour.product.dto.ProductListItem;
@@ -19,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 고객 화면의 상품·카테고리 API. 명세: docs/api/product.md 2장 (C-02, C-03, C-04, C-50).
+ * 고객 화면의 상품·카테고리 API. 명세: docs/api/product.md 2장 (C-01, C-02, C-03, C-04, C-50).
  *
  * <p>컨트롤러는 요청 값을 받아 서비스를 부르고 {@link ApiResponse}로 감싸기만 한다. 업무 규칙은 서비스에 둔다.
  * Legacy의 {@code @Controller} + JSP와 달리 {@code @RestController}는 돌려준 객체를 JSON으로 바꿔 보낸다.
@@ -30,10 +32,22 @@ public class ProductController {
 
     private final ProductService productService;
 
+    /** 메인(C-01)의 상품 묶음·출발건·공지 요약을 조회한다. */
+    @GetMapping("/api/main")
+    public ApiResponse<MainResponse> main() {
+        return ApiResponse.ok(productService.getMain());
+    }
+
     /** 카테고리 메뉴(C-50): 보이는 카테고리 2단계 나무. */
     @GetMapping("/api/categories")
     public ApiResponse<List<CategoryResponse>> categories() {
         return ApiResponse.ok(productService.getCategories());
+    }
+
+    /** 기획전 메뉴(C-50): 보이는 상품이 없어도 노출한 묶음은 보낸다. */
+    @GetMapping("/api/collections")
+    public ApiResponse<List<ProductCollectionResponse>> collections() {
+        return ApiResponse.ok(productService.getCollections());
     }
 
     /** 상품 목록·검색(C-02): {@code ?categoryId=12&month=2027-01&page=0&size=20&sort=minPrice,asc} */

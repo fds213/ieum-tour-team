@@ -7,6 +7,11 @@ import { KOREA_OFFSET_MS } from './dates.js'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
+/** 숫자 11자리인 휴대폰 번호에만 하이픈을 붙인다. */
+export function formatPhone(value) {
+  return typeof value === 'string' ? value.replace(/^(\d{3})(\d{4})(\d{4})$/, '$1-$2-$3') : value
+}
+
 /** 1290000 → "1,290,000원" */
 export function formatPrice(amount) {
   return `${amount.toLocaleString('ko-KR')}원`

@@ -1,0 +1,19 @@
+/* A-32 입금 등록·정정 */
+.panel { container-type: inline-size; }
+.panel form { display: grid; gap: 0.875rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--gray-200); }
+.panel form > button { justify-self: start; }
+.panel button:disabled { cursor: default; opacity: 0.55; }
+.panel td button, .panel select { padding: 0.25rem 0.5rem; background: white; border: 1px solid var(--gray-300); border-radius: 0.5rem; }
+.panel td button:hover:enabled { background: var(--brand-50); }
+.panel select { width: 100%; height: 2.625rem; }
+.panel select[aria-invalid="true"] { border-color: var(--accent-500); }
+.panel :is(input, textarea) { min-width: 0; font-size: 0.875rem; padding: 0.5rem; }
+.panel :is([role="alert"], [role="status"]) > button { margin-top: 0.75rem; }
+.panel > :is([role="alert"], [role="status"], p) { margin-top: 1rem; }
+.fields { display: grid; gap: 0.75rem; align-items: start; }
+/* 서버가 돌려준 입금 번호의 줄 — 같은 값의 입금이 여럿이어도 어느 것인지 보이게 */
+.settled { display: block; color: var(--brand-700); font-size: 0.75rem; font-weight: 600; }
+.hint { color: var(--gray-600); font-size: 0.8125rem; }
+@container (min-width: 21rem) {
+  .fields { grid-template-columns: minmax(0, 1fr) minmax(13.75rem, 1.6fr); }
+}

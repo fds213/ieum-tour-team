@@ -8,12 +8,14 @@ import com.ieumtour.product.dto.AdminProductEditResponse;
 import com.ieumtour.product.dto.AdminProductListItem;
 import com.ieumtour.product.dto.AdminProductSearchCondition;
 import com.ieumtour.product.dto.AdminProductSaveResponse;
+import com.ieumtour.product.dto.AdminProductStatusRequest;
 import com.ieumtour.product.dto.BookableSummary;
 import com.ieumtour.product.dto.ProductBasicInfoRequest;
 import com.ieumtour.product.dto.ProductDetailUpdateRequest;
 import com.ieumtour.product.entity.Category;
 import com.ieumtour.product.entity.DepositType;
 import com.ieumtour.product.entity.Product;
+import com.ieumtour.product.entity.ProductDraft;
 import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.repository.CategoryRepository;
 import com.ieumtour.product.repository.DepartureRepository;
@@ -52,6 +54,7 @@ public class AdminProductService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final DepartureRepository departureRepository;
+    private final AdminProductDraftService draftService;
     private final Clock clock;
 
     /**
@@ -103,29 +106,54 @@ public class AdminProductService {
                 product.getCancelPolicyHtml());
     }
 
-    /** 관리자가 입력한 기본정보를 저장하고 새 상품 번호를 돌려준다. */
+    /** 요청의 기본정보로 상품을 등록하고, 임시저장이 있으면 같은 트랜잭션에서 연결한다. */
     @Transactional
     public AdminProductSaveResponse create(@Valid @NotNull ProductBasicInfoRequest request, @NotNull @Positive Long adminId) {
+        Long draftId = request.draftId();
+        if (draftId != null && draftId <= 0) {
+            throw BusinessException.invalidField("draftId", "임시저장 번호는 1 이상이어야 합니다.");
+        }
+        ProductDraft draft = draftId == null ? null : draftService.lockUnregistered(draftId);
         validateBasicInfo(request);
         if (request.status() != ProductStatus.DRAFT && request.status() != ProductStatus.ON_SALE) {
             throw BusinessException.invalidField("status", "등록 시 준비중 또는 판매중을 선택해 주세요.");
         }
 
         int displayOrder = request.displayOrder() == null ? 0 : request.displayOrder();
-        return saveBasicInfo(Product.register(toBasicInfo(request, displayOrder), request.status(), adminId));
+        AdminProductSaveResponse saved = saveBasicInfo(
+                Product.register(toBasicInfo(request, displayOrder), request.status(), adminId));
+        if (draft != null) {
+            draft.linkProduct(saved.id());
+        }
+        return saved;
+    }
+
+    /** 화면에서 본 판매상태와 잠가 읽은 상태가 같을 때만 허용한 방향으로 바꾼다. */
+    @Transactional
+    public void changeStatus(
+            @Positive long id, @Valid @NotNull AdminProductStatusRequest request, @Positive long adminId) {
+        Product product = lockProduct(id);
+        if (product.getStatus() != request.fromStatus() || !product.getStatus().canChangeTo(request.status())) {
+            throw new BusinessException(ProductErrorCode.PRODUCT_INVALID_STATUS);
+        }
+        product.changeStatus(request.status(), adminId);
+    }
+
+    /** 기본정보·상세내용 저장과 상태 변경이 겹치면 먼저 온 요청이 끝난 뒤 상태를 읽는다. */
+    private Product lockProduct(long id) {
+        return productRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND, "상품이 없습니다."));
     }
 
     /** 기존 상품 번호를 보존한 채 현재 판매상태에서 기본정보를 저장한다. */
     @Transactional
     public AdminProductSaveResponse update(
             @Positive long id, @Valid @NotNull ProductBasicInfoRequest request, @NotNull @Positive Long adminId) {
-        Product product = productRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND, "상품이 없습니다."));
+        Product product = lockProduct(id);
         validateBasicInfo(request);
         if (request.displayOrder() == null) {
             throw BusinessException.invalidField("displayOrder", "노출순서를 입력해 주세요.");
         }
-        // 명세의 판매상태 전이·보관 상품 수정 범위가 정해지면 이 검사를 맞춘다.
         if (product.getStatus() == ProductStatus.ARCHIVED || product.getStatus() != request.status()) {
             throw new BusinessException(ProductErrorCode.PRODUCT_INVALID_STATUS);
         }
@@ -141,8 +169,10 @@ public class AdminProductService {
     @Transactional
     public AdminProductSaveResponse updateDetail(
             @Positive long id, @NotNull ProductDetailUpdateRequest request, @NotNull @Positive Long adminId) {
-        Product product = productRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND, "상품이 없습니다."));
+        Product product = lockProduct(id);
+        if (product.getStatus() == ProductStatus.ARCHIVED) {
+            throw new BusinessException(ProductErrorCode.PRODUCT_INVALID_STATUS);
+        }
         product.updateDetail(new Product.Detail(
                 cleanHtml(request.highlightsHtml()),
                 cleanHtml(request.detailHtml()),

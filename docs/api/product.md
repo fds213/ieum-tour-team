@@ -4,13 +4,14 @@
 
 | API | 화면 | 상태 |
 |---|---|---|
-| [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 명세 |
+| [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 서버 |
 | [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories) | C-50, C-01, C-02 | 서버 |
-| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 명세 |
-| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 (`collectionId`는 명세) |
+| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 서버 |
+| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 |
 | [`GET /api/products/{id}`](#c-04-상품-상세--get-apiproductsid) | C-04 | 서버 |
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
+| [`PATCH /api/admin/products/{id}/status`](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus) | A-10, A-11 | 서버 [제안] |
 | [`GET /api/admin/products/{id}`](#a-11-상품-편집-조회--get-apiadminproductsid) | A-11, A-12 | 서버 |
 | [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 서버 (`draftId`는 명세) |
 | [`GET /api/admin/product-drafts`](#a-11-임시저장-목록--get-apiadminproduct-drafts) | A-11 | 명세 |
@@ -20,6 +21,10 @@
 | [`DELETE /api/admin/product-drafts/{id}`](#a-11-임시저장-버리기--delete-apiadminproduct-draftsid) | A-11 | 명세 |
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 서버 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 서버 |
+| [`GET /api/admin/products/{id}/images`](#a-13-이미지-목록--get-apiadminproductsidimages) | A-13 | 서버 [제안] |
+| [`POST /api/admin/products/{id}/images`](#a-13-이미지-올리기--post-apiadminproductsidimages) | A-13 | 서버 [제안] |
+| [`PUT /api/admin/products/{id}/images`](#a-13-이미지-배치-저장--put-apiadminproductsidimages) | A-13 | 서버 [제안] |
+| [`DELETE /api/admin/products/{id}/images/{imageId}`](#a-13-이미지-지우기--delete-apiadminproductsidimagesimageid) | A-13 | 서버 [제안] |
 | [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 서버 |
 | [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 서버 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
@@ -33,9 +38,11 @@
 | [`POST /api/admin/departures`](#a-21-출발일-등록--post-apiadmindepartures) | A-21 | 서버 |
 | [`PUT /api/admin/departures/{id}`](#a-21-출발일-수정--put-apiadmindeparturesid) | A-21 | 서버 |
 | [`POST /api/admin/departures/bulk`](#a-22-출발일-일괄-등록--post-apiadmindeparturesbulk) | A-22 | 명세 [제안] |
+| [`GET /api/admin/departures/{id}/roster`](#a-23-출발건-명단합계--get-apiadmindeparturesidroster) | A-23 | 명세 [제안] |
+| [`GET /api/admin/departures/{id}/reservations`](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations) | A-23 | 명세 [제안] |
 | [`POST /api/admin/departures/{id}/cancel`](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel) | A-24 | 명세 [제안] |
 
-관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
+관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. [판매상태 바꾸기](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus)는 [제안] #227, 복사 방식은 [미확정].
 
 ## 1. 이 영역의 공통 규칙
 
@@ -59,7 +66,7 @@
 | 화면 | C-01 |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 메인 화면의 상품 묶음·출발건·공지 요약을 한 번에 돌려준다.
@@ -204,7 +211,7 @@
 | 화면 | C-50 (머리글 기획전 메뉴), C-02 (묶음 이름) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 관리자가 노출한(`visible=true`) 상품 묶음의 `id`와 `name`을 돌려준다. 보이는 상품이 없는 묶음도 포함한다.
@@ -214,7 +221,7 @@
 
 **요청**: 없음
 
-**응답 `data`**: 배열. 노출한 묶음이 없으면 `[]`.
+**응답 `data`**: `ProductCollectionResponse[]`. 노출한 묶음이 없으면 `[]`.
 
 | 칸 | 형식 | 설명 |
 |---|---|---|
@@ -235,7 +242,7 @@
 | 화면 | C-02 (카테고리·기획전 묶음 목록), C-03 (검색 결과 — 같은 화면) |
 |---|---|
 | 권한 | 누구나 |
-| 상태 | 서버 (`collectionId`는 명세) |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 보이는 상품을 조건에 맞춰 쪽을 나눠 돌려준다. 조건을 여러 개 보내면 모두 맞는 상품만.
@@ -396,8 +403,8 @@
   "noticeHtml": "<p>편한 신발을 준비해 주세요.</p>",
   "cancelPolicyHtml": "<p>국내여행 표준약관에 따릅니다.</p>",
   "images": [
-    { "imageType": "THUMBNAIL", "fileUrl": "https://cdn.example.com/products/3/thumb.jpg", "altText": "다랑쉬오름 능선" },
-    { "imageType": "GALLERY", "fileUrl": "https://cdn.example.com/products/3/1.jpg", "altText": "우도 해안도로" }
+    { "imageType": "THUMBNAIL", "fileUrl": "/files/cb38939e-ef10-4b1e-a94e-c4744ccdaed4.jpg", "altText": "다랑쉬오름 능선" },
+    { "imageType": "GALLERY", "fileUrl": "/files/527a8c6e-7c80-45b6-90c3-323139591b9c.jpg", "altText": "우도 해안도로" }
   ],
   "itineraries": [
     {
@@ -434,6 +441,7 @@
 - **출발건 목록**: 날짜를 고르면 그날의 출발건을, 고르지 않으면 그 달 전체를 보인다. 줄마다 출발·귀국일, 시작 시각, 항공, 출발지, 남은 자리, 상태 배지(모객중·출발확정·마감)와 성인 가격.
 - **인원 선택**: 출발건을 고르면 연령별 인원을 고른다. `prices`에 있는 연령만 고를 수 있다. 성인 1명 이상 [가정], 합계는 `remainingPax` 이하(`null`이면 인원 제한 없음). 유아도 자리를 차지하는지는 사이트 설정(A-49 `infant_occupies_seat`)이고 기본은 차지한다 [가정: [erd.md](../erd.md) 5.2].
 - **예상 금액**: 총액 = 연령별 1인 가격 × 인원의 합. 예약금은 [상세](#c-04-상품-상세--get-apiproductsid)의 예약금 규칙.
+- C-04의 예상 총액이 100,000,000,000원 이하이면 금액 조건을 통과한다. 1원이라도 넘으면 인원을 줄이라는 안내와 비활성 「예약 신청하기」 버튼을 표시한다. 1인실 추가 요금을 포함한 최종 예약 총액은 [예약 API 1.5](reservation.md#15-결제-방식과-금액)의 상한을 적용한다.
 - **예약하기**: 고른 출발건 `id`와 인원을 예약 신청서(C-10)로 넘긴다. 주소는 `/reservations/new?departureId=&adult=&child=&infant=`다. 신청서는 출발건을 [`GET /api/departures/{id}`](reservation.md#c-10-신청서용-출발건--get-apideparturesid)로 불러온다.
 
 **요청**
@@ -492,7 +500,7 @@
 
 ## 3. 관리자 화면 명세
 
-관리자 API는 판매상태·노출과 상관없이 모든 상품·카테고리를 다룬다. 권한은 관리자다. 로그인하지 않으면 `401`, 관리자가 아니면 `403`이다([README.md](README.md) 3.3).
+관리자는 판매상태·노출과 상관없이 모든 상품·카테고리를 조회할 수 있다. 권한은 관리자다. 로그인하지 않으면 `401`, 관리자가 아니면 `403`이다([README.md](README.md) 3.3).
 
 ### A-10 상품 목록 — `GET /api/admin/products`
 
@@ -505,7 +513,7 @@
 - 모든 상품(준비중·판매중지·보관·숨김 포함)을 조건에 맞춰 쪽을 나눠 돌려준다.
 - `minPrice`·`nextDepartureDate`는 1장의 "예약할 수 있는 출발건"으로 계산하되, **상품의 판매상태·노출은 따지지 않는다**(출발건의 상태·남은 자리·마감일시·출발일만 본다). 판매중으로 바꾸기 전에 출발건이 준비됐는지 볼 수 있게 한다.
 - 화면의 표: 상품코드, 상품명, 카테고리, 유형, 국내·해외, 박·일, 판매상태, 노출, 노출순서, 최저가, 다음 출발일, 수정 시각.
-- 노출순서는 [상품 수정(A-11)](#a-11-상품-수정--put-apiadminproductsid)에서 조정한다. 판매상태 전이와 복사 방식은 [미확정].
+- 노출순서는 [상품 수정(A-11)](#a-11-상품-수정--put-apiadminproductsid)에서 조정한다. [판매상태 바꾸기](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus)는 [제안] #227, 복사 방식은 [미확정].
 
 **요청** (주소 뒤 값)
 
@@ -566,6 +574,40 @@
 ```
 
 **오류**: 화면이 따로 처리하는 것 없음. 틀린 조건(`400`)은 화면이 만들지 않는다.
+
+### A-10·A-11 판매상태 바꾸기 — `PATCH /api/admin/products/{id}/status`
+
+| 화면 | A-10 상품 목록, A-11 기본정보 수정 |
+|---|---|
+| 권한 | 관리자 |
+| 상태 | 서버 · 변경 규칙은 [제안] #227 |
+
+**요청**: 주소의 상품 번호와 본문의 두 판매상태는 모두 필수다. `fromStatus`는 화면에서 본 값, `status`는 바꿀 값이다.
+
+```json
+{ "fromStatus": "DRAFT", "status": "ON_SALE" }
+```
+
+| 지금 | 바꿀 수 있는 상태 [제안] |
+|---|---|
+| 준비중(`DRAFT`) | 판매중(`ON_SALE`), 보관(`ARCHIVED`) |
+| 판매중(`ON_SALE`) | 판매중지(`STOPPED`), 보관(`ARCHIVED`) |
+| 판매중지(`STOPPED`) | 판매중(`ON_SALE`), 보관(`ARCHIVED`) |
+| 보관(`ARCHIVED`) | 판매중지(`STOPPED`)로 보관 풀기 |
+
+- 상품 행을 잠가 읽고 현재 상태가 `fromStatus`와 같은지, 표에서 허용하는 방향인지 확인한다. 판매상태와 수정자·수정 시각만 바꾼다.
+- 판매중이 아니면 고객에게 보이지 않는다. 예약 신청은 상품을 조회할 때 판매중이고 노출 상태인지 확인한다. 노출 여부, 기존 예약과 출발건은 그대로 둔다.
+- 보관 상품은 보관을 풀어야 기본정보·상세내용·일정을 저장할 수 있다.
+
+**응답 `data`**: 출발건 상태 변경과 같이 `null`. 목록에서는 바꾼 줄에 먼저 반영하고, 표를 유지한 채 현재 조건으로 다시 조회해 수정 시각과 검색·정렬 결과를 맞춘다.
+
+**오류와 화면 처리**
+
+| HTTP | 코드 | 언제 · 화면 동작 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 상태가 비었거나 네 코드 중 하나가 아니다. |
+| 404 | `PRODUCT_NOT_FOUND` | 상품이 없다. |
+| 409 | `PRODUCT_INVALID_STATUS` | 화면과 현재 상태가 다르거나 표에 없는 방향이다. 안내한 뒤 목록에서는 현재 조건으로 다시 조회한다. 수정 화면에서는 입력을 유지하고 판매상태를 다시 읽는다. |
 
 ### A-11 상품 편집 조회 — `GET /api/admin/products/{id}`
 
@@ -746,7 +788,7 @@
 - 주소의 상품 번호로 수정할 상품을 찾는다. 고객에게 숨긴 상품도 관리자가 수정할 수 있다.
 - 한 줄 소개·지역·기본 최대 인원을 비울 때는 `null`을 보낸다. 기본정보만 고치면 A-12 상세내용과 이미지·일차별 일정·출발건은 유지한다.
 - 상품코드를 바꾸는 경우 자기 번호를 제외하고 다른 상품과 중복하는지 검사한다. 기존 작성자·등록 시각을 보존하고 수정자·수정 시각을 서버에서 갱신한다.
-- 같은 판매상태를 유지하면서 기본정보와 노출 여부를 고칠 수 있다. 판매상태 사이에 허용하는 전이와 보관 상품의 수정 범위는 [미확정]. 상태 변경 규칙은 A-10의 판매상태 변경에도 함께 적용한다.
+- [제안] #227 — 수정 폼의 판매상태는 읽기 전용이다. 기본정보 저장은 같은 상태에서만 하고 보관 상품은 저장할 수 없다. 상태는 옆의 「판매상태 바꾸기」에서 별도로 바꾼다.
 
 - 수정 화면은 [상품 편집 조회](#a-11-상품-편집-조회--get-apiadminproductsid)로 기존 값을 읽는다. 기본정보는 아래 `PUT` 요청으로, 상세내용은 [A-12 별도 주소](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail)로 저장한다.
 
@@ -754,7 +796,7 @@
 
 - 주소: `id` (양의 정수, 필수).
 - 본문: 등록과 같은 `ProductBasicInfoRequest`. `draftId`는 등록에만 있다(보내도 쓰지 않는다). 상품 번호는 주소로 받는다. 수정 폼에서 노출순서까지 보내므로 `displayOrder`는 필수다.
-- `status`는 `DRAFT`·`ON_SALE`·`STOPPED`·`ARCHIVED` 중 보낸다. 값의 형식과 상태를 바꿀 수 있는지는 각각 검사한다.
+- `status`는 `DRAFT`·`ON_SALE`·`STOPPED`·`ARCHIVED` 중 보낸다. 현재 판매상태를 그대로 보내야 한다 [제안] #227.
 
 **응답 `data`**: `AdminProductSaveResponse` (성공 `200`)
 
@@ -767,7 +809,7 @@
 | 400 | `INVALID_INPUT` | 등록과 같은 입력 검증. `fieldErrors`를 입력칸 아래에 표시한다. |
 | 404 | `PRODUCT_NOT_FOUND` | 요청한 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
 | 409 | `PRODUCT_CODE_DUPLICATE` [미확정] | 상품코드가 다른 상품과 겹친다. |
-| 409 | `PRODUCT_INVALID_STATUS` [미확정] | 합의된 규칙에서 허용하지 않는 상태 변경이다. 오류를 표시하고 수정 폼을 유지한다. |
+| 409 | `PRODUCT_INVALID_STATUS` [제안] | 보관 상품이거나 `status`가 현재 상태와 다르다. 오류를 표시하고 수정 폼을 유지한다. |
 
 **첫 주 검증**
 
@@ -1069,6 +1111,23 @@
 |---|---|---|
 | 400 | `INVALID_INPUT` | 누락·형식 오류를 `fieldErrors`의 해당 칸에 표시한다. |
 | 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
+| 409 | `PRODUCT_INVALID_STATUS` [제안] | 보관 상품이다. 보관을 풀어야 저장할 수 있다. |
+
+### A-13 이미지 목록 — `GET /api/admin/products/{id}/images`
+- [제안] #226. 기본정보를 저장한 상품의 관리자 전용 API 네 개는 모두 성공하면 `200`과 현재 목록(`AdminProductImageResponse[]`)을 돌려준다. 상품이 없으면 `404 PRODUCT_NOT_FOUND`다. 보관 상품은 조회만 가능하다(`409 PRODUCT_INVALID_STATUS`, #227 [제안]). 변경할 때는 상품 행을 잠근 뒤 사진을 읽고 상품 수정자와 수정 시각도 기록한다.
+- 대표(`THUMBNAIL`) 다음에 상세(`GALLERY`)를 표시 순서대로 보낸다. 사진이 없으면 `[]`다. 한 장은 `{ id, imageType, fileUrl, altText, displayOrder }`다. 번호와 순서는 정수, 주소와 대체 글은 문자열이다. 대체 글이 `null`이면 고객 화면은 상품명을 쓴다.
+
+### A-13 이미지 올리기 — `POST /api/admin/products/{id}/images`
+- [제안] `multipart/form-data`의 `file`로 한 장씩 받는다. 여러 장은 화면에서 차례로 보내며 실패한 장에 오류를 표시하고 계속한다. 대표가 없으면 대표로, 있으면 상세 맨 뒤에 넣는다. 상세 30장 [가정] 초과는 `400 INVALID_INPUT`(칸 `images`)이다.
+- [파일 공통 규칙](README.md#37-파일-올리기와-그림-주소)에 따라 JPEG·PNG·WebP만 받는다. 10MB 초과는 `413 FILE_TOO_LARGE`, 확장자와 내용이 다르거나 미지원 형식이면 `400 INVALID_IMAGE`다. 한 장마다 트랜잭션 밖에서 파일을 새로 저장하고 DB에 넣지 못하면 그 파일을 지운다.
+
+### A-13 이미지 배치 저장 — `PUT /api/admin/products/{id}/images`
+- [제안] #226의 배열 본문을 편집 전 목록(`base`)과 저장할 목록(`images`)으로 바꾼다. 예를 들어 대체 글만 바꾸면 `{ "base": [{ "id": 42, "imageType": "THUMBNAIL", "altText": null }], "images": [{ "id": 42, "imageType": "THUMBNAIL", "altText": "제주 해안" }] }`를 보낸다.
+- 상품을 잠근 뒤 읽은 사진의 번호·순서·종류·대체 글이 `base`와 다르면 저장하지 않고 `409 PRODUCT_IMAGES_CHANGED`를 보낸다. 화면은 편집본을 유지하고 다시 불러오기를 안내한다.
+- 두 목록과 각 사진의 `altText`는 필수다. `images`에는 현재 사진을 하나씩 모두 담는다. 대표는 0~1장, 상세는 최대 30장 [가정]이다. 순서는 종류별로 1부터 다시 매긴다. 대체 글은 앞뒤 공백을 지운 뒤 200자까지며 비우면 `null`이다. 누락·위반은 `400 INVALID_INPUT`(목록 검증 오류 칸 `images`)이다.
+
+### A-13 이미지 지우기 — `DELETE /api/admin/products/{id}/images/{imageId}`
+- [제안] 선택한 사진을 바로 지운다. 해당 상품의 사진이 아니면 `404 PRODUCT_IMAGE_NOT_FOUND`다. 대표를 지워도 다른 사진을 대표로 지정하지 않는다. 커밋 뒤에만 `/files/` 아래 파일을 지우고 실패하면 로그를 남긴다. 다른 주소는 행만 지운다.
 
 ### A-14 일정 조회 — `GET /api/admin/products/{id}/itineraries`
 
@@ -1196,6 +1255,7 @@
 |---|---|---|
 | 400 | `INVALID_INPUT` | 누락·길이 오류를 `fieldErrors`의 해당 칸에 표시한다(칸 이름은 `days[1].title` 모양. 번호는 0부터 센다 — `days[0]`이 1일차). |
 | 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
+| 409 | `PRODUCT_INVALID_STATUS` [제안] | 보관 상품이다. 보관을 풀어야 저장할 수 있다. |
 
 ### A-10, A-16 카테고리 — `GET /api/admin/categories`
 
@@ -1504,14 +1564,14 @@
 
 ### A-21 출발건 하나 — `GET /api/admin/departures/{id}`
 
-| 화면 | A-21 (수정 양식 채우기). A-23 상세·명단을 만들 때 예약 쪽 칸을 더한다 |
+| 화면 | A-21 (수정 양식 채우기), A-23 (출발건 칸) |
 |---|---|
 | 권한 | 관리자 |
 | 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 출발건 하나의 모든 칸과 연령별 가격을 돌려준다. 수정 양식(A-21)이 이 값으로 칸을 채운다.
-- [screens.md](../screens.md)는 이 주소를 A-23(출발건 상세·명단)에 두었다. 첫 주에는 출발건 칸만 담고, A-23을 만들 때 소속 예약·명단·입금 합계 칸을 더한다 [가정: 제안 — 칸을 더하는 것은 이미 쓰는 화면을 깨지 않는다].
+- A-23(출발건 상세·명단)도 출발건 칸은 이 주소로 읽는다. 여행자 명단·금액 합계([A-23 명단·합계](#a-23-출발건-명단합계--get-apiadmindeparturesidroster))와 예약 목록([A-23 예약 목록](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations))은 이 응답에 더하지 않고 따로 읽는다(#254).
 
 **요청**
 
@@ -1673,6 +1733,7 @@
 - 마감일시를 비워 보내면 등록과 같은 기본값(출발일 3일 전 23:59:59)으로 채운다 [가정].
 - 출발건을 잠금 조회(`@Lock(PESSIMISTIC_WRITE)`, 좌석 잡기와 같은 조회)로 읽은 뒤 검사하고 저장한다. 정원을 줄이는 수정과 고객 신청이 겹쳐도 늦게 온 쪽이 앞의 결과를 보고 판단한다([AGENTS.md](../../AGENTS.md) 「핵심 로직」).
 - 행사취소(`CANCELLED`)했거나 출발일이 지난 출발건은 고치지 않는다 [가정].
+- 출발일이 오늘(서버 시계의 한국 날짜)인 출발건은 출발일·귀국일을 바꾸지 않는다. 날짜를 그대로 보내면 가격·정원 등 다른 칸은 고칠 수 있다. 당일치기 출발건은 그날 여행완료할 수 있는데([reservation.md](reservation.md) 「A-31 여행완료」), 날짜를 미루면 귀국일이 미래인 여행완료 예약이 남기 때문이다(#382). 여행완료는 귀국일이 오늘이거나 지난 출발건에만 되므로 출발일이 오늘인 출발건만 막으면 된다. 출발 당일에 날짜를 미뤄야 하면 행사취소(A-24)하고 새 출발건을 만든다. 여행완료 예약이 있으면 행사취소가 409이므로 그날 안에 여행완료를 먼저 되돌린다([reservation.md](reservation.md) 「출발건 날짜를 미룰 때」).
 - 이미 예약이 있는 출발건의 가격을 고쳐도 이미 신청한 예약의 금액은 바뀌지 않는다(예약은 신청한 순간의 가격을 복사해 둔다 — [erd.md](../erd.md) 5.1).
 
 **요청** (본문): `AdminDepartureSaveRequest` (위 표에서 `productId` 뺀 것)
@@ -1686,7 +1747,7 @@
 | 400 | `INVALID_INPUT` | 등록과 같다 |
 | 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없다. 목록(A-20)으로 돌아간다 |
 | 409 | `DEPARTURE_MAX_PAX_TOO_SMALL` | 정원을 줄였는데 예약 인원보다 작다. `error.message`를 보이고 정원 칸을 다시 입력받는다 |
-| 409 | `DEPARTURE_NOT_EDITABLE` | 행사취소했거나 출발일이 지난 출발건이다 |
+| 409 | `DEPARTURE_NOT_EDITABLE` | 행사취소했거나 출발일이 지난 출발건이다. 또는 출발일이 오늘인 출발건의 출발일·귀국일을 바꿨다 — `error.message`를 보인다 |
 
 ### A-20, A-21 아직 정하지 않은 것
 
@@ -1787,6 +1848,156 @@
 | 409 | `DEPARTURE_BULK_REQUEST_MISMATCH` | 같은 `requestId`로 처음과 다른 내용(`openNow`·상품·줄·칸·가격 중 하나라도)을 보냈다. 처음 제출이 이미 저장됐을 수 있다. 화면은 "처음 등록이 이미 저장됐을 수 있습니다. 출발일 목록에서 먼저 확인해 주세요"라고 안내하고 [출발일 목록](#a-20-출발일-목록--get-apiadmindepartures)으로 가는 링크를 보인다. 다시 등록하려면 미리 보기를 새로 만든다(새 키 — 이미 있는 날짜는 미리 보기에서 빠진다) |
 
 [미확정] 목록(A-20)에서 여러 출발건을 골라 한 번에 모객 시작하는 기능은 두지 않는다. 일괄 등록의 `openNow`로 부족하면 회의에서 정한다.
+
+### A-23 출발건 명단·합계 — `GET /api/admin/departures/{id}/roster`
+
+| 화면 | A-23 (출발건 상세·명단) |
+|---|---|
+| 권한 | 관리자 |
+| 상태 | 명세 [제안] |
+
+**하는 일·업무 규칙** (#254에서 출발건 담당 `kddong991121`·예약 담당 `jbjsw0716`이 정했다)
+- A-23은 세 주소를 함께 부른다. 출발건 칸(날짜·교통·인원·상태)은 [A-21 출발건 하나](#a-21-출발건-하나--get-apiadmindeparturesid), 인쇄할 여행자 명단과 금액 합계는 이 주소, 예약 목록은 [A-23 출발건 예약 목록](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations)(쪽을 나눔)으로 읽는다. A-21 응답은 바꾸지 않는다.
+- 상품 쪽의 읽기 전용 조회다. 예약·여행자·입금 표를 읽기만 하고 예약 Service 메서드는 부르지 않는다([AGENTS.md](../../AGENTS.md) 「수정 범위」).
+- **활성 예약**: 취소완료(`CANCELLED`)·예약불가(`REJECTED`)를 뺀 예약이다(`REQUESTED`·`CONFIRMED`·`CANCEL_REQUESTED`·`COMPLETED` — [user-flow.md](../user-flow.md) 4.1). 여행자 명단과 합계는 같은 활성 예약만 쓴다.
+- **여행자 명단**(`travelers`): 활성 예약의 여행자를 **모두** 담는다. 쪽을 나누지 않는다 — 인쇄 명단은 예약 목록의 쪽과 상관없이 활성 여행자 전체다. 취소된 예약은 빠지므로 줄 수는 활성 예약의 인원 합이고, 좌석을 잡고 있는 예약만 남아 정원과 함께 묶인다(정원을 비운 출발건은 예약된 만큼). 순서는 신청 시각(`requestedAt`) 오름차순, 같으면 예약 `id` 오름차순, 같은 예약 안에서는 여행자 `id` 오름차순. 여행자 휴대폰·이메일은 넣지 않는다 [가정: 인쇄에 필요하다고 확인되면 더한다].
+- **합계**(`summary`): 출발건 전체의 활성 예약으로 센다. 예약 목록의 쪽과 상관없다.
+- **입금 금액**: [A-31 예약 상세](reservation.md#a-31-관리자-예약-상세--get-apiadminreservationsid)와 같은 뜻으로 쓴다. 입금이 없으면 0이다.
+  - `paidAmount`: 정정하지 않은 입금의 합(추가요금 `EXTRA` 포함) — 실제 받은 돈.
+  - `extraPaidAmount`: 그중 추가요금(`EXTRA`). 예약대금에 반영된 일반 입금은 `paidAmount − extraPaidAmount`이다(결제상태 기준 — [user-flow.md](../user-flow.md) 4.2).
+  - 정정된 입금(`voided_at`이 있는 행)은 어느 합에도 넣지 않는다.
+- **예약별로 먼저 합산한다.** 여행자와 입금을 한 번에 조인하면 여행자 2명·입금 2건인 예약의 입금이 두 번 더해진다. 입금은 예약별로 합한 뒤 더하고, 여행자는 따로 읽는다.
+
+**요청**
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `id` (주소) | 정수 | ✓ | 출발건 `id` |
+
+**응답 `data`**: `AdminDepartureRoster`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `departureId` | 정수 | |
+| `travelers` | 목록 | `AdminDepartureRosterTraveler`. 활성 예약의 여행자 전체. 없으면 `[]` |
+| `travelers[].reservationId` | 정수 | |
+| `travelers[].reservationNo` | 문자열 | |
+| `travelers[].name` | 문자열 | |
+| `travelers[].ageType` | 코드 | `ADULT`·`CHILD`·`INFANT` |
+| `travelers[].birthDate` | 날짜 | |
+| `travelers[].gender` | 코드 | `MALE`·`FEMALE` |
+| `summary` | 객체 | 출발건 전체의 활성 예약만 더한 합계 |
+| `summary.reservationCount` | 정수 | 활성 예약 수 |
+| `summary.travelerCount` | 정수 | 명단 줄 수(성인·아동·유아 모두) |
+| `summary.totalAmount` | 금액 | 활성 예약 총액의 합 |
+| `summary.paidAmount` | 금액 | 활성 예약 `paidAmount`의 합 |
+| `summary.extraPaidAmount` | 금액 | 활성 예약 `extraPaidAmount`의 합 |
+
+예시 — 예약 셋 가운데 활성 예약 둘(7번·12번). 7번은 입금 두 건 가운데 한 건(100,000원)을 정정했다. 9번은 취소완료라 명단·합계에서 빠진다(그 줄은 아래 예약 목록 예시에 있다).
+
+```json
+{
+  "departureId": 301,
+  "travelers": [
+    { "reservationId": 7, "reservationNo": "IE-261124-K7M3Q9", "name": "김이음", "ageType": "ADULT", "birthDate": "1990-03-01", "gender": "FEMALE" },
+    { "reservationId": 7, "reservationNo": "IE-261124-K7M3Q9", "name": "김하늘", "ageType": "ADULT", "birthDate": "1988-07-15", "gender": "MALE" },
+    { "reservationId": 12, "reservationNo": "IE-261126-Q4N7RT", "name": "이바다", "ageType": "ADULT", "birthDate": "1985-11-20", "gender": "MALE" },
+    { "reservationId": 12, "reservationNo": "IE-261126-Q4N7RT", "name": "이솔", "ageType": "CHILD", "birthDate": "2018-05-05", "gender": "FEMALE" }
+  ],
+  "summary": { "reservationCount": 2, "travelerCount": 4, "totalAmount": 1926000, "paidAmount": 205000, "extraPaidAmount": 5000 }
+}
+```
+
+예약이 없는 출발건:
+
+```json
+{ "departureId": 302, "travelers": [], "summary": { "reservationCount": 0, "travelerCount": 0, "totalAmount": 0, "paidAmount": 0, "extraPaidAmount": 0 } }
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없다. 목록(A-20)으로 돌아간다 |
+
+### A-23 출발건 예약 목록 — `GET /api/admin/departures/{id}/reservations`
+
+| 화면 | A-23 (출발건 상세·명단 — 예약 목록) |
+|---|---|
+| 권한 | 관리자 |
+| 상태 | 명세 [제안] |
+
+**하는 일·업무 규칙**
+- 이 출발건의 예약을 쪽으로 나눠 돌려준다. 취소완료·예약불가도 담는다(지난 입금과 처리 이력을 그 줄에서 확인한다). 취소와 새 예약이 쌓이면 정원보다 길어지므로 늘어나는 목록이다([README.md](README.md) 3.5).
+- 순서는 신청 시각(`requestedAt`) 오름차순, 같으면 예약 `id` 오름차순으로 정해 두고 `sort`는 받지 않는다. 보내면 `400 INVALID_INPUT`.
+- 입금 금액은 [명단·합계](#a-23-출발건-명단합계--get-apiadmindeparturesidroster)와 같은 뜻이다. 입금이 없으면 0. 입금은 예약별로 합한 뒤 줄에 붙인다.
+- 예약자 휴대폰은 A-30처럼 서버가 가려서 보낸다(`010-****-5678` — [reservation.md](reservation.md#13-연락처개인정보) 1.3). 예약자 이메일은 넣지 않는다.
+- 쪽을 바꿔도 합계와 인쇄 명단은 바뀌지 않는다(명단·합계 주소에서 읽는다).
+
+**요청**
+
+| 이름 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| `id` (주소) | 정수 | ✓ | 출발건 `id` |
+| `page` | 정수 | | 0부터. 기본 `0` |
+| `size` | 정수 | | 기본 `20`, 최대 `100` |
+
+**응답 `data`**: `PagedModel<AdminDepartureReservationItem>`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `content[].id` | 정수 | 예약 `id`. 누르면 A-31 |
+| `content[].reservationNo` | 문자열 | |
+| `content[].requestedAt` | 날짜+시각 | |
+| `content[].bookerName` | 문자열 | |
+| `content[].bookerPhone` | 문자열 | 가린 값 |
+| `content[].paxAdult`, `paxChild`, `paxInfant` | 정수 | |
+| `content[].status` | 코드 | 예약상태 |
+| `content[].paymentStatus` | 코드 | 결제상태(예약 표에 저장된 값) |
+| `content[].totalAmount` | 금액 | |
+| `content[].paidAmount` | 금액 | 실제 받은 돈(정정 제외, 추가요금 포함) |
+| `content[].extraPaidAmount` | 금액 | 그중 추가요금 |
+| `page` | 객체 | `size`·`number`·`totalElements`·`totalPages` |
+
+예시 — 위 명단·합계 예시와 같은 출발건. 9번은 취소완료라 명단·합계에서는 빠졌지만 이 목록에는 있고, 지난 입금 200,000원이 그 줄에만 보인다.
+
+```json
+{
+  "content": [
+    {
+      "id": 7, "reservationNo": "IE-261124-K7M3Q9", "requestedAt": "2026-11-24T10:00:12+09:00",
+      "bookerName": "김이음", "bookerPhone": "010-****-5678",
+      "paxAdult": 2, "paxChild": 0, "paxInfant": 0,
+      "status": "CONFIRMED", "paymentStatus": "DEPOSIT_PAID",
+      "totalAmount": 978000, "paidAmount": 200000, "extraPaidAmount": 0
+    },
+    {
+      "id": 9, "reservationNo": "IE-261125-P2X8LA", "requestedAt": "2026-11-25T09:12:40+09:00",
+      "bookerName": "박여행", "bookerPhone": "010-****-1234",
+      "paxAdult": 1, "paxChild": 0, "paxInfant": 0,
+      "status": "CANCELLED", "paymentStatus": "REFUNDED",
+      "totalAmount": 489000, "paidAmount": 200000, "extraPaidAmount": 0
+    },
+    {
+      "id": 12, "reservationNo": "IE-261126-Q4N7RT", "requestedAt": "2026-11-26T14:30:05+09:00",
+      "bookerName": "이바다", "bookerPhone": "010-****-9012",
+      "paxAdult": 1, "paxChild": 1, "paxInfant": 0,
+      "status": "REQUESTED", "paymentStatus": "UNPAID",
+      "totalAmount": 948000, "paidAmount": 5000, "extraPaidAmount": 5000
+    }
+  ],
+  "page": { "size": 20, "number": 0, "totalElements": 3, "totalPages": 1 }
+}
+```
+
+**오류** (화면이 따로 처리하는 것만)
+
+| 상태 | 코드 | 언제 · 화면이 하는 일 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | `size`가 100을 넘거나 `sort`를 보냈다 |
+| 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없다. 목록(A-20)으로 돌아간다 |
+
+- 서버를 만들 때 넣을 시험(#254, 두 주소 함께): 예약이 없는 출발건, 정정된 입금이 있는 예약(정정분이 빠지는지), 취소·거절 예약(목록에는 있고 명단·합계에서 빠지는지), 여행자 2명·입금 2건인 예약(입금이 두 번 더해지지 않는지), 예약이 한 쪽보다 많을 때 둘째 쪽을 불러도 합계·명단이 출발건 전체인지, 로그인 없이·일반 사용자로 부르면 거절.
 
 ### A-24 출발건 행사취소 — `POST /api/admin/departures/{id}/cancel`
 

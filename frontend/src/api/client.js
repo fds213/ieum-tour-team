@@ -44,10 +44,7 @@ export class ApiError extends Error {
  * 서로의 데이터를 쓰는 묶음은 담당자끼리 시점을 맞춰 함께 전환한다.
  * 가짜 데이터(src/mocks/)는 지우지 않는다 — 서버 없이 화면을 볼 때(npm run dev:mock) 쓴다.
  */
-const MOCK_API_GROUPS = [
-  // 상품(docs/api/product.md) — 상품의 다른 API는 서버에 있고 이것만 없다
-  'main', // GET /api/main — 메인(C-01) 묶음
-]
+const MOCK_API_GROUPS = []
 
 /**
  * 이 API 묶음을 가짜 데이터로 돌릴지. group 은 묶음 이름이다(위 MOCK_API_GROUPS 의 설명).
@@ -81,6 +78,9 @@ async function request(path, { method = 'GET', body, form, headers = {} } = {}) 
     // 폼 값(username=…&password=…). 관리자 로그인이 이 모양으로 받는다(docs/api/member.md A-01 로그인)
     sendHeaders['Content-Type'] = 'application/x-www-form-urlencoded;charset=UTF-8'
     sendBody = new URLSearchParams(form).toString()
+  } else if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    // A-13 사진 한 장을 보낸다. 파일을 구분할 경계 문자열과 Content-Type은 브라우저가 함께 붙인다.
+    sendBody = body
   } else if (body !== undefined) {
     sendHeaders['Content-Type'] = 'application/json'
     sendBody = JSON.stringify(body)
@@ -145,10 +145,23 @@ export function isAdminAuthError(error) {
  * 돌아와도 알리지 않는다 — 다시 로그인한 뒤 옛 요청의 401 로 로그인 화면에 또 쫓겨나지 않게.
  */
 let adminSession = 0
+/** 관리자 세션이 바뀌면 지울 sessionStorage 값의 이름 앞부분. 결과를 모르는 입금 요청(A-32)을 여기에 보관한다 */
+export const ADMIN_SESSION_PREFIX = 'ieum-admin-session:'
 
-/** 로그인 차례를 넘긴다. 이 앞에 보낸 관리자 API 의 401·403 은 화면을 옮기지 않는다 */
+/**
+ * 로그인 차례를 넘긴다. 이 앞에 보낸 관리자 API 의 401·403 은 화면을 옮기지 않는다.
+ * 앞 관리자가 이 탭에 남긴 임시 값(ADMIN_SESSION_PREFIX 로 시작하는 것)도 지운다.
+ */
 export function startNewAdminSession() {
   adminSession += 1
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i)
+      if (key?.startsWith(ADMIN_SESSION_PREFIX)) sessionStorage.removeItem(key)
+    }
+  } catch {
+    // 탭 저장소를 쓸 수 없어도 로그인은 계속한다.
+  }
 }
 
 /** 관리자 API가 위 오류를 돌려줄 때 부를 함수들. 관리자 틀(src/layouts/adminAuth.js)이 화면을 옮기려고 등록한다 */
@@ -196,7 +209,7 @@ function readCookie(name) {
 }
 
 /**
- * 요청 방식별로 부르는 함수. body 는 객체를 넘기면 JSON 으로 바꿔 보낸다.
+ * 요청 방식별로 부르는 함수. body 는 FormData 면 그대로, 다른 객체는 JSON 으로 바꿔 보낸다.
  * get·post 의 마지막 값 options 로 요청 머리글을 더할 수 있다: { headers: { 'X-Reservation-Token': … } }
  * (비회원 예약의 조회 확인 — docs/api/reservation.md 1.2)
  * postForm 은 JSON 대신 폼 값으로 보낸다: postForm('/api/admin/login', { username, password })

@@ -9,28 +9,15 @@ import { addMonths, isMonth, koreaThisMonth, koreaToday } from '../../../utils/d
 import { formatDate, formatDateTime, formatMonth, formatPrice } from '../../../utils/format.js'
 import { ADMIN_DEPARTURE_STATUS_LABEL } from '../../../utils/labels.js'
 import { intParam, linkWith } from '../../../utils/query.js'
+import { STATUS_ACTIONS } from './departureStatus.js'
 import styles from './AdminProductList.module.css'
 
 /*
  * 상품·달은 화면 주소 뒤 값에 둔다(새로고침해도 그대로): /admin/departures?productId=3&month=2026-12
- * 등록·수정(A-21) 단추는 그 양식과 함께 더한다. 달력 보기·일괄 등록(A-22)·상세·명단(A-23)·행사취소(A-24)는 뒤에 따로 만든다.
+ * 출발일을 누르면 상세·명단(A-23), 「일괄 등록」은 A-22. 달력 보기·행사취소(A-24)는 뒤에 따로 만든다.
  */
 
 const PATH = '/admin/departures'
-
-/** 지금 상태에서 누를 수 있는 단추(user-flow.md 4.3). 행사취소는 A-24로만 한다 */
-const STATUS_ACTIONS = {
-  READY: [{ status: 'OPEN', label: '모객 시작' }],
-  OPEN: [
-    { status: 'GUARANTEED', label: '출발확정' },
-    { status: 'CLOSED', label: '마감' },
-  ],
-  GUARANTEED: [{ status: 'CLOSED', label: '마감' }],
-  CLOSED: [
-    { status: 'OPEN', label: '다시 열기(모객중)' },
-    { status: 'GUARANTEED', label: '다시 열기(출발확정)' },
-  ],
-}
 
 // 관리자 출발일 목록 화면
 function AdminDepartureList() {
@@ -95,6 +82,7 @@ function AdminDepartureList() {
   }
 
   const monthLink = (months) => linkWith(PATH, searchParams, { month: addMonths(month, months) })
+  const newLink = `${PATH}/new${productId == null ? '' : `?productId=${productId}`}`
   // 서버는 출발일이 지난 출발건의 상태 바꾸기·수정을 막는다(409) — 한국 날짜로 어제까지는 단추를 숨긴다
   const today = koreaToday()
 
@@ -105,6 +93,16 @@ function AdminDepartureList() {
           <h1>출발일</h1>
           <p>상품을 고르면 그 달의 출발건을 상태와 상관없이 모두 봅니다.</p>
         </div>
+        {productId != null && (
+          <div className={styles.buttons}>
+            <Link to={`${PATH}/bulk?productId=${productId}`} className={styles.secondary}>
+              일괄 등록
+            </Link>
+            <Link to={newLink} className={styles.primary}>
+              + 출발일 등록
+            </Link>
+          </div>
+        )}
       </div>
 
       <div className={styles.searchForm}>
@@ -192,7 +190,7 @@ function AdminDepartureList() {
               {departures.map((d) => (
                 <tr key={d.id}>
                   <td className="num">
-                    {formatDate(d.departureDate)}
+                    <Link to={`${PATH}/${d.id}`}>{formatDate(d.departureDate)}</Link>
                     {d.startTime && <span className={styles.sub}>{d.startTime.slice(0, 5)} 시작</span>}
                     {d.departureCode && <span className={styles.sub}>{d.departureCode}</span>}
                   </td>
@@ -220,6 +218,11 @@ function AdminDepartureList() {
                           {label}
                         </button>
                       ))}
+                      {d.departureDate >= today && !['CANCELLED', 'DEPARTED'].includes(d.status) && (
+                        <Link to={`${PATH}/${d.id}/edit`} className={styles.secondary}>
+                          {d.remainingPax === 0 ? '정원 늘리기' : '수정'}
+                        </Link>
+                      )}
                     </div>
                   </td>
                 </tr>

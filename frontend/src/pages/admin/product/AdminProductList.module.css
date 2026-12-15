@@ -88,7 +88,25 @@
   border: 1px solid var(--gray-300);
   background: #fff;
 }
-.secondary:hover {
+select.secondary {
+  cursor: pointer;
+  max-width: 100%;
+}
+td[data-status-cell] {
+  cursor: default;
+}
+.products select.secondary {
+  width: 6.5rem;
+  padding: 0 0.5rem;
+}
+.products select.secondary:enabled:hover {
+  border-color: var(--brand-600);
+}
+select.secondary:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.secondary:not(select):hover {
   background: var(--gray-50);
 }
 
@@ -125,6 +143,9 @@
   color: var(--gray-700);
   font-weight: 600;
 }
+.clickable {
+  cursor: pointer;
+}
 .table tbody tr:hover {
   background: var(--brand-50);
 }
@@ -139,9 +160,21 @@
   display: block;
   font-weight: 600;
 }
+a.productName {
+  display: inline;
+  color: var(--brand-700);
+}
+a.productName:hover,
+a.productName:focus-visible {
+  text-decoration: underline;
+}
 .sub {
   color: var(--gray-500);
   font-size: 0.8125rem;
+}
+.productName + .sub {
+  display: block;
+  margin-top: 0.2rem;
 }
 .empty {
   padding: 3rem 0.75rem !important;

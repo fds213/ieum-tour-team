@@ -271,6 +271,71 @@ class DbScriptsTest {
         }
     }
 
+    @Test
+    @DisplayName("같은 예약에 환불 두 건을 등록하고 금액과 상태별 필수 칸을 검사하며 완료 후 계좌 정보를 지울 수 있다")
+    void refundChecksAmountsAndStatusFields() throws SQLException {
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                long reservationId = count(statement,
+                        "select id from reservation where booker_email = 'request@example.invalid'");
+                long adminId = count(statement, "select id from admin_user where login_id = 'admin'");
+                long refundId = count(statement, """
+                        insert into refund (reservation_id, reason_type, paid_total, cancel_fee, refund_amount, status)
+                        values (%d, 'CUSTOMER', 35000, 5000, 30000, 'PENDING')
+                        returning id
+                        """.formatted(reservationId));
+                assertThat(statement.executeUpdate("""
+                        insert into refund (reservation_id, reason_type, paid_total, cancel_fee, refund_amount, status)
+                        values (%d, 'MIN_PAX_NOT_MET', 35000, 0, 35000, 'PENDING')
+                        """.formatted(reservationId))).isEqualTo(1);
+                assertThat(count(statement, """
+                        select count(*) from refund where reservation_id = %d and status = 'PENDING'
+                        """.formatted(reservationId))).isEqualTo(2);
+
+                String updateRefund = "update refund set %s where id = " + refundId;
+                assertRejected(statement, updateRefund.formatted("refund_amount = 30001"), "23514");
+                assertRejected(statement, updateRefund.formatted("cancel_fee = 35000, refund_amount = 0"), "23514");
+                assertRejected(statement, updateRefund.formatted("cancel_fee = -1000, refund_amount = 36000"), "23514");
+                assertRejected(statement, """
+                        insert into refund (reservation_id, reason_type, paid_total, refund_amount, status)
+                        values (%d, 'CUSTOMER', 35000, 35000, 'PENDING')
+                        """.formatted(reservationId), "23502");
+
+                // 받은 돈이 0원이면 금액 등식과 양수 환불액을 함께 만족할 수 없어 임시 복사본에서 등식만 뺀다.
+                statement.execute("create temporary table refund_paid_total_test (like refund including constraints)");
+                statement.execute("alter table refund_paid_total_test drop constraint refund_amount_matches_fee");
+                assertThat(statement.executeUpdate("""
+                        insert into refund_paid_total_test select * from refund where id = %d
+                        """.formatted(refundId))).isEqualTo(1);
+                assertRejected(statement, "update refund_paid_total_test set paid_total = 0", "23514");
+
+                assertRejected(statement, updateRefund.formatted("reservation_id = -1"), "23503");
+                assertRejected(statement, updateRefund.formatted("reason_type = 'UNKNOWN'"), "23514");
+                assertRejected(statement, updateRefund.formatted("status = 'UNKNOWN'"), "23514");
+                assertRejected(statement, updateRefund.formatted("refunded_at = now()"), "23514");
+                assertRejected(statement, updateRefund.formatted("processed_by = " + adminId), "23514");
+                assertRejected(statement, updateRefund.formatted("refund_bank = '예**행'"), "23514");
+                assertRejected(statement, updateRefund.formatted("refund_account = '******00'"), "23514");
+                assertRejected(statement, updateRefund.formatted("refund_holder = '예*자'"), "23514");
+
+                assertThat(statement.executeUpdate("""
+                        update refund
+                        set status = 'DONE', refunded_at = now(), processed_by = %d,
+                            refund_bank = '예**행', refund_account = '******00', refund_holder = '예*자'
+                        where id = %d
+                        """.formatted(adminId, refundId))).isEqualTo(1);
+                assertRejected(statement, updateRefund.formatted("refunded_at = null"), "23514");
+                assertRejected(statement, updateRefund.formatted("processed_by = null"), "23514");
+                assertRejected(statement, updateRefund.formatted("processed_by = -1"), "23503");
+                assertThat(statement.executeUpdate(updateRefund.formatted(
+                        "refund_bank = null, refund_account = null, refund_holder = null"))).isEqualTo(1);
+            }
+        }
+    }
+
     private static String insertPayment(long reservationId, String requestId) {
         return """
                 insert into payment (reservation_id, payment_type, method, amount, paid_at, request_id)

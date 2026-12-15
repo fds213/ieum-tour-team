@@ -2,6 +2,7 @@ package com.ieumtour.product.repository;
 
 import com.ieumtour.product.entity.Product;
 import com.ieumtour.product.entity.ProductStatus;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -10,6 +11,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,18 +22,28 @@ import org.springframework.data.repository.query.Param;
  */
 public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
 
+    /** 판매상태를 확인하고 바꾸거나 편집을 마칠 때까지 같은 상품의 상태 변경을 기다리게 한다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.id = :id")
+    Optional<Product> findByIdForUpdate(@Param("id") long id);
+
     /** 상태·노출이 맞는 상품 하나. 고객에게 보이는 상품: {@code (id, ON_SALE)}. */
     Optional<Product> findByIdAndStatusAndVisibleTrue(Long id, ProductStatus status);
 
     /** 상태·노출이 맞는 상품이 있는지. */
     boolean existsByIdAndStatusAndVisibleTrue(Long id, ProductStatus status);
 
+    /** 사진을 바꾸는 동안 같은 상품에 대한 변경은 기다린다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.id = :id")
+    Optional<Product> findForImageUpdate(@Param("id") long id);
+
     /** 이 카테고리에 달린 상품이 판매상태·노출과 상관없이 하나라도 있는지(A-16 삭제). */
     boolean existsByCategoryId(Long categoryId);
 
     /**
-     * 상품의 수정자·수정 시각만 바꾼다(A-14 일정 저장). 바뀐 행 수를 돌려주므로 0이면 없는 상품이다. 이 UPDATE가 상품 행을 잠가,
-     * 같은 상품의 일정을 동시에 저장하면 뒤에 온 쪽이 앞의 커밋을 기다린다. 엔티티로 고치면 수정자가 같을 때 바뀐 칸이 없어
+     * 상품의 수정자·수정 시각만 바꾼다(A-14 일정 저장). 상품을 잠그고 보관 여부를 확인한 뒤 호출한다.
+     * 엔티티로 고치면 수정자가 같을 때 바뀐 칸이 없어
      * 수정 시각({@code @UpdateTimestamp})도 그대로이므로 두 칸을 직접 쓴다.
      */
     @Modifying

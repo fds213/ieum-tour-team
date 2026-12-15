@@ -1,4 +1,6 @@
+import { samePhotos } from '../api/productImageSnapshot.js'
 import { ApiError } from '../api/client.js'
+import { PRODUCT_STATUS_MOVES } from '../api/productStatus.js'
 import { addDays, dayOfWeek, koreaIso, koreaToday } from '../utils/dates.js'
 import { noticeListMock } from './content.js'
 import { homeMockProducts, sampleProductImage, HOME_MOCK_CATEGORIES } from './homepageProducts.js'
@@ -585,6 +587,9 @@ const LEGACY_HWASEONG_ITINERARY = day(1, '화성시청 → 제부도 → 궁평�
   '<ul><li>08:30 화성시청 출발</li><li>10:00 제부도 바닷길 건너기</li><li>12:00 점심</li><li>14:00 해안 데크길 산책</li><li>17:00 궁평항 해넘이</li><li>19:30 화성시청 도착</li></ul>',
   null, ['불포함', '바지락 칼국수', '불포함'])
 const PRODUCTS = loadMockProducts()
+// A-13 미리 보기 주소는 이 문서에서만 유효하다. 새로고침하면 예시 사진으로 돌아간다.
+const originalPhotos = new Map(PRODUCTS.map((product) => [product.id, product.images]))
+let nextImageId = 1
 
 // 기존 저장값에서 이전 샘플 기본값만 옮긴다. 직접 편집한 상품·일정은 덮어쓰지 않는다.
 function migrateSavedProduct(product) {
@@ -838,7 +843,7 @@ const UPCOMING_DAYS = 30
 
 /**
  * GET /api/main — 메인 묶음(MainResponse). 규칙은 명세(docs/api/product.md 「C-01 메인」)와 같다.
- * - 대표 상품: 보이는 상품을 노출순서 → 최근 등록 순으로 8개까지
+ * - 상품 묶음: 공개 상품이 있는 묶음마다 상품 목록(C-02)의 첫 8개
  * - 곧 출발하는 여행: 상품마다 30일 안의 예약할 수 있는 가장 이른 출발건 하나, 출발일·시작 시각 순으로 8개까지
  * - 공지: 공지 목록(C-30)과 같은 데이터·같은 순서에서 앞 5개(mocks/content.js)
  */
@@ -846,7 +851,9 @@ export function mainMock(now = new Date()) {
   const lastDate = addDays(koreaToday(now), UPCOMING_DAYS)
   const visible = PRODUCTS.filter(isVisible).sort(byRecommendation)
 
-  const featuredProducts = visible.slice(0, 8).map((product) => toListItem(product, summarize(departuresOf(product, now))))
+  const collections = collectionsMock()
+    .map(({ id, name }) => ({ id, name, products: productListMock({ collectionId: id, size: 8 }, now).content }))
+    .filter(({ products }) => products.length > 0)
 
   const upcomingDepartures = visible
     .flatMap((product) => {
@@ -875,7 +882,7 @@ export function mainMock(now = new Date()) {
     .slice(0, 8)
 
   const notices = noticeListMock({ page: 0, size: 5 }).content
-  return { featuredProducts, upcomingDepartures, notices }
+  return { collections, upcomingDepartures, notices }
 }
 
 /** GET /api/categories — 보이는 카테고리 2단계 나무(CategoryResponse[]) */
@@ -890,6 +897,16 @@ export function categoriesMock() {
     }))
 }
 
+// db/13_product_collection_values_sample.sql의 공개 묶음과 연결 순서.
+const SAMPLE_COLLECTIONS = [
+  { id: 1, name: '추천 상품', productIds: [3, 1, 7] },
+]
+
+/** GET /api/collections — 노출 묶음의 번호와 이름 목록. */
+export function collectionsMock() {
+  return SAMPLE_COLLECTIONS.map(({ id, name }) => ({ id, name }))
+}
+
 /** GET /api/products — 상품 목록(PagedModel<ProductListItem>) */
 export function productListMock(params = {}, now = new Date()) {
   const sort = params.sort ? parseSort(params.sort) : null
@@ -897,6 +914,10 @@ export function productListMock(params = {}, now = new Date()) {
   if (sort && !sortable.includes(sort.text)) throw invalidSort()
 
   const categoryIds = params.categoryId == null ? null : categoryWithChildren(Number(params.categoryId))
+  const collection = SAMPLE_COLLECTIONS.find(({ id }) => id === Number(params.collectionId))
+  const collectionOrder = params.collectionId == null || params.collectionId === ''
+    ? null
+    : new Map((collection?.productIds ?? []).map((id, index) => [id, index]))
   const q = params.q?.trim().toLowerCase()
   if (params.departureStatus && params.departureStatus !== 'GUARANTEED') {
     throw new ApiError(400, 'INVALID_INPUT', '출발 상태는 출발확정(GUARANTEED)만 고를 수 있습니다.')
@@ -906,6 +927,7 @@ export function productListMock(params = {}, now = new Date()) {
   const cutoff = params.soon ? addDays(koreaToday(now), UPCOMING_DAYS) : undefined
 
   const rows = PRODUCTS.filter(isVisible)
+    .filter((p) => !collectionOrder || collectionOrder.has(p.id))
     .filter((p) => !categoryIds || categoryIds.includes(p.categoryId))
     .filter((p) => !params.productType || params.productType === p.productType)
     .filter((p) => !params.trip || p.productType === 'ACTIVITY' || params.trip === (p.plan?.trip ?? 'round'))
@@ -914,7 +936,7 @@ export function productListMock(params = {}, now = new Date()) {
     .filter((p) => !q || [p.name, p.countryRegion ?? '', p.productCode].some((t) => t.toLowerCase().includes(q)))
     .filter((p) => params.daysFrom === undefined || p.days >= params.daysFrom)
     .filter((p) => params.daysTo === undefined || p.days <= params.daysTo)
-    .sort(byRecommendation)
+    .sort(sort || !collectionOrder ? byRecommendation : (a, b) => collectionOrder.get(a.id) - collectionOrder.get(b.id))
     .map((product) => {
       // 출발월·출발 상태를 고르면 최저가·출발일도 그 조건에 맞는 출발건으로 계산한다(명세)
       const departures = departuresOf(product, now).filter(
@@ -1099,6 +1121,82 @@ function storeCategories() {
   }
 }
 
+/** 고칠 카테고리 하나를 찾는다. 없으면 서버처럼 404. */
+function findCategory(id) {
+  const category = CATEGORIES.find((c) => c.id === Number(id))
+  if (!category) throw new ApiError(404, 'CATEGORY_NOT_FOUND', '카테고리가 없습니다. 나무를 다시 불러와 주세요.')
+  return category
+}
+
+/** 카테고리 하나를 AdminCategory 모양으로(하위가 있으면 노출순서대로 함께). */
+function toAdminCategory(category) {
+  const children = CATEGORIES.filter((c) => c.parentId === category.id).sort(byDisplayOrder)
+  return {
+    id: category.id,
+    name: category.name,
+    visible: category.visible,
+    displayOrder: category.displayOrder,
+    children: children.map((child) => ({ ...toAdminCategory(child), children: [] })),
+  }
+}
+
+/** 그 단계(parentId 아래, null 이면 최상위)의 맨 뒤 노출순서. */
+function nextCategoryOrder(parentId) {
+  return Math.max(0, ...CATEGORIES.filter((c) => c.parentId === parentId).map((c) => c.displayOrder)) + 1
+}
+
+/**
+ * 등록·수정 요청을 서버(AdminCategoryService)처럼 검사한다. self 는 수정할 카테고리(등록이면 없음).
+ * parentId 칸이 빠지면 400(값이 null 인 것과 다르다 — 명세 「A-16 카테고리 수정」). 이름은 앞뒤 빈칸을 지운다.
+ */
+function checkCategoryRequest(request, self) {
+  if (!Object.hasOwn(request ?? {}, 'parentId')) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
+  const errors = []
+  const name = request.name?.trim() ?? ''
+  if (!name) errors.push({ field: 'name', reason: '이름을 입력해 주세요.' })
+  else if (request.name.length > 50) errors.push({ field: 'name', reason: '50자까지 입력할 수 있습니다.' })
+  const parentId = request.parentId ?? null
+  if (parentId !== null) {
+    const parent = CATEGORIES.find((c) => c.id === parentId)
+    if (self && parentId === self.id) {
+      errors.push({ field: 'parentId', reason: '자기 자신을 상위 카테고리로 둘 수 없습니다.' })
+    } else if (!parent) {
+      errors.push({ field: 'parentId', reason: '존재하지 않는 카테고리입니다.' })
+    } else if (parent.parentId !== null) {
+      errors.push({ field: 'parentId', reason: '하위 카테고리 아래에는 둘 수 없습니다(2단계까지).' })
+    } else if (self && CATEGORIES.some((c) => c.parentId === self.id)) {
+      errors.push({ field: 'parentId', reason: '하위 카테고리가 있는 카테고리는 다른 카테고리 아래로 옮길 수 없습니다(3단계가 됩니다).' })
+    }
+  }
+  if (typeof request.visible !== 'boolean') errors.push({ field: 'visible', reason: '노출 여부를 골라 주세요.' })
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+  return { name, parentId, visible: request.visible }
+}
+
+/** POST /api/admin/categories — 같은 단계의 맨 뒤에 새 카테고리를 붙인다. */
+export function createAdminCategoryMock(request) {
+  const { name, parentId, visible } = checkCategoryRequest(request)
+  // 홈 화면 예시에서 쓰는 27번까지는 새 번호로 발급하지 않는다.
+  const id = Math.max(27, ...CATEGORIES.map((c) => c.id)) + 1
+  const category = { id, parentId, name, displayOrder: nextCategoryOrder(parentId), visible }
+  CATEGORIES.push(category)
+  storeCategories()
+  return toAdminCategory(category)
+}
+
+/** PUT /api/admin/categories/{id} — 이름·상위·노출을 바꾼다. 상위를 바꾸면 새 단계의 맨 뒤로 간다. */
+export function updateAdminCategoryMock(id, request) {
+  const category = findCategory(id)
+  const { name, parentId, visible } = checkCategoryRequest(request, category)
+  if (category.parentId !== parentId) {
+    category.displayOrder = nextCategoryOrder(parentId)
+    category.parentId = parentId
+  }
+  Object.assign(category, { name, visible })
+  storeCategories()
+  return toAdminCategory(category)
+}
+
 /** PATCH /api/admin/categories/order — 한 단계의 번호를 모두 받아 노출순서를 1부터 다시 매기고 전체 나무를 돌려준다. */
 export function reorderAdminCategoriesMock(request) {
   const parentId = request?.parentId ?? null
@@ -1117,6 +1215,20 @@ export function reorderAdminCategoriesMock(request) {
   return adminCategoriesMock()
 }
 
+/** DELETE /api/admin/categories/{id} — 하위도 상품도 없는 카테고리만 지운다(상품은 판매상태·노출과 상관없이 센다). */
+export function deleteAdminCategoryMock(id) {
+  const category = findCategory(id)
+  if (CATEGORIES.some((c) => c.parentId === category.id)) {
+    throw new ApiError(409, 'CATEGORY_IN_USE', '하위 카테고리가 있어 지울 수 없습니다. 하위를 먼저 옮기거나 지우고, 감추려면 숨기기를 쓰세요.')
+  }
+  if (PRODUCTS.some((product) => product.categoryId === category.id)) {
+    throw new ApiError(409, 'CATEGORY_IN_USE', '이 카테고리에 상품이 있어 지울 수 없습니다. 감추려면 숨기기를 쓰세요.')
+  }
+  CATEGORIES.splice(CATEGORIES.indexOf(category), 1)
+  storeCategories()
+  return null
+}
+
 const BASIC_FIELDS = [
   'productCode', 'name', 'summary', 'categoryId', 'productType', 'regionType', 'countryRegion',
   'nights', 'days', 'defaultMinPax', 'defaultMaxPax', 'depositType', 'depositAmount', 'depositRate',
@@ -1128,6 +1240,30 @@ const DETAIL_FIELDS = ['highlightsHtml', 'detailHtml', 'includedHtml', 'excluded
 function findProductForEdit(id) {
   const product = PRODUCTS.find((entry) => entry.id === Number(id))
   if (!product) throw new ApiError(404, 'PRODUCT_NOT_FOUND', '상품이 없습니다.')
+  return product
+}
+
+/** PATCH /api/admin/products/{id}/status — 화면이 본 상태와 같을 때만 판매상태를 바꾼다. */
+export function changeAdminProductStatusMock(id, { fromStatus, status } = {}) {
+  if (![fromStatus, status].every((value) => Object.hasOwn(PRODUCT_STATUS_MOVES, value))) {
+    throw new ApiError(400, 'INVALID_INPUT', '판매상태를 확인해 주세요.')
+  }
+  const product = findProductForEdit(id)
+  if (product.status !== fromStatus || !PRODUCT_STATUS_MOVES[fromStatus].includes(status)) {
+    throw new ApiError(409, 'PRODUCT_INVALID_STATUS', '현재 판매상태에서 요청한 변경을 할 수 없습니다.')
+  }
+  product.status = status
+  product.updatedAt = koreaIso()
+  persistMockProducts(PRODUCTS)
+  return null
+}
+
+/** 보관 상품은 편집할 수 없고 기본정보 저장으로 판매상태를 바꿀 수 없다. */
+function editableProduct(id, basicInfo) {
+  const product = findProductForEdit(id)
+  if (product.status === 'ARCHIVED' || (basicInfo && product.status !== basicInfo.status)) {
+    throw new ApiError(409, 'PRODUCT_INVALID_STATUS', '현재 판매상태에서 요청한 수정을 저장할 수 없습니다.')
+  }
   return product
 }
 
@@ -1144,7 +1280,7 @@ export function createAdminProductMock(request) {
 
 /** PUT /api/admin/products/{id} — 기존 상품의 기본정보만 바꾼다. */
 export function updateAdminProductMock(id, request) {
-  return saveAdminProductMock(request, findProductForEdit(id))
+  return saveAdminProductMock(request, editableProduct(id, request))
 }
 
 /** 등록·수정의 입력을 확인하고 가짜 서버의 상품에 반영한다. */
@@ -1182,10 +1318,83 @@ export function updateAdminProductDetailMock(id, request) {
   if (DETAIL_FIELDS.some((field) => !Object.hasOwn(request ?? {}, field))) {
     throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
   }
-  const product = findProductForEdit(id)
+  const product = editableProduct(id)
   DETAIL_FIELDS.forEach((field) => { product[field] = request[field]?.trim() || null })
   product.updatedAt = koreaIso()
   return storeAndRespond(product)
+}
+
+/** A-13 예시 사진에도 이번 실행에서 쓸 고유 번호를 붙인다. */
+export function adminProductImagesMock(id) {
+  const product = findProductForEdit(id)
+  let order = 0
+  product.images = product.images.map((image) => ({
+    ...image, id: image.id ?? nextImageId++, displayOrder: image.imageType === 'THUMBNAIL' ? 1 : ++order,
+  }))
+  return product.images
+}
+
+/** 사진을 바꿀 수 있는 상품인지 확인한다. */
+function editablePhotos(id) {
+  if (findProductForEdit(id).status === 'ARCHIVED') {
+    throw new ApiError(409, 'PRODUCT_INVALID_STATUS', '보관 상품은 사진을 바꿀 수 없습니다.')
+  }
+  return adminProductImagesMock(id)
+}
+
+/** 바꾼 사진을 고객 목록과 상세에도 반영한다. */
+function replacePhotos(id, images) {
+  const covers = images.filter((image) => image.imageType === 'THUMBNAIL')
+  const gallery = images.filter((image) => image.imageType === 'GALLERY')
+  if (covers.length > 1 || gallery.length > 30 || covers.length + gallery.length !== images.length) {
+    throw new ApiError(400, 'INVALID_INPUT', '대표 사진은 한 장, 상세 사진은 30장까지입니다.')
+  }
+  const product = findProductForEdit(id)
+  product.images = [...covers, ...gallery]
+  product.updatedAt = koreaIso()
+  return adminProductImagesMock(id)
+}
+
+/** 한 장을 임시 주소로 미리 본다. 실제 파일 형식 검사는 서버에서 한다. */
+export function uploadAdminProductImageMock(id, file) {
+  const images = editablePhotos(id)
+  if (file.size > 10 * 1024 * 1024) throw new ApiError(413, 'FILE_TOO_LARGE', '사진은 한 장에 10MB까지입니다.')
+  if (!/\.(jpe?g|png|webp)$/i.test(file.name) || !file.size) {
+    throw new ApiError(400, 'INVALID_IMAGE', 'JPEG·PNG·WebP 사진만 올릴 수 있습니다.')
+  }
+  const imageType = images.some((i) => i.imageType === 'THUMBNAIL') ? 'GALLERY' : 'THUMBNAIL'
+  const fileUrl = URL.createObjectURL(file)
+  try {
+    return replacePhotos(id, [...images, { imageType, fileUrl, altText: null }])
+  } catch (error) {
+    URL.revokeObjectURL(fileUrl)
+    throw error
+  }
+}
+
+/** 사진이 빠지거나 겹치면 배치 저장을 거절한다. */
+export function saveAdminProductImagesMock(id, { base, images }) {
+  const photos = editablePhotos(id)
+  if (!samePhotos(photos, base)) throw new ApiError(409, 'PRODUCT_IMAGES_CHANGED', '사진이 바뀌었습니다. 다시 불러와 주세요.')
+  const current = new Map(photos.map((image) => [image.id, image]))
+  const invalid = new ApiError(400, 'INVALID_INPUT', '원본과 저장할 목록에 사진을 한 번씩 모두 넣어 주세요.')
+  if (current.size !== images.length) throw invalid
+  return replacePhotos(id, images.map(({ id, imageType, altText }) => {
+    const image = current.get(id)
+    if (!current.delete(id) || altText === undefined) throw invalid
+    const text = altText?.trim() || null
+    if (text && [...text].length > 200) throw new ApiError(400, 'INVALID_INPUT', '대체 글은 200자까지입니다.')
+    return { ...image, imageType, altText: text }
+  }))
+}
+
+/** 올린 사진을 지우면 임시 주소도 반납한다. */
+export function deleteAdminProductImageMock(id, imageId) {
+  const images = editablePhotos(id)
+  const target = images.find((image) => image.id === imageId)
+  if (!target) throw new ApiError(404, 'PRODUCT_IMAGE_NOT_FOUND', '상품 사진이 없습니다.')
+  if (target.fileUrl.startsWith('blob:')) URL.revokeObjectURL(target.fileUrl)
+  return replacePhotos(id, images.filter((image) => image !== target))
 }
 
 // 일정 칸의 글자 수 상한(명세 A-14 일정 저장) — 제목 말고는 비울 수 있다
@@ -1202,7 +1411,7 @@ export function adminItinerariesMock(id) {
  * 글은 앞뒤 빈칸을 지우고, 제목 말고는 남는 것이 없으면 null 로 둔다. HTML 거르기는 서버(HtmlSanitizer)만 한다.
  */
 export function saveAdminItinerariesMock(id, request) {
-  const product = findProductForEdit(id)
+  const product = editableProduct(id)
   if (!Array.isArray(request?.days)) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
   const errors = request.days.flatMap((entry, index) => [
     ...(entry?.title?.trim() ? [] : [{ field: `days[${index}].title`, reason: '제목을 입력해 주세요.' }]),
@@ -1221,7 +1430,10 @@ export function saveAdminItinerariesMock(id, request) {
 
 function persistMockProducts(products) {
   try {
-    sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify({ version: PRODUCT_STORE_VERSION, products }))
+    sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify({
+      version: PRODUCT_STORE_VERSION,
+      products: products.map((p) => ({ ...p, images: originalPhotos.get(p.id) ?? [] })),
+    }))
   } catch {
     // sessionStorage가 없는 실행에서는 메모리에만 보관한다.
   }
@@ -1234,12 +1446,13 @@ function storeAndRespond(product) {
   return { id, productCode, name, status, visible }
 }
 
-// ── 관리자 출발일 (A-20) ─────────────────────────────────────
+// ── 관리자 출발일 (A-20·A-21) ─────────────────────────────────────
 // shortcut: 이번 실행의 메모리에만 둔다(새로고침하면 처음 값). 가짜 데이터로 화면을 볼 때만 쓰므로 sessionStorage 에 두지 않는다.
 
 /** 만들거나 고친 출발건(번호 → AdminDeparture). 처음 읽는 상품의 출발건은 고객용 출발건에서 만든다 */
 const ADMIN_DEPARTURES = new Map()
 const SEEDED_PRODUCTS = new Set()
+let nextDepartureId = 1
 
 /** 상품의 고객용 출발건을 관리자 모양으로 한 번만 옮겨 둔다 */
 function seedAdminDepartures(product, now) {
@@ -1284,6 +1497,13 @@ function departureNotFound() {
   return new ApiError(404, 'DEPARTURE_NOT_FOUND', '출발건이 없습니다.')
 }
 
+/** 번호로 출발건을 찾는다. 새로고침 뒤 상세·수정 주소로 바로 들어와도 보이게, 번호 규칙(상품 × 10,000,000 + …)의 상품을 먼저 채운다 */
+function findAdminDeparture(id, now = new Date()) {
+  const product = PRODUCTS.find((p) => p.id === Math.floor(Number(id) / 10_000_000))
+  if (product) seedAdminDepartures(product, now)
+  return ADMIN_DEPARTURES.get(Number(id))
+}
+
 /** GET /api/admin/departures?productId=&month=&status= — 그 달의 출발건. status를 주면 거른 상태(출발완료 포함)로 고른다 */
 export function adminDeparturesMock({ productId, month, status }, now = new Date()) {
   const product = PRODUCTS.find((p) => p.id === Number(productId))
@@ -1296,12 +1516,19 @@ export function adminDeparturesMock({ productId, month, status }, now = new Date
     .filter((d) => !status || d.status === status)
 }
 
+/** GET /api/admin/departures/{id} */
+export function adminDepartureMock(id, now = new Date()) {
+  const d = findAdminDeparture(id)
+  if (!d) throw departureNotFound()
+  return toAdminDeparture(d, now)
+}
+
 /** user-flow.md 4.3 — 상태 바꾸기 API로 갈 수 있는 방향 */
 const STATUS_MOVES = { READY: ['OPEN'], OPEN: ['GUARANTEED', 'CLOSED'], GUARANTEED: ['CLOSED'], CLOSED: ['OPEN', 'GUARANTEED'] }
 
 /** PATCH /api/admin/departures/{id}/status */
 export function changeAdminDepartureStatusMock(id, { fromStatus, status }, now = new Date()) {
-  const d = ADMIN_DEPARTURES.get(Number(id))
+  const d = findAdminDeparture(id)
   if (!d) throw departureNotFound()
   const shown = toAdminDeparture(d, now).status
   // 서버처럼 출발일이 지난 출발건(준비중 포함)은 바꾸지 않는다
@@ -1310,4 +1537,168 @@ export function changeAdminDepartureStatusMock(id, { fromStatus, status }, now =
   }
   d.status = status
   return null
+}
+
+/** POST /api/admin/departures(id 가 null) · PUT /api/admin/departures/{id} — 서버 검사 중 화면이 보는 것만 흉내 낸다 */
+export function saveAdminDepartureMock(id, request) {
+  const existing = id == null ? null : findAdminDeparture(id)
+  if (id != null && !existing) throw departureNotFound()
+  const product = PRODUCTS.find((p) => p.id === (existing?.productId ?? Number(request.productId)))
+  if (!product) throw productNotFound()
+  const errors = []
+  if (request.returnDate < request.departureDate) errors.push({ field: 'returnDate', reason: '귀국일은 출발일과 같거나 뒤여야 합니다.' })
+  if (request.maxPax != null && request.maxPax < request.minPax) errors.push({ field: 'maxPax', reason: '최대 인원은 최소 인원 이상이어야 합니다.' })
+  if (!request.prices.some((p) => p.ageType === 'ADULT')) errors.push({ field: 'prices', reason: '성인 가격을 입력해 주세요.' })
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+  if (existing && request.maxPax != null && (existing.maxPax == null || request.maxPax < existing.maxPax)
+      && request.maxPax < existing.reservedPax) {
+    throw new ApiError(409, 'DEPARTURE_MAX_PAX_TOO_SMALL', `예약 인원(${existing.reservedPax}명)보다 작게 줄일 수 없습니다.`)
+  }
+  const bookingDeadline = request.bookingDeadline ?? `${addDays(request.departureDate, -3)}T23:59:59+09:00`
+  const saved = {
+    ...(existing ?? { id: nextDepartureId++, productId: product.id, status: 'READY', reservedPax: 0, createdAt: koreaIso() }),
+    ...request,
+    productId: existing?.productId ?? product.id,
+    bookingDeadline,
+    prices: request.prices.map((p) => ({ ...p })),
+    updatedAt: koreaIso(),
+  }
+  ADMIN_DEPARTURES.set(saved.id, saved)
+  return id == null ? { id: saved.id } : null
+}
+
+// ── 관리자 출발건 상세·명단 (A-23) ─────────────────────────────────
+// shortcut: 예약은 출발건의 예약 인원(reservedPax)을 한두 명씩 나눈 가짜 예약으로 만든다. 예약 쪽 가짜 데이터와 이어지지 않는다.
+
+const ROSTER_NAMES = ['김이음', '박여행', '이바다', '최산', '정하늘', '한솔', '오누리', '윤별']
+const INACTIVE_RESERVATION = ['CANCELLED', 'REJECTED']
+
+/** 출발건 하나의 가짜 예약(취소 예약 하나 포함). 같은 출발건이면 늘 같은 값 */
+function mockReservationsOf(d) {
+  const adult = d.prices.find((p) => p.ageType === 'ADULT').price
+  const child = d.prices.find((p) => p.ageType === 'CHILD')?.price ?? adult
+  const rows = []
+  let left = d.reservedPax
+  for (let i = 0; left > 0 || i === 0; i++) {
+    const h = hash(`${d.id}:${i}`)
+    const cancelled = i === 1 // 둘째 예약은 취소완료 — 좌석을 잡지 않으므로 인원에서 빼지 않는다
+    const paxChild = !cancelled && left >= 2 && h % 3 === 0 ? 1 : 0
+    const paxAdult = cancelled ? 1 : Math.min(left - paxChild, 1 + (h % 2))
+    if (!cancelled && paxAdult + paxChild === 0) break
+    if (!cancelled) left -= paxAdult + paxChild
+    const totalAmount = paxAdult * adult + paxChild * child
+    const status = cancelled ? 'CANCELLED' : ['CONFIRMED', 'REQUESTED', 'CANCEL_REQUESTED'][h % 3]
+    const paid = status === 'REQUESTED' ? 0 : Math.round(totalAmount * (h % 2 ? 1 : 0.3) / 1000) * 1000
+    const extra = status === 'CONFIRMED' && h % 4 === 0 ? 5000 : 0
+    const name = ROSTER_NAMES[h % ROSTER_NAMES.length]
+    rows.push({
+      id: d.id * 100 + i + 1,
+      reservationNo: `IE-${d.departureDate.slice(2).replaceAll('-', '')}-M${String(i + 1).padStart(5, '0')}`,
+      requestedAt: `${addDays(d.departureDate, -30 + i)}T10:${String(i % 60).padStart(2, '0')}:00+09:00`,
+      bookerName: name,
+      bookerPhone: `010-****-${String(1000 + (h % 9000))}`,
+      paxAdult,
+      paxChild,
+      paxInfant: 0,
+      status,
+      paymentStatus: cancelled ? 'REFUNDED' : paid === 0 ? 'UNPAID' : paid >= totalAmount ? 'PAID' : 'DEPOSIT_PAID',
+      totalAmount,
+      paidAmount: paid + extra,
+      extraPaidAmount: extra,
+      travelers: [
+        ...Array.from({ length: paxAdult }, (_, k) => ({ ageType: 'ADULT', name: k === 0 ? name : `${name[0]}동행${k}`, birthDate: '1988-07-15', gender: k % 2 ? 'MALE' : 'FEMALE' })),
+        ...Array.from({ length: paxChild }, () => ({ ageType: 'CHILD', name: `${name[0]}아이`, birthDate: '2018-05-05', gender: 'MALE' })),
+      ],
+    })
+  }
+  return rows
+}
+
+/** 출발건을 찾고 그 예약을 만든다 */
+function reservationsOfDeparture(id) {
+  const d = findAdminDeparture(id)
+  if (!d) throw departureNotFound()
+  return mockReservationsOf(d)
+}
+
+/** GET /api/admin/departures/{id}/roster — 활성 예약의 여행자 전체와 합계 */
+export function adminDepartureRosterMock(id) {
+  const active = reservationsOfDeparture(id).filter((r) => !INACTIVE_RESERVATION.includes(r.status))
+  const travelers = active.flatMap((r) =>
+    r.travelers.map((t) => ({ reservationId: r.id, reservationNo: r.reservationNo, ...t })))
+  const sum = (key) => active.reduce((total, r) => total + r[key], 0)
+  return {
+    departureId: Number(id),
+    travelers,
+    summary: {
+      reservationCount: active.length,
+      travelerCount: travelers.length,
+      totalAmount: sum('totalAmount'),
+      paidAmount: sum('paidAmount'),
+      extraPaidAmount: sum('extraPaidAmount'),
+    },
+  }
+}
+
+/** GET /api/admin/departures/{id}/reservations?page=&size= — 취소 예약까지 신청 시각 순으로 한 쪽 */
+export function adminDepartureReservationsMock(id, { page = 0, size = 20 } = {}) {
+  const rows = reservationsOfDeparture(id).map((r) => {
+    const row = { ...r }
+    delete row.travelers // 명단은 /roster 에만
+    return row
+  })
+  return toPage(rows, Number(page), Number(size))
+}
+
+// ── 관리자 출발일 일괄 등록 (A-22) ─────────────────────────────────
+
+/** 요청 키 → { fingerprint, ids }. 같은 키의 재시도는 처음 id 를, 내용이 다르면 409 */
+const BULK_REQUESTS = new Map()
+
+/** POST /api/admin/departures/bulk — 줄을 모두 검사한 뒤 한꺼번에 만든다(하나라도 틀리면 아무것도 안 만든다) */
+export function createAdminDeparturesBulkMock({ requestId, productId, openNow, departures }) {
+  // shortcut: 지문은 JSON 문자열 비교 — 서버는 정리한 요청의 SHA-256. 칸 순서가 같은 화면에서만 맞다
+  const fingerprint = JSON.stringify({ productId, openNow: Boolean(openNow), departures })
+  const done = BULK_REQUESTS.get(requestId)
+  if (done) {
+    if (done.fingerprint !== fingerprint) {
+      throw new ApiError(409, 'DEPARTURE_BULK_REQUEST_MISMATCH', '같은 요청 키로 처음과 다른 내용을 보냈습니다.')
+    }
+    return { ids: done.ids }
+  }
+  if (!departures?.length || departures.length > 366) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [{ field: 'departures', reason: '1줄부터 366줄까지 등록할 수 있습니다.' }])
+  }
+  if (!PRODUCTS.some((p) => p.id === Number(productId))) throw productNotFound()
+  // 서버(AdminDepartureSaveRequest·AdminDepartureService.validate)와 같은 검사 — 하나라도 틀리면 아무것도 만들지 않는다
+  const today = koreaToday()
+  const wholeWon = (n) => Number.isInteger(n) && n >= 0
+  const errors = departures.flatMap((d, i) => {
+    const row = []
+    const at = (field, reason) => row.push({ field: `departures[${i}].${field}`, reason })
+    if (d.returnDate < d.departureDate) at('returnDate', '귀국일은 출발일과 같거나 뒤여야 합니다.')
+    if (d.departureDate < today) at('departureDate', '지난 날짜에는 출발건을 만들 수 없습니다.')
+    if (!Number.isInteger(d.minPax) || d.minPax < 1) at('minPax', '1 이상의 정수로 입력해 주세요.')
+    if (d.maxPax != null && (!Number.isInteger(d.maxPax) || d.maxPax < 1)) at('maxPax', '1 이상의 정수로 입력해 주세요.')
+    else if (d.maxPax != null && d.maxPax < d.minPax) at('maxPax', '최대 인원은 최소 인원보다 작을 수 없습니다.')
+    if (d.bookingDeadline != null && new Date(d.bookingDeadline) >= new Date(`${d.departureDate}T00:00:00+09:00`)) {
+      at('bookingDeadline', '예약 마감은 출발일 0시보다 앞이어야 합니다.')
+    }
+    if (!d.prices.some((p) => p.ageType === 'ADULT')) at('prices', '성인 가격을 꼭 하나 넣어 주세요.')
+    d.prices.forEach((p, k) => {
+      if (!wholeWon(p.price)) at(`prices[${k}].price`, '0 이상의 원 단위 정수로 입력해 주세요.')
+      if (p.listPrice != null && (!wholeWon(p.listPrice) || p.listPrice <= p.price)) {
+        at(`prices[${k}].listPrice`, '정가는 판매가보다 커야 합니다. 할인이 없으면 비워 주세요.')
+      }
+    })
+    return row
+  })
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+  const ids = departures.map((d) => {
+    const { id } = saveAdminDepartureMock(null, { ...d, productId })
+    if (openNow) ADMIN_DEPARTURES.get(id).status = 'OPEN'
+    return id
+  })
+  BULK_REQUESTS.set(requestId, { fingerprint, ids })
+  return { ids }
 }

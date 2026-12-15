@@ -3,6 +3,7 @@ package com.ieumtour.reservation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_CLASS;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
@@ -36,6 +37,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = "spring.jpa.hibernate.ddl-auto=validate")
@@ -44,9 +46,89 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Sql(scripts = {"/member/fixtures.sql", "/product/fixtures.sql"}, executionPhase = BEFORE_TEST_CLASS)
 @Sql(scripts = {"/product/cleanup.sql", "/member/cleanup.sql"}, executionPhase = AFTER_TEST_CLASS)
 @Sql("/reservation/list-fixtures.sql")
-@Sql(statements = {"delete from reservation_status_history", "delete from reservation_traveler", "delete from reservation"},
+@Sql(statements = {"delete from payment", "delete from reservation_status_history", "delete from reservation_traveler", "delete from reservation"},
         executionPhase = AFTER_TEST_METHOD)
 class AdminReservationApiTest {
+
+    @Test
+    @DisplayName("관리자 예약 상세는 인증과 관리자 권한을 확인한다")
+    void detailRequiresAdmin() throws Exception {
+        mockMvc.perform(get(URL + "/7101")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(URL + "/7101").with(user("일반 사용자").roles("USER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("존재하지 않는 예약 상세는 404를 반환한다")
+    void missingDetail() throws Exception {
+        mockMvc.perform(get(URL + "/99999999")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("RESERVATION_NOT_FOUND"));
+    }
+
+    @Test
+    @WithLoginAdmin
+    @Transactional
+    @DisplayName("예약 상세는 연락처와 좌석 설정, 정정된 입금 및 관리자 이력을 조회한다")
+    void readsDetail() throws Exception {
+        jdbc.update("update travel_departure set max_pax = null where id = 1011");
+        jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', 'false') "
+                + "on conflict (setting_key) do update set setting_value = excluded.setting_value");
+        jdbc.update("""
+                insert into reservation_traveler (reservation_id, age_type, name, birth_date, gender, phone, price)
+                values (7101, 'ADULT', '시험 여행자', '1990-01-01', 'FEMALE', '01033334444', 450000)
+                """);
+        jdbc.update("""
+                insert into payment (id, reservation_id, payment_type, method, amount, paid_at, voided_at, void_reason)
+                values (7401, 7101, 'FULL', 'BANK_TRANSFER', 100000, '2026-12-01 10:00+09', null, null),
+                       (7402, 7101, 'EXTRA', 'BANK_TRANSFER', 5000, '2026-12-01 11:00+09', null, null),
+                       (7403, 7101, 'DEPOSIT', 'BANK_TRANSFER', 30000, '2026-12-01 11:00+09',
+                        '2026-12-01 12:00+09', '중복 입금')
+                """);
+        jdbc.update("""
+                insert into reservation_status_history
+                    (reservation_id, field, from_value, to_value, changed_by_type, changed_by_id, reason, created_at)
+                values (7101, 'STATUS', null, 'REQUESTED', 'CUSTOMER', null, null, '2026-12-01 00:00+09'),
+                       (7101, 'PAYMENT_STATUS', 'PAID', 'DEPOSIT_PAID', 'ADMIN', 9001, '입금 정정', '2026-12-01 12:00+09')
+                """);
+
+        mockMvc.perform(get(URL + "/7101"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reservationNo").value("IE-261201-TESTAA"))
+                .andExpect(jsonPath("$.data.requestedAt").value("2026-12-01T00:00:00+09:00"))
+                .andExpect(jsonPath("$.data.bookerPhone").value("01012345678"))
+                .andExpect(jsonPath("$.data.bookerEmail").value("list@example.test"))
+                .andExpect(jsonPath("$.data.travelers[0].phone").value("01033334444"))
+                .andExpect(jsonPath("$.data.departure.id").value(1011))
+                .andExpect(jsonPath("$.data.departure.maxPax").value(nullValue()))
+                .andExpect(jsonPath("$.data.infantOccupiesSeat").value(false))
+                .andExpect(jsonPath("$.data.payments[*].id", contains(7403, 7402, 7401)))
+                .andExpect(jsonPath("$.data.payments[0].voidedAt").value("2026-12-01T12:00:00+09:00"))
+                .andExpect(jsonPath("$.data.payments[0].voidReason").value("중복 입금"))
+                .andExpect(jsonPath("$.data.paidAmount").value(105000))
+                .andExpect(jsonPath("$.data.balanceAmount").value(928000))
+                .andExpect(jsonPath("$.data.statusHistory[0].changedByName").value("시험 관리자"))
+                .andExpect(jsonPath("$.data.statusHistory[0].fromValue").value("PAID"))
+                .andExpect(jsonPath("$.data.statusHistory[1].changedById").value(nullValue()))
+                .andExpect(jsonPath("$.data.cashReceiptRequested").value(nullValue()))
+                .andExpect(jsonPath("$.data.options").isEmpty())
+                .andExpect(jsonPath("$.data.memos").isEmpty());
+    }
+
+    @Test
+    @WithLoginAdmin
+    @Transactional
+    @DisplayName("유아 좌석 설정이 없으면 기본으로 포함하고 빈 내역은 빈 배열로 반환한다")
+    void detailUsesDefaultInfantSeatSetting() throws Exception {
+        jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
+        mockMvc.perform(get(URL + "/7102")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.infantOccupiesSeat").value(true))
+                .andExpect(jsonPath("$.data.payments").isEmpty())
+                .andExpect(jsonPath("$.data.travelers").isEmpty())
+                .andExpect(jsonPath("$.data.statusHistory").isEmpty())
+                .andExpect(jsonPath("$.data.paidAmount").value(0))
+                .andExpect(jsonPath("$.data.balanceAmount").value(330000));
+    }
 
     private static final String URL = "/api/admin/reservations";
     private static final String RESERVATION_NO = "IE-261201-NEWWEB";

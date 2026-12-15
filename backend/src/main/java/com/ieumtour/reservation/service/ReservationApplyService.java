@@ -4,12 +4,14 @@ import static com.ieumtour.reservation.service.ReservationPaymentRule.UNPAID_REL
 
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.util.KoreaTime;
+import com.ieumtour.content.service.SiteSettingService;
 import com.ieumtour.content.service.TermService;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.product.entity.DepartureStatus;
 import com.ieumtour.product.entity.Product;
 import com.ieumtour.product.entity.ProductStatus;
+import com.ieumtour.product.entity.RegionType;
 import com.ieumtour.product.service.DepartureSeatService;
 import com.ieumtour.product.service.ProductErrorCode;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
@@ -29,6 +31,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 
 @Service
@@ -46,6 +49,7 @@ public class ReservationApplyService {
     private final ReservationPriceCalculator priceCalculator;
     private final ReservationService reservationService;
     private final TermService termService;
+    private final SiteSettingService siteSettingService;
     private final Clock clock;
 
     private final ReservationRepository reservationRepository;
@@ -68,7 +72,18 @@ public class ReservationApplyService {
             throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
         }
 
-        departureSeatService.occupySeats(departure.getId(), request.travelers().size());
+        // 유아가 자리를 차지하는지는 사이트 설정을 따른다. 환불·취소가 푸는 수와 같은 계산을 쓴다(#356)
+        int adults = 0;
+        int children = 0;
+        int infants = 0;
+        for (ReservationCreateRequest.TravelerInput traveler : request.travelers()) {
+            switch (traveler.ageType()) {
+                case ADULT -> adults++;
+                case CHILD -> children++;
+                case INFANT -> infants++;
+            }
+        }
+        departureSeatService.occupySeats(departure.getId(), reservationService.occupiedSeats(adults, children, infants));
 
         // 성인이 포함됐는지 확인하고, 여행자 연령을 출발건 가격표와 대조한다.
         Map<AgeType, Long> unitPrices = departureSeatService.getUnitPrices(departure.getId());
@@ -109,9 +124,14 @@ public class ReservationApplyService {
             if (request.expectedDepositAmount() != price.depositAmount()) {
                 throw new BusinessException(ReservationErrorCode.RESERVATION_PRICE_CHANGED);
             }
+            // 가격이 바뀌지 않았을 때만 신청 시점의 국내 전액 결제 기준과 비교한다.
+            if (product.getRegionType() == RegionType.DOMESTIC) {
+                OptionalLong limit = siteSettingService.getDomesticFullPaymentLimitAmount();
+                if (limit.isPresent() && price.totalAmount() <= limit.getAsLong()) {
+                    throw BusinessException.invalidField("paymentPlan", "예약 총액이 기준 금액 이하여서 전액 결제만 가능합니다.");
+                }
+            }
         }
-        // TODO 국내 상품 기준 금액 이하인데 DEPOSIT이면 400(paymentPlan) — #94 결정 뒤
-
 
         // 4. 입금 기한을 정하고 예약·여행자를 저장한다
         LocalDate departureDate = departure.getDepartureDate();

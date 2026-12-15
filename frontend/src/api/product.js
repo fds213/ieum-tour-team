@@ -1,17 +1,32 @@
+import { snapshot } from './productImageSnapshot.js'
 import {
   adminCategoriesMock,
+  adminDepartureMock,
+  adminDepartureReservationsMock,
+  adminDepartureRosterMock,
+  createAdminDeparturesBulkMock,
   adminDeparturesMock,
+  adminProductImagesMock,
+  uploadAdminProductImageMock,
+  saveAdminProductImagesMock,
+  deleteAdminProductImageMock,
   adminItinerariesMock,
   changeAdminDepartureStatusMock,
+  changeAdminProductStatusMock,
   adminProductListMock,
   categoriesMock,
+  collectionsMock,
+  createAdminCategoryMock,
+  deleteAdminCategoryMock,
   reorderAdminCategoriesMock,
+  updateAdminCategoryMock,
   createAdminProductMock,
   adminProductEditMock,
   departuresMock,
   mainMock,
   productDetailMock,
   productListMock,
+  saveAdminDepartureMock,
   saveAdminItinerariesMock,
   updateAdminProductDetailMock,
   updateAdminProductMock,
@@ -33,9 +48,9 @@ export const PRODUCT_NOT_FOUND = 'PRODUCT_NOT_FOUND'
 // ── 고객 화면 ───────────────────────────────────────────────────
 
 /**
- * 메인(C-01)의 상품·출발건·공지 묶음. 명세: docs/api/product.md 「C-01 메인」(상태: 명세 — 서버 API는 아직 없다).
+ * 메인(C-01)의 상품·출발건·공지 묶음. 명세: docs/api/product.md 「C-01 메인」.
  * 응답(MainResponse):
- *   featuredProducts: [ProductListItem] — 상품 목록의 한 줄과 같은 모양, 노출순서대로 8개까지
+ *   collections: [{ id, name, products: [ProductListItem] }] — 노출 묶음마다 공개 상품 8개까지
  *   upcomingDepartures: [{ departureId, productId, productName, thumbnailUrl, nights, days, departureDate,
  *     startTime, status("OPEN"·"GUARANTEED"), remainingPax, adultPrice }] — 30일 안에 출발, 8개까지
  *   notices: [{ id, title, pinned, createdAt }] — 공지 5개까지(공지 목록 C-30 과 같은 순서)
@@ -54,9 +69,15 @@ export function getCategories() {
   return api.get('/api/categories')
 }
 
+/** 기획전 메뉴와 상품 목록의 제목에 쓸 노출 묶음 [{ id, name }]. */
+export function getCollections() {
+  if (isMocked('collections')) return mockResponse(() => collectionsMock())
+  return api.get('/api/collections')
+}
+
 /**
  * 상품 목록·검색(C-02, C-03).
- * params(모두 선택): categoryId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
+ * params(모두 선택): categoryId, collectionId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
  *   productType, soon, page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
  * 응답: { content: [ProductListItem], page: { size, number, totalElements, totalPages } }
  *   ProductListItem: id, productCode, name, summary, thumbnailUrl, regionType, countryRegion, nights, days,
@@ -110,6 +131,12 @@ export function getAdminProducts(params = {}) {
   return api.get(`/api/admin/products${toQueryString(params)}`)
 }
 
+/** A-10·A-11 판매상태 변경. 화면에서 본 fromStatus와 바꿀 status를 보내며 성공 응답은 null이다. */
+export function changeAdminProductStatus(id, request) {
+  if (isMocked('admin/products')) return mockResponse(() => changeAdminProductStatusMock(id, request))
+  return api.patch(`/api/admin/products/${id}/status`, request)
+}
+
 /** A-11 등록·수정 화면은 실제 서버와 가짜 데이터 모드에서 모두 열린다. */
 export function canPreviewAdminProductForm() {
   return true
@@ -142,6 +169,33 @@ export function updateAdminProduct(id, request) {
 export function updateAdminProductDetail(id, request) {
   if (isMocked('admin/products')) return mockResponse(() => updateAdminProductDetailMock(id, request))
   return api.put(`/api/admin/products/${id}/detail`, request)
+}
+
+/** A-13 대표·상세 사진을 편집 순서대로 읽는다. */
+export function getAdminProductImages(id) {
+  if (isMocked('admin/products')) return mockResponse(() => adminProductImagesMock(id))
+  return api.get(`/api/admin/products/${id}/images`)
+}
+
+/** A-13 한 요청에 사진 한 장만 올린다. */
+export function uploadAdminProductImage(id, file) {
+  if (isMocked('admin/products')) return mockResponse(() => uploadAdminProductImageMock(id, file))
+  const data = new FormData()
+  data.append('file', file)
+  return api.post(`/api/admin/products/${id}/images`, data)
+}
+
+/** A-13 편집 전후의 사진 번호·종류·대체 글을 표시 순서대로 보낸다. */
+export function saveAdminProductImages(id, { base, images }) {
+  const body = { base: snapshot(base), images: snapshot(images) }
+  if (isMocked('admin/products')) return mockResponse(() => saveAdminProductImagesMock(id, body))
+  return api.put(`/api/admin/products/${id}/images`, body)
+}
+
+/** A-13 선택한 사진 한 장을 바로 지운다. */
+export function deleteAdminProductImage(id, imageId) {
+  if (isMocked('admin/products')) return mockResponse(() => deleteAdminProductImageMock(id, imageId))
+  return api.delete(`/api/admin/products/${id}/images/${imageId}`)
 }
 
 /**
@@ -187,6 +241,72 @@ export function changeAdminDepartureStatus(id, request) {
 }
 
 /**
+ * A-21 수정 양식을 채울 출발건 하나. 명세: docs/api/product.md 「A-21 출발건 하나」.
+ * 응답(AdminDeparture): 목록 칸 + productId, productCode, productName, departurePlace, adminNote, createdAt, updatedAt,
+ *   prices: [{ ageType, price, listPrice, ageRuleText }]. 없으면 ApiError(404, DEPARTURE_NOT_FOUND).
+ */
+export function getAdminDeparture(id) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDepartureMock(id))
+  return api.get(`/api/admin/departures/${id}`)
+}
+
+/**
+ * A-21 출발일 등록(첫 상태는 언제나 준비중). 명세: docs/api/product.md 「A-21 출발일 등록」.
+ * request(AdminDepartureSaveRequest): productId, departureCode, departureDate, returnDate, startTime, departurePlace, flightInfo,
+ *   minPax, maxPax(비우면 null), bookingDeadline(비우면 null — 서버가 출발 3일 전 23:59:59로 채운다), adminNote,
+ *   prices: [{ ageType, price, listPrice, ageRuleText }] — 비운 연령은 넣지 않는다.
+ * 응답: { id }. 칸 오류는 ApiError(400, INVALID_INPUT)의 fieldErrors — 가격 칸 이름은 `prices[0].price` 모양.
+ */
+export function createAdminDeparture(request) {
+  if (isMocked('admin/departures')) return mockResponse(() => saveAdminDepartureMock(null, request))
+  return api.post('/api/admin/departures', request)
+}
+
+/**
+ * A-22 출발일 일괄 등록. 명세: docs/api/product.md 「A-22 출발일 일괄 등록」.
+ * request: { requestId(UUID — 같은 미리 보기의 재시도는 같은 값), productId, openNow, departures: [A-21 등록 모양에서 productId 뺀 것] }.
+ * 응답 { ids } — 보낸 줄 순서. 같은 키에 다른 내용이면 ApiError(409, DEPARTURE_BULK_REQUEST_MISMATCH).
+ * 칸 오류 이름은 departures[3].prices[0].price 모양.
+ */
+export function createAdminDeparturesBulk(request) {
+  if (isMocked('admin/departures')) return mockResponse(() => createAdminDeparturesBulkMock(request))
+  return api.post('/api/admin/departures/bulk', request)
+}
+
+/**
+ * A-21 출발일 수정(가격까지 통째로). request 는 등록과 같고 productId 는 보내도 무시한다. 응답 null.
+ * 정원을 예약 인원보다 작게 줄이면 ApiError(409, DEPARTURE_MAX_PAX_TOO_SMALL),
+ * 행사취소했거나 지난 출발건이면 ApiError(409, DEPARTURE_NOT_EDITABLE).
+ * 출발일이 오늘인 출발건의 출발일·귀국일을 바꿔도 ApiError(409, DEPARTURE_NOT_EDITABLE).
+ */
+export function updateAdminDeparture(id, request) {
+  if (isMocked('admin/departures')) return mockResponse(() => saveAdminDepartureMock(id, request))
+  return api.put(`/api/admin/departures/${id}`, request)
+}
+
+/**
+ * A-23 인쇄 명단과 합계. 명세: docs/api/product.md 「A-23 출발건 명단·합계」.
+ * 응답(AdminDepartureRoster): departureId,
+ *   travelers: [{ reservationId, reservationNo, name, ageType, birthDate, gender }] — 취소완료·예약불가를 뺀 여행자 전체(쪽 없음),
+ *   summary: { reservationCount, travelerCount, totalAmount, paidAmount(추가요금 포함), extraPaidAmount } — 출발건 전체의 활성 예약.
+ * 없으면 ApiError(404, DEPARTURE_NOT_FOUND).
+ */
+export function getAdminDepartureRoster(id) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDepartureRosterMock(id))
+  return api.get(`/api/admin/departures/${id}/roster`)
+}
+
+/**
+ * A-23 출발건 예약 목록 한 쪽. 명세: 「A-23 출발건 예약 목록」. params: page(0부터), size(최대 100). 정렬은 신청 시각 순으로 정해져 있다.
+ * 응답(PagedModel): content: [{ id, reservationNo, requestedAt, bookerName, bookerPhone(가림), paxAdult, paxChild, paxInfant,
+ *   status, paymentStatus, totalAmount, paidAmount, extraPaidAmount }], page: { size, number, totalElements, totalPages }.
+ */
+export function getAdminDepartureReservations(id, params) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDepartureReservationsMock(id, params))
+  return api.get(`/api/admin/departures/${id}/reservations${toQueryString(params)}`)
+}
+
+/**
  * 관리자 카테고리 나무(A-10 카테고리로 찾기, A-16). 숨긴 카테고리도 담는다.
  * 응답(AdminCategory[]): [{ id, name, visible, displayOrder, children: [...] }]
  */
@@ -195,8 +315,29 @@ export function getAdminCategories() {
   return api.get('/api/admin/categories')
 }
 
-/** A-16 없는 카테고리 오류 코드(404). */
+/** A-16 없는 카테고리(404) · 하위나 상품이 있어 지울 수 없는 카테고리(409)의 오류 코드 */
 export const CATEGORY_NOT_FOUND = 'CATEGORY_NOT_FOUND'
+export const CATEGORY_IN_USE = 'CATEGORY_IN_USE'
+
+/**
+ * A-16 카테고리 등록. 같은 단계의 맨 뒤에 붙는다. 명세: docs/api/product.md 「A-16 카테고리 등록」.
+ * request: { name, parentId(최상위면 null — 칸은 빼지 않는다), visible }
+ * 응답(AdminCategory): { id, name, visible, displayOrder, children: [] }. 칸 오류는 ApiError(400, INVALID_INPUT)의 fieldErrors(name·parentId).
+ */
+export function createAdminCategory(request) {
+  if (isMocked('admin/categories')) return mockResponse(() => createAdminCategoryMock(request))
+  return api.post('/api/admin/categories', request)
+}
+
+/**
+ * A-16 카테고리 수정 — 이름·상위·노출을 통째로. 상위가 그대로여도 parentId 를 보낸다(빼면 400).
+ * 상위를 바꾸면 새 단계의 맨 뒤로 간다. 응답(AdminCategory): 고친 뒤의 카테고리(하위 포함).
+ * 없는 카테고리면 ApiError(404, CATEGORY_NOT_FOUND), 칸 오류는 400(자기 자신·3단계가 되는 parentId 포함).
+ */
+export function updateAdminCategory(id, request) {
+  if (isMocked('admin/categories')) return mockResponse(() => updateAdminCategoryMock(id, request))
+  return api.put(`/api/admin/categories/${id}`, request)
+}
 
 /**
  * A-16 한 단계(같은 상위 아래, 또는 최상위끼리) 안의 순서 바꾸기. 명세: 「A-16 카테고리 순서 바꾸기」.
@@ -206,4 +347,13 @@ export const CATEGORY_NOT_FOUND = 'CATEGORY_NOT_FOUND'
 export function reorderAdminCategories(request) {
   if (isMocked('admin/categories')) return mockResponse(() => reorderAdminCategoriesMock(request))
   return api.patch('/api/admin/categories/order', request)
+}
+
+/**
+ * A-16 카테고리 삭제. 하위도 상품도 없는 카테고리만 지운다. 응답 data 는 null.
+ * 하위나 상품이 있으면 ApiError(409, CATEGORY_IN_USE), 없으면 ApiError(404, CATEGORY_NOT_FOUND).
+ */
+export function deleteAdminCategory(id) {
+  if (isMocked('admin/categories')) return mockResponse(() => deleteAdminCategoryMock(id))
+  return api.delete(`/api/admin/categories/${id}`)
 }

@@ -21,7 +21,7 @@
 
 | 화면 | 변경 검토 내용 | 연동 기준 |
 |---|---|---|
-| C-01 | 짧은 히어로, 여행 종류·도착지·날짜 검색, 상품 묶음, 국내여행·해외여행 상품 섹션, 공지·FAQ 요약, 빠른 메뉴. 체험은 국내여행 아래의 검색 조건과 상품 탭에서 찾고, 상품 상세(C-04)에서 날짜 단위로 예약한다. 국내·해외 섹션에서 「추천 여행」 탭과 카드의 「추천」 표시는 뺀다. 「곧 출발」 표시는 출발건을 기준으로 보여 준다 | 묶음은 `GET /api/main`의 `collections`를 사용하고, 묶음별 전체 보기는 `/products?collectionId={id}`로 연결한다. 국내·해외의 전체 보기는 선택한 `categoryId`를 전달한다. 체험 탭에서는 체험 하위 카테고리의 ID를 쓴다. 카테고리·상품 검색, 공지와 FAQ, 사이트 설정을 활용한다. |
+| C-01 | 스크롤에 따라 층마다 다르게 움직이는 랜드마크 배너, 여행 종류·도착지·날짜 검색, 상품 묶음, 국내여행·해외여행 상품 섹션, 공지·FAQ 요약, 빠른 메뉴. 체험은 국내여행 아래의 검색 조건과 상품 탭에서 찾고, 상품 상세(C-04)에서 날짜 단위로 예약한다. 국내·해외 섹션에서 「추천 여행」 탭과 카드의 「추천」 표시는 뺀다. 「곧 출발」 표시는 출발건을 기준으로 보여 준다 | 묶음은 `GET /api/main`의 `collections`를 사용하고, 묶음별 전체 보기는 `/products?collectionId={id}`로 연결한다. 국내·해외의 전체 보기는 선택한 `categoryId`를 전달한다. 체험 탭에서는 체험 하위 카테고리의 ID를 쓴다. 카테고리·상품 검색, 공지와 FAQ, 사이트 설정을 활용한다. |
 | C-02·C-03 | 지역 미정 상태의 탐색과 검색어 유지, 지역 조건 재선택 | `GET /api/products`의 현재 조건을 우선 활용한다. 상품 유형·출발지·정확한 날짜·인원·좌석 조건은 계약 합의 후 연결한다 [미확정]. |
 | C-04 | 월별 출발일과 그날 예약 가능한 성인 1인 최저가 비교 | 기존 출발건 API를 사용한다. 예약 정책·금액 산정은 기존 담당 영역의 계약을 따른다. |
 | C-50 | 자유여행·패키지 메뉴, 「국내여행 › 체험」 바로가기, 「기획전」 메뉴, 외부 시티투어 링크, 상품 검색 모달 | 체험 바로가기는 국내여행의 체험 하위 카테고리 목록(C-02)을 연다. 기획전 메뉴는 노출한 상품 묶음을 모아 두고, 고르면 `collectionId`로 상품 목록(C-02)을 연다(#154). 검색 제안은 상품명·지역·코드 검색 결과를 사용한다. 인기 검색어 운영 기준은 협의한다 [미확정]. |
@@ -103,10 +103,10 @@
 
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
-| A-10 | 상품 목록 | 검색(명·코드·카테고리·상태), 판매상태 변경, 노출순서, 복사 | ADMIN(P2: PRODUCT) | `GET /api/admin/products` · TRAVEL_PRODUCT | MVP |
-| A-11 | 상품 등록/수정 — 기본정보 | 코드, 명, 카테고리, 유형, 지역, 박/일, 기본 인원, **예약금(정액·비율 중 선택 + 값)** [가정], **잔금기한(출발 N일 전)** [가정], 판매상태, 노출여부. **임시저장**(등록 화면에서 — 비운 칸이 있어도 따로 보관했다가 불러와 등록, #155). 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products` · `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}` · `/api/admin/product-drafts`(임시저장) · TRAVEL_PRODUCT, PRODUCT_DRAFT | MVP |
+| A-10 | 상품 목록 | 검색(명·코드·카테고리·상태), 판매상태 변경, 노출순서, 복사 | ADMIN(P2: PRODUCT) | `GET /api/admin/products` · `PATCH /api/admin/products/{id}/status` [제안] · TRAVEL_PRODUCT | MVP |
+| A-11 | 상품 등록/수정 — 기본정보 | 코드, 명, 카테고리, 유형, 지역, 박/일, 기본 인원, **예약금(정액·비율 중 선택 + 값)** [가정], **잔금기한(출발 N일 전)** [가정], 판매상태, 노출여부. **임시저장**(등록 화면에서 — 비운 칸이 있어도 따로 보관했다가 불러와 등록, #155). 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products` · `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}` · `PATCH /api/admin/products/{id}/status` [제안] · `/api/admin/product-drafts`(임시저장) · TRAVEL_PRODUCT, PRODUCT_DRAFT | MVP |
 | A-12 | 상품 등록/수정 — 상세내용 | 리치텍스트: 소개·핵심포인트·포함/불포함·유의사항·취소규정. 「사이트에서 보기」(C-04) | ADMIN | `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}/detail` · TRAVEL_PRODUCT | MVP |
-| A-13 | 상품 등록/수정 — 이미지 | 대표/상세 업로드, 순서 변경. 「사이트에서 보기」(C-04) | ADMIN | `POST /api/admin/products/{id}/images` · PRODUCT_IMAGE | MVP |
+| A-13 | 상품 등록/수정 — 이미지 | 대표/상세 업로드, 순서 변경. 「사이트에서 보기」(C-04) | ADMIN | [제안] `GET`·`POST`·`PUT /api/admin/products/{id}/images`, `DELETE /api/admin/products/{id}/images/{imageId}` · PRODUCT_IMAGE | MVP |
 | A-14 | 상품 등록/수정 — 일정 | 일차 추가/삭제/순서, 숙소·식사. 「사이트에서 보기」(C-04) | ADMIN | `GET·PUT /api/admin/products/{id}/itineraries` · PRODUCT_ITINERARY | MVP |
 | A-15 | 상품 옵션 | 1인실 추가 등 | ADMIN | PRODUCT_OPTION | [조건부] |
 | A-16 | 카테고리 관리 | 2단계, 순서·노출. 국내여행 아래는 지역(화성·제주·서울·강원도·남부)과 체험 — requirements.md 4.3 | ADMIN | `/api/admin/categories` · CATEGORY | MVP |
@@ -119,9 +119,9 @@
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
 | A-20 | 출발일 목록 | 상품별/월별 조회, 달력·리스트 보기, 상태·예약/최소/최대 인원, 상태 변경. **마감**: 정원이 차거나 마감일시가 지나면 자동 마감, 관리자가 더 일찍 닫거나 다시 열 수 있다 | ADMIN | `GET /api/admin/departures?productId=&month=` · TRAVEL_DEPARTURE | MVP |
-| A-21 | 출발일 등록/수정 | 출발·귀국일, 시작 시각(선택 — 체험상품 회차) [가정], 항공·출발지, 최소/최대, 연령별 가격(성인·아동·유아), 마감일시, 상태 | ADMIN | `POST /api/admin/departures` · `PUT /api/admin/departures/{id}` · TRAVEL_DEPARTURE, DEPARTURE_PRICE | MVP |
+| A-21 | 출발일 등록/수정 | 출발·귀국일, 시작 시각(선택) [가정], 항공·출발지, 최소/최대(최대는 비울 수 있다), 연령별 가격(성인·아동·유아), 마감일시(비우면 출발 3일 전 23:59:59), 상태(등록은 언제나 준비중, 수정 때 보이기만) | ADMIN | `POST /api/admin/departures` · `PUT /api/admin/departures/{id}` · TRAVEL_DEPARTURE, DEPARTURE_PRICE | MVP |
 | A-22 | 출발일 일괄 등록 | 기간 + 요일 선택 → 여러 출발건 생성, 공통 가격 적용 후 개별 수정. 성수기·비수기는 기간을 나눠 각각 등록한다 | ADMIN | `POST /api/admin/departures/bulk` | MVP (없으면 매일출발 상품 등록 불가) |
-| A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄 | ADMIN | `GET /api/admin/departures/{id}` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
+| A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄 | ADMIN | `GET /api/admin/departures/{id}` · `GET /api/admin/departures/{id}/roster` · `GET /api/admin/departures/{id}/reservations` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
 | A-24 | 행사취소 일괄처리 | 사유 선택(인원미달·여행사사정) → 소속 예약 일괄 취소, 환불 건 생성 | ADMIN | `POST /api/admin/departures/{id}/cancel` · RESERVATION, REFUND, RESERVATION_STATUS_HISTORY | MVP |
 | A-25 | 명단 Excel 다운로드 | | ADMIN | | P2 |
 
@@ -130,7 +130,7 @@
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
 | A-30 | 예약 목록 | 검색(예약번호·예약자명·전화·입금자명), 필터(예약상태·결제상태·상품·출발일·신청일·채널), 연락처 마스킹 | ADMIN(P2: RESERVATION) | `GET /api/admin/reservations` · RESERVATION | MVP |
-| A-31 | 예약 상세 | 예약·결제 상태, 출발건, 금액, 여행자 정보, 상태 변경(확정/거절/취소, 사유 필수), 상태 이력, 메모, 현금영수증 신청 여부. 1인실을 고른 예약은 신청 시점의 옵션 이름·수량·1인 단가·합계를 금액에 표시한다. 상세 응답은 A-34의 정원 초과 안내를 위해 출발건 최대 인원과 현재 확보한 좌석 수(`reservedPax`, 대리 등록 포함)를 제공한다. **입금 전에도 확정할 수 있다**(단체 등 예외) — 미입금 확정은 확인 창을 띄운다 | ADMIN | `GET /api/admin/reservations/{id}` · `PATCH /api/admin/reservations/{id}/status` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_OPTION, RESERVATION_STATUS_HISTORY, RESERVATION_MEMO | MVP |
+| A-31 | 예약 상세 | 예약·결제 상태, 출발건, 금액, 여행자 정보, 상태 변경(확정/거절/취소/여행완료, 사유 필수. 여행완료 되돌리기는 그날만 [제안]), 상태 이력, 메모, 현금영수증 신청 여부. 1인실을 고른 예약은 신청 시점의 옵션 이름·수량·1인 단가·합계를 금액에 표시한다. 상세 응답은 A-34의 정원 초과 안내를 위해 출발건 최대 인원과 현재 확보한 좌석 수(`reservedPax`, 대리 등록 포함)를 제공한다. **입금 전에도 확정할 수 있다**(단체 등 예외) — 미입금 확정은 확인 창을 띄운다 | ADMIN | `GET /api/admin/reservations/{id}` · `PATCH /api/admin/reservations/{id}/status` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_OPTION, RESERVATION_STATUS_HISTORY, RESERVATION_MEMO | MVP |
 | A-32 | 입금 등록 | 유형(예약금/잔금/전액), 금액, 입금자명, 입금일시 → 결제상태 자동 갱신, 정정(void) | ADMIN | `POST /api/admin/reservations/{id}/payments` · [제안] 정정 `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void` · PAYMENT | MVP (A-31 내 패널) |
 | A-33 | 예약 대리 등록 | 전화·메일·카카오톡·네이버로 들어온 예약을 관리자가 입력, 예약 경로 선택. 담당자는 최대 인원을 넘겨 등록할 수 있고, 행사취소 출발건은 등록을 막는다. 최대 인원이 있고 등록 뒤 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없으면 확인창을 띄우지 않는다. 네이버 예약과 자리를 맞추는 방법 [미확정] | ADMIN | `POST /api/admin/reservations` | MVP |
 | A-34 | 예약 정보 수정 | 인원·여행자·금액 조정(사유 필수). A-31 상세에서 받은 유아 좌석 포함 여부(`infantOccupiesSeat`)를 수정 전후 좌석 계산에 똑같이 적용한다. 담당자가 인원을 늘릴 때 최대 인원을 넘길 수 있고, 행사취소 출발건의 좌석 추가는 막는다. 최대 인원이 있고 점유 좌석이 늘어 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없거나 점유 좌석이 늘지 않으면 확인창을 띄우지 않는다 | ADMIN | `PUT /api/admin/reservations/{id}` | MVP |
@@ -150,7 +150,7 @@
 | A-46 | 회원 관리 | 조회·상태 변경 | ADMIN | MEMBER | P2 |
 | A-47 | 관리자 계정 관리 | 추가·비활성화·비밀번호 초기화 | SUPER | `/api/admin/admin-users` · ADMIN_USER | MVP (최소 기능) |
 | A-48 | 권한 관리 | 역할별 메뉴 접근 | SUPER | ADMIN_USER.role | P2 |
-| A-49 | 사이트 설정 | 로고, 사업자 정보(상호·대표·사업자번호·관광사업자 등록번호·보증보험·통신판매업), 입금계좌, 상담 연락처·상담 시간·점심시간(별도 입력), 카카오톡 채널 주소, 관련 링크(패밀리 사이트·SNS), 운영 설정값(미입금 자리 해제 기간, 유아 좌석 포함 여부, 인원 미달 취소 결정 기한) [가정]. 「사이트에서 보기」(C-01) | SUPER | `/api/admin/site-settings` · SITE_SETTING (키-값) | MVP |
+| A-49 | 사이트 설정 | 로고, 사업자 정보(상호·대표·사업자번호·관광사업자 등록번호·보증보험·통신판매업), 입금계좌, 상담 연락처·상담 시간·점심시간(별도 입력), 카카오톡 채널 주소, 관련 링크(패밀리 사이트·SNS), 국내 상품 전액 결제 기준 금액, 미입금 자리 해제 기간 입력, 유아 좌석 포함 여부 조회 [가정]. 인원 미달 취소 결정 기한은 형식 [미확정]으로 편집에서 제외. 「사이트에서 보기」(C-01) | SUPER | `/api/admin/site-settings` · SITE_SETTING (키-값) | MVP |
 | A-50 | 매출·예약 통계 | | ADMIN | | P3 |
 | A-51 | 회사 소개·연혁 관리 | 회사 소개 글(리치텍스트), 연혁(연·월·내용) 추가·수정·순서. 게시판처럼 입력하면 C-40에 한 화면으로 보인다. 「사이트에서 보기」(C-40) | ADMIN | `/api/admin/company-histories` · 소개 글은 `/api/admin/site-settings` · SITE_SETTING, COMPANY_HISTORY | MVP |
 

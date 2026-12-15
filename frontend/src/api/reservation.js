@@ -1,12 +1,16 @@
 import {
+  adminReservationDetailMock,
   adminReservationListMock,
   bookingDepartureMock,
   cancelRequestMock,
+  changeAdminReservationStatusMock,
   createReservationMock,
   DEMO_PHONE,
   DEMO_RESERVATIONS,
   lookupReservationMock,
+  registerAdminPaymentMock,
   reservationDetailMock,
+  voidAdminPaymentMock,
 } from '../mocks/reservation.js'
 import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
@@ -35,11 +39,21 @@ export const DEPARTURE_NOT_BOOKABLE = 'DEPARTURE_NOT_BOOKABLE'
 export const RESERVATION_PRICE_CHANGED = 'RESERVATION_PRICE_CHANGED'
 /** 예약번호와 휴대폰이 맞지 않는다(404) */
 export const RESERVATION_LOOKUP_FAILED = 'RESERVATION_LOOKUP_FAILED'
+/** 관리자 상세에서 예약을 찾을 수 없다(404) */
+export const RESERVATION_NOT_FOUND = 'RESERVATION_NOT_FOUND'
+/** 이 예약의 입금이 아니다(404) */
+export const PAYMENT_NOT_FOUND = 'PAYMENT_NOT_FOUND'
+/** 입금을 등록하거나 정정할 수 없는 상태다(409) */
+export const PAYMENT_NOT_EDITABLE = 'PAYMENT_NOT_EDITABLE'
+/** 같은 요청 번호로 다른 입금을 등록했다(409) */
+export const PAYMENT_REQUEST_CONFLICT = 'PAYMENT_REQUEST_CONFLICT'
+/** 이미 정정한 입금이다(409) */
+export const PAYMENT_ALREADY_VOIDED = 'PAYMENT_ALREADY_VOIDED'
 /** 조회 시도 횟수를 넘었다(429) */
 export const RESERVATION_LOOKUP_LIMITED = 'RESERVATION_LOOKUP_LIMITED'
 /** 조회 확인이 없거나 만료됐다(403) */
 export const RESERVATION_ACCESS_DENIED = 'RESERVATION_ACCESS_DENIED'
-/** 취소 요청을 할 수 없는 상태다(409) */
+/** 예약상태를 바꿀 수 없거나 화면에서 본 상태와 다르다(409) */
 export const RESERVATION_INVALID_STATUS = 'RESERVATION_INVALID_STATUS'
 
 /** 조회 확인(accessToken)을 보내는 요청 머리글 이름 (명세 1.2) */
@@ -52,7 +66,8 @@ export const ACCESS_TOKEN_HEADER = 'X-Reservation-Token'
  * 응답(BookingDeparture): 출발건 한 줄(ProductDeparture)의 모든 칸 — id, departureDate, returnDate, startTime, departurePlace,
  *   flightInfo, status, remainingPax, bookable, bookingDeadline, prices — 에 더해
  *   productId, productName, thumbnailUrl, regionType, nights, days, depositType, depositAmount, depositRate, balanceDueDays,
- *   paymentPlans(["FULL"] 또는 ["FULL", "DEPOSIT"] — 지금 고를 수 있는 결제 방식)
+ *   paymentPlans(["FULL"] 또는 ["FULL", "DEPOSIT"] — 입금 기한에 따른 결제 방식),
+ *   paymentLimitAmount(국내 상품의 전액 결제 기준 금액. 해외 상품이거나 기준 미설정이면 null)
  */
 export function getBookingDeparture(id) {
   if (isMocked('departures')) return mockResponse(() => bookingDepartureMock(id))
@@ -139,4 +154,45 @@ export function getAdminReservations({
   }
   if (isMocked('admin/reservations')) return mockResponse(() => adminReservationListMock(query))
   return api.get(`/api/admin/reservations${toQueryString(query)}`)
+}
+
+/**
+ * 관리자 예약 상세(A-31). 없는 예약은 404 RESERVATION_NOT_FOUND.
+ * 응답(AdminReservationDetailResponse): id, reservationNo, channel, requestedAt, confirmedAt, status, paymentStatus, paymentPlan,
+ *   departure: { id, productId, productName, departureDate, returnDate, status, maxPax, reservedPax }, infantOccupiesSeat,
+ *   paxAdult, paxChild, paxInfant, travelers: [{ ageType, name, birthDate, gender, phone, email, price }],
+ *   bookerName, bookerPhone, bookerEmail, customerRequest, cashReceiptRequested, cancelPolicyHtml,
+ *   totalAmount, depositAmount, depositDueAt, balanceDueAt, options: [{ name, qty, price, amount }], paidAmount, balanceAmount,
+ *   payments: [{ id, paymentType, amount, depositorName, paidAt, voidedAt, voidReason }],
+ *   statusHistory: [{ field, fromValue, toValue, changedByType, changedById, changedByName, reason, createdAt }],
+ *   memos: [{ id, adminId, adminName, content, createdAt }]
+ */
+export function getAdminReservation(id) {
+  if (isMocked('admin/reservations')) return mockResponse(() => adminReservationDetailMock(id))
+  return api.get(`/api/admin/reservations/${id}`)
+}
+
+/** A-31 예약 확정. 상세에서 본 두 상태가 달라졌으면 409 RESERVATION_INVALID_STATUS. */
+export function changeAdminReservationStatus(id, request) {
+  if (isMocked('admin/reservations')) return mockResponse(() => changeAdminReservationStatusMock(id, request))
+  return api.patch(`/api/admin/reservations/${id}/status`, request)
+}
+
+/**
+ * 입금 등록(A-32). request: { paymentType, amount, depositorName, paidAt, requestId } — 재전송도 같은 요청 번호를 쓴다.
+ * 응답(AdminPaymentResult): id, reservationId, voidedAt, paidAmount, balanceAmount, paymentStatus
+ * 오류: 400 INVALID_INPUT, 404 RESERVATION_NOT_FOUND, 409 PAYMENT_NOT_EDITABLE · PAYMENT_REQUEST_CONFLICT
+ */
+export function registerAdminPayment(id, request) {
+  if (isMocked('admin/reservations')) return mockResponse(() => registerAdminPaymentMock(id, request))
+  return api.post(`/api/admin/reservations/${id}/payments`, request)
+}
+
+/**
+ * 입금 정정(A-32). reason 은 정정 사유(1–500자). 응답은 입금 등록과 같은 AdminPaymentResult.
+ * 오류: 400 INVALID_INPUT, 404 RESERVATION_NOT_FOUND · PAYMENT_NOT_FOUND, 409 PAYMENT_NOT_EDITABLE · PAYMENT_ALREADY_VOIDED
+ */
+export function voidAdminPayment(id, paymentId, reason) {
+  if (isMocked('admin/reservations')) return mockResponse(() => voidAdminPaymentMock(id, paymentId, reason))
+  return api.patch(`/api/admin/reservations/${id}/payments/${paymentId}/void`, { reason })
 }

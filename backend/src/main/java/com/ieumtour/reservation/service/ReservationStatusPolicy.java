@@ -16,6 +16,21 @@ public final class ReservationStatusPolicy {
 
     private ReservationStatusPolicy() {}
 
+    /**
+     * 직접 거절·취소(A-31·A-35)가 허용하는 전이만 통과시킨다: REQUESTED → REJECTED·CANCELLED, CONFIRMED → CANCELLED.
+     * 화면이 본 상태({@code from})가 지금 상태와 다르면 같은 오류다. 취소요청 처리는 이 경로가 아니다.
+     */
+    public static void requireDirectCancelOrReject(
+            ReservationStatus current, ReservationStatus from, ReservationStatus target) {
+        boolean direct = current == from && (
+                (current == REQUESTED && (target == REJECTED || target == CANCELLED))
+                || (current == CONFIRMED && target == CANCELLED));
+        if (!direct) {
+            throw new BusinessException(ReservationErrorCode.RESERVATION_INVALID_STATUS);
+        }
+        requireAllowed(current, target, Actor.ADMIN, null); // 전이표(user-flow.md 4.1)와 어긋나면 같은 오류
+    }
+
     /** 취소요청 철회 시에는 이력에서 조회한 요청 직전 상태도 함께 받는다. */
     public static void requireAllowed(
             ReservationStatus current, ReservationStatus target, Actor actor, ReservationStatus beforeCancelRequest) {
