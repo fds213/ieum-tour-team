@@ -82,6 +82,16 @@ public class ReservationRepository {
         return entityManager.find(Reservation.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 
+    /** 호출자가 이미 잠근 출발건의 소속 예약을 번호 순으로 모두 잠근다. */
+    public List<Reservation> findByDepartureForUpdate(long departureId) {
+        return entityManager.createQuery("""
+                        select r from Reservation r where r.departure.id = :departureId order by r.id
+                        """, Reservation.class)
+                .setParameter("departureId", departureId)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+    }
+
     /** 해당 예약에 기존 예약 상태 이력이 있는지 확인한다. */
     public boolean hasStatusHistory(long reservationId) {
         return !entityManager.createQuery("""
