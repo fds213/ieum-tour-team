@@ -5,14 +5,29 @@
 --   같은 그림이고(상품마다 어느 그림인지는 frontend/src/mocks/homepageProducts.js 의 originalPhoto), 상세 사진(<상품>-1·2.webp)은 상품마다 2장씩 따로 만들었다.
 -- - 02는 이미 병합된 스크립트라 고치지 않고 이 파일에서 바꾼다(AGENTS.md 「DB」). 이미 DB가 있는 PC는 이 파일만 한 번 돌린다. 여러 번 돌려도 결과가 같다.
 -- - 예시 그림(dev-images) 행만 지우고 새로 넣는다. 관리자가 올린 사진(/files/…)은 그대로 두고, 그 상품에 대표 사진이 남아 있으면 대표는 넣지 않으며,
---   상세 사진은 남은 사진 뒤 순서로 붙인다. 예시 그림 행의 대체 글·순서를 관리자 화면에서 고쳤다면 그 고침은 새 값으로 바뀐다.
+--   상세 사진은 30장을 넘지 않게 남은 사진 뒤 순서로 붙인다. 예시 그림 행의 대체 글·순서를 관리자 화면에서 고쳤다면 그 고침은 새 값으로 바뀐다.
 begin;
 
-delete from product_image
-where product_id between 1 and 10
-  and (file_url like 'http://localhost:8080/dev-images/%' or file_url like '/dev-images/%');
+-- 02의 상품 코드로 실제 상품 번호를 한 번만 찾는다. 사진 파일의 번호와 상품 번호가 다를 수 있다.
+create temporary table sample_photo_target on commit drop as
+select t.id as product_id, s.photo_no
+from (values (1, 'HS-001'), (2, 'HS-002'), (3, 'JJ-001'), (4, 'JJ-002'), (5, 'SE-001'),
+             (6, 'GW-001'), (7, 'JP-001'), (8, 'VN-001'), (9, 'MN-001'), (10, 'JP-002')) s(photo_no, product_code)
+join travel_product t on t.product_code = s.product_code;
 
-with photo (product_id, image_type, file_name, alt_text, n) as (values
+delete from product_image i
+using sample_photo_target t
+where i.product_id = t.product_id
+  and (i.file_url like 'http://localhost:8080/dev-images/%' or i.file_url like '/dev-images/%');
+
+with remaining as (
+    select t.product_id, t.photo_no, coalesce(max(i.display_order), 0) as last_order,
+           count(*) filter (where i.image_type = 'THUMBNAIL') as thumbnail_count,
+           count(*) filter (where i.image_type = 'GALLERY') as gallery_count
+    from sample_photo_target t
+    left join product_image i on i.product_id = t.product_id
+    group by t.product_id, t.photo_no
+), photo (photo_no, image_type, file_name, alt_text, n) as (values
     (1, 'THUMBNAIL', '1-0.webp', '제부도 바닷길', 0),
     (1, 'GALLERY', '1-1.webp', '제부도 해안 데크길', 1),
     (1, 'GALLERY', '1-2.webp', '궁평항 해넘이', 2),
@@ -45,13 +60,12 @@ with photo (product_id, image_type, file_name, alt_text, n) as (values
     (10, 'GALLERY', '10-2.webp', '눈 내리는 노천탕', 2)
 )
 insert into product_image (product_id, image_type, file_url, alt_text, display_order)
-select p.product_id, p.image_type, 'http://localhost:8080/dev-images/' || p.file_name, p.alt_text,
-       case when p.image_type = 'THUMBNAIL' then 0
-            else p.n + coalesce((select max(i.display_order) from product_image i where i.product_id = p.product_id), 0) end
+select r.product_id, p.image_type, 'http://localhost:8080/dev-images/' || p.file_name, p.alt_text,
+       case when p.image_type = 'THUMBNAIL' then 0 else r.last_order + p.n end
 from photo p
-join travel_product t on t.id = p.product_id
-where p.image_type = 'GALLERY'
-   or not exists (select 1 from product_image i where i.product_id = p.product_id and i.image_type = 'THUMBNAIL')
-order by p.product_id, p.n;
+join remaining r on r.photo_no = p.photo_no
+where (p.image_type = 'THUMBNAIL' and r.thumbnail_count = 0)
+   or (p.image_type = 'GALLERY' and r.gallery_count + p.n <= 30)
+order by r.product_id, p.n;
 
 commit;

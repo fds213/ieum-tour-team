@@ -68,6 +68,13 @@ class DbScriptsTest {
                                 """))
                         .isZero();
                 assertThat(count(statement, "select count(*) from travel_product")).isEqualTo(10);
+                assertThat(count(statement, """
+                        select count(*) from (
+                            select product_id from product_image group by product_id
+                            having count(*) = 3 and count(*) filter (where image_type = 'THUMBNAIL') = 1
+                               and bool_and(file_url like 'http://localhost:8080/dev-images/%.webp')
+                        ) photos
+                        """)).isEqualTo(10);
                 assertThat(count(statement, "select count(*) from travel_departure")).isPositive();
                 assertThat(count(
                                 statement,
@@ -127,6 +134,88 @@ class DbScriptsTest {
                                 returning id
                                 """))
                         .isGreaterThan(7);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("21번을 반복해도 기존 대표와 상세 사진 순서를 유지하고 상세 0·28·29·30장에 2·2·1·0장만 붙인다")
+    void samplePhotosRespectGalleryLimit() throws Exception {
+        String script = Files.readString(Path.of("..", "db", "21_product_photos_values_sample.sql"));
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                statement.execute("""
+                        delete from product_image where product_id <= 4;
+                        insert into product_image (product_id, image_type, file_url, display_order)
+                        select id, 'THUMBNAIL', '/files/cover-' || id, 1 from travel_product where id <= 4;
+                        insert into product_image (product_id, image_type, file_url, display_order)
+                        select id, 'GALLERY', '/files/' || id || '-' || n, n * 2
+                        from (values (2, 28), (3, 29), (4, 30)) as uploads(id, amount),
+                             generate_series(1, amount) n;
+                        create temporary table original as select * from product_image where product_id <= 4;
+                        """);
+                for (int run = 1; run <= 2; run++) {
+                    statement.execute(script);
+                    assertThat(count(statement, """
+                            select count(*) from (table original except table product_image) missing
+                            """)).isZero();
+                    assertThat(count(statement, "select count(*) from product_image where product_id <= 4 and image_type = 'THUMBNAIL'"))
+                            .isEqualTo(4);
+                    try (ResultSet counts = statement.executeQuery("""
+                            select product_id, count(*) from product_image where product_id <= 4 and image_type = 'GALLERY'
+                            group by product_id order by product_id
+                            """)) {
+                        for (long expected : new long[] {2, 30, 30, 30}) {
+                            assertThat(counts.next()).isTrue();
+                            assertThat(counts.getLong(2)).as("상품 %d 상세 사진", counts.getLong(1)).isEqualTo(expected);
+                        }
+                    }
+                    assertThat(count(statement, """
+                            select count(*) from product_image i
+                            join (values (1, 1, 2), (1, 2, 3), (2, 1, 57), (2, 2, 58), (3, 1, 59)) expected(id, n, pos)
+                              on i.product_id = expected.id and i.display_order = expected.pos
+                             and i.file_url = 'http://localhost:8080/dev-images/' || expected.id || '-' || n || '.webp'
+                            where i.image_type = 'GALLERY'
+                            """)).isEqualTo(5);
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("예시 없는 DB의 1번 상품은 21번을 반복해도 사진이 그대로이고 예시 상품은 코드로 찾는다")
+    void samplePhotosMatchProductCode() throws Exception {
+        String script = Files.readString(Path.of("..", "db", "21_product_photos_values_sample.sql"));
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), false)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                statement.execute("""
+                        insert into category (id, name) values (1, '국내');
+                        insert into travel_product (id, product_code, category_id, name, product_type, region_type,
+                            nights, days, default_min_pax, default_max_pax, deposit_type, deposit_amount, balance_due_days, status)
+                        values (1, 'LOCAL-CUSTOM-001', 1, '직접 등록', 'FREE', 'DOMESTIC', 0, 1, 1, 10, 'FIXED', 0, 0, 'DRAFT');
+                        insert into product_image (product_id, image_type, file_url, display_order)
+                        values (1, 'THUMBNAIL', '/files/cover', 1), (1, 'GALLERY', '/dev-images/local.svg', 4);
+                        create temporary table original as table product_image;
+                        """);
+                for (int run = 1; run <= 2; run++) {
+                    statement.execute(script);
+                    assertThat(count(statement, "select count(*) from product_image")).isEqualTo(2);
+                    assertThat(count(statement, "select count(*) from (table original except table product_image) missing"))
+                            .isZero();
+                }
+                statement.execute("update travel_product set product_code = 'JP-002' where id = 1");
+                statement.execute(script);
+                assertThat(count(statement, """
+                        select count(*) from product_image where product_id = 1 and file_url in
+                        ('/files/cover', 'http://localhost:8080/dev-images/10-1.webp', 'http://localhost:8080/dev-images/10-2.webp')
+                        """)).isEqualTo(3);
+                assertThat(count(statement, "select count(*) from product_image")).isEqualTo(3);
             }
         }
     }
