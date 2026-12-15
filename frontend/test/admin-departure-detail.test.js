@@ -195,7 +195,7 @@ function sampleResponses(departureOverrides = {}) {
 }
 
 // 가짜 fetch 응답으로 AdminDepartureDetail을 끝까지 마운트해 요소 트리와 HTML을 돌려준다
-async function mountDetail(t, departureOverrides = {}) {
+async function mountDetail(t, departureOverrides = {}, { reservationsError = null } = {}) {
   resetHarness({ id: '301' })
   const fixtures = sampleResponses(departureOverrides)
   const patchCalls = []
@@ -211,6 +211,12 @@ async function mountDetail(t, departureOverrides = {}) {
       return Response.json({ success: true, data: fixtures.roster })
     }
     if (String(url).includes('/api/admin/departures/301/reservations')) {
+      if (reservationsError) {
+        return Response.json(
+          { success: false, data: null, error: reservationsError },
+          { status: reservationsError.status ?? 500 },
+        )
+      }
       return Response.json({ success: true, data: fixtures.reservations })
     }
     throw new Error(`예상치 못한 요청: ${url}`)
@@ -298,6 +304,18 @@ test('최대 인원이 null이어도 요약 인원 카드에 최소 출발 인�
   const summaryHtml = html.match(/<section[^>]*aria-label="요약">[\s\S]*?<\/section>/)?.[0] ?? ''
   assert.match(summaryHtml, /최대 제한 없음/)
   assert.match(summaryHtml, /최소 출발 인원: 8명/)
+})
+
+test('예약 목록 조회가 실패하면 전체 건수는 —로 표시하고 불러오는 중은 남기지 않으며 활성 건수와 다시 시도는 유지한다', async (t) => {
+  const { html } = await mountDetail(t, {}, {
+    reservationsError: { status: 500, code: 'INTERNAL_ERROR', message: '잠시 후 다시 시도해 주세요.' },
+  })
+  assert.doesNotMatch(html, /불러오는 중/)
+  assert.match(html, /전체 <strong class="num">—<\/strong>/)
+  assert.match(html, /활성 <strong class="num">2건 · 4명<\/strong>/)
+  assert.match(html, /불러오지 못했습니다/)
+  assert.match(html, /잠시 후 다시 시도해 주세요\./)
+  assert.match(html, /<button[^>]*>다시 시도<\/button>/)
 })
 
 test('상태 변경 단추는 확인창에서 취소하면 서버 요청을 보내지 않고, 확인하면 출발일·바뀔 상태를 확인한 뒤 PATCH를 보낸다', async (t) => {
