@@ -10,7 +10,7 @@ import {
 } from '../utils/validation.js'
 import { termsMock } from './content.js'
 import { meMock } from './member.js'
-import { adminDeparturesMock, adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
+import { adminDeparturesMock, adminProductEditMock, adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
 
 /*
  * 예약 영역의 가짜 데이터(가짜 서버). 서버가 없을 때 src/api/reservation.js 의 함수가 이 값을 돌려준다.
@@ -30,7 +30,7 @@ const LOOKUP_BLOCK_MS = 10 * 60 * 1000 // 넘으면 막는 시간
 // 국내 기준은 10만 원으로 둔다. 성인 5만 9천 원 상품은 한 명이면 전액만, 두 명이면 예약금도 가능하다.
 const DOMESTIC_FULL_PAYMENT_LIMIT = 100_000
 
-const PHONE_REASON = '휴대폰 번호를 확인해 주세요. 예: 010-1234-5678'
+const PHONE_REASON = '휴대폰 번호는 010으로 시작하는 숫자 11자리로 입력해 주세요. 예: 010-1234-5678'
 const EMAIL_REASON = '이메일 주소를 확인해 주세요. 예: ieum@example.com'
 
 // ── 가짜 서버가 기억해 두는 것 (실제로는 서버의 DB) ──────────────────
@@ -155,6 +155,7 @@ export function bookingDepartureMock(id, now = new Date()) {
     productName: product.name,
     thumbnailUrl: product.thumbnailUrl,
     regionType: product.regionType,
+    productType: adminProductEditMock(product.id).productType,
     nights: product.nights,
     days: product.days,
     depositType: product.depositType,
@@ -163,6 +164,7 @@ export function bookingDepartureMock(id, now = new Date()) {
     balanceDueDays: product.balanceDueDays,
     paymentPlans: paymentPlansOf(departure.departureDate, product.balanceDueDays, koreaToday(now)),
     paymentLimitAmount: product.regionType === 'DOMESTIC' ? DOMESTIC_FULL_PAYMENT_LIMIT : null,
+    singleRoomOption: null,
   }
 }
 
@@ -273,11 +275,11 @@ function validateCreate(input, departure, today) {
   }
 
   const terms = termsMock()
+    .filter((term) => term.agreeAtBooking && (term.appliesTo === 'ALL' || term.appliesTo === departure.regionType))
   const agreed = Array.isArray(input.agreedTermIds) ? input.agreedTermIds : []
-  const required = terms.filter((t) => t.required && (t.appliesTo === 'ALL' || t.appliesTo === departure.regionType))
   if (agreed.some((id) => !terms.some((t) => t.id === id))) {
-    add('agreedTermIds', '알 수 없는 약관입니다.')
-  } else if (required.some((t) => !agreed.includes(t.id))) {
+    add('agreedTermIds', '이 예약에 적용되지 않는 약관입니다.')
+  } else if (agreed.length === 0 || terms.some((term) => term.required && !agreed.includes(term.id))) {
     add('agreedTermIds', '필수 약관에 모두 동의해 주세요.')
   }
   return errors
@@ -517,6 +519,7 @@ function toDetail(r) {
     bookerEmail: maskEmail(r.bookerEmail),
     customerRequest: r.customerRequest,
     travelers: r.travelers.map(({ ageType, name, birthDate, gender, price }) => ({ ageType, name, birthDate, gender, price })),
+    options: [],
     cancelPolicyHtml: r.cancelPolicyHtml,
   }
 }

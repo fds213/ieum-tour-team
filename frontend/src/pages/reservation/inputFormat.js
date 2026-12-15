@@ -1,6 +1,7 @@
 // 신청서(C-10)·조회(C-12)의 휴대폰·생년월일 칸: 숫자만 남기고 하이픈(-)을 알아서 넣는다. 검사·전송은 그대로 utils/validation.js 가 한다.
 
 export const PHONE_DIGITS = 11
+export const PHONE_MESSAGE = '휴대폰 번호는 010으로 시작하는 숫자 11자리로 입력해 주세요. 예: 010-1234-5678'
 export const BIRTH_DATE_DIGITS = 8
 
 /** 010-1234-5678 모양으로 맞춘다. 다음 숫자가 있을 때만 하이픈을 넣어 지우기(Backspace)가 걸리지 않게 한다. 숫자를 자르지 않는다 */

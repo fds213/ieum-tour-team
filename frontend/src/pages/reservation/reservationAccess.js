@@ -25,12 +25,18 @@ const KEEP_AFTER_EXPIRY_MS = 24 * 60 * 60 * 1000
  * 같은 탭에서 다음 화면(완료·상세·취소)으로는 이어지고, 새로고침하면 사라진다.
  */
 let memoryCopy = {}
+let storageWriteFailed = false
 
 /** 저장한 조회 확인 전체: { [예약번호]: { accessToken, accessExpiresAt } }. 탭 저장소를 읽을 수 없으면 위 사본 */
 function readAll() {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY))
-    if (saved !== null && typeof saved === 'object') return saved
+    const saved = storageWriteFailed ? null : JSON.parse(sessionStorage.getItem(STORAGE_KEY))
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      return Object.fromEntries(Object.entries(saved).filter(([, entry]) =>
+        entry && typeof entry === 'object' && !Array.isArray(entry)
+          && typeof entry.accessToken === 'string' && entry.accessToken.length > 0,
+      ))
+    }
   } catch {
     // 읽을 수 없다 — 아래 사본을 쓴다
   }
@@ -38,18 +44,22 @@ function readAll() {
 }
 
 /** 신청·조회 응답(ReservationAccess: reservationNo, accessToken, accessExpiresAt)을 둔다 */
-export function saveAccess({ reservationNo, accessToken, accessExpiresAt }) {
+export function saveAccess(access) {
+  const { reservationNo, accessToken, accessExpiresAt } = access ?? {}
+  if (typeof reservationNo !== 'string' || typeof accessToken !== 'string' || !accessToken) return
   const all = readAll()
   const now = Date.now()
   for (const [no, entry] of Object.entries(all)) {
-    if (Date.parse(entry.accessExpiresAt) + KEEP_AFTER_EXPIRY_MS < now) delete all[no]
+    const expiresAt = entry?.accessExpiresAt
+    if (typeof expiresAt === 'string' && Date.parse(expiresAt) + KEEP_AFTER_EXPIRY_MS < now) delete all[no]
   }
-  all[reservationNo] = { accessToken, accessExpiresAt }
-  memoryCopy = all
+  memoryCopy = { ...all, [reservationNo]: { accessToken, accessExpiresAt } }
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(all))
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(memoryCopy))
+    storageWriteFailed = false
   } catch {
     // 저장할 수 없는 브라우저(사생활 보호 모드 등) — 같은 탭 안에서는 memoryCopy 로 이어진다
+    storageWriteFailed = true
   }
 }
 
@@ -68,11 +78,16 @@ export function lookupHref(reservationNo, expired = false) {
   return text ? `/reservations/lookup?${text}` : '/reservations/lookup'
 }
 
+// 서버가 조회 확인을 거절했을 때만 만료 안내가 있는 조회 주소를 돌려준다
+export function deniedLookupHref(reservationNo, error) {
+  return error?.code === RESERVATION_ACCESS_DENIED ? lookupHref(reservationNo, true) : undefined
+}
+
 /**
  * 주소의 예약번호로 예약 상세를 불러온다(C-11·C-13·C-14). 돌려주는 값의 status:
  * - 'notFound': 예약번호 모양이 아니다 → 없는 화면
  * - 'noAccess': 이 탭에 조회 확인이 없다 → 예약 조회로 보낸다
- * - 'expired': 서버가 조회 확인을 거절했다(403, 만료) → 예약 조회로 보내 "확인이 끝났습니다"를 보인다
+ * - 'expired': 서버가 조회 확인을 거절했다(403, 만료) → expiredHref로 보내 "확인이 끝났습니다"를 보인다
  * - 'loading' · 'error'(그 밖의 실패 — retry 로 다시 부른다) · 'ready'(reservation 에 응답)
  */
 export function useReservation(rawReservationNo) {
@@ -103,7 +118,8 @@ export function useReservation(rawReservationNo) {
   if (!valid) return { ...result, status: 'notFound' }
   if (!token) return { ...result, status: 'noAccess' }
   if (loaded.key !== requestKey) return { ...result, status: 'loading' }
-  if (loaded.error?.code === RESERVATION_ACCESS_DENIED) return { ...result, status: 'expired' }
+  const expiredHref = deniedLookupHref(reservationNo, loaded.error)
+  if (expiredHref) return { ...result, status: 'expired', expiredHref }
   if (loaded.error) return { ...result, status: 'error', error: loaded.error }
   return { ...result, status: 'ready', reservation: loaded.reservation }
 }

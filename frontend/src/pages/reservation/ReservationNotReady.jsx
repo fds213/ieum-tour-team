@@ -17,7 +17,7 @@ function ReservationNotReady({ access }) {
     case 'noAccess':
       return <Navigate to={lookupHref(access.reservationNo)} replace />
     case 'expired':
-      return <Navigate to={lookupHref(access.reservationNo, true)} replace />
+      return <Navigate to={access.expiredHref} replace />
     case 'error':
       return <ErrorMessage error={access.error} onRetry={access.retry} />
     default:
