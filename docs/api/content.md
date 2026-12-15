@@ -18,8 +18,8 @@
 | [`GET /api/admin/faqs`](#a-41-faq-목록--get-apiadminfaqs) | A-41 | 서버 |
 | [`POST /api/admin/faqs`](#a-41-faq-등록--post-apiadminfaqs) | A-41 | 서버 |
 | [`PUT /api/admin/faqs/{id}`](#a-41-faq-수정--put-apiadminfaqsid) | A-41 | 서버 |
-| [`PATCH /api/admin/faqs/order`](#a-41-faq-순서-바꾸기--patch-apiadminfaqsorder) | A-41 | 명세 |
-| [`DELETE /api/admin/faqs/{id}`](#a-41-faq-삭제--delete-apiadminfaqsid) | A-41 | 명세 |
+| [`PATCH /api/admin/faqs/order`](#a-41-faq-순서-바꾸기--patch-apiadminfaqsorder) | A-41 | 서버 |
+| [`DELETE /api/admin/faqs/{id}`](#a-41-faq-삭제--delete-apiadminfaqsid) | A-41 | 서버 |
 | [`GET /api/company-histories`](#c-40-회사-연혁--get-apicompany-histories) | C-40 | 서버 |
 
 약관은 예약 신청서(C-10)의 약관 동의도 쓴다. 카카오톡 상담(C-32)은 따로 API가 없고 사이트 설정의 `kakaoChannelUrl`을 쓴다.
@@ -581,7 +581,7 @@
 | 화면 | A-41 (목록에서 끌어 놓기, ↑·↓ 단추, 분류 순서 단추) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 전체 FAQ의 순서를 한 번에 정한다. 화면은 옮긴 뒤 **모든 FAQ 번호**(숨긴 것, 지금 고르지 않은 분류의 것까지)를 새 순서대로 보내고, 옮기기 전에 목록에서 받은 순서를 분류와 함께 보낸다(`before`).
@@ -631,7 +631,7 @@
 | 화면 | A-41 (서랍의 「삭제」) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - FAQ 하나를 지운다. FAQ는 운영 데이터(상품·출발건·예약·결제·환불)가 아니고 다른 표가 가리키지 않아 행을 지운다([README.md](README.md) 3.2 `DELETE`). 되살릴 수 없으니 화면이 먼저 확인을 받는다. 고객에게서만 감추려면 숨긴다(`visible` 거짓).
