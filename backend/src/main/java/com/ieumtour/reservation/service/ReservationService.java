@@ -3,19 +3,23 @@ package com.ieumtour.reservation.service;
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.product.service.DepartureSeatService;
+import com.ieumtour.product.service.ProductErrorCode;
+import com.ieumtour.reservation.dto.ReservationDepartureCancelResult;
 import com.ieumtour.reservation.dto.ReservationSaveCommand;
 import com.ieumtour.reservation.entity.PaymentStatus;
+import com.ieumtour.reservation.entity.Refund.ReasonType;
+import com.ieumtour.reservation.entity.RefundStatus;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationChannel;
 import com.ieumtour.reservation.entity.ReservationStatus;
 import com.ieumtour.reservation.entity.ReservationStatusHistory;
 import com.ieumtour.reservation.entity.ReservationTraveler;
-import com.ieumtour.reservation.entity.RefundStatus;
 import com.ieumtour.reservation.repository.AdminReservationDetailRepository;
 import com.ieumtour.reservation.repository.RefundRepository;
 import com.ieumtour.reservation.repository.ReservationRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -30,6 +34,7 @@ public class ReservationService {
     private final RefundRepository refunds;
     private final AdminReservationDetailRepository details;
     private final DepartureSeatService departureSeatService;
+    private final ReservationRefundService departureRefunds;
     private final Clock clock;
 
     /** 좌석 확보와 가격 계산 뒤 예약·여행자를 저장하고 약관 동의에 쓸 예약 키를 돌려준다. */
@@ -90,12 +95,58 @@ public class ReservationService {
     public void changeForRefund(
             Reservation reservation, ReservationStatus fromStatus, ReservationStatus target, String reason, long adminId) {
         ReservationStatusPolicy.requireDirectCancelOrReject(reservation.getStatus(), fromStatus, target);
+        changeStatusWithHistory(reservation, target, reason, adminId);
+        departureSeatService.releaseSeats(reservation.getDeparture().getId(), occupiedSeats(
+                reservation.getPaxAdult(), reservation.getPaxChild(), reservation.getPaxInfant()));
+    }
+
+    /**
+     * 상품 서비스가 출발건을 잠그고 CANCELLED로 바꾼 트랜잭션에서 호출한다(A-24).
+     * 여행완료 예약이 있거나 저장에 실패하면 예외를 그대로 올려 출발건 변경까지 되돌린다.
+     */
+    public ReservationDepartureCancelResult cancelForDeparture(long departureId, ReasonType reasonType, long adminId) {
+        ReservationRefundService.requireDepartureReason(reasonType);
+        String reason = reasonType == ReasonType.MIN_PAX_NOT_MET ? "행사취소(인원 미달)" : "행사취소(여행사 사정)";
+        List<Reservation> reservations = repository.findByDepartureForUpdate(departureId);
+        if (reservations.stream().anyMatch(r -> r.getStatus() == ReservationStatus.COMPLETED)) {
+            throw new BusinessException(ProductErrorCode.DEPARTURE_INVALID_STATUS,
+                    "여행완료 예약이 있어 행사취소할 수 없습니다. 출발건 상세에서 예약 목록을 확인해 주세요.");
+        }
+
+        int cancelled = 0;
+        int pending = 0;
+        int adults = 0;
+        int children = 0;
+        int infants = 0;
+        for (Reservation reservation : reservations) {
+            ReservationStatus status = reservation.getStatus();
+            if (status == ReservationStatus.CANCELLED || status == ReservationStatus.REJECTED) {
+                continue;
+            }
+            ReservationStatusPolicy.requireAllowed(status, ReservationStatus.CANCELLED,
+                    ReservationStatusHistory.Actor.ADMIN, null);
+            changeStatusWithHistory(reservation, ReservationStatus.CANCELLED, reason, adminId);
+            cancelled++;
+            adults += reservation.getPaxAdult();
+            children += reservation.getPaxChild();
+            infants += reservation.getPaxInfant();
+            if (departureRefunds.createDepartureRefund(reservation.getId(), reasonType, adminId).isPresent()) {
+                changePaymentStatusWithHistory(reservation, PaymentStatus.REFUND_PENDING, adminId, reason);
+                pending++;
+            }
+        }
+        if (cancelled > 0) {
+            departureSeatService.releaseSeats(departureId, occupiedSeats(adults, children, infants));
+        }
+        return new ReservationDepartureCancelResult(cancelled, pending);
+    }
+
+    /** 호출자가 전이를 확인한 예약의 상태를 바꾸고 관리자와 사유를 이력에 남긴다. */
+    private void changeStatusWithHistory(Reservation reservation, ReservationStatus target, String reason, long adminId) {
         ReservationStatus previous = reservation.getStatus();
         reservation.changeStatus(target, adminId);
         repository.saveHistory(new ReservationStatusHistory(
                 reservation, previous, target, reason, adminId, Instant.now(clock)));
-        departureSeatService.releaseSeats(reservation.getDeparture().getId(), occupiedSeats(
-                reservation.getPaxAdult(), reservation.getPaxChild(), reservation.getPaxInfant()));
     }
 
     /**
@@ -112,18 +163,23 @@ public class ReservationService {
      */
     public PaymentStatus refreshPaymentStatus(long reservationId, long adminId, String reason) {
         Reservation reservation = lockReservation(reservationId);
-        PaymentStatus previous = reservation.getPaymentStatus();
-        PaymentStatus next = previous;
+        PaymentStatus next = reservation.getPaymentStatus();
         if (refunds.countByReservationIdAndStatus(reservationId, RefundStatus.PENDING) > 0) {
             next = PaymentStatus.REFUND_PENDING;
         } else if (refunds.countByReservationIdAndStatus(reservationId, RefundStatus.DONE) > 0) {
             next = PaymentStatus.REFUNDED;
         }
+        changePaymentStatusWithHistory(reservation, next, adminId, reason);
+        return next;
+    }
+
+    /** 잠긴 예약의 결제상태가 바뀔 때만 관리자 이력을 한 건 남긴다. */
+    private void changePaymentStatusWithHistory(Reservation reservation, PaymentStatus next, long adminId, String reason) {
+        PaymentStatus previous = reservation.getPaymentStatus();
         if (next != previous) {
             reservation.updatePaymentStatus(next, adminId);
             repository.saveHistory(new ReservationStatusHistory(
                     reservation, previous, next, reason, adminId, Instant.now(clock)));
         }
-        return next;
     }
 }
