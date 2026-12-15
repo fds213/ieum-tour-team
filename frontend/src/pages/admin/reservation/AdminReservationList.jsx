@@ -1,6 +1,6 @@
 // A-30 예약 목록(관리자). 명세: docs/api/reservation.md 「A-30 예약 목록」
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { getAdminProducts } from '../../../api/product.js'
 import { getAdminReservations } from '../../../api/reservation.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
@@ -163,10 +163,18 @@ function ReservationResults({ result, toPage }) {
 /** 서버 목록 한 행을 표시한다. 휴대폰은 받은 표시값을 그대로 쓴다. */
 function ReservationRow({ row, now }) {
   const { pathname, search } = useLocation()
+  const navigate = useNavigate()
   const from = `${pathname}${search}`
   const elapsed = elapsedTime(row.requestedAt, now)
+
+  /** 행의 아무 곳이나 누르면 상세로 간다. 링크를 직접 누른 때와 글자를 끌어 고른 때는 그대로 둔다(키보드는 예약번호 링크). */
+  function openDetail(event) {
+    if (event.target.closest('a, button, input, select') || window.getSelection()?.toString()) return
+    navigate(`${PATH}/${row.id}`, { state: { from } })
+  }
+
   return (
-    <tr>
+    <tr className={styles.clickable} onClick={openDetail}>
       <th scope="row" className="num">
         <Link className={styles.link} to={`${PATH}/${row.id}`} state={{ from }}>{row.reservationNo}</Link>
       </th>
