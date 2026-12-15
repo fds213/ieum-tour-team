@@ -12,7 +12,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -28,8 +30,10 @@ public class ReservationAccessStore {
 
     private final Clock clock;
     private final ConcurrentHashMap<String, TokenEntry> tokens = new ConcurrentHashMap<>();
-    // 예약번호 → 실패 기록
-    private final ConcurrentHashMap<String, Attempt> attempts = new ConcurrentHashMap<>();
+    // 예약번호 → 실패 기록 (synchronized 안에서만 접근)
+    private final Map<String, Attempt> attempts = new HashMap<>();
+    // 예약번호 → 현재 휴대폰 확인이 진행 중인 동시 시도 수 (synchronized 안에서만 접근)
+    private final Map<String, Integer> inFlight = new HashMap<>();
 
 
     //조회 확인 토큰의 유효 시간. [가정] docs/api/reservation.md 1.2
@@ -53,48 +57,122 @@ public class ReservationAccessStore {
 
     // 예약번호별로 시도 횟수를 세고, 통과한 요청만 폰번 확인. 정리한 예약번호(빈칸 제거·대문자)를 받는다
     public LookupResult lookup(String reservationNo, Supplier<Optional<Long>> phoneCheck) {
-        Attempt ticket = countAttempt(reservationNo);
-
-        if (ticket == null || ticket.failures() > MAX_FAILURES) {
+        if (!beginLookup(reservationNo)) {
             return new LookupResult(LookupStatus.LIMITED, null);
         }
 
-        Optional<Long> reservationId = phoneCheck.get();
+        Optional<Long> reservationId;
+        try {
+            reservationId = phoneCheck.get();
+        } catch (RuntimeException | Error e) {
+            cancelLookup(reservationNo);
+            throw e;
+        }
 
         if (reservationId.isPresent()) {
-            attempts.remove(reservationNo);
+            finishSuccess(reservationNo);
             return new LookupResult(LookupStatus.SUCCESS, reservationId.get());
         }
 
+        finishFailure(reservationNo);
         return new LookupResult(LookupStatus.FAILED, null);
-
     }
 
+    // 조회 시작 시 잠금·동시 시도 한도(5회)·상한(1만 개)을 확인하고 진행 중 시도를 등록한다. 만료 전 기록은 지우지 않는다.
+    // synchronized: 잠금·동시 시도 수·상한 확인과 진행 중 등록을 함께 묶어 5회 초과 확인과 상한 초과·맵 동시 수정을 막는다
+    private synchronized boolean beginLookup(String reservationNo) {
+        Instant now = Instant.now(clock);
+        Attempt old = attempts.get(reservationNo);
 
-    // 시도 1번을 센다. 상한이 차서 새 번호를 받을 수 없으면 null.
-    // synchronized: 상한 확인과 새 기록 추가 사이에 다른 번호가 끼어들면 상한을 넘는다
-    private synchronized Attempt countAttempt(String reservationNo) {
-        if (!attempts.containsKey(reservationNo) && attempts.size() >= MAX_ATTEMPT_RECORDS) {
-            cleanUp();
-            if (attempts.size() >= MAX_ATTEMPT_RECORDS) {
-                return null;
+        if (old != null && old.lockedUntil() != null) {
+            if (isLocked(old, now)) {
+                return false;
+            }
+            // 잠금이 풀린 자기 기록은 새로 세기 위해 정리한다
+            attempts.remove(reservationNo);
+            old = null;
+        }
+
+        int existingFailures = (old == null ? 0 : old.failures());
+        int active = inFlight.getOrDefault(reservationNo, 0);
+        if (existingFailures + active >= MAX_FAILURES) {
+            return false;
+        }
+
+        if (old == null && active == 0 && occupiedSlots() >= MAX_ATTEMPT_RECORDS) {
+            cleanUpAttempts(now);
+            if (occupiedSlots() >= MAX_ATTEMPT_RECORDS) {
+                // shortcut: 상한이 만료 전 기록으로 가득 차면 새 번호 조회가 429(24시간 지나면 풀림), 보관 기간·상한을 정하면 조정
+                return false;
             }
         }
 
-        return attempts.compute(reservationNo, (no, old) -> {
-            Instant now = Instant.now(clock);
+        inFlight.put(reservationNo, active + 1);
+        return true;
+    }
 
-            if(old != null && old.lockedUntil() != null && !now.isBefore(old.lockedUntil())) old = null;
+    // 휴대폰 확인 중 예외가 나면 진행 중 시도 수만 되돌린다
+    private synchronized void cancelLookup(String reservationNo) {
+        decrementInFlight(reservationNo);
+    }
 
-            int failures = (old == null ? 0 : old.failures()) + 1;
+    // 조회에 성공하면 진행 중 시도와 자기 예약번호의 실패 기록만 지운다
+    private synchronized void finishSuccess(String reservationNo) {
+        decrementInFlight(reservationNo);
+        attempts.remove(reservationNo);
+    }
 
-            Instant lockedUntil = (old == null ? null : old.lockedUntil());
-            if (failures == MAX_FAILURES) {
-                lockedUntil = now.plus(LOCK_TIME);
+    // 조회가 실패했을 때 실패 기록을 남긴다. 만료 전 기존 기록은 지우지 않는다.
+    private synchronized void finishFailure(String reservationNo) {
+        decrementInFlight(reservationNo);
+        Instant now = Instant.now(clock);
+        Attempt old = attempts.get(reservationNo);
+
+        if (old == null && attempts.size() >= MAX_ATTEMPT_RECORDS) {
+            cleanUpAttempts(now);
+            if (attempts.size() >= MAX_ATTEMPT_RECORDS) {
+                return;
             }
+        }
 
-            return new Attempt(Math.min(failures, MAX_FAILURES +1), lockedUntil, now);
-        });
+        if (old != null && old.lockedUntil() != null && !now.isBefore(old.lockedUntil())) {
+            old = null;
+        }
+
+        int failures = (old == null ? 0 : old.failures()) + 1;
+
+        Instant lockedUntil = (old == null ? null : old.lockedUntil());
+        if (failures == MAX_FAILURES) {
+            lockedUntil = now.plus(LOCK_TIME);
+        }
+
+        attempts.put(reservationNo, new Attempt(Math.min(failures, MAX_FAILURES + 1), lockedUntil, now));
+    }
+
+    // 저장된 실패 기록과 아직 기록이 없는 진행 중 새 번호의 점유 자리 수를 합산한다
+    private int occupiedSlots() {
+        int count = attempts.size();
+        for (String key : inFlight.keySet()) {
+            if (!attempts.containsKey(key)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // 진행 중 시도 수를 1 줄이고 0이 되면 맵에서 지운다
+    private void decrementInFlight(String reservationNo) {
+        int active = inFlight.getOrDefault(reservationNo, 0);
+        if (active <= 1) {
+            inFlight.remove(reservationNo);
+        } else {
+            inFlight.put(reservationNo, active - 1);
+        }
+    }
+
+    // 현재 잠금 기간이 남아 차단 중인 기록인지 확인한다
+    private static boolean isLocked(Attempt attempt, Instant now) {
+        return attempt.lockedUntil() != null && now.isBefore(attempt.lockedUntil());
     }
 
     //예약 하나에 쓸 조회 확인 토큰
@@ -129,10 +207,14 @@ public class ReservationAccessStore {
         Instant now = Instant.now(clock);
 
         tokens.values().removeIf(entry -> !now.isBefore(entry.expiresAt()));
-        attempts.values().removeIf(attempt -> !now.isBefore(attempt.lastFailedAt().plus(ATTEMPT_KEEP)));
+        cleanUpAttempts(now);
+    }
 
-
-
+    // 진행 중이 아닌 하루 지난 실패 기록을 제거한다
+    private synchronized void cleanUpAttempts(Instant now) {
+        attempts.entrySet().removeIf(entry ->
+                !inFlight.containsKey(entry.getKey())
+                        && !now.isBefore(entry.getValue().lastFailedAt().plus(ATTEMPT_KEEP)));
     }
 
 
