@@ -1,11 +1,32 @@
 import assert from 'node:assert/strict'
-import { beforeEach, test } from 'node:test'
+import { after, beforeEach, test } from 'node:test'
+import react from '@vitejs/plugin-react'
+import { Children, createElement, isValidElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
+import { createServer } from 'vite'
 import { termsMock } from '../src/mocks/content.js'
 import { departuresMock } from '../src/mocks/product.js'
 import {
   adminReservationDetailMock, adminReservationListMock, createReservationMock, reservationDetailMock, resetReservationMock,
 } from '../src/mocks/reservation.js'
+import {
+  historyEntryView, paymentSchedule, totalBreakdown, visibleActionNotice,
+} from '../src/pages/admin/reservation/detail.js'
 import { formatPhone } from '../src/utils/format.js'
+
+const vite = await createServer({
+  configFile: false,
+  plugins: [react()],
+  server: { middlewareMode: true, ws: false },
+  appType: 'custom',
+})
+after(() => vite.close())
+
+const { AdminPaymentPanel } = await vite.ssrLoadModule('/src/pages/admin/reservation/AdminPaymentPanel.jsx')
+const { Detail } = await vite.ssrLoadModule('/src/pages/admin/reservation/AdminReservationDetail.jsx')
+const { ReservationCancellation } = await vite.ssrLoadModule('/src/pages/admin/reservation/ReservationCancellation.jsx')
+const { ReservationConfirmation } = await vite.ssrLoadModule('/src/pages/admin/reservation/ReservationConfirmation.jsx')
 
 const now = new Date('2026-12-08T10:00:00+09:00')
 beforeEach(resetReservationMock)
@@ -59,4 +80,285 @@ test('휴대폰은 숫자 11자리만 나눠 표시한다', () => {
   assert.equal(formatPhone('01012345678'), '010-1234-5678')
   assert.equal(formatPhone('0101234567'), '0101234567')
   assert.equal(formatPhone(''), '')
+})
+
+test('총액 산출 내역이 서버 총액과 맞을 때와 어긋날 때를 구분한다', () => {
+  const matched = totalBreakdown({
+    travelers: [
+      { ageType: 'ADULT', price: 100000 },
+      { ageType: 'ADULT', price: 100000 },
+      { ageType: 'CHILD', price: 80000 },
+    ],
+    options: [{ name: '1인실', amount: 50000 }],
+    totalAmount: 330000,
+  })
+  assert.equal(matched.matched, true)
+  assert.equal(matched.sum, 330000)
+  assert.equal(matched.formula, '성인 100,000원 × 2 + 아동 80,000원 + 1인실 50,000원')
+
+  const mismatched = totalBreakdown({
+    travelers: [{ ageType: 'ADULT', price: 100000 }],
+    options: [],
+    totalAmount: 120000,
+  })
+  assert.equal(mismatched.matched, false)
+  assert.equal(mismatched.sum, 100000)
+  assert.equal(mismatched.formula, '성인 100,000원')
+})
+
+test('전액 결제는 입금 기한만, 분할 결제는 예약금과 두 기한을 나눠 반환한다', () => {
+  assert.deepEqual(
+    paymentSchedule({
+      paymentPlan: 'FULL',
+      depositAmount: 30000,
+      depositDueAt: '2026-12-10T23:59:59+09:00',
+      balanceDueAt: null,
+    }),
+    [
+      { label: '결제 방식', value: '전액 결제' },
+      { label: '입금 기한', value: '2026.12.10 (목) 23:59', numeric: true },
+    ],
+  )
+  assert.deepEqual(
+    paymentSchedule({
+      paymentPlan: 'DEPOSIT',
+      depositAmount: 90000,
+      depositDueAt: '2026-12-10T23:59:59+09:00',
+      balanceDueAt: '2026-12-15T23:59:59+09:00',
+    }),
+    [
+      { label: '결제 방식', value: '예약금 먼저, 잔금 나중' },
+      { label: '예약금', value: '90,000원', numeric: true },
+      { label: '예약금 기한', value: '2026.12.10 (목) 23:59', numeric: true },
+      { label: '잔금 기한', value: '2026.12.15 (화) 23:59', numeric: true },
+    ],
+  )
+})
+
+test('이력 항목은 예약·결제를 구분하고 이름이 없는 상태 코드는 원래 값을 유지한다', () => {
+  const booking = historyEntryView({
+    field: 'STATUS',
+    fromValue: 'REQUESTED',
+    toValue: 'CONFIRMED',
+    changedByType: 'ADMIN',
+    changedByName: '관리자',
+    createdAt: '2026-12-08T10:30:00+09:00',
+    reason: '일정 확인',
+  })
+  assert.equal(booking.kind, '예약상태')
+  assert.equal(booking.fromLabel, '예약접수')
+  assert.equal(booking.toLabel, '예약확정')
+  assert.equal(booking.actor, '관리자')
+
+  const unknown = historyEntryView({
+    field: 'PAYMENT_STATUS',
+    fromValue: 'LEGACY_WAIT',
+    toValue: 'FUTURE_CODE',
+    changedByType: 'SYSTEM',
+    changedByName: null,
+    createdAt: '2026-12-08T11:00:00+09:00',
+    reason: null,
+  })
+  assert.equal(unknown.kind, '결제상태')
+  assert.equal(unknown.fromLabel, 'LEGACY_WAIT')
+  assert.equal(unknown.toLabel, 'FUTURE_CODE')
+  assert.equal(unknown.actor, '시스템')
+})
+
+test('확정 성공 안내는 취소 후 사라지고, 상태 충돌은 처리 영역이 닫힌 뒤에만 상단에 보인다', () => {
+  const confirmed = { kind: 'success', fromStatus: 'REQUESTED', targetStatus: 'CONFIRMED', text: '예약을 확정했습니다.' }
+  assert.deepEqual(visibleActionNotice(confirmed, { status: 'REQUESTED' }), { tone: 'info', text: '예약을 확정했습니다.' })
+  assert.deepEqual(visibleActionNotice(confirmed, { status: 'CONFIRMED' }), { tone: 'info', text: '예약을 확정했습니다.' })
+  assert.equal(visibleActionNotice(confirmed, { status: 'CANCELLED' }), null)
+
+  const conflict = { kind: 'error', activeStatuses: ['REQUESTED', 'CONFIRMED'], text: '상태가 바뀌었습니다.' }
+  assert.equal(visibleActionNotice(conflict, { status: 'CONFIRMED' }), null)
+  assert.deepEqual(visibleActionNotice(conflict, { status: 'CANCELLED' }), { tone: 'error', text: '상태가 바뀌었습니다.' })
+})
+
+/** React 요소 트리에서 조건에 맞는 첫 요소를 찾는다. */
+function findElement(node, predicate) {
+  if (!isValidElement(node)) return null
+  if (predicate(node)) return node
+  let found = null
+  Children.forEach(node.props?.children, (child) => {
+    if (!found) found = findElement(child, predicate)
+  })
+  return found
+}
+
+/** 관리자 레이아웃 컨텍스트(Outlet)와 라우터 안에서 화면을 문자열로 그린다. */
+function renderInAdmin(element) {
+  function Layout() {
+    return createElement(Outlet, { context: { id: 1 } })
+  }
+  return renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(
+        Routes,
+        null,
+        createElement(Route, { element: createElement(Layout) }, createElement(Route, { index: true, element })),
+      ),
+    ),
+  )
+}
+
+/** 시험 동안만 전역 속성(window·document)을 임시로 덮어쓰고 끝날 때 되돌린다. */
+function stubGlobal(t, name, value) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, name)
+  Object.defineProperty(globalThis, name, { configurable: true, writable: true, value })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, name, original)
+    else delete globalThis[name]
+  })
+}
+
+test('입금 패널은 총액과 산출 내역 합이 어긋날 때만 서버 총액·잔금을 유지한 채 확인 필요 안내를 그린다', () => {
+  const base = adminReservationDetailMock(1, now)
+  const mismatched = {
+    ...base,
+    travelers: [{ ...base.travelers[0], ageType: 'ADULT', price: 100000 }],
+    options: [],
+    totalAmount: 120000,
+    paidAmount: 0,
+    balanceAmount: 120000,
+    payments: [],
+  }
+  const alertHtml = renderInAdmin(createElement(AdminPaymentPanel, {
+    reservation: mismatched, blocked: false, reload: () => {}, marker: null,
+  }))
+  assert.match(alertHtml, /<h2[^>]*>입금 내역<\/h2>/)
+  assert.match(alertHtml, /남은 잔금<\/dt><dd>120,000원<\/dd>/)
+  assert.match(alertHtml, /총액<\/dt><dd>120,000원<\/dd>/)
+  assert.match(alertHtml, /role="alert"[^>]*>산출 내역 합계\(100,000원\)가 총액과 다릅니다\. 내역 확인이 필요합니다\.<\/p>/)
+
+  const matchedHtml = renderInAdmin(createElement(AdminPaymentPanel, {
+    reservation: { ...mismatched, totalAmount: 100000, balanceAmount: 100000 },
+    blocked: false, reload: () => {}, marker: null,
+  }))
+  assert.match(matchedHtml, /성인 100,000원/)
+  assert.doesNotMatch(matchedHtml, /내역 확인이 필요합니다/)
+})
+
+test('예약 거절·취소 제출은 이전 결과 안내를 먼저 비운 뒤 취소 완료 안내를 전달한다', async (t) => {
+  const reservation = { ...adminReservationDetailMock(1, now), status: 'CONFIRMED', paidAmount: 0 }
+  const results = []
+  let reloaded = 0
+  let tree = null
+  let typed = false
+
+  function Probe() {
+    tree = ReservationCancellation({
+      reservation,
+      blocked: false,
+      reload: () => { reloaded += 1 },
+      onResult: (value) => results.push(value),
+    })
+    if (!typed) {
+      typed = true
+      const textarea = findElement(tree, (el) => el.props?.id === 'cancelReason' && typeof el.props?.onChange === 'function')
+      textarea.props.onChange({ target: { value: '고객 일정 변경' } })
+    }
+    return tree
+  }
+
+  renderToStaticMarkup(createElement(Probe))
+  stubGlobal(t, 'window', { confirm: () => true })
+  stubGlobal(t, 'document', { cookie: 'XSRF-TOKEN=test' })
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    success: true, data: { id: reservation.id, status: 'CANCELLED', paymentStatus: 'UNPAID' },
+  }))
+
+  const cancelButton = findElement(tree, (el) => el.type === 'button' && el.props?.children === '예약 취소')
+  assert.ok(cancelButton)
+  await cancelButton.props.onClick()
+
+  assert.deepEqual(results, [
+    null,
+    {
+      kind: 'success',
+      fromStatus: 'CONFIRMED',
+      targetStatus: 'CANCELLED',
+      text: '예약을 취소하고 좌석을 반환했습니다.',
+    },
+  ])
+  assert.equal(reloaded, 1)
+})
+
+test('예약 확정 제출은 입금 전 확인 뒤 이전 결과 안내를 비우고 확정 완료 안내를 전달한다', async (t) => {
+  const reservation = { ...adminReservationDetailMock(1, now), status: 'REQUESTED', paymentStatus: 'UNPAID' }
+  const results = []
+  const confirmMessages = []
+  let reloaded = 0
+  let tree = null
+  let typed = false
+
+  function Probe() {
+    tree = ReservationConfirmation({
+      reservation,
+      blocked: false,
+      reload: () => { reloaded += 1 },
+      onResult: (value) => results.push(value),
+    })
+    if (!typed) {
+      typed = true
+      const textarea = findElement(tree, (el) => el.props?.id === 'confirmReason' && typeof el.props?.onChange === 'function')
+      textarea.props.onChange({ target: { value: '입금 일정 확인' } })
+    }
+    return tree
+  }
+
+  renderToStaticMarkup(createElement(Probe))
+  stubGlobal(t, 'window', { confirm: (message) => { confirmMessages.push(message); return true } })
+  stubGlobal(t, 'document', { cookie: 'XSRF-TOKEN=test' })
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    success: true, data: { id: reservation.id, status: 'CONFIRMED', paymentStatus: 'UNPAID' },
+  }))
+
+  const form = findElement(tree, (el) => el.type === 'form')
+  assert.ok(form)
+  await form.props.onSubmit({ preventDefault() {} })
+
+  assert.equal(confirmMessages.length, 1)
+  assert.deepEqual(results, [
+    null,
+    {
+      kind: 'success',
+      fromStatus: 'REQUESTED',
+      targetStatus: 'CONFIRMED',
+      text: '예약을 확정했습니다.',
+    },
+  ])
+  assert.equal(reloaded, 1)
+})
+
+test('예약 상세는 확정·취소 결과를 상태 줄 아래에 그리고 이전 안내를 비우면 제거한다', () => {
+  const reservation = { ...adminReservationDetailMock(1, now), status: 'REQUESTED' }
+
+  function renderWithNotice(notice) {
+    let applied = false
+    function Probe() {
+      const tree = Detail({ reservation, blocked: false, reload: () => {}, marker: null })
+      if (!applied) {
+        applied = true
+        const confirmation = findElement(tree, (el) => el.type === ReservationConfirmation)
+        confirmation.props.onResult(notice)
+      }
+      return tree
+    }
+    return renderInAdmin(createElement(Probe))
+  }
+
+  const confirmedHtml = renderWithNotice({
+    kind: 'success', fromStatus: 'REQUESTED', targetStatus: 'CONFIRMED', text: '예약을 확정했습니다.',
+  })
+  const statusIdx = confirmedHtml.indexOf('예약접수')
+  const noticeIdx = confirmedHtml.indexOf('예약을 확정했습니다.')
+  const summaryIdx = confirmedHtml.indexOf('예약 요약')
+  assert.ok(statusIdx >= 0 && noticeIdx > statusIdx && summaryIdx > noticeIdx)
+
+  const clearedHtml = renderWithNotice(null)
+  assert.doesNotMatch(clearedHtml, /예약을 확정했습니다\./)
 })
