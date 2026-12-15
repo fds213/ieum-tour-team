@@ -1,0 +1,120 @@
+.stage {
+  --frame: min(76.25rem, 100% - 3rem);
+  --cloud: #e5e7f1;
+  --search-overlap: clamp(1.5rem, 3.1vw, 3.25rem);
+  --banner-height: clamp(28rem, 40.4vw, 42rem);
+  --search-space: 12.25rem;
+  min-height: var(--banner-height);
+}
+
+.visual {
+  position: relative;
+  isolation: isolate;
+  /* 기본 검색 칸을 포함한 목표 높이에서 사진 자리를 정한다. 검색 칸이 늘어나도 사진은 줄이지 않는다. */
+  min-height: max(15rem, calc(var(--banner-height) - var(--search-space) + var(--search-overlap)));
+  background: var(--brand-800);
+}
+
+/* 그림 자리. .frame 안에 층 네 장(heroMotion.js 의 HERO_LAYERS)을 같은 크기로 겹치고, 층마다 transform 으로 움직인다 */
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.frame picture { display: contents; }
+
+.layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 33%;
+  will-change: transform;
+}
+
+.scene::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, var(--cloud), transparent 16%),
+    linear-gradient(90deg, #0e2547f2, #102c52bd 26%, #102c521a 67%, transparent);
+  content: '';
+}
+
+.copy {
+  width: var(--frame);
+  margin-inline: auto;
+  padding-block: clamp(2.6rem, 5.2vw, 5.25rem) calc(var(--search-overlap) + 1rem);
+}
+
+.copy h1 {
+  color: white;
+  font: 800 clamp(2.3rem, 4.4vw, 4.75rem)/1.13 var(--font-sans);
+  letter-spacing: -.075em;
+}
+
+.copy p {
+  margin-top: .85rem;
+  color: #edf5ff;
+  font-size: clamp(.85rem, 1.25vw, 1.15rem);
+  line-height: 1.6;
+}
+
+.searchArea {
+  position: relative;
+  margin-top: calc(-1 * var(--search-overlap));
+  padding-bottom: .75rem;
+  background: linear-gradient(transparent var(--search-overlap), var(--cloud) var(--search-overlap), white);
+}
+
+.search {
+  width: min(70rem, var(--frame));
+  margin-inline: auto;
+}
+
+/* 좁은 높이에서도 랜드마크가 보이도록 사진을 오른쪽에 맞추고 네이비 배경에 연결한다. */
+@media (width > 39rem) {
+  .scene {
+    container-type: size;
+    background: linear-gradient(125deg, #0e2547, #2e5577);
+  }
+
+  .frame {
+    left: auto;
+    width: min(100%, 225cqh);
+    mask-image: linear-gradient(90deg, transparent, black 23%);
+  }
+}
+
+@media (max-width: 39rem) {
+  .stage {
+    --frame: calc(100% - 1.75rem);
+    --banner-height: clamp(25rem, 114vw, 29rem);
+    --search-space: 13.5rem;
+  }
+  .layer { object-position: 56% bottom; }
+  .scene::after {
+    background:
+      linear-gradient(0deg, var(--cloud), transparent 19%),
+      linear-gradient(130deg, #0e2547f2 6%, #102c52a0 46%, #102c521a 76%);
+  }
+  .copy { padding-inline: .5rem; }
+  .copy h1 { font-size: clamp(2rem, 8.6vw, 2.65rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layer { will-change: auto; }
+}

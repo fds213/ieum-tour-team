@@ -23,6 +23,13 @@ public class ReservationRepository {
         return entityManager.find(Departure.class, id);
     }
 
+    /** 출발건을 먼저 잠그려고, 예약 행은 잠그지 않고 출발건 번호만 읽는다. */
+    public Long findDepartureId(long reservationId) {
+        return entityManager.createQuery("select r.departure.id from Reservation r where r.id = :id", Long.class)
+                .setParameter("id", reservationId)
+                .getSingleResultOrNull();
+    }
+
     /** 토큰 대조에 쓰는 예약 ID만 먼저 읽는다. */
     public Long findIdByReservationNo(String reservationNo) {
         return entityManager.createQuery("""

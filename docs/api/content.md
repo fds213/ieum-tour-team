@@ -90,7 +90,7 @@
 
 #### 예약 신청용 국내 상품 전액 결제 기준 금액(서버 내부)
 
-- 국내 상품의 신청서용 출발건 조회는 `SiteSettingService.getDomesticFullPaymentLimitAmount()`로 `domestic_full_payment_limit_amount`를 읽어 `paymentLimitAmount`로 보낸다(#94, #108). 고객의 결제 방식 선택과 예약 등록에는 아직 이 기준을 적용하지 않는다.
+- 국내 상품의 신청서용 출발건 조회는 `SiteSettingService.getDomesticFullPaymentLimitAmount()`로 `domestic_full_payment_limit_amount`를 읽어 `paymentLimitAmount`로 보낸다(#94, #108). 국내 상품은 신청서의 예상 총액이 기준 금액 이하면 전액 결제만 보여 준다. 예약 등록 시 서버가 계산한 예약 총액이 기준 금액 이하면 전액 결제만 받는다. 기준 금액이 비어 있거나 해외 상품이면 이 기준을 적용하지 않는다. 잔금 기한과 예약금 규칙은 그대로 적용한다([예약 명세](reservation.md) 1.5).
 - 반환형은 `OptionalLong`이다. 설정 행이 없거나 값이 비면 `OptionalLong.empty()`이며, `0`은 설정된 금액으로 돌려준다. 음수·정수가 아닌 값·`bigint` 범위를 벗어난 값은 서버 설정 오류로 처리한다.
 - 이 값은 고객용 `GET /api/site-settings` 응답에서 제외한다.
 

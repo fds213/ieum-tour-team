@@ -3,6 +3,7 @@ import {
   adminReservationListMock,
   bookingDepartureMock,
   cancelRequestMock,
+  changeAdminReservationStatusMock,
   createReservationMock,
   DEMO_PHONE,
   DEMO_RESERVATIONS,
@@ -52,7 +53,7 @@ export const PAYMENT_ALREADY_VOIDED = 'PAYMENT_ALREADY_VOIDED'
 export const RESERVATION_LOOKUP_LIMITED = 'RESERVATION_LOOKUP_LIMITED'
 /** 조회 확인이 없거나 만료됐다(403) */
 export const RESERVATION_ACCESS_DENIED = 'RESERVATION_ACCESS_DENIED'
-/** 취소 요청을 할 수 없는 상태다(409) */
+/** 예약상태를 바꿀 수 없거나 화면에서 본 상태와 다르다(409) */
 export const RESERVATION_INVALID_STATUS = 'RESERVATION_INVALID_STATUS'
 
 /** 조회 확인(accessToken)을 보내는 요청 머리글 이름 (명세 1.2) */
@@ -169,6 +170,12 @@ export function getAdminReservations({
 export function getAdminReservation(id) {
   if (isMocked('admin/reservations')) return mockResponse(() => adminReservationDetailMock(id))
   return api.get(`/api/admin/reservations/${id}`)
+}
+
+/** A-31 예약 확정. 상세에서 본 두 상태가 달라졌으면 409 RESERVATION_INVALID_STATUS. */
+export function changeAdminReservationStatus(id, request) {
+  if (isMocked('admin/reservations')) return mockResponse(() => changeAdminReservationStatusMock(id, request))
+  return api.patch(`/api/admin/reservations/${id}/status`, request)
 }
 
 /**

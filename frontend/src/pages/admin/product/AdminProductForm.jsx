@@ -1,33 +1,45 @@
 // A-11 관리자 상품 등록·수정 — 기본정보(A-12 상세내용은 같은 화면의 탭)
 import { lazy, Suspense, useEffect, useReducer, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { createAdminProduct, getAdminCategories, getAdminProductForEdit, updateAdminProduct } from '../../../api/product.js'
+import {
+  changeAdminProductStatus, createAdminProduct, getAdminCategories, getAdminProductForEdit, updateAdminProduct,
+} from '../../../api/product.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
 import { DEPOSIT_TYPE_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, REGION_TYPE_LABEL } from '../../../utils/labels.js'
+import { ProductStatusMenu } from './ProductStatusMenu.jsx'
 import { SaveToast } from './SaveToast.jsx'
 import { toastReducer } from './saveToast.js'
 import styles from './AdminProductForm.module.css'
 import listStyles from './AdminProductList.module.css'
 
 const INITIAL_STATUSES = ['DRAFT', 'ON_SALE']
+const BASIC_FIELDS = {
+  productCode: '상품코드', name: '상품명', summary: '한 줄 소개', categoryId: '카테고리',
+  productType: '상품 유형', regionType: '국내·해외', countryRegion: '지역', nights: '숙박', days: '여행 기간',
+  defaultMinPax: '기본 최소 인원', defaultMaxPax: '기본 최대 인원', depositType: '예약금 방식',
+  depositAmount: '예약금', depositRate: '예약금 비율', balanceDueDays: '잔금 기한',
+  visible: '고객 화면에 노출', displayOrder: '노출순서',
+}
 const INTEGER_MAX = 2_147_483_647
 const EMPTY_PRODUCT = {
   status: 'DRAFT',
   visible: true,
   depositType: 'FIXED',
 }
-// 편집 화면의 탭(UI설계서 A-11–A-15). 이미지(A-13)는 아직 없다
+// 편집 화면의 탭(UI설계서 A-11–A-15)
 const TABS = [
   { key: 'basic', label: '기본정보' },
   { key: 'detail', label: '상세내용' },
-  { key: 'images', label: '이미지', later: true },
+  { key: 'images', label: '이미지' },
   { key: 'itineraries', label: '일정' },
 ]
-// A-12·A-14 폼은 처음 열 때 따로 받는다 — 리치텍스트 편집기(TipTap)가 커서, 함께 묶으면 고객 화면까지 그만큼 무거워진다
+// A-12~A-14 폼은 처음 열 때 따로 받는다 — 리치텍스트 편집기(TipTap)가 커서, 함께 묶으면 고객 화면까지 그만큼 무거워진다
 const AdminProductDetailForm = lazy(() =>
   import('./AdminProductDetailForm.jsx').then((module) => ({ default: module.AdminProductDetailForm })))
+const AdminProductImageForm = lazy(() =>
+  import('./AdminProductImageForm.jsx').then((module) => ({ default: module.AdminProductImageForm })))
 const AdminProductItineraryForm = lazy(() =>
   import('./AdminProductItineraryForm.jsx').then((module) => ({ default: module.AdminProductItineraryForm })))
 
@@ -76,6 +88,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   const [displayOrder, setDisplayOrder] = useState(product.displayOrder ?? '')
   const [fieldErrors, setFieldErrors] = useState({})
   const [message, setMessage] = useState('')
+  const [statusNotice, setStatusNotice] = useState('')
   const [saving, setSaving] = useState(false)
   const [toast, dispatchToast] = useReducer(toastReducer, '')
   const [tab, setTab] = useState('basic')
@@ -84,18 +97,53 @@ function ProductFields({ product, categories, onBack, onSaved }) {
 
   const productId = saved?.id ?? product.id
   const visibleProduct = saved ?? product
+  const archived = visibleProduct.status === 'ARCHIVED'
   const isEditing = productId != null
   const heading = isEditing ? '상품 수정' : '상품 등록'
   const fixed = depositType === 'FIXED'
 
+  /** 다른 관리자가 먼저 바꾼 상태만 다시 읽고 아직 저장하지 않은 입력은 그대로 둔다. */
+  async function refreshStatus() {
+    setStatusNotice('그사이 다른 관리자가 바꿨습니다. 현재 판매상태를 확인해 주세요.')
+    try {
+      const current = await getAdminProductForEdit(productId)
+      // 입력은 그대로 두되, 다시 저장하면 덮어쓸 수 있는 기본정보를 알려 준다.
+      setSaved((previous) => {
+        const basic = previous?.basic ?? product
+        const changed = Object.keys(BASIC_FIELDS).filter((key) => basic[key] !== current[key])
+        return { ...current, basic, changed }
+      })
+    } catch (error) {
+      setStatusNotice(`판매상태를 다시 읽지 못했습니다. ${error.message}`)
+    }
+  }
+
+  /** 기본정보와 별도로 현재 상품의 판매상태만 바꾼다. */
+  async function changeStatus(status) {
+    if (saving) return
+    setSaving(true)
+    setMessage('')
+    setStatusNotice('')
+    try {
+      await changeAdminProductStatus(productId, { fromStatus: visibleProduct.status, status })
+      setSaved({ ...visibleProduct, status })
+    } catch (error) {
+      if (error.code === 'PRODUCT_INVALID_STATUS') await refreshStatus()
+      else setMessage(error.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   /** 값을 명세에 맞는 형식으로 바꾼 뒤 저장한다. */
   async function handleSave(event) {
     event.preventDefault()
-    if (saving) return
+    if (saving || archived) return
     const request = toRequest(new FormData(event.currentTarget), isEditing ? visibleProduct.status : null)
     const errors = checkForm(request)
     setFieldErrors(errors)
     setMessage('')
+    setStatusNotice('')
     dispatchToast({ type: 'close' })
     if (Object.keys(errors).length) return
 
@@ -104,11 +152,15 @@ function ProductFields({ product, categories, onBack, onSaved }) {
       const response = productId == null
         ? await createAdminProduct(request)
         : await updateAdminProduct(productId, request)
-      setSaved(response)
+      setSaved({ ...response, basic: { displayOrder: 0, ...request } })
       dispatchToast({ type: 'show', message: '상품을 저장했습니다.' })
       setDisplayOrder(request.displayOrder ?? 0)
       onSaved?.(response)
     } catch (error) {
+      if (error.code === 'PRODUCT_INVALID_STATUS') {
+        await refreshStatus()
+        return
+      }
       const fields = Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason]))
       if (error.code === 'PRODUCT_CODE_DUPLICATE') fields.productCode = error.message
       setFieldErrors(fields)
@@ -124,7 +176,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
     return (
       <Field key={name} id={id} label={label} required={props.required} hint={hint} error={fieldErrors[name]}
         className={wide}>
-        <TextInput id={id} name={name} error={fieldErrors[name]}
+        <TextInput id={id} name={name} disabled={archived} error={fieldErrors[name]}
           {...('value' in props ? {} : { defaultValue: product[name] ?? '' })} {...props} />
       </Field>
     )
@@ -140,6 +192,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           id={id}
           name={name}
           className={styles.select}
+          disabled={archived}
           defaultValue={initial ?? ''}
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={error ? `${id}-error` : undefined}
@@ -152,7 +205,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
   }
 
   /** 열 수 있는 탭인지 — 등록 중에는 기본정보를 먼저 저장해야 나머지 탭이 열린다. */
-  const isOpen = ({ key, later }) => !later && (key === 'basic' || isEditing)
+  const isOpen = ({ key }) => key === 'basic' || isEditing
 
   /** 탭을 바꾼다. 한 번 연 탭은 계속 그려 두어, 탭을 오가도 저장하지 않은 글이 남는다. */
   function openTab(key) {
@@ -194,6 +247,8 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           <Link to={`/products/${productId}`} className={listStyles.secondary}>사이트에서 보기</Link>
         )}
       </header>
+      {statusNotice && <Notice>{statusNotice}</Notice>}
+      {archived && <Notice>보관한 상품은 고칠 수 없습니다. 보관을 풀면 고칠 수 있습니다.</Notice>}
       <div className={styles.tabs} role="tablist" aria-label="상품 편집 항목" onKeyDown={handleTabKey}>
         {TABS.map((item) => (
           <button
@@ -202,7 +257,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
             type="button"
             role="tab"
             aria-selected={tab === item.key}
-            aria-controls={item.later ? undefined : `product-panel-${item.key}`}
+            aria-controls={!isOpen(item) ? undefined : `product-panel-${item.key}`}
             tabIndex={tab === item.key ? 0 : -1}
             disabled={!isOpen(item)}
             onClick={() => openTab(item.key)}
@@ -211,10 +266,16 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           </button>
         ))}
       </div>
-      {!isEditing && <p className={styles.tabHint}>상세내용·일정은 기본정보를 저장한 뒤에 쓸 수 있습니다.</p>}
+      {!isEditing && <p className={styles.tabHint}>상세내용·이미지·일정은 기본정보를 저장한 뒤에 쓸 수 있습니다.</p>}
 
       <div id="product-panel-basic" role="tabpanel" aria-labelledby="product-tab-basic" className={styles.panel}
         hidden={tab !== 'basic'}>
+        {saved?.changed?.length > 0 && (
+          <Notice>
+            다른 관리자가 기본정보도 바꿨습니다. 지금 저장하면 변경한 값을 덮어쓸 수 있습니다.
+            {' '}저장 전에 {saved.changed.map((key) => BASIC_FIELDS[key]).join(', ')} 항목을 확인해 주세요.
+          </Notice>
+        )}
         {message && <Notice>{message}</Notice>}
 
         <form className={`${styles.form} ${styles.basicForm}`} onSubmit={handleSave}>
@@ -245,7 +306,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
                 <div className={styles.column}>
                   <div role="group" aria-labelledby="product-deposit" className={styles.group}>
                     <h3 id="product-deposit">예약금 <span className={styles.assumption}>[가정]</span></h3>
-                    <fieldset className={styles.deposit}>
+                    <fieldset className={styles.deposit} disabled={archived}>
                       <legend>예약금 방식</legend>
                       <div className={styles.radios}>
                         {Object.entries(DEPOSIT_TYPE_LABEL).map(([value, label]) => (
@@ -271,16 +332,15 @@ function ProductFields({ product, categories, onBack, onSaved }) {
                   <h3 id="product-sale">판매·노출</h3>
                   {isEditing ? (
                     <Field id="product-status" label="판매상태" error={fieldErrors.status} className={styles.row}>
-                      <TextInput
-                        id="product-status"
-                        value={PRODUCT_STATUS_LABEL[visibleProduct.status]}
-                        error={fieldErrors.status}
-                        readOnly
-                      />
+                      <div className={styles.statusActions}>
+                        <TextInput id="product-status" value={PRODUCT_STATUS_LABEL[visibleProduct.status]}
+                          error={fieldErrors.status} readOnly />
+                        <ProductStatusMenu product={visibleProduct} disabled={saving} onChange={changeStatus} />
+                      </div>
                     </Field>
                   ) : selectField('status', '판매상태', options(PRODUCT_STATUS_LABEL, INITIAL_STATUSES))}
                   <label className={styles.checkbox}>
-                    <input type="checkbox" name="visible" defaultChecked={product.visible} /> 고객 화면에 노출
+                    <input type="checkbox" name="visible" disabled={archived} defaultChecked={product.visible} /> 고객 화면에 노출
                   </label>
                   {inputField('displayOrder', '노출순서', {
                     type: 'number', step: 1, min: -2_147_483_648, max: INTEGER_MAX,
@@ -295,7 +355,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
 
           <div className={styles.footer}>
             <button type="button" className={listStyles.secondary} onClick={onBack} disabled={saving}>목록으로</button>
-            <button type="submit" className={listStyles.primary} disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
+            <button type="submit" className={listStyles.primary} disabled={saving || archived}>{saving ? '저장 중…' : '저장'}</button>
           </div>
         </form>
       </div>
@@ -306,7 +366,18 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           {opened.detail && (
             <Suspense fallback={<Loading />}>
               <AdminProductDetailForm productId={productId} product={product} onBack={onBack}
+                locked={archived || saving} onStatusConflict={refreshStatus}
                 onSaved={() => dispatchToast({ type: 'show', message: '상세내용을 저장했습니다.' })} />
+            </Suspense>
+          )}
+        </div>
+      )}
+      {isEditing && (
+        <div id="product-panel-images" role="tabpanel" aria-labelledby="product-tab-images" className={styles.panel}
+          hidden={tab !== 'images'}>
+          {opened.images && (
+            <Suspense fallback={<Loading />}>
+              <AdminProductImageForm productId={productId} archived={visibleProduct.status === 'ARCHIVED'} />
             </Suspense>
           )}
         </div>
@@ -317,6 +388,7 @@ function ProductFields({ product, categories, onBack, onSaved }) {
           {opened.itineraries && (
             <Suspense fallback={<Loading />}>
               <AdminProductItineraryForm productId={productId} onBack={onBack}
+                locked={archived || saving} onStatusConflict={refreshStatus}
                 onSaved={() => dispatchToast({ type: 'show', message: '일정을 저장했습니다.' })} />
             </Suspense>
           )}

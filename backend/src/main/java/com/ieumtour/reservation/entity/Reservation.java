@@ -106,9 +106,22 @@ public class Reservation extends BaseTimeEntity {
     @Column(name = "updated_by")
     private Long updatedBy;
 
+    /** 직접 취소·거절로 예약상태를 바꾼다. 전이가 허용되는지는 호출하는 서비스가 먼저 확인한다. */
+    public void changeStatus(ReservationStatus status, long adminId) {
+        this.status = status;
+        this.updatedBy = adminId;
+    }
+
     public void updatePaymentStatus(PaymentStatus paymentStatus, long adminId) {
         this.paymentStatus = paymentStatus;
         this.updatedBy = adminId;
+    }
+
+    /** 신청 때 잡은 좌석과 입금 상태는 유지하고 확정 시각과 담당자를 기록한다. */
+    public void confirm(long adminId, Instant now) {
+        status = ReservationStatus.CONFIRMED;
+        confirmedAt = now;
+        updatedBy = adminId;
     }
 
     /** 서버에서 검증한 웹 신청과 가격 스냅샷으로 처음 저장할 예약을 만든다. */

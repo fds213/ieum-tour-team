@@ -88,7 +88,25 @@
   border: 1px solid var(--gray-300);
   background: #fff;
 }
-.secondary:hover {
+select.secondary {
+  cursor: pointer;
+  max-width: 100%;
+}
+td[data-status-cell] {
+  cursor: default;
+}
+.products select.secondary {
+  width: 6.5rem;
+  padding: 0 0.5rem;
+}
+.products select.secondary:enabled:hover {
+  border-color: var(--brand-600);
+}
+select.secondary:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.secondary:not(select):hover {
   background: var(--gray-50);
 }
 

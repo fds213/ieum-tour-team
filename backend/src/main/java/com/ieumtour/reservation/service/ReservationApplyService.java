@@ -72,7 +72,18 @@ public class ReservationApplyService {
             throw new BusinessException(ProductErrorCode.DEPARTURE_NOT_FOUND);
         }
 
-        departureSeatService.occupySeats(departure.getId(), request.travelers().size());
+        // 유아가 자리를 차지하는지는 사이트 설정을 따른다. 환불·취소가 푸는 수와 같은 계산을 쓴다(#356)
+        int adults = 0;
+        int children = 0;
+        int infants = 0;
+        for (ReservationCreateRequest.TravelerInput traveler : request.travelers()) {
+            switch (traveler.ageType()) {
+                case ADULT -> adults++;
+                case CHILD -> children++;
+                case INFANT -> infants++;
+            }
+        }
+        departureSeatService.occupySeats(departure.getId(), reservationService.occupiedSeats(adults, children, infants));
 
         // 성인이 포함됐는지 확인하고, 여행자 연령을 출발건 가격표와 대조한다.
         Map<AgeType, Long> unitPrices = departureSeatService.getUnitPrices(departure.getId());

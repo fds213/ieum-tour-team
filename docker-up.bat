@@ -160,7 +160,7 @@ if "%PROD_PORT_VAL%"=="80" (
 echo.
 echo 접속 주소 (prod)
 echo   화면·API: %PROD_URL%
-echo 로컬 확인용입니다. prod DB는 예시 데이터를 넣지 않습니다. 배포 방식은 docs/architecture.md 6장에서 정합니다.
+echo 로컬 확인용입니다. prod DB는 예시 데이터를 넣지 않습니다. 테스트 서버의 구성은 docs/architecture.md 6장에 있습니다.
 echo 내리기: docker-down.bat prod
 goto :done
 
@@ -202,7 +202,7 @@ exit /b 1
 echo 사용법: docker-up.bat [dev^|prod]
 echo   dev  : DB + 서버(소스 마운트) + 화면(Vite 개발 서버)을 빌드하고 올린다.
 echo   prod : 내 컴퓨터에서 예시 데이터 없이 서버(jar)와 화면(Nginx)을 돌려 보는 확인용입니다.
-echo          배포 방식은 docs/architecture.md 6장에서 정합니다.
+echo          테스트 서버의 구성은 docs/architecture.md 6장에 있습니다.
 echo   인자 없이 실행하면 프로필을 물어본다.
 exit /b 0
 

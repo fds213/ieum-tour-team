@@ -1,10 +1,18 @@
+import { snapshot } from './productImageSnapshot.js'
 import {
   adminCategoriesMock,
   adminDepartureMock,
+  adminDepartureReservationsMock,
+  adminDepartureRosterMock,
   createAdminDeparturesBulkMock,
   adminDeparturesMock,
+  adminProductImagesMock,
+  uploadAdminProductImageMock,
+  saveAdminProductImagesMock,
+  deleteAdminProductImageMock,
   adminItinerariesMock,
   changeAdminDepartureStatusMock,
+  changeAdminProductStatusMock,
   adminProductListMock,
   categoriesMock,
   collectionsMock,
@@ -123,6 +131,12 @@ export function getAdminProducts(params = {}) {
   return api.get(`/api/admin/products${toQueryString(params)}`)
 }
 
+/** A-10·A-11 판매상태 변경. 화면에서 본 fromStatus와 바꿀 status를 보내며 성공 응답은 null이다. */
+export function changeAdminProductStatus(id, request) {
+  if (isMocked('admin/products')) return mockResponse(() => changeAdminProductStatusMock(id, request))
+  return api.patch(`/api/admin/products/${id}/status`, request)
+}
+
 /** A-11 등록·수정 화면은 실제 서버와 가짜 데이터 모드에서 모두 열린다. */
 export function canPreviewAdminProductForm() {
   return true
@@ -155,6 +169,33 @@ export function updateAdminProduct(id, request) {
 export function updateAdminProductDetail(id, request) {
   if (isMocked('admin/products')) return mockResponse(() => updateAdminProductDetailMock(id, request))
   return api.put(`/api/admin/products/${id}/detail`, request)
+}
+
+/** A-13 대표·상세 사진을 편집 순서대로 읽는다. */
+export function getAdminProductImages(id) {
+  if (isMocked('admin/products')) return mockResponse(() => adminProductImagesMock(id))
+  return api.get(`/api/admin/products/${id}/images`)
+}
+
+/** A-13 한 요청에 사진 한 장만 올린다. */
+export function uploadAdminProductImage(id, file) {
+  if (isMocked('admin/products')) return mockResponse(() => uploadAdminProductImageMock(id, file))
+  const data = new FormData()
+  data.append('file', file)
+  return api.post(`/api/admin/products/${id}/images`, data)
+}
+
+/** A-13 편집 전후의 사진 번호·종류·대체 글을 표시 순서대로 보낸다. */
+export function saveAdminProductImages(id, { base, images }) {
+  const body = { base: snapshot(base), images: snapshot(images) }
+  if (isMocked('admin/products')) return mockResponse(() => saveAdminProductImagesMock(id, body))
+  return api.put(`/api/admin/products/${id}/images`, body)
+}
+
+/** A-13 선택한 사진 한 장을 바로 지운다. */
+export function deleteAdminProductImage(id, imageId) {
+  if (isMocked('admin/products')) return mockResponse(() => deleteAdminProductImageMock(id, imageId))
+  return api.delete(`/api/admin/products/${id}/images/${imageId}`)
 }
 
 /**
@@ -240,6 +281,28 @@ export function createAdminDeparturesBulk(request) {
 export function updateAdminDeparture(id, request) {
   if (isMocked('admin/departures')) return mockResponse(() => saveAdminDepartureMock(id, request))
   return api.put(`/api/admin/departures/${id}`, request)
+}
+
+/**
+ * A-23 인쇄 명단과 합계. 명세: docs/api/product.md 「A-23 출발건 명단·합계」.
+ * 응답(AdminDepartureRoster): departureId,
+ *   travelers: [{ reservationId, reservationNo, name, ageType, birthDate, gender }] — 취소완료·예약불가를 뺀 여행자 전체(쪽 없음),
+ *   summary: { reservationCount, travelerCount, totalAmount, paidAmount(추가요금 포함), extraPaidAmount } — 출발건 전체의 활성 예약.
+ * 없으면 ApiError(404, DEPARTURE_NOT_FOUND).
+ */
+export function getAdminDepartureRoster(id) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDepartureRosterMock(id))
+  return api.get(`/api/admin/departures/${id}/roster`)
+}
+
+/**
+ * A-23 출발건 예약 목록 한 쪽. 명세: 「A-23 출발건 예약 목록」. params: page(0부터), size(최대 100). 정렬은 신청 시각 순으로 정해져 있다.
+ * 응답(PagedModel): content: [{ id, reservationNo, requestedAt, bookerName, bookerPhone(가림), paxAdult, paxChild, paxInfant,
+ *   status, paymentStatus, totalAmount, paidAmount, extraPaidAmount }], page: { size, number, totalElements, totalPages }.
+ */
+export function getAdminDepartureReservations(id, params) {
+  if (isMocked('admin/departures')) return mockResponse(() => adminDepartureReservationsMock(id, params))
+  return api.get(`/api/admin/departures/${id}/reservations${toQueryString(params)}`)
 }
 
 /**

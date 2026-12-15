@@ -166,6 +166,20 @@
   font-weight: 500;
 }
 
+.statusActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+.basic .statusActions select {
+  height: auto;
+}
+@container (max-width: 24rem) {
+  .statusActions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .select {
   width: 100%;
   min-height: 2.5rem;
