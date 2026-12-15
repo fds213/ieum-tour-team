@@ -153,13 +153,12 @@ public class ReservationApplyService {
                 .toList();
 
         // shortcut: 예약번호가 겹치면(하루 32^6가지 중) UK 제약으로 커밋이 실패한다. 신청이 많아지면 다시 만들어 저장하게 바꾼다
-        // TODO 현금영수증 신청 여부(cashReceiptRequested) 저장 — 저장 칸은 #97(jbjsw0716)과 맞춘 뒤
         String reservationNo = newReservationNo(today);
         long reservationId = reservationService.saveReservation(new ReservationSaveCommand(
                 reservationNo, departure.getId(), request.paymentPlan(),
                 request.bookerName(), request.bookerPhone(), request.bookerEmail(),
                 price.totalAmount(), price.depositAmount(), depositDueAt, balanceDueAt,
-                request.customerRequest(), travelers), requestedAt);
+                request.customerRequest(), request.cashReceiptRequested(), travelers), requestedAt);
 
         // 5. 예약 ID가 필요하므로 저장 직후 같은 트랜잭션에서 약관 동의를 확인하고 기록한다.
         termService.recordAgreements(reservationId, product.getRegionType(), request.agreedTermIds());
