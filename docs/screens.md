@@ -123,9 +123,9 @@
 | A-20 | 출발일 목록 | 상품별/월별 조회, 달력·리스트 보기, 상태·예약/최소/최대 인원, 상태 변경. **마감**: 정원이 차거나 마감일시가 지나면 자동 마감, 관리자가 더 일찍 닫거나 다시 열 수 있다 | ADMIN | `GET /api/admin/departures?productId=&month=` · TRAVEL_DEPARTURE | MVP |
 | A-21 | 출발일 등록/수정 | 출발·귀국일, 시작 시각(선택) [가정], 항공·출발지, 최소/최대(최대는 비울 수 있다), 연령별 가격(성인·아동·유아), 마감일시(비우면 출발 3일 전 23:59:59), 상태(등록은 언제나 준비중, 수정 때 보이기만) | ADMIN | `POST /api/admin/departures` · `PUT /api/admin/departures/{id}` · TRAVEL_DEPARTURE, DEPARTURE_PRICE | MVP |
 | A-22 | 출발일 일괄 등록 | 기간 + 요일 선택 → 여러 출발건 생성, 공통 가격 적용 후 개별 수정. 성수기·비수기는 기간을 나눠 각각 등록한다 | ADMIN | `POST /api/admin/departures/bulk` | MVP (없으면 매일출발 상품 등록 불가) |
-| A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄 | ADMIN | `GET /api/admin/departures/{id}` · `GET /api/admin/departures/{id}/roster` · `GET /api/admin/departures/{id}/reservations` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
+| A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄, 명단 받기(A-25) | ADMIN | `GET /api/admin/departures/{id}` · `GET /api/admin/departures/{id}/roster` · `GET /api/admin/departures/{id}/reservations` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
 | A-24 | 행사취소 일괄처리 | 사유 선택(인원미달·여행사사정) → 소속 예약 일괄 취소, 환불 건 생성 | ADMIN | `POST /api/admin/departures/{id}/cancel` · RESERVATION, REFUND, RESERVATION_STATUS_HISTORY | MVP |
-| A-25 | 명단 Excel 다운로드 | | ADMIN | | P2 |
+| A-25 | 명단 파일 받기 | A-23의 「명단 받기」 단추. 엑셀(xlsx)·CSV 중 골라 여행자 명단(예약자·휴대폰·요청사항·빈 객실 칸. 1인실 수량은 1인실을 만들 때 더한다)을 받는다. xlsx에는 출발 정보와 일차별 숙소 시트를 더한다 | ADMIN | `GET /api/admin/departures/{id}/roster/file?format=` · TRAVEL_PRODUCT, TRAVEL_DEPARTURE, PRODUCT_ITINERARY, RESERVATION, RESERVATION_TRAVELER | MVP |
 
 ### 2.4 예약관리
 
@@ -165,8 +165,8 @@
 | 구분 | MVP | 그중 이번에 만들지 않음(#357) | P2 | P3 | 보류 |
 |---|---|---|---|---|---|
 | 고객 | 16 (머리글·바닥글 포함) | - | 9 | 1 | - |
-| 관리자 | 25 (+A-15 조건부) | 4 (A-33, A-34, A-42, A-51) | 6 | 1 | 1 |
+| 관리자 | 26 (+A-15 조건부) | 4 (A-33, A-34, A-42, A-51) | 5 | 1 | 1 |
 
-- 관리자 MVP 25 가운데 이번에 만드는 화면은 21이다. 고객 16은 그대로이고, 그중 C-14 취소 요청은 원래대로 MVP [보류]다. A-15는 1인실만 MVP이고 이번에 만들지 않는다.
-- 화면은 만들지만 일부 기능을 이번에 만들지 않는 곳: A-10 복사, A-16 상품 묶음 관리, A-31 메모 쓰기, C-04·C-10·C-13 1인실([mvp-scope.md](mvp-scope.md) 0장).
+- 관리자 MVP 26 가운데 이번에 만드는 화면은 22이다. 고객 16은 그대로이고, 그중 C-14 취소 요청은 원래대로 MVP [보류]다. A-15는 1인실만 MVP이고 이번에 만들지 않는다.
+- 화면은 만들지만 일부 기능을 이번에 만들지 않는 곳: A-10 복사, A-16 상품 묶음 관리, A-31 메모 쓰기, C-04·C-10·C-13·A-25 1인실([mvp-scope.md](mvp-scope.md) 0장).
 - 관리자 MVP 화면 수가 고객보다 많다. 사이트의 본체는 운영 시스템이다.
