@@ -1,6 +1,7 @@
 package com.ieumtour.content.service;
 
 import static com.ieumtour.content.service.SiteSettingService.DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT;
+import static com.ieumtour.content.service.SiteSettingService.UNPAID_RELEASE_DAYS;
 
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.content.dto.AdminSiteSettingsResponse;
@@ -26,7 +27,7 @@ public class AdminSiteSettingService {
     @Transactional(readOnly = true)
     public AdminSiteSettingsResponse get() {
         var keys = new ArrayList<>(SiteSettingService.PUBLIC_KEYS);
-        keys.addAll(List.of("version", "unpaid_release_days", "infant_occupies_seat", DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT));
+        keys.addAll(List.of("version", UNPAID_RELEASE_DAYS, "infant_occupies_seat", DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT));
         var values = settings.readValues(keys);
         var site = settings.publicFields(values);
         var limit = SiteSettingService.paymentLimit(values.get(DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT));
@@ -35,7 +36,7 @@ public class AdminSiteSettingService {
                 site.mailOrderBusinessNo(), site.guaranteeInsurance(), site.address(),
                 site.phone(), site.email(), site.businessHours(), site.lunchHours(),
                 site.logoUrl(), site.bankAccount(), site.kakaoChannelUrl(), site.relatedLinks(), site.snsLinks(),
-                Integer.parseInt(values.getOrDefault("unpaid_release_days", "2")),
+                SiteSettingService.unpaidReleaseDays(values.get(UNPAID_RELEASE_DAYS)),
                 Boolean.parseBoolean(values.getOrDefault("infant_occupies_seat", "true")),
                 limit.isPresent() ? limit.getAsLong() : null, Long.parseLong(values.getOrDefault("version", "0")));
     }
