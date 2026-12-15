@@ -33,4 +33,27 @@ public class Notice extends BaseTimeEntity {
 
     @Column(nullable = false)
     private boolean visible;
+
+    @Column(name = "created_by", updatable = false)
+    private Long createdBy;
+
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
+    /** 관리자 공지를 만들고 세션에서 받은 관리자 번호를 기록한다. */
+    public static Notice create(String title, String contentHtml, boolean pinned, boolean visible, long adminId) {
+        Notice notice = new Notice();
+        notice.createdBy = adminId;
+        notice.update(title, contentHtml, pinned, visible, adminId);
+        return notice;
+    }
+
+    /** 공지 편집값과 수정자를 갱신한다. */
+    public void update(String title, String contentHtml, boolean pinned, boolean visible, long adminId) {
+        this.title = title;
+        this.contentHtml = contentHtml;
+        this.pinned = pinned;
+        this.visible = visible;
+        this.updatedBy = adminId;
+    }
 }
