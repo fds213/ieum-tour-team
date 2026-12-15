@@ -11,6 +11,7 @@ import {
   saveAdminProductImagesMock,
   deleteAdminProductImageMock,
   adminItinerariesMock,
+  cancelAdminDepartureMock,
   changeAdminDepartureStatusMock,
   changeAdminProductStatusMock,
   adminProductListMock,
@@ -238,6 +239,16 @@ export function getAdminDepartures(params) {
 export function changeAdminDepartureStatus(id, request) {
   if (isMocked('admin/departures')) return mockResponse(() => changeAdminDepartureStatusMock(id, request))
   return api.patch(`/api/admin/departures/${id}/status`, request)
+}
+
+/**
+ * A-24 출발건 행사취소. request: { fromStatus(화면이 본 지금 상태), reasonType("MIN_PAX_NOT_MET"·"AGENCY"), confirmationDate(입력한 출발일) }.
+ * 응답 { id, status, cancelledReservationCount, pendingRefundCount }. 확인 날짜가 출발일과 다르면 ApiError(400, INVALID_INPUT, fieldErrors confirmationDate),
+ * 없으면 ApiError(404, DEPARTURE_NOT_FOUND), 상태가 바뀌었거나 이미 행사취소·지난 출발건·여행완료 예약이 있으면 ApiError(409, DEPARTURE_INVALID_STATUS).
+ */
+export function cancelAdminDeparture(id, request) {
+  if (isMocked('admin/departures')) return mockResponse(() => cancelAdminDepartureMock(id, request))
+  return api.post(`/api/admin/departures/${id}/cancel`, request)
 }
 
 /**

@@ -41,6 +41,47 @@
 .section {
   margin-bottom: 1.5rem;
 }
+/* A-24 행사취소 창 */
+.cancelForm {
+  display: grid;
+  gap: 0.9rem;
+}
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+  border: 0;
+  padding: 0;
+}
+.reasons legend {
+  width: 100%;
+  margin-bottom: 0.3rem;
+  font-weight: 500;
+}
+.impact {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--amber-200);
+  border-radius: 0.5rem;
+  background: var(--amber-50);
+  color: var(--amber-800);
+}
+.dialogButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.danger {
+  height: 2.25rem;
+  padding: 0 1rem;
+  border: 1px solid var(--red-700);
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--red-700);
+  font-weight: 500;
+}
+.danger:disabled {
+  opacity: 0.5;
+}
 /* 없는 출발건(404)에서 목록으로 가는 단추 */
 .goBack {
   display: flex;
