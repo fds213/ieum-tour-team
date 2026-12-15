@@ -72,6 +72,22 @@ class AdminSiteSettingApiTest {
 
     @Test
     @WithLoginAdmin
+    @DisplayName("서버 내부와 관리자 조회가 미설정 2일과 저장한 0일·5일을 같은 값으로 읽는다")
+    void readsUnpaidReleaseDays() throws Exception {
+        jdbc.update("delete from site_setting where setting_key = 'unpaid_release_days'");
+        mvc.perform(get(URL)).andExpect(status().isOk()).andExpect(jsonPath("$.data.unpaidReleaseDays").value(2));
+        assertThat(settings.getUnpaidReleaseDays()).isEqualTo(2);
+
+        save(BODY).andExpect(status().isOk()).andExpect(jsonPath("$.data.unpaidReleaseDays").value(0));
+        assertThat(settings.getUnpaidReleaseDays()).isZero();
+
+        var next = mapper.readTree(BODY).asObject().put("version", 1).put("unpaidReleaseDays", 5);
+        save(next.toString()).andExpect(status().isOk()).andExpect(jsonPath("$.data.unpaidReleaseDays").value(5));
+        assertThat(settings.getUnpaidReleaseDays()).isEqualTo(5);
+    }
+
+    @Test
+    @WithLoginAdmin
     @DisplayName("상한 금액과 계좌 저장 뒤 이전 버전은 거절하고 공개 설정만 순서 그대로 고객에게 보낸다")
     void saveAndRead() throws Exception {
         jdbc.update("update site_setting set updated_by = 9002, updated_at = '2020-01-01' where setting_key in ('company_name','bank_account_no')");

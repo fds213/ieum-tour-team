@@ -24,6 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class SiteSettingService {
 
     static final String DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT = "domestic_full_payment_limit_amount";
+    static final String UNPAID_RELEASE_DAYS = "unpaid_release_days";
     static final List<String> PUBLIC_KEYS =
             Arrays.stream(PublicKey.values()).map(PublicKey::settingKey).toList();
 
@@ -77,6 +78,16 @@ public class SiteSettingService {
     public OptionalLong getDomesticFullPaymentLimitAmount() {
         String stored = siteSettingRepository.findValueBySettingKey(DOMESTIC_FULL_PAYMENT_LIMIT_AMOUNT).orElse(null);
         return paymentLimit(stored);
+    }
+
+    /** 예약 기한 계산에 쓸 운영 설정을 읽는다. 설정이 없으면 기본값은 2일이다. */
+    public int getUnpaidReleaseDays() {
+        return unpaidReleaseDays(siteSettingRepository.findValueBySettingKey(UNPAID_RELEASE_DAYS).orElse(null));
+    }
+
+    /** 저장한 0일은 그대로 반환하고, 비어 있는 경우에만 기본값을 쓴다. */
+    static int unpaidReleaseDays(String stored) {
+        return StringUtils.hasText(stored) ? Integer.parseInt(stored.strip()) : 2;
     }
 
     /** 미설정과 0원을 구분해 관리자와 예약에 같은 기준을 적용한다. */

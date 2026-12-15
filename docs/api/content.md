@@ -117,6 +117,7 @@
 - 저장 화면을 열 때 [SITE_SETTING](../erd.md#320-site_setting-mvp)의 값을 한 번에 읽는다. 고객용 `GET /api/site-settings`와 공통인 칸은 같은 이름과 형식을 쓴다.
 - 아래 표는 A-49의 조회 필드다. 비어 있는 선택 값은 `null`, 비어 있는 링크 목록은 `[]`로 돌려준다. 은행명·계좌번호·예금주 중 하나라도 없으면 `bankAccount`는 `null`이다.
 - `unpaidReleaseDays`와 `infantOccupiesSeat`는 관리자 조회와 서버 내부 운영 설정에서만 읽는다. 기본값 `2`, `true`는 ERD 5.7의 가정이다.
+- 서버 내부의 `SiteSettingService.getUnpaidReleaseDays()`는 저장된 `unpaid_release_days`를 일 단위 정수로 반환한다. 저장된 값이 없으면 관리자 조회와 같은 기본값인 `2`를 반환하고, 저장된 `0`은 그대로 반환한다(#395).
 
 **요청**: 없음
 
