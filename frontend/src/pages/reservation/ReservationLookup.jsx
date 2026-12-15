@@ -1,11 +1,12 @@
 // C-12 비회원 예약 조회. 명세: docs/api/reservation.md 「C-12」 · 모양: docs/ui/customer.md C-12
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, getLookupDemo, lookupReservation } from '../../api/reservation.js'
 import { Field, Notice, TextInput } from '../../components/FormField.jsx'
 import { useMountedRef } from '../../utils/mounted.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
 import { isReservationNo, normalizeReservationNo } from '../../utils/validation.js'
+import { formatPhoneInput, PHONE_DIGITS, reformatInput } from './inputFormat.js'
 import styles from './Reservation.module.css'
 import lookupStyles from './ReservationLookup.module.css'
 import { saveAccess } from './reservationAccess.js'
@@ -51,6 +52,7 @@ function LookupForm({ initialReservationNo }) {
   const navigate = useNavigate()
   const mounted = useMountedRef()
   const [pending, setPending] = useState(false)
+  const phone = useRef('') // 휴대폰 칸이 마지막으로 받은 값 — 자릿수를 넘는 입력을 되돌릴 때 쓴다
   const [failure, setFailure] = useState(null) // 서버가 거절한 이유 { code, message, fieldErrors }
   // 서버가 칸 옆에 보이라고 준 이유(fieldErrors)
   const fieldError = (field) => failure?.fieldErrors.find((e) => e.field === field)?.reason
@@ -120,7 +122,9 @@ function LookupForm({ initialReservationNo }) {
           autoComplete="tel"
           error={fieldError('bookerPhone')}
           placeholder="010-1234-5678"
-          maxLength={20}
+          onChange={(event) => {
+            phone.current = reformatInput(event.target, formatPhoneInput, PHONE_DIGITS, phone.current)
+          }}
           required
         />
       </Field>
