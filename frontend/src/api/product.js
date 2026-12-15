@@ -277,6 +277,7 @@ export function createAdminDeparturesBulk(request) {
  * A-21 출발일 수정(가격까지 통째로). request 는 등록과 같고 productId 는 보내도 무시한다. 응답 null.
  * 정원을 예약 인원보다 작게 줄이면 ApiError(409, DEPARTURE_MAX_PAX_TOO_SMALL),
  * 행사취소했거나 지난 출발건이면 ApiError(409, DEPARTURE_NOT_EDITABLE).
+ * 출발일이 오늘인 출발건의 출발일·귀국일을 바꿔도 ApiError(409, DEPARTURE_NOT_EDITABLE).
  */
 export function updateAdminDeparture(id, request) {
   if (isMocked('admin/departures')) return mockResponse(() => saveAdminDepartureMock(id, request))
