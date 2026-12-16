@@ -13,7 +13,8 @@ public enum TermType {
     DISPUTE_RESOLUTION(false, false, AppliesTo.ALL, true),
     PRIVACY_POLICY(false, false, AppliesTo.ALL, true),
     PRIVACY_CONSENT(true, true, AppliesTo.ALL, false),
-    MARKETING(false, true, AppliesTo.ALL, false);
+    MARKETING(false, true, AppliesTo.ALL, false),
+    SIGNUP_PRIVACY_CONSENT(false, false, AppliesTo.ALL, false);
 
     private final boolean required;
     private final boolean agreeAtBooking;
