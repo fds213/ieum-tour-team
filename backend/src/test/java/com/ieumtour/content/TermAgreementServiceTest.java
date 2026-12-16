@@ -21,10 +21,12 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -121,13 +123,107 @@ class TermAgreementServiceTest {
     }
 
     @Test
-    @DisplayName("예약 트랜잭션 밖에서는 약관 동의를 기록하지 않는다")
+    @DisplayName("예약·가입 트랜잭션 밖에서는 약관 동의를 기록하지 않는다")
     void requiresExistingTransaction() {
         TestTransaction.flagForRollback();
         TestTransaction.end();
 
         assertThatThrownBy(() -> termService.recordAgreements(1L, RegionType.DOMESTIC, List.of()))
                 .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> termService.recordSignupAgreements(1L, List.of()))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @Sql({"/content/fixtures.sql", "/content/signup-terms.sql"})
+    @DisplayName("가입 필수 판과 선택한 마케팅 판을 회원 번호와 서버 시각으로 한 번씩 기록한다")
+    void recordsSignupAgreements(boolean agreesToMarketing) {
+        long memberId = saveMember();
+        List<Long> agreedIds = new ArrayList<>(signupRequiredIds());
+        if (agreesToMarketing) {
+            agreedIds.add(currentId(TermType.MARKETING));
+        }
+        List<Long> requestIds = new ArrayList<>(agreedIds);
+        requestIds.add(agreedIds.getLast());
+
+        termService.recordSignupAgreements(memberId, requestIds);
+
+        assertThat(jdbc.query("""
+                select terms_id, reservation_id, agreed_at from terms_agreement where member_id = ?
+                """, (rs, row) -> {
+            assertThat(rs.getObject("reservation_id", Long.class)).isNull();
+            assertThat(rs.getObject("agreed_at", OffsetDateTime.class).toInstant()).isEqualTo(FixedClockConfig.NOW);
+            return rs.getLong("terms_id");
+        }, memberId)).containsExactlyInAnyOrderElementsOf(agreedIds);
+    }
+
+    @Test
+    @Sql({"/content/fixtures.sql", "/content/signup-terms.sql"})
+    @DisplayName("가입에서 필수 판을 빠뜨리거나 예약용·이전·미래·없는 판을 보냈을 때 저장하지 않는다")
+    void rejectsInvalidSignupAgreementIds() {
+        long memberId = saveMember();
+        List<Long> required = signupRequiredIds();
+        for (long id : required) {
+            assertInvalidAgreedIds(() -> termService.recordSignupAgreements(memberId, List.of(id)));
+        }
+
+        for (Long invalidId : Arrays.asList(
+                currentId(TermType.PRIVACY_CONSENT),
+                idOf(TermType.SIGNUP_PRIVACY_CONSENT, "시험 이전 판"),
+                idOf(TermType.SIGNUP_PRIVACY_CONSENT, "시험 첫 시행 판"),
+                idOf(TermType.SIGNUP_PRIVACY_CONSENT, "시험 미래 판"),
+                Long.MAX_VALUE,
+                null)) {
+            List<Long> requestIds = new ArrayList<>(required);
+            requestIds.add(invalidId);
+            assertInvalidAgreedIds(() -> termService.recordSignupAgreements(memberId, requestIds));
+        }
+
+        assertThat(savedSignupTermIds(memberId)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("시행 중인 가입용 개인정보 동의 판이 없으면 가입 동의를 저장하지 않는다")
+    void rejectsSignupWithoutEffectiveRequiredTerm() {
+        long memberId = saveMember();
+
+        assertInvalidAgreedIds(() -> termService.recordSignupAgreements(memberId, List.of(currentId(TermType.SERVICE))));
+
+        assertThat(savedSignupTermIds(memberId)).isEmpty();
+    }
+
+    @Test
+    @Sql({"/product/fixtures.sql", "/content/fixtures.sql", "/content/signup-terms.sql"})
+    @DisplayName("예약에서 가입용 개인정보 동의 판이 포함된 제출을 거절한다")
+    void rejectsSignupPrivacyConsentInReservation() {
+        long reservationId = saveReservation(RegionType.DOMESTIC);
+        List<Long> requestIds = new ArrayList<>(requiredIds(RegionType.DOMESTIC));
+        requestIds.add(signupRequiredIds().getLast());
+
+        assertInvalidAgreedIds(reservationId, RegionType.DOMESTIC, requestIds);
+
+        assertThat(savedTermIds(reservationId)).isEmpty();
+    }
+
+    @Test
+    @Sql({"/content/fixtures.sql", "/content/signup-terms.sql"})
+    @DisplayName("가입 트랜잭션을 롤백하면 회원과 약관 동의 기록이 함께 사라진다")
+    void rollsBackWithMember() {
+        long memberId = saveMember();
+        List<Long> required = signupRequiredIds();
+        termService.recordSignupAgreements(memberId, required);
+        assertThat(savedSignupTermIds(memberId)).containsExactlyInAnyOrderElementsOf(required);
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+
+        assertThat(savedSignupTermIds(memberId)).isEmpty();
+        assertThat(jdbc.queryForList("select id from member where id = ?", Long.class, memberId)).isEmpty();
+    }
+
+    private long saveMember() {
+        return jdbc.queryForObject("insert into member (name, phone) values ('시험 회원', '01000000000') returning id", Long.class);
     }
 
     /** 상품 지역에 해당하는 시험 출발건의 예약을 실제 저장 메서드로 만든다. */
@@ -150,6 +246,11 @@ class TermAgreementServiceTest {
         return List.of(currentId(TermType.SERVICE), currentId(TermType.PRIVACY_CONSENT), currentId(travel));
     }
 
+    private List<Long> signupRequiredIds() {
+        long privacyConsentId = idOf(TermType.SIGNUP_PRIVACY_CONSENT, "시험 같은 시각의 최신 판");
+        return List.of(currentId(TermType.SERVICE), privacyConsentId);
+    }
+
     /** 공통 시험 데이터의 현재 판 ID를 읽는다. */
     private long currentId(TermType type) {
         return idOf(type, "시험 현재 판");
@@ -167,9 +268,17 @@ class TermAgreementServiceTest {
                 "select terms_id from terms_agreement where reservation_id = ?", Long.class, reservationId);
     }
 
-    /** 예약 API에서 400으로 보낼 약관 입력 오류인지 확인한다. */
+    private List<Long> savedSignupTermIds(long memberId) {
+        return jdbc.queryForList("select terms_id from terms_agreement where member_id = ?", Long.class, memberId);
+    }
+
     private void assertInvalidAgreedIds(long reservationId, RegionType region, List<Long> ids) {
-        assertThatThrownBy(() -> termService.recordAgreements(reservationId, region, ids))
+        assertInvalidAgreedIds(() -> termService.recordAgreements(reservationId, region, ids));
+    }
+
+    /** API에서 400으로 보낼 약관 입력 오류인지 확인한다. */
+    private void assertInvalidAgreedIds(ThrowingCallable recordAgreements) {
+        assertThatThrownBy(recordAgreements)
                 .isInstanceOfSatisfying(BusinessException.class, error -> {
                     assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT);
                     assertThat(error.getFieldErrors()).singleElement()
