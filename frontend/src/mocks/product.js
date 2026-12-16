@@ -1,7 +1,7 @@
 import { samePhotos } from '../api/productImageSnapshot.js'
 import { ApiError } from '../api/client.js'
 import { PRODUCT_STATUS_MOVES } from '../api/productStatus.js'
-import { addDays, dayOfWeek, koreaIso, koreaToday } from '../utils/dates.js'
+import { addDays, dayOfWeek, isDate, koreaIso, koreaToday } from '../utils/dates.js'
 import { noticeListMock } from './content.js'
 import { homeMockProducts, sampleProductImage, HOME_MOCK_CATEGORIES } from './homepageProducts.js'
 
@@ -919,17 +919,27 @@ export function productListMock(params = {}, now = new Date()) {
     ? null
     : new Map((collection?.productIds ?? []).map((id, index) => [id, index]))
   const q = params.q?.trim().toLowerCase()
+  const theme = params.theme === true || params.theme === 'true'
   if (params.departureStatus && params.departureStatus !== 'GUARANTEED') {
     throw new ApiError(400, 'INVALID_INPUT', '출발 상태는 출발확정(GUARANTEED)만 고를 수 있습니다.')
   }
+  const dateErrors = ['date', 'returnDate']
+    .filter((field) => params[field] != null && params[field] !== '' && !isDate(params[field]))
+    .map((field) => ({ field, reason: '실제 날짜를 YYYY-MM-DD 형식으로 입력해 주세요.' }))
+  if (dateErrors.length > 0) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', dateErrors)
+  }
+  const departureDate = params.date || params.departure
   const departureFiltered = Boolean(params.month || params.departureStatus || params.soon ||
-    params.origin || params.departure || params.arrival || params.pax || params.seat)
+    params.origin || departureDate || params.returnDate || params.arrival || params.pax || params.seat)
   const cutoff = params.soon ? addDays(koreaToday(now), UPCOMING_DAYS) : undefined
 
   const rows = PRODUCTS.filter(isVisible)
     .filter((p) => !collectionOrder || collectionOrder.has(p.id))
     .filter((p) => !categoryIds || categoryIds.includes(p.categoryId))
     .filter((p) => !params.productType || params.productType === p.productType)
+    .filter((p) => !theme || ['테마', '골프', '허니문'].some((word) =>
+      [p.name, p.countryRegion ?? '', p.productCode].some((value) => value.includes(word))))
     .filter((p) => !params.trip || p.productType === 'ACTIVITY' || params.trip === (p.plan?.trip ?? 'round'))
     .filter((p) => !params.arrival || p.productType !== 'ACTIVITY')
     .filter((p) => !params.seat || p.plan?.seatClasses?.includes(params.seat))
@@ -945,7 +955,8 @@ export function productListMock(params = {}, now = new Date()) {
           (!params.departureStatus || d.status === params.departureStatus) &&
           (!cutoff || d.departureDate <= cutoff) &&
           (!params.origin || d.departurePlace?.includes(params.origin)) &&
-          (!params.departure || d.departureDate === params.departure) &&
+          (!departureDate || d.departureDate === departureDate) &&
+          (!params.returnDate || d.returnDate === params.returnDate) &&
           (!params.arrival || d.returnDate === params.arrival) &&
           (!params.pax || d.remainingPax >= params.pax),
       )

@@ -57,6 +57,48 @@ test('가짜 데이터의 기획전 목록은 예시 상품과 묶음 순서를 
   assert.equal(unknown.page.totalElements, 0)
 })
 
+test('가짜 상품 검색은 true와 문자열 true에만 테마를 적용하고 검색어도 함께 확인한다', () => {
+  const now = new Date('2026-12-01T03:00:00Z')
+  const all = productListMock({}, now)
+  for (const theme of [false, 'false']) {
+    assert.deepEqual(productListMock({ theme }, now), all)
+  }
+  for (const theme of [true, 'true']) {
+    const { content } = productListMock({ theme }, now)
+    assert.deepEqual(content.map(({ countryRegion }) => countryRegion).sort(), ['다낭', '전주', '제주'])
+    const matches = productListMock({ theme, q: '다낭' }, now)
+    assert.deepEqual(matches.content.map(({ name }) => name), ['호이안 등불과 다낭 풀빌라 허니문'])
+  }
+})
+
+test('가짜 상품 검색은 잘못된 출발일과 귀환일을 빈 결과와 구분한다', () => {
+  const now = new Date('2026-12-16T01:34:00Z')
+  const base = { productType: 'ACTIVITY', date: '2026-12-19' }
+  for (const field of ['date', 'returnDate']) {
+    for (const value of ['2027-02-30', '2027-2-03']) {
+      assert.throws(() => productListMock({ ...base, [field]: value }, now), {
+        status: 400,
+        code: 'INVALID_INPUT',
+        fieldErrors: [{ field, reason: '실제 날짜를 YYYY-MM-DD 형식으로 입력해 주세요.' }],
+      })
+    }
+  }
+  assert.deepEqual(productListMock({ ...base, returnDate: '2026-12-20' }, now).content, [])
+  assert.deepEqual(productListMock({ ...base, returnDate: '' }, now), productListMock(base, now))
+})
+
+test('가짜 상품 검색의 귀환일은 당일 체험을 포함하고 기존 arrival은 체험을 제외한다', () => {
+  const now = new Date('2026-12-16T01:34:00Z')
+  const date = '2026-12-19'
+  const conditions = { productType: 'ACTIVITY', date }
+  const departing = productListMock(conditions, now).content
+  assert.ok(departing.length > 0)
+  assert.ok(departing.every(({ days }) => days === 1))
+  assert.deepEqual(productListMock({ ...conditions, returnDate: date }, now).content, departing)
+  assert.deepEqual(productListMock({ ...conditions, returnDate: '2026-12-20' }, now).content, [])
+  assert.deepEqual(productListMock({ ...conditions, arrival: date }, now).content, [])
+})
+
 test('기획전 목록은 기본 제목을 쓰고 정렬 링크에 묶음 번호를 유지한다', () => {
   const html = renderToStaticMarkup(
     createElement(

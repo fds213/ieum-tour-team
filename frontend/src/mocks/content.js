@@ -14,14 +14,14 @@ const CITY_TOUR_URL = 'https://example.com/city-tour'
 
 // ── 사이트 설정 (GET /api/site-settings) ───────────────────────────
 
+const CUSTOMER_ONLY_SETTINGS = new Set(['cityTourUrl', 'companyIntroHtml', 'lodgingMenuEnabled', 'passMenuEnabled'])
 let savedSettings
 let operation = { version: 0, unpaidReleaseDays: 2, infantOccupiesSeat: true, domesticFullPaymentLimitAmount: null }
 
 /** 관리자 화면에는 A-49에 해당하는 값만 보낸다. */
 export function adminSiteSettingsMock() {
   const editable = siteSettingsMock()
-  delete editable.cityTourUrl
-  delete editable.companyIntroHtml
+  for (const key of CUSTOMER_ONLY_SETTINGS) delete editable[key]
   return { ...editable, ...operation }
 }
 
@@ -41,7 +41,7 @@ export function updateAdminSiteSettingsMock(settings) {
   }
   const current = siteSettingsMock()
   for (const key of Object.keys(current)) {
-    if (key !== 'cityTourUrl' && key !== 'companyIntroHtml') current[key] = fields[key]
+    if (!CUSTOMER_ONLY_SETTINGS.has(key)) current[key] = fields[key]
   }
   savedSettings = current
   operation = { ...operation, version: version + 1, unpaidReleaseDays, domesticFullPaymentLimitAmount }
@@ -75,6 +75,8 @@ export function siteSettingsMock() {
       '<p>이음여행은 가까운 바다와 갯벌부터 먼 나라의 초원까지, 여행하시는 분과 그 지역을 <strong>이어 드리는</strong> 여행을 만듭니다.</p>' +
       '<p>출발일과 남은 자리를 홈페이지에서 바로 보고 신청하시면, 담당자가 확인한 뒤 예약을 확정해 드립니다. 궁금한 점은 전화나 카카오톡으로 편하게 물어봐 주세요.</p>' +
       '<p><em>(예시 글) 화면을 확인하려고 넣은 자리 채움 글입니다. 실제 소개 글은 관리자 화면(A-51)에서 넣습니다.</em></p>',
+    lodgingMenuEnabled: false,
+    passMenuEnabled: false,
     cityTourUrl: CITY_TOUR_URL,
     relatedLinks: [
       { name: '시티투어 예약', url: CITY_TOUR_URL },

@@ -36,7 +36,7 @@
 **하는 일·업무 규칙**
 - 관리자가 사이트 설정(A-49)에 넣은 값 중 **고객에게 보여도 되는 것만** 한 묶음으로 돌려준다. 운영 설정값(미입금 자리 해제 기간, 유아 좌석 포함 여부 등)은 보내지 않는다.
 - 사이트 설정은 키-값 표(SITE_SETTING)다. 서버가 아래 칸으로 모아 보낸다. 키 이름과 칸의 짝은 [erd.md](../erd.md) 5.7.
-- 비어 있는 선택 설정은 `null`, 링크 목록이 비어 있으면 `[]`. 화면은 `null`인 줄을 그리지 않는다. 은행명·계좌번호·예금주 중 하나라도 비어 있으면 `bankAccount`는 `null`이다.
+- 비어 있는 선택 설정은 `null`, 링크 목록이 비어 있으면 `[]`. 메뉴 노출 값 `lodgingMenuEnabled`와 `passMenuEnabled`는 미설정 시 `false`다. 화면은 `null`인 줄을 그리지 않는다. 은행명·계좌번호·예금주 중 하나라도 비어 있으면 `bankAccount`는 `null`이다.
 - 상담 시간은 `business_hours`, 점심시간은 `lunch_hours` 키에 각각 저장한다(#94). 바닥글(C-51)·메인(C-01)·상담 안내(C-32)에서 `lunchHours`가 있으면 상담 시간과 별도로 「점심시간 12:00~13:00」처럼 표시한다.
 - 사업자 정보(상호·대표·사업자등록번호·관광사업자 등록번호·보증보험·통신판매업 신고번호)는 바닥글에 싣는다. 전자상거래법·관광진흥법상 표시 의무가 있는 값이다. 실제 값은 코드·가짜 데이터·문서에 넣지 않는다 — 아래 예시는 지어낸 값이다.
 
@@ -64,6 +64,8 @@
 | `bankAccount.accountHolder` | 문자열 | 예금주 |
 | `kakaoChannelUrl` | URL? | 카카오톡 채널(C-32) [가정: 채널을 연 뒤]. 비어 있으면 C-32는 전화 안내를 보인다 |
 | `companyIntroHtml` | HTML? | 회사 소개 글(C-40). 관리자가 A-51에서 리치텍스트로 쓴다(A-51은 이번에 만들지 않아(#357) 지금은 DB에 넣은 값을 보낸다). 규칙은 [상품 API](product.md)의 `…Html`과 같다. 비어 있으면 C-40은 「소개 글을 준비하고 있습니다.」를 보인다 |
+| `lodgingMenuEnabled` | 참/거짓 | `lodging_menu_enabled`가 `Y`일 때만 `true`. 미설정 시 `false` |
+| `passMenuEnabled` | 참/거짓 | `pass_menu_enabled`가 `Y`일 때만 `true`. 미설정 시 `false` |
 | `cityTourUrl` | URL? | 머리글 시티투어 메뉴가 여는 기존 시티투어 예약 사이트 주소. 비어 있으면 메뉴를 그리지 않는다 |
 | `relatedLinks` | 목록 | 패밀리 사이트·관련 링크(시티투어, 지역 관광 정보 등). 관리자가 넣은 순서대로 |
 | `relatedLinks[].name` | 문자열 | |
@@ -89,6 +91,8 @@
   "bankAccount": { "bankName": "농협은행", "accountNo": "000-0000-0000-00", "accountHolder": "이음여행" },
   "kakaoChannelUrl": null,
   "companyIntroHtml": "<p>(예시 글) 회사 소개 …</p>",
+  "lodgingMenuEnabled": false,
+  "passMenuEnabled": false,
   "cityTourUrl": "https://example.com/citytour",
   "relatedLinks": [{ "name": "지역 관광 안내", "url": "https://example.com/tour" }],
   "snsLinks": [{ "type": "INSTAGRAM", "url": "https://example.com/instagram" }]

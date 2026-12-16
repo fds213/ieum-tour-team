@@ -199,6 +199,11 @@ public class ProductService {
         String q = condition.q() == null ? null : condition.q().strip();
         Specification<Product> search =
                 ProductSpecs.customerSearch(categoryIds, q, condition.daysFrom(), condition.daysTo(), condition.productType());
+        if (Boolean.TRUE.equals(condition.theme())) {
+            search = search.and(ProductSpecs.customerSearch(null, "테마", null, null, null)
+                    .or(ProductSpecs.customerSearch(null, "골프", null, null, null))
+                    .or(ProductSpecs.customerSearch(null, "허니문", null, null, null)));
+        }
         Long collectionId = condition.collectionId();
         boolean collectionOrder = collectionId != null && sort == ProductSort.RECOMMENDED;
         if (collectionId != null) {
@@ -210,24 +215,31 @@ public class ProductService {
         // 2. 상품마다 예약할 수 있는 출발건 요약. 달·출발 상태를 고르면 그 출발건만으로 계산한다
         YearMonth month = condition.month() == null ? null : YearMonth.parse(condition.month());
         boolean soon = Boolean.TRUE.equals(condition.soon());
+        LocalDate firstDay = month == null ? today : month.atDay(1);
         LocalDate lastDay = month == null ? DepartureRepository.NO_END : month.atEndOfMonth();
+        LocalDate date = condition.date();
+        if (date != null) {
+            firstDay = date.isAfter(firstDay) ? date : firstDay;
+            lastDay = date.isBefore(lastDay) ? date : lastDay;
+        }
         LocalDate soonLimit = today.plusDays(30);
         if (soon && soonLimit.isBefore(lastDay)) {
             lastDay = soonLimit;
         }
         Map<Long, BookableSummary> summaries = departureRepository.findBookableSummaryMap(
                 productIds,
-                month == null ? today : month.atDay(1),
+                firstDay,
                 lastDay,
                 departureStatus == null
                         ? List.of(DepartureStatus.OPEN, DepartureStatus.GUARANTEED)
                         : List.of(departureStatus),
                 today,
-                now);
+                now,
+                condition.returnDate());
         Map<Long, String> thumbnails = findThumbnailUrls(productIds);
 
         // 3. 달·출발 상태를 골랐으면 그런 출발건이 없는 상품은 빼고, 고른 정렬로 줄 세운 뒤 한 쪽만 자른다
-        boolean departureFiltered = month != null || departureStatus != null || soon;
+        boolean departureFiltered = date != null || condition.returnDate() != null || month != null || departureStatus != null || soon;
         List<ProductListItem> items = new ArrayList<>(products.stream()
                 .filter(product -> !departureFiltered || summaries.containsKey(product.getId()))
                 .map(product -> toListItem(product, summaries.get(product.getId()), thumbnails.get(product.getId())))

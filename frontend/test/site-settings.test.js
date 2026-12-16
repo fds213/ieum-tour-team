@@ -43,7 +43,9 @@ test('계좌 해제 뒤 이전 버전으로 되돌릴 수 없고 운영 설정�
   assert.equal(request.domesticFullPaymentLimitAmount, 0)
   assert.equal(request.unpaidReleaseDays, 0)
   for (const key of ['infantOccupiesSeat', 'cityTourUrl', 'companyIntroHtml']) assert.equal(key in request, false)
-  const saved = updateAdminSiteSettingsMock(request)
+  assert.equal('lodgingMenuEnabled' in form, false)
+  assert.equal('passMenuEnabled' in form, false)
+  const saved = updateAdminSiteSettingsMock({ ...request, lodgingMenuEnabled: true, passMenuEnabled: true })
   assert.deepEqual(saved, { ...request, version: form.version + 1, infantOccupiesSeat: true })
   assert.throws(() => updateAdminSiteSettingsMock(stale), { status: 409, code: 'SITE_SETTINGS_CHANGED' })
   assert.deepEqual(adminSiteSettingsMock(), saved)
@@ -51,6 +53,8 @@ test('계좌 해제 뒤 이전 버전으로 되돌릴 수 없고 운영 설정�
   for (const key of ['version', 'unpaidReleaseDays', 'domesticFullPaymentLimitAmount', 'infantOccupiesSeat']) {
     assert.equal(key in data, false)
   }
+  assert.equal(data.lodgingMenuEnabled, false)
+  assert.equal(data.passMenuEnabled, false)
   assert.equal(data.lunchHours, form.lunchHours)
   assert.deepEqual(data.relatedLinks, form.relatedLinks)
   assert.deepEqual(data.snsLinks, form.snsLinks)

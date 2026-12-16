@@ -330,6 +330,26 @@ class ProductApiTest {
     }
 
     @Test
+    @DisplayName("출발일을 보내면 해당 날짜의 예약 가능한 상품과 가격만 돌려준다")
+    void listByDate() throws Exception {
+        getOk("/api/products?date=2027-01-12")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)))
+                .andExpect(jsonPath("$.data.content[0].minPrice").value(520000))
+                .andExpect(jsonPath("$.data.content[0].nextDepartureDate").value("2027-01-12"));
+        getOk("/api/products?date=2027-01-12&returnDate=2027-01-14")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)));
+        getOk("/api/products?date=2027-01-12&returnDate=2027-01-15")
+                .andExpect(jsonPath("$.data.content", empty()));
+        getOk("/api/products?date=2027-01-12&month=2026-12")
+                .andExpect(jsonPath("$.data.content", empty()));
+        getOk("/api/products?date=2027-01-12&departureStatus=GUARANTEED")
+                .andExpect(jsonPath("$.data.content", empty()));
+        mockMvc.perform(get("/api/products?date=2027-02-30"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    @Test
     @DisplayName("상품 목록의 달이 네 자리 연도와 두 자리 월 형식이 아니면 입력 오류를 돌려준다")
     void rejectsInvalidListMonth() throws Exception {
         for (String month : new String[] {"+10000-01", "-4713-01", "2026-1", "2026-13"}) {
@@ -368,6 +388,26 @@ class ProductApiTest {
         searchOk(" 제주 ").andExpect(jsonPath("$.data.content[*].id", contains(101)));
         searchOk("hs-1").andExpect(jsonPath("$.data.content[*].id", contains(102)));
         searchOk("오사카").andExpect(jsonPath("$.data.content[*].id", contains(106)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"테마", "골프", "허니문"})
+    @Transactional
+    @DisplayName("테마 단어를 상품명·지역·상품코드에서 찾고, 검색어가 있으면 두 조건을 모두 적용한다")
+    void listByTheme(String word) throws Exception {
+        jdbc.update("update travel_product set name = ? where id = 101", "제주 " + word + " 여행");
+        jdbc.update("update travel_product set country_region = ? where id = 102", "화성 " + word + " 지구");
+        jdbc.update("update travel_product set product_code = ? where id = 103", "ZZ-" + word + "-103");
+
+        getOk("/api/products?theme=true")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 101, 103)));
+        // J는 제주(JJ-101)와 일본(JP-106)에 공통이고, 그중 제주만 테마 상품이다.
+        getOk("/api/products?theme=true&q=J")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)));
+        getOk("/api/products?theme=false&q=J")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101, 106)));
+        getOk("/api/products?theme=false")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 101, 103, 106)));
     }
 
     @Test
