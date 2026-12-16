@@ -18,6 +18,15 @@ export default defineConfig({
     proxy: {
       '/api': apiProxyTarget,
       '/files': apiProxyTarget,
+      // 소셜 로그인 복귀 주소를 만들 때 브라우저가 보낸 Host(포트 포함)를 쓴다.
+      '/oauth2': { target: apiProxyTarget, changeOrigin: false },
+      '/login/oauth2': {
+        target: apiProxyTarget, changeOrigin: false,
+        // 서버 연결에 실패해도 Vite 오류 로그에 인증 코드가 남지 않게 한다.
+        configure(proxy) {
+          proxy.on('error', (_, req) => { req.url = '/login/oauth2' })
+        },
+      },
     },
   },
 })

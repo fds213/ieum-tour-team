@@ -297,3 +297,46 @@ function makeTemporaryPassword() {
 function invalidInput(field, reason) {
   return new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [{ field, reason }])
 }
+
+// C-20·C-21·C-25 시험용. 입력한 개인정보는 보관하지 않고 새로고침하면 처음부터 시작한다.
+const registered = new Set()
+let pending
+let signedIn = false
+let sequence = 0
+
+/** 가입한 제공자면 로그인하고 처음이면 10분짜리 양식을 만든다. */
+export function memberLoginMock(provider) {
+  signedIn = registered.has(provider)
+  pending = signedIn ? null : { provider, signupId: String(++sequence), expires: Date.now() + 600000 }
+  return signedIn ? '/login/complete' : '/signup/social'
+}
+
+/** 다른 제공자를 고르거나 기한이 지난 양식은 쓸 수 없다. */
+export function signupPendingMock() {
+  if (!pending || Date.now() >= pending.expires) {
+    throw new ApiError(409, 'MEMBER_SIGNUP_EXPIRED', '다시 로그인해 주세요.')
+  }
+  return { provider: pending.provider, signupId: pending.signupId }
+}
+
+/** 가입과 로그인을 구분한다. */
+export function signupMock(signupId) {
+  const { provider, signupId: expected } = signupPendingMock()
+  if (signupId !== expected) throw new ApiError(409, 'MEMBER_SIGNUP_EXPIRED', '다시 로그인해 주세요.')
+  registered.add(provider)
+  pending = null
+  return { id: registered.size, provider }
+}
+
+/** 로그인한 예시 회원의 이름만 돌려준다. */
+export function memberMeMock() {
+  if (!signedIn) throw new ApiError(401, 'UNAUTHORIZED', '로그인이 필요합니다.')
+  return { name: '예시 회원' }
+}
+
+/** 가입 대기와 로그인을 끝낸다. */
+export function memberLogoutMock() {
+  pending = null
+  signedIn = false
+  return null
+}

@@ -153,3 +153,6 @@ export const REFUND_REASON_TYPE_LABEL = {
   MIN_PAX_NOT_MET: '인원 미달',
   ETC: '기타',
 }
+
+/** 소셜 로그인 제공자(C-20·C-21·C-25) */
+export const MEMBER_PROVIDER_LABEL = { KAKAO: '카카오', GOOGLE: 'Google', NAVER: '네이버' }

@@ -17,6 +17,7 @@ import { NoticeDetail } from './pages/content/NoticeDetail.jsx'
 import { NoticeList } from './pages/content/NoticeList.jsx'
 import { Support } from './pages/content/Support.jsx'
 import { Terms } from './pages/content/Terms.jsx'
+import { MemberEntry } from './pages/content/MemberEntry.jsx'
 import { Home } from './pages/product/Home.jsx'
 import { ProductDetail } from './pages/product/ProductDetail.jsx'
 import { ProductList } from './pages/product/ProductList.jsx'
@@ -54,12 +55,16 @@ function App() {
         <Route element={<CustomerLayout />}>
           {/* 만든 화면 */}
           <Route path="/" element={<Home />} />
+          <Route path="/login" element={<MemberEntry key="login" />} />
+          <Route path="/signup" element={<MemberEntry key="signup" signup />} />
           <Route path="/products" element={<ProductList />} />
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/notices" element={<NoticeList />} />
           <Route path="/notices/:id" element={<NoticeDetail />} />
           <Route path="/faq" element={<Faq />} />
           <Route path="/support" element={<Support />} />
+          <Route path="/login/complete" element={<MemberEntry key="complete" complete />} />
+          <Route path="/signup/social" element={<MemberEntry key="social" pending />} />
           <Route path="/company" element={<Company />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/reservations/new" element={<ReservationNew />} />
