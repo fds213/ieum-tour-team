@@ -81,7 +81,8 @@ export function getCollections() {
 
 /**
  * 상품 목록·검색(C-02, C-03).
- * params(모두 선택): categoryId, collectionId, q, daysFrom, daysTo, month("2027-01"), date("2027-01-12"), departureStatus("GUARANTEED"),
+ * params(모두 선택): categoryId, collectionId, q, daysFrom, daysTo, month("2027-01"), date("2027-01-12"),
+ *   returnDate("2027-01-14"), theme(true이면 테마·골프·허니문 상품만), departureStatus("GUARANTEED"),
  *   productType, soon, page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
  * 응답: { content: [ProductListItem], page: { size, number, totalElements, totalPages } }
  *   ProductListItem: id, productCode, name, summary, thumbnailUrl, regionType, countryRegion, nights, days,

@@ -390,6 +390,26 @@ class ProductApiTest {
         searchOk("오사카").andExpect(jsonPath("$.data.content[*].id", contains(106)));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"테마", "골프", "허니문"})
+    @Transactional
+    @DisplayName("테마 단어를 상품명·지역·상품코드에서 찾고, 검색어가 있으면 두 조건을 모두 적용한다")
+    void listByTheme(String word) throws Exception {
+        jdbc.update("update travel_product set name = ? where id = 101", "제주 " + word + " 여행");
+        jdbc.update("update travel_product set country_region = ? where id = 102", "화성 " + word + " 지구");
+        jdbc.update("update travel_product set product_code = ? where id = 103", "ZZ-" + word + "-103");
+
+        getOk("/api/products?theme=true")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 101, 103)));
+        // J는 제주(JJ-101)와 일본(JP-106)에 공통이고, 그중 제주만 테마 상품이다.
+        getOk("/api/products?theme=true&q=J")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)));
+        getOk("/api/products?theme=false&q=J")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101, 106)));
+        getOk("/api/products?theme=false")
+                .andExpect(jsonPath("$.data.content[*].id", contains(102, 101, 103, 106)));
+    }
+
     @Test
     @DisplayName("q 의 % 는 글자 그대로 찾는다")
     void keywordWithPercent() throws Exception {

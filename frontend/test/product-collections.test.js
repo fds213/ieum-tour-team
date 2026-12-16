@@ -57,6 +57,20 @@ test('가짜 데이터의 기획전 목록은 예시 상품과 묶음 순서를 
   assert.equal(unknown.page.totalElements, 0)
 })
 
+test('가짜 상품 검색은 true와 문자열 true에만 테마를 적용하고 검색어도 함께 확인한다', () => {
+  const now = new Date('2026-12-01T03:00:00Z')
+  const all = productListMock({}, now)
+  for (const theme of [false, 'false']) {
+    assert.deepEqual(productListMock({ theme }, now), all)
+  }
+  for (const theme of [true, 'true']) {
+    const { content } = productListMock({ theme }, now)
+    assert.deepEqual(content.map(({ countryRegion }) => countryRegion).sort(), ['다낭', '전주', '제주'])
+    const matches = productListMock({ theme, q: '다낭' }, now)
+    assert.deepEqual(matches.content.map(({ name }) => name), ['호이안 등불과 다낭 풀빌라 허니문'])
+  }
+})
+
 test('가짜 상품 검색은 잘못된 출발일과 귀환일을 빈 결과와 구분한다', () => {
   const now = new Date('2026-12-16T01:34:00Z')
   const base = { productType: 'ACTIVITY', date: '2026-12-19' }

@@ -919,6 +919,7 @@ export function productListMock(params = {}, now = new Date()) {
     ? null
     : new Map((collection?.productIds ?? []).map((id, index) => [id, index]))
   const q = params.q?.trim().toLowerCase()
+  const theme = params.theme === true || params.theme === 'true'
   if (params.departureStatus && params.departureStatus !== 'GUARANTEED') {
     throw new ApiError(400, 'INVALID_INPUT', '출발 상태는 출발확정(GUARANTEED)만 고를 수 있습니다.')
   }
@@ -937,7 +938,7 @@ export function productListMock(params = {}, now = new Date()) {
     .filter((p) => !collectionOrder || collectionOrder.has(p.id))
     .filter((p) => !categoryIds || categoryIds.includes(p.categoryId))
     .filter((p) => !params.productType || params.productType === p.productType)
-    .filter((p) => !params.theme || ['테마', '골프', '허니문'].some((word) =>
+    .filter((p) => !theme || ['테마', '골프', '허니문'].some((word) =>
       [p.name, p.countryRegion ?? '', p.productCode].some((value) => value.includes(word))))
     .filter((p) => !params.trip || p.productType === 'ACTIVITY' || params.trip === (p.plan?.trip ?? 'round'))
     .filter((p) => !params.arrival || p.productType !== 'ACTIVITY')
