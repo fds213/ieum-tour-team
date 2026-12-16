@@ -6,13 +6,11 @@ import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.content.service.NoticeService;
 import com.ieumtour.product.dto.BookableSummary;
 import com.ieumtour.product.dto.CategoryResponse;
-import com.ieumtour.product.dto.DeparturePriceResponse;
 import com.ieumtour.product.dto.MainResponse;
 import com.ieumtour.product.dto.MainResponse.MainCollection;
 import com.ieumtour.product.dto.MainResponse.MainNotice;
 import com.ieumtour.product.dto.MainResponse.UpcomingDeparture;
 import com.ieumtour.product.dto.ProductCollectionResponse;
-import com.ieumtour.product.dto.ProductDeparture;
 import com.ieumtour.product.dto.ProductDetail;
 import com.ieumtour.product.dto.ProductImageResponse;
 import com.ieumtour.product.dto.ProductItineraryResponse;
@@ -28,7 +26,6 @@ import com.ieumtour.product.entity.ProductCollectionItem;
 import com.ieumtour.product.entity.ProductImage;
 import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.repository.CategoryRepository;
-import com.ieumtour.product.repository.DeparturePriceRepository;
 import com.ieumtour.product.repository.DepartureRepository;
 import com.ieumtour.product.repository.ProductCollectionRepository;
 import com.ieumtour.product.repository.ProductImageRepository;
@@ -40,7 +37,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -78,7 +74,6 @@ public class ProductService {
     private final ProductImageRepository productImageRepository;
     private final ProductItineraryRepository productItineraryRepository;
     private final DepartureRepository departureRepository;
-    private final DeparturePriceRepository departurePriceRepository;
     private final NoticeService noticeService;
     private final Clock clock;
 
@@ -299,42 +294,6 @@ public class ProductService {
                 departureMonths);
     }
 
-    /**
-     * 한 상품의 한 달 치 보이는 출발건 (C-04 출발일). 예약할 수 있는지와 남은 자리를 계산해 담는다.
-     * 상품이 없거나 보이지 않으면 404.
-     */
-    public List<ProductDeparture> getDepartures(long productId, YearMonth month) {
-        if (!productRepository.existsByIdAndStatusAndVisibleTrue(productId, ProductStatus.ON_SALE)) {
-            throw new BusinessException(ProductErrorCode.PRODUCT_NOT_FOUND);
-        }
-        LocalDate today = LocalDate.now(clock);
-        Instant now = Instant.now(clock);
-
-        List<Departure> departures =
-                departureRepository.findVisible(productId, month.atDay(1), month.atEndOfMonth(), today);
-        if (departures.isEmpty()) {
-            return List.of();
-        }
-        List<Long> departureIds = departures.stream().map(Departure::getId).toList();
-        Set<Long> bookableIds = new HashSet<>(departureRepository.findBookableIds(departureIds, today, now));
-        Map<Long, List<DeparturePriceResponse>> prices = findPrices(departureIds);
-
-        return departures.stream()
-                .map(departure -> new ProductDeparture(
-                        departure.getId(),
-                        departure.getDepartureDate(),
-                        departure.getReturnDate(),
-                        departure.getStartTime(),
-                        departure.getDeparturePlace(),
-                        departure.getFlightInfo(),
-                        departure.getStatus(),
-                        departure.remainingPax(),
-                        bookableIds.contains(departure.getId()),
-                        KoreaTime.toApi(departure.getBookingDeadline()),
-                        prices.getOrDefault(departure.getId(), List.of())))
-                .toList();
-    }
-
     /** 상품마다 목록에 보일 대표 이미지 주소. 상품이 없으면 쿼리를 부르지 않는다. */
     private Map<Long, String> findThumbnailUrls(List<Long> productIds) {
         if (productIds.isEmpty()) {
@@ -344,18 +303,6 @@ public class ProductService {
         return productImageRepository.findThumbnails(productIds).stream()
                 .collect(Collectors.toMap(
                         image -> image.getProduct().getId(), ProductImage::getFileUrl, (first, later) -> first));
-    }
-
-    /** 출발건마다 연령별 가격, {@code ADULT}·{@code CHILD}·{@code INFANT} 순(enum에 적은 순서). */
-    private Map<Long, List<DeparturePriceResponse>> findPrices(List<Long> departureIds) {
-        return departurePriceRepository.findByDepartureIdIn(departureIds).stream()
-                .sorted(Comparator.comparing(DeparturePrice::getAgeType))
-                .collect(Collectors.groupingBy(
-                        price -> price.getDeparture().getId(),
-                        Collectors.mapping(
-                                price -> new DeparturePriceResponse(
-                                        price.getAgeType(), price.getPrice(), price.getAgeRuleText()),
-                                Collectors.toList())));
     }
 
     /** 상품과 그 요약(없으면 {@code null})으로 목록 한 줄을 만든다. */
