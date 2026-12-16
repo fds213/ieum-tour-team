@@ -45,6 +45,12 @@ export const ADMIN_DEPARTURE_STATUS_LABEL = {
   DEPARTED: '출발완료',
 }
 
+/** 행사취소(A-24) 사유 — 환불 사유 코드와 같다 (erd.md REFUND.reason_type) */
+export const DEPARTURE_CANCEL_REASON_LABEL = {
+  MIN_PAX_NOT_MET: '인원미달',
+  AGENCY: '여행사 사정',
+}
+
 /** 연령 구분 (erd.md DEPARTURE_PRICE.age_type) */
 export const AGE_TYPE_LABEL = {
   ADULT: '성인',
