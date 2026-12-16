@@ -140,6 +140,98 @@ class DbScriptsTest {
     }
 
     @Test
+    @DisplayName("23번을 두 번 실행해도 예약 50건과 입금 12건이 남고 취소를 제외한 114명만 정원 안에서 자리를 쓴다")
+    void moreReservationSamples() throws Exception {
+        Path dbDir = Path.of("..", "db");
+        String script = Files.readString(dbDir.resolve("23_reservation_more_values_sample.sql"));
+        try (PostgreSQLContainer db = new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE))) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement();
+                    var scripts = Files.list(dbDir)) {
+                // 02번이 미리 채운 좌석과 14번의 기존 예약을 23번 실행 직전에 기록한다.
+                for (Path file : scripts.sorted().toList()) {
+                    String name = file.getFileName().toString();
+                    if (name.endsWith(".sql") && name.compareTo("23_") < 0) {
+                        statement.execute(Files.readString(file));
+                    }
+                }
+                statement.execute("""
+                        create temporary table original as table reservation;
+                        create temporary table seats as select id, reserved_pax from travel_departure;
+                        create temporary view added as
+                            select * from reservation where booker_phone between '01000002001' and '01000002050';
+                        """);
+
+                // 기존 예약은 보존한다. 관리자가 수정한 회차 외에는 한 석씩만 남아 요트에 세 명이 탈 수 없다.
+                connection.setAutoCommit(false);
+                statement.execute("""
+                        update reservation set booker_phone = '01000002001' where booker_name = '예시접수';
+                        update travel_departure set reserved_pax = max_pax - 1 where product_id = 2;
+                        update travel_departure set reserved_pax = 0, status = 'OPEN',
+                            updated_by = (select id from admin_user where login_id = 'admin')
+                        where id = (select max(id) from travel_departure where product_id = 2);
+                        """);
+                statement.execute(script);
+                assertThat(count(statement, "select count(*) from added where booker_phone = '01000002001'")).isOne();
+                assertThat(count(statement, "select count(*) from added where booker_name = '예시접수'")).isOne();
+                assertThat(count(statement, "select count(*) from added where booker_phone = '01000002002'")).isZero();
+                connection.rollback();
+                connection.setAutoCommit(true);
+
+                for (int run = 1; run <= 2; run++) {
+                    statement.execute(script);
+                    assertThat(count(statement, "select count(*) from added")).as("%d회 실행 후 예약", run).isEqualTo(50);
+                    assertThat(count(statement, """
+                            select count(distinct booker_phone) from added where booker_phone ~ '^01000002[0-9]{3}$'
+                            """)).isEqualTo(50);
+                    assertThat(count(statement, "select count(*) from (table original except table reservation) missing")).isZero();
+                    assertThat(count(statement, """
+                            select count(*) from travel_departure d join seats s using (id)
+                            left join (select departure_id, sum(pax_adult + pax_child) as occupied
+                                       from added where status <> 'CANCELLED' group by departure_id) a
+                                on a.departure_id = d.id
+                            where d.reserved_pax > d.max_pax or d.reserved_pax <> s.reserved_pax + coalesce(a.occupied, 0)
+                            """)).as("정원 초과 또는 예약 인원이 맞지 않는 출발건").isZero();
+                    assertThat(count(statement, """
+                            select sum(d.reserved_pax - s.reserved_pax) from travel_departure d join seats s using (id)
+                            """)).isEqualTo(114);
+                    assertThat(count(statement, """
+                            select count(*) from (
+                                select status, payment_status, count(*) from added group by status, payment_status
+                                except values ('REQUESTED','UNPAID',20), ('CONFIRMED','UNPAID',15),
+                                    ('CONFIRMED','DEPOSIT_PAID',8), ('CONFIRMED','PAID',4), ('CANCELLED','UNPAID',3)
+                            ) mismatch
+                            """)).as("상태별 예약 건수 차이").isZero();
+                    assertThat(count(statement, """
+                            select count(*) from added r join travel_product p on p.id = r.product_id
+                            where (select count(*) = r.pax_adult + r.pax_child and sum(t.price) = r.total_amount
+                                   and r.deposit_amount = case p.deposit_type
+                                       when 'RATE' then sum(t.price) * p.deposit_rate / 100
+                                       else sum(least(t.price, p.deposit_amount)) end
+                                   from reservation_traveler t where t.reservation_id = r.id)
+                              and (select count(distinct t.terms_type) from terms_agreement a join terms t on t.id = a.terms_id
+                                   where a.reservation_id = r.id and t.terms_type in
+                                       ('SERVICE', 'PRIVACY_CONSENT', p.region_type || '_TRAVEL')) = 3
+                              and (select count(*) from reservation_status_history h where h.reservation_id = r.id)
+                                  = 1 + (r.status <> 'REQUESTED')::int + (r.payment_status <> 'UNPAID')::int
+                            """)).as("여행자·금액·약관·이력이 맞는 예약").isEqualTo(50);
+                    assertThat(count(statement, """
+                            select count(*) from payment p join added r on r.id = p.reservation_id
+                            """)).isEqualTo(12);
+                    assertThat(count(statement, """
+                            select count(distinct r.id) from added r join payment p on r.id = p.reservation_id
+                            where p.payment_type = r.payment_plan and p.request_id is not null
+                              and r.requested_at <= r.confirmed_at and r.confirmed_at <= p.paid_at
+                              and ((r.payment_status = 'DEPOSIT_PAID' and p.payment_type = 'DEPOSIT' and p.amount = r.deposit_amount)
+                                or (r.payment_status = 'PAID' and p.payment_type = 'FULL' and p.amount = r.total_amount))
+                            """)).isEqualTo(12);
+                }
+            }
+        }
+    }
+
+    @Test
     @DisplayName("21번을 반복해도 기존 대표와 상세 사진 순서를 유지하고 상세 0·28·29·30장에 2·2·1·0장만 붙인다")
     void samplePhotosRespectGalleryLimit() throws Exception {
         String script = Files.readString(Path.of("..", "db", "21_product_photos_values_sample.sql"));

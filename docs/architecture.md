@@ -170,6 +170,8 @@ flowchart LR
 ### 4.3 개발용 예시 데이터
 
 - `db/02_product_sample.sql`이 카테고리·상품·출발건 예시를 넣는다. 출발건은 DB를 만든 날부터 120일 치라, 날이 많이 지나면 DB를 새로 만든다.
+- 예약 예시는 `db/14_reservation_values_sample.sql`의 2건과 `db/23_reservation_more_values_sample.sql`의 50건이다. 같은 휴대폰 번호의 예약이 있거나 조건에 맞는 예시 출발건이 없으면 해당 건은 건너뛴다.
+  - 기존 로컬 DB에 20번까지의 표와 예시가 있다면 현금영수증 신청 여부를 추가하는 `db/22_reservation_cash_receipt_requested.sql`과 예약 예시 23번을 차례로 실행한다. 22번을 이미 적용했다면 23번만 실행한다. 21번은 상품 사진용이다.
 - 예시 상품 그림은 서버가 `/dev-images/`로 내준다(`backend/src/main/resources/static/dev-images/`).
 - 화면의 가짜 데이터(`src/mocks/`)는 예시 데이터와 번호·값을 맞춘다 [가정].
 
