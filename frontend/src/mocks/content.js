@@ -298,10 +298,7 @@ export function updateAdminNoticeMock(id, fields) {
 
 /** 서버의 HTML 정리를 거치지 않는 가짜 데이터는 본문을 안전한 글자로만 보관한다. */
 function mockNoticeFields({ title, contentHtml, pinned, visible }) {
-  const template = document.createElement('template')
-  template.innerHTML = contentHtml
-  const paragraph = document.createElement('p')
-  paragraph.textContent = template.content.textContent.trim()
+  const paragraph = plainParagraph(contentHtml)
   if (!paragraph.textContent) {
     throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [
       { field: 'contentHtml', reason: '공지 본문을 입력해 주세요.' },
@@ -310,10 +307,21 @@ function mockNoticeFields({ title, contentHtml, pinned, visible }) {
   return { title, contentHtml: paragraph.outerHTML, pinned, visible }
 }
 
+/** 가짜 데이터에는 편집기에서 받은 HTML 대신 안전한 본문 글자를 보관한다. */
+function plainParagraph(html) {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const paragraph = document.createElement('p')
+  paragraph.textContent = template.content.textContent.trim()
+  return paragraph
+}
+
 // ── FAQ (GET /api/faqs) ────────────────────────────────────────────
 
-/** GET /api/faqs — 보이는 FAQ(FaqResponse[]), 관리자가 정한 순서 */
-export function faqsMock() {
+const FAQ_STORAGE_KEY = 'ieum-mock-admin-faqs'
+
+/** 처음 열 때 쓸 공개 질문 예시다. */
+function samplePublicFaqs() {
   return [
     {
       id: 1,
@@ -366,8 +374,8 @@ export function faqsMock() {
   ]
 }
 
-/** GET /api/admin/faqs — 공개 FAQ에 숨긴 질문을 더하고 관리자용 칸을 채운다. */
-export function adminFaqsMock() {
+/** 숨긴 질문을 포함한 관리자용 FAQ 예시다. */
+function sampleAdminFaqs() {
   const updatedAt = '2026-12-14T10:00:00+09:00'
   return [
     {
@@ -378,8 +386,73 @@ export function adminFaqsMock() {
       visible: false,
       updatedAt,
     },
-    ...faqsMock().map((faq) => ({ ...faq, visible: true, updatedAt })),
+    ...samplePublicFaqs().map((faq) => ({ ...faq, visible: true, updatedAt })),
   ]
+}
+
+/** GET /api/admin/faqs — 관리자에게 전체 순서와 수정 시각을 돌려준다. */
+export function adminFaqsMock() {
+  const saved = typeof window === 'undefined' ? null : window.localStorage.getItem(FAQ_STORAGE_KEY)
+  return saved === null ? sampleAdminFaqs() : JSON.parse(saved)
+}
+
+/** GET /api/faqs — 같은 목록에서 공개 질문만 고객에게 보여 준다. */
+export function faqsMock() {
+  return adminFaqsMock().filter((faq) => faq.visible).map(({ id, category, question, answerHtml }) =>
+    ({ id, category, question, answerHtml }))
+}
+
+/** 새 FAQ는 전체 목록의 맨 뒤에 남긴다. */
+export function createAdminFaqMock(fields) {
+  const values = mockFaqFields(fields)
+  const faqs = adminFaqsMock()
+  const id = Math.max(0, ...faqs.map((faq) => faq.id)) + 1
+  const updatedAt = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString()
+  const faq = { ...values, id, updatedAt }
+  window.localStorage.setItem(FAQ_STORAGE_KEY, JSON.stringify([...faqs, faq]))
+  return faq
+}
+
+/** 이전 수정 시각을 대조하고 분류를 옮긴 질문은 전체 맨 뒤에 둔다. */
+export function updateAdminFaqMock(id, fields) {
+  const values = mockFaqFields(fields)
+  const faqs = adminFaqsMock()
+  const index = faqs.findIndex((faq) => faq.id === Number(id))
+  if (index < 0) throw new ApiError(404, 'FAQ_NOT_FOUND', '그사이 다른 관리자가 지운 질문입니다.')
+  const current = faqs[index]
+  if (Date.parse(fields.updatedAt) !== Date.parse(current.updatedAt)) {
+    throw new ApiError(409, 'FAQ_CHANGED', '그사이 다른 관리자가 이 질문을 고쳤습니다.')
+  }
+  const now = Math.floor(Date.now() / 1000) * 1000
+  const updatedAt = new Date(Math.max(now, Date.parse(current.updatedAt) + 1000)).toISOString()
+  const faq = { ...values, id: current.id, updatedAt }
+  if (current.category === faq.category) faqs[index] = faq
+  else {
+    faqs.splice(index, 1)
+    faqs.push(faq)
+  }
+  window.localStorage.setItem(FAQ_STORAGE_KEY, JSON.stringify(faqs))
+  return faq
+}
+
+/** 가짜 데이터에서도 분류·질문·답과 노출 여부를 검사한다. */
+function mockFaqFields(fields) {
+  const category = typeof fields.category === 'string' ? fields.category.trim() : ''
+  const question = typeof fields.question === 'string' ? fields.question.trim() : ''
+  const answer = plainParagraph(typeof fields.answerHtml === 'string' ? fields.answerHtml : '')
+  const fieldErrors = []
+  if (!category || [...category].length > 50) {
+    fieldErrors.push({ field: 'category', reason: '분류를 1~50자로 입력해 주세요.' })
+  }
+  if (!question || [...question].length > 300) {
+    fieldErrors.push({ field: 'question', reason: '질문을 1~300자로 입력해 주세요.' })
+  }
+  if (!answer.textContent) fieldErrors.push({ field: 'answerHtml', reason: '답을 입력해 주세요.' })
+  if (typeof fields.visible !== 'boolean') {
+    fieldErrors.push({ field: 'visible', reason: '노출 여부를 선택해 주세요.' })
+  }
+  if (fieldErrors.length > 0) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', fieldErrors)
+  return { category, question, answerHtml: answer.outerHTML, visible: fields.visible }
 }
 
 // ── 회사 연혁 (GET /api/company-histories) ─────────────────────────

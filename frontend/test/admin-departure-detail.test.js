@@ -13,7 +13,7 @@ import {
   statusChangeConfirmMessage,
 } from '../src/pages/admin/product/departureDetail.js'
 
-// shortcut: useState·useEffect 만 흉내 냄 — 다른 훅을 쓰면 여기에 더한다
+// shortcut: useState·useEffect·useRef 만 흉내 냄 — 다른 훅을 쓰면 여기에 더한다
 // AdminDepartureDetail 본 화면의 훅·라우터를 Node 시험에서 직접 실행하기 위한 최소 상태 저장소
 const harness = {
   params: { id: '301' },
@@ -36,7 +36,7 @@ function resetHarness(params = { id: '301' }) {
   harness.effectCursor = 0
 }
 
-// AdminDepartureDetail.jsx에서만 훅·라우터를 시험용 드라이버로 연결하는 Vite 가상 모듈 플러그인
+// AdminDepartureDetail.jsx와 그 화면이 쓰는 utils/mounted.js에서만 훅·라우터를 시험용 드라이버로 연결하는 Vite 가상 모듈 플러그인
 function departureDetailTestHarnessPlugin() {
   const VIRTUAL_REACT = '/__virtual_test_react_hooks.js'
   const VIRTUAL_ROUTER = '/__virtual_test_router_hooks.js'
@@ -48,7 +48,7 @@ function departureDetailTestHarnessPlugin() {
       return null
     },
     transform(code, id) {
-      if (!id.endsWith('/AdminDepartureDetail.jsx')) return null
+      if (!id.endsWith('/AdminDepartureDetail.jsx') && !id.endsWith('/utils/mounted.js')) return null
       return code
         .replace("from 'react'", `from '${VIRTUAL_REACT}'`)
         .replace("from 'react-router-dom'", `from '${VIRTUAL_ROUTER}'`)
@@ -70,6 +70,11 @@ function departureDetailTestHarnessPlugin() {
             const prev = h.effects[idx]
             const changed = !prev || !deps || deps.some((d, i) => !Object.is(d, prev.deps[i]))
             if (changed) h.effects[idx] = { deps, fn, dirty: true }
+          }
+          export function useRef(initial) {
+            const idx = h.cursor++
+            if (!(idx in h.states)) h.states[idx] = { current: initial }
+            return h.states[idx]
           }
         `
       }
@@ -226,7 +231,9 @@ async function mountDetail(t, departureOverrides = {}, { reservationsError = nul
   const renderPass = () => {
     harness.cursor = 0
     harness.effectCursor = 0
-    return AdminDepartureDetail()
+    // AdminDepartureDetail은 출발건 번호를 key로 단 안쪽 화면을 돌려주므로 그 화면을 한 번 더 부른다
+    const page = AdminDepartureDetail()
+    return page.type(page.props)
   }
   renderPass()
   for (const eff of harness.effects) {

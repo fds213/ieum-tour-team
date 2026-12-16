@@ -1,8 +1,9 @@
-// A-23 출발건 상세·명단(관리자). 명세: docs/api/product.md 「A-21 출발건 하나」·「A-23 출발건 명단·합계」·「A-23 출발건 예약 목록」
+// A-23 출발건 상세·명단(관리자), A-25 명단 파일 받기. 명세: docs/api/product.md 「A-21 출발건 하나」·「A-23 출발건 명단·합계」·「A-23 출발건 예약 목록」·「A-25 명단 파일 받기」
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   changeAdminDepartureStatus,
+  downloadAdminDepartureRosterFile,
   getAdminDeparture,
   getAdminDepartureReservations,
   getAdminDepartureRoster,
@@ -20,6 +21,7 @@ import {
   PAYMENT_STATUS_LABEL,
   RESERVATION_STATUS_LABEL,
 } from '../../../utils/labels.js'
+import { useMountedRef } from '../../../utils/mounted.js'
 import { intParam, linkWith } from '../../../utils/query.js'
 import {
   adultPriceOf,
@@ -40,15 +42,38 @@ import listStyles from './AdminProductList.module.css'
 
 const PAGE_SIZE = 20
 
-// 출발건 상세 화면 — 출발건·명단을 읽고, 예약 목록은 쪽마다 읽는다
+// 임시 링크는 바로 지우고, 브라우저가 저장을 시작할 시간을 주려고 파일 주소는 10초 뒤에 해제한다.
+function saveFile({ blob, filename }) {
+  const link = document.createElement('a')
+  const url = URL.createObjectURL(blob)
+  try {
+    link.href = url
+    link.download = filename
+    document.body.append(link)
+    link.click()
+  } finally {
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+}
+
+// 출발건이 바뀌면 이전 화면을 닫아 늦게 도착한 명단 파일 응답을 무시한다.
 function AdminDepartureDetail() {
   const { id } = useParams()
+  return <DepartureDetail key={id} id={id} />
+}
+
+// 출발건·명단을 읽고, 예약 목록은 쪽마다 읽는다.
+function DepartureDetail({ id }) {
+  const mounted = useMountedRef()
   const [searchParams] = useSearchParams()
   const page = Math.max(intParam(searchParams, 'page') ?? 1, 1)
   const [head, setHead] = useState({ key: null, departure: null, roster: null, error: null })
   const [list, setList] = useState({ key: null, data: null, error: null })
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [showDownload, setShowDownload] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const [message, setMessage] = useState('')
   const [done, setDone] = useState('') // 행사취소 결과
   const [cancelling, setCancelling] = useState(false) // 행사취소 창을 열었다
@@ -134,6 +159,26 @@ function AdminDepartureDetail() {
   const reservations = list.key === listKey ? list.data : null
   const listError = list.key === listKey ? list.error : null
 
+  // 여행자가 없어도 칸 이름과 출발 정보를 받을 수 있다.
+  async function handleDownload(event) {
+    event.preventDefault()
+    const format = new FormData(event.currentTarget).get('format')
+    setDownloading(true)
+    setMessage('')
+    try {
+      const file = await downloadAdminDepartureRosterFile(d.id, format)
+      if (!mounted.current) return
+      saveFile(file)
+      setShowDownload(false)
+    } catch (e) {
+      if (!mounted.current) return
+      if (e.code === 'DEPARTURE_NOT_FOUND') navigate(listLink, { replace: true })
+      else setMessage(e.message)
+    } finally {
+      if (mounted.current) setDownloading(false)
+    }
+  }
+
   return (
     <div>
       <div className={`${listStyles.header} ${styles.header} ${styles.noPrint}`}>
@@ -182,6 +227,16 @@ function AdminDepartureDetail() {
             >
               명단 인쇄
             </button>
+            <button
+              type="button"
+              className={listStyles.secondary}
+              aria-expanded={showDownload}
+              aria-controls="roster-download"
+              disabled={downloading || head.key !== headKey}
+              onClick={() => setShowDownload(!showDownload)}
+            >
+              명단 받기
+            </button>
             {editable && (
               <Link to={`/admin/departures/${d.id}/edit`} className={listStyles.secondary}>
                 수정
@@ -205,6 +260,27 @@ function AdminDepartureDetail() {
           </div>
         </div>
       </div>
+
+      {showDownload && (
+        <form id="roster-download" className={`${styles.download} ${styles.noPrint}`} onSubmit={handleDownload}>
+          <label htmlFor="roster-format">파일 형식</label>
+          <select
+            id="roster-format"
+            name="format"
+            defaultValue="xlsx"
+            className={listStyles.secondary}
+            aria-describedby="roster-hint"
+            disabled={downloading}
+          >
+            <option value="xlsx">엑셀 (.xlsx)</option>
+            <option value="csv">CSV</option>
+          </select>
+          <button type="submit" className={listStyles.primary} disabled={downloading || head.key !== headKey}>
+            {downloading ? '받는 중…' : '파일 받기'}
+          </button>
+          <span id="roster-hint">객실을 적어 다시 보낼 파일은 엑셀을 쓰세요. CSV는 읽거나 다른 프로그램에 넣을 때만 쓰세요.</span>
+        </form>
+      )}
 
       {message && (
         <div className={styles.noPrint}>

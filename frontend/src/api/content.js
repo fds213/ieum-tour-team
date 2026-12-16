@@ -4,12 +4,14 @@ import {
   adminNoticeListMock,
   adminSiteSettingsMock,
   companyHistoriesMock,
+  createAdminFaqMock,
   createAdminNoticeMock,
   faqsMock,
   noticeDetailMock,
   noticeListMock,
   siteSettingsMock,
   termsMock,
+  updateAdminFaqMock,
   updateAdminNoticeMock,
   updateAdminSiteSettingsMock,
 } from '../mocks/content.js'
@@ -114,6 +116,18 @@ export function getFaqs() {
 export function getAdminFaqs() {
   if (isMocked('admin/faqs')) return mockResponse(adminFaqsMock)
   return api.get('/api/admin/faqs')
+}
+
+/** A-41에서 FAQ를 새로 등록한다. */
+export function createAdminFaq(fields) {
+  if (isMocked('admin/faqs')) return mockResponse(() => createAdminFaqMock(fields))
+  return api.post('/api/admin/faqs', fields)
+}
+
+/** 목록에서 받은 수정 시각과 함께 FAQ 내용을 저장한다. */
+export function updateAdminFaq(id, fields) {
+  if (isMocked('admin/faqs')) return mockResponse(() => updateAdminFaqMock(id, fields))
+  return api.put(`/api/admin/faqs/${id}`, fields)
 }
 
 /**
