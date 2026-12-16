@@ -852,8 +852,13 @@ function paymentTotals(r) {
 }
 
 /** A-35 완료 기록을 관리자 예약 목록과 상세의 결제상태에 반영한다. */
+function mockReservationRefundedAt(row, history = row.statusHistory ?? adminHistory(row)) {
+  const pendingAt = history.find((entry) => entry.field === 'PAYMENT_STATUS' && entry.toValue === 'REFUND_PENDING')?.createdAt
+  return row.refund?.refundedAt ?? mockRefundCompletedAt(row.id, pendingAt)
+}
+
 function adminPaymentStatus(row) {
-  return row.refund?.refundedAt || mockRefundCompletedAt(row.id) ? 'REFUNDED' : row.paymentStatus
+  return mockReservationRefundedAt(row) ? 'REFUNDED' : row.paymentStatus
 }
 
 /** A-31 관리자 상세. 입금 기록에 요청 번호와 처리자 번호는 내보내지 않는다. */
@@ -863,9 +868,9 @@ export function adminReservationDetailMock(id, now = new Date()) {
     ({ id, paymentType, amount, depositorName, paidAt, voidedAt, voidReason })
   ).sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt) || b.id - a.id)
   const { paidAmount, balanceAmount } = paymentTotals(r)
-  const refundedAt = r.refund?.refundedAt ?? mockRefundCompletedAt(id)
-  const paymentStatus = refundedAt ? 'REFUNDED' : r.paymentStatus
   const statusHistory = r.statusHistory ?? adminHistory(r)
+  const refundedAt = mockReservationRefundedAt(r, statusHistory)
+  const paymentStatus = refundedAt ? 'REFUNDED' : r.paymentStatus
   const refundHistory = {
     field: 'PAYMENT_STATUS', fromValue: r.paymentStatus, toValue: paymentStatus, createdAt: refundedAt,
     changedByType: 'ADMIN', changedById: null, changedByName: null, reason: null,

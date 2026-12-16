@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
 import { AdminRefundList } from '../../src/pages/admin/reservation/AdminRefundList.jsx'
 
 const sendResult = window.fetch.bind(window)
@@ -13,12 +13,16 @@ const refund = {
 let patchCount = 0
 let completed = false
 let pendingReadsAfterCompletion = 0
+const conflict = new URLSearchParams(location.search).has('conflict')
 
 /** 완료 커밋과 그 뒤의 대기 목록 응답을 따로 지연시킨다. */
 window.fetch = async (path, options) => {
   if (path === '/api/admin/refunds/91' && options.method === 'PATCH') {
     patchCount += 1
     await patch
+    if (conflict) {
+      return Response.json({ success: false, error: { code: 'REFUND_INVALID_STATUS', message: '이미 처리된 환불입니다.' } }, { status: 409 })
+    }
     return Response.json({ success: true, data: { id: 91, status: 'DONE' } })
   }
   if (path.startsWith('/api/admin/refunds?') && options.method === 'GET') {
@@ -50,7 +54,11 @@ async function run() {
   document.cookie = 'XSRF-TOKEN=test'
   history.replaceState(null, '', '/admin/refunds?status=DONE')
   const root = document.getElementById('root')
-  createRoot(root).render(createElement(BrowserRouter, null, createElement(AdminRefundList)))
+  createRoot(root).render(createElement(BrowserRouter, null,
+    createElement(Link, { to: '/admin/reservations' }, '예약 목록'),
+    createElement(Routes, null,
+      createElement(Route, { path: '/admin/reservations', element: createElement('h1', null, '예약 목록 화면') }),
+      createElement(Route, { path: '/admin/refunds', element: createElement(AdminRefundList) }))))
   const button = () => root.querySelector('[aria-label="환불 91번 이체 확인"]')
   await until(() => root.textContent.includes('환불 완료 건이 없습니다.'), '완료 탭이 표시되지 않았습니다.')
   root.querySelector('a[href="/admin/refunds"]').click()
@@ -75,13 +83,21 @@ async function run() {
   const blockedBeforeResponse = button().disabled && !root.querySelector('dialog')
   if (!blockedBeforeResponse) return { blockedBeforeResponse, patchCount }
 
+  root.querySelector('a[href="/admin/reservations"]').click()
+  await until(() => root.textContent.includes('예약 목록 화면') && !button(), '환불 목록에서 나가지 못했습니다.')
+  history.back()
+  await until(button, '예약 목록에서 환불 대기로 돌아오지 못했습니다.')
+  button().click()
+  const blockedAfterRemount = button().disabled && !root.querySelector('dialog')
+  if (!blockedAfterRemount) return { blockedBeforeResponse, blockedAfterRemount, patchCount }
+
   completed = true
   finishPatch()
   await until(() => pendingReadsAfterCompletion > 0, '완료 뒤 현재 목록을 다시 읽지 않았습니다.')
   const staleRowHidden = !button()
   finishRefresh()
   await until(() => root.textContent.includes('환불 대기 건이 없습니다.'), '완료한 행이 목록에 남았습니다.')
-  return { blockedBeforeResponse, patchCount, pendingReadsAfterCompletion, staleRowHidden }
+  return { blockedBeforeResponse, blockedAfterRemount, patchCount, pendingReadsAfterCompletion, staleRowHidden }
 }
 
 const result = await run().catch((error) => ({ error: error.stack }))

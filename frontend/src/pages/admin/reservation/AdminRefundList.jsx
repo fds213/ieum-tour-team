@@ -11,11 +11,13 @@ import { formatCount, formatDateTime, formatPrice } from '../../../utils/format.
 import { REFUND_REASON_TYPE_LABEL, REFUND_STATUS_LABEL } from '../../../utils/labels.js'
 import { intParam, linkWith } from '../../../utils/query.js'
 import { RefundTransfer, TransferGuidance } from './RefundTransfer.jsx'
+import { finishRefundRequest, startRefundRequest, useRefundRequest } from './refundRequests.js'
 import list from './AdminReservationList.module.css'
 import styles from './AdminRefundList.module.css'
 
 const PATH = '/admin/refunds'
 const PAGE_SIZE = 20
+const TRANSFER = 'transfer'
 
 /** 탭과 쪽 번호를 주소에 두어 뒤로 가기에도 보던 목록을 유지한다. */
 const refundPage = (status, page = 1) => linkWith(PATH, new URLSearchParams(), {
@@ -28,30 +30,28 @@ export function AdminRefundList() {
   const [params] = useSearchParams()
   const status = params.get('status') === 'DONE' ? 'DONE' : 'PENDING'
   const page = Math.max(1, intParam(params, 'page') ?? 1)
-  const [feedback, setFeedback] = useState(null)
-  const [pendingId, setPendingId] = useState(null)
-  const [revision, setRevision] = useState(0)
+  const { pendingId = null, result } = useRefundRequest(TRANSFER) ?? {}
+  const [dismissed, setDismissed] = useState(null)
 
   /** 완료 요청과 재조회는 탭·쪽 이동으로 목록이 교체되어도 유지한다. */
   async function recordTransfer(id, request) {
-    setPendingId(id)
+    if (!startRefundRequest(TRANSFER, id)) return
+    let feedback
     try {
       await completeAdminRefund(id, request)
-      setFeedback({ status: 'PENDING', tone: 'info', message: `환불 ${id}번의 이체 완료를 기록했습니다.` })
+      feedback = { tone: 'info', message: `환불 ${id}번의 이체 완료를 기록했습니다.` }
     } catch (failure) {
       if (failure.status === 400) throw failure
       const uncertain = ![401, 403, 404].includes(failure.status) && failure.code !== 'REFUND_INVALID_STATUS'
-      setFeedback({
-        status: 'PENDING',
+      feedback = {
         tone: 'error',
         message: uncertain
           ? `${failure.message} 완료 여부를 확인하려면 은행 거래내역과 최신 환불 목록을 대조해 주세요.`
           : failure.message,
-      })
+      }
     } finally {
-      setPendingId(null)
+      finishRefundRequest(TRANSFER, feedback && { ...feedback, revision: (result?.revision ?? 0) + 1 })
     }
-    setRevision((value) => value + 1)
   }
 
   return (
@@ -60,16 +60,16 @@ export function AdminRefundList() {
       <nav className={styles.tabs} aria-label="환불 상태">
         {Object.entries(REFUND_STATUS_LABEL).map(([code, label]) => (
           <Link key={code} to={refundPage(code)} aria-current={code === status ? 'true' : undefined}
-            className={code === status ? list.primary : list.secondary} onClick={() => setFeedback(null)}>{label}</Link>
+            className={code === status ? list.primary : list.secondary} onClick={() => setDismissed(result)}>{label}</Link>
         ))}
       </nav>
       {status === 'PENDING' && <details className={styles.guide} open>
         <summary>이체 전 확인 사항</summary>
         <TransferGuidance />
       </details>}
-      {feedback?.status === status && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
-      <RefundResults key={`${status}:${page}:${revision}`} status={status} page={page}
-        pendingId={pendingId} onTransfer={recordTransfer} reloadAfterTransfer={revision > 0} />
+      {status === 'PENDING' && result && result !== dismissed && <Notice tone={result.tone}>{result.message}</Notice>}
+      <RefundResults key={`${status}:${page}:${result?.revision ?? 0}`} status={status} page={page}
+        pendingId={pendingId} onTransfer={recordTransfer} reloadAfterTransfer={!!result} />
     </div>
   )
 }

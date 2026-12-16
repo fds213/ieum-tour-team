@@ -16,6 +16,18 @@ test('A-35 완료 응답 전에 뒤로·앞으로 이동해도 중복 제출을 
 }, async (t) => {
   const result = await browserResult(t, 'refund-transfer.html')
   assert.equal(result.blockedBeforeResponse, true)
+  assert.equal(result.blockedAfterRemount, true)
+  assert.equal(result.patchCount, 1)
+  assert.equal(result.pendingReadsAfterCompletion, 1)
+  assert.equal(result.staleRowHidden, true)
+})
+
+test('A-35 예약 목록을 거쳐 돌아온 뒤 409를 받아도 대기 목록을 다시 읽는다', {
+  skip: !findChrome() && 'Chrome 또는 Chromium 설치나 CHROME_PATH 지정이 필요합니다.',
+  timeout: 30_000,
+}, async (t) => {
+  const result = await browserResult(t, 'refund-transfer.html?conflict')
+  assert.equal(result.blockedAfterRemount, true)
   assert.equal(result.patchCount, 1)
   assert.equal(result.pendingReadsAfterCompletion, 1)
   assert.equal(result.staleRowHidden, true)
