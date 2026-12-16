@@ -153,6 +153,13 @@ export function termsMock() {
       `${SAMPLE_NOTE}<p>이음여행의 새 상품·행사 소식을 문자·이메일로 받는 데 동의합니다. 동의하지 않아도 예약에는 영향이 없습니다.</p>`,
       { required: false, agreeAtBooking: true, appliesTo: 'ALL', listed: false },
     ),
+    term(
+      8,
+      'SIGNUP_PRIVACY_CONSENT',
+      '가입용 개인정보 수집·이용 동의',
+      `${SAMPLE_NOTE}<p>회원가입에 필요한 개인정보 수집·이용 동의 화면을 확인하기 위한 예시입니다.</p>`,
+      { required: false, agreeAtBooking: false, appliesTo: 'ALL', listed: false },
+    ),
   ]
 }
 
