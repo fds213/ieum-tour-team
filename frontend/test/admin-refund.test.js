@@ -48,7 +48,12 @@ test('행사취소 예시를 완료하면 환불 목록과 새 탭의 예약 결
   const before = adminReservationDetailMock(eventRefund.reservationId)
   assert.equal(before.paymentStatus, 'REFUND_PENDING')
   assert.equal(eventRefund.paidTotal, before.paidAmount)
-  assert.equal(adminReservationDetailMock(19).paymentStatus, 'REFUNDED')
+  const example = adminReservationDetailMock(19)
+  assert.equal(example.paymentStatus, 'REFUNDED')
+  const [exampleDone, examplePending] = example.statusHistory
+  assert.equal(examplePending.toValue, 'REFUND_PENDING')
+  assert.ok(Date.parse(exampleDone.createdAt) > Date.parse(examplePending.createdAt))
+  assert.equal(getAdminRefundsMock({ status: 'DONE' }).content[0].refundedAt, exampleDone.createdAt)
   assert.equal(eventRefund.refundAmount, eventRefund.paidTotal)
   assert.throws(() => completeAdminRefundMock(eventRefund.id, { ...request, refundAccount: '123-456' }),
     { status: 400, code: 'INVALID_INPUT' })
