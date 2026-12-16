@@ -31,6 +31,16 @@ spring:
 
 # 이 프로젝트만의 설정
 ieum:
+  social:
+    google:
+      id: ${GOOGLE_CLIENT_ID:}
+      secret: ${GOOGLE_CLIENT_SECRET:}
+    kakao:
+      id: ${KAKAO_CLIENT_ID:}
+      secret: ${KAKAO_CLIENT_SECRET:}
+    naver:
+      id: ${NAVER_CLIENT_ID:}
+      secret: ${NAVER_CLIENT_SECRET:}
   file-storage:
     # 올린 그림을 두는 폴더(common/storage/LocalFileStorage). .env 에 적지 않으면 사용자 폴더 아래 ieum-tour/uploads —
     # 서버를 backend/ 에서 켜든 IDE 에서 켜든 같은 폴더를 쓴다.

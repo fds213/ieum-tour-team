@@ -63,6 +63,7 @@ class AdminApiGuardTest {
      * 요청 본문 없이도 처리되는 주소를 적으면 그 시험이 실제로 쓰기를 실행하니, 그때는 시험 데이터 정리도 함께 본다.
      */
     static final Set<String> PUBLIC_WRITE_ENDPOINTS = Set.of(
+            "POST /api/members", // C-20 로그인 전 가입 — 가입 대기는 MemberLoginApiTest에서 확인
             "POST /api/reservations", // C-10 예약 신청 — 비회원이 로그인 없이 부른다(docs/api/reservation.md)
             "POST /api/reservations/lookup" // C-12 비회원 예약 조회 확인
     );
