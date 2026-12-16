@@ -2,17 +2,20 @@ import { ApiError } from '../api/client.js'
 import { koreaIso } from '../utils/dates.js'
 import { stripLikeServer } from '../utils/validation.js'
 import { mockRefundCompletedAt, refundSamples, saveMockRefundCompletion } from './refundState.js'
-import { adminReservationDetailMock } from './reservation.js'
+import { adminReservationDetailMock, registeredRefundsMock, saveRegisteredRefundCompletionMock } from './reservation.js'
 
 /** 상태로 거르고 서버와 같은 순서와 쪽 정보를 반환한다. */
 export function getAdminRefundsMock({ status = 'PENDING', page = 0, size = 20 } = {}) {
   if (!['PENDING', 'DONE'].includes(status)) throw new ApiError(400, 'INVALID_INPUT', '환불 상태를 확인해 주세요.')
   const number = Number.isInteger(page) ? Math.max(page, 0) : 0
   const pageSize = Number.isInteger(size) && size > 0 ? Math.min(100, size) : 20
-  const rows = refundSamples.map((row) => {
+  const samples = refundSamples.map((row) => {
     const refundedAt = mockRefundCompletedAt(row.reservationId)
-    return { ...row, status: refundedAt ? 'DONE' : 'PENDING', refundedAt }
-  }).filter((row) => row.status === status).sort((a, b) => status === 'PENDING'
+    return { ...row, refundedAt }
+  })
+  const rows = [...samples, ...registeredRefundsMock()]
+    .map((row) => ({ ...row, status: row.refundedAt ? 'DONE' : 'PENDING' }))
+    .filter((row) => row.status === status).sort((a, b) => status === 'PENDING'
     ? a.id - b.id
     : Date.parse(b.refundedAt) - Date.parse(a.refundedAt) || b.id - a.id)
   return {
@@ -32,10 +35,14 @@ export function completeAdminRefundMock(id, request, now = new Date()) {
       typeof refundAccount !== 'string' || !/^\d{6,20}$/.test(stripLikeServer(refundAccount))) {
     throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.')
   }
-  const row = refundSamples.find((item) => item.id === id)
+  const sample = refundSamples.find((item) => item.id === id)
+  const row = sample ?? registeredRefundsMock(now).find((item) => item.id === id)
   if (!row) throw new ApiError(404, 'REFUND_NOT_FOUND', '환불 기록을 찾을 수 없습니다.')
-  if (mockRefundCompletedAt(row.reservationId)) throw new ApiError(409, 'REFUND_INVALID_STATUS', '이미 처리된 환불입니다.')
+  if (row.refundedAt || (sample && mockRefundCompletedAt(row.reservationId))) {
+    throw new ApiError(409, 'REFUND_INVALID_STATUS', '이미 처리된 환불입니다.')
+  }
   const refundedAt = koreaIso(now)
-  saveMockRefundCompletion(row.reservationId, refundedAt)
+  if (sample) saveMockRefundCompletion(row.reservationId, refundedAt)
+  else saveRegisteredRefundCompletionMock(row.reservationId, refundedAt, now)
   return { id, status: 'DONE', refundedAt, paymentStatus: 'REFUNDED' }
 }

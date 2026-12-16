@@ -9,7 +9,7 @@ import { termsMock } from '../src/mocks/content.js'
 import { adminDepartureMock, departuresMock } from '../src/mocks/product.js'
 import {
   adminReservationDetailMock, adminReservationListMock, changeAdminReservationStatusMock,
-  createReservationMock, reservationDetailMock, resetReservationMock,
+  createAdminRefundMock, createReservationMock, reservationDetailMock, resetReservationMock,
 } from '../src/mocks/reservation.js'
 import {
   historyEntryView, paymentSchedule, totalBreakdown, visibleActionNotice,
@@ -92,6 +92,37 @@ test('정정된 입금은 빼고 추가요금은 받은 돈에만 더한다', ()
   assert.ok(r.payments.some((p) => p.voidedAt))
   assert.equal(r.paidAmount, r.depositAmount + 5000)
   assert.equal(r.balanceAmount, r.totalAmount - r.depositAmount)
+})
+
+test('환불 등록은 상태와 입금액, 수수료를 확인하고 좌석과 환불 대기를 한 번만 갱신한다', () => {
+  const before = structuredClone(adminReservationDetailMock(2, now))
+  const body = { fromStatus: before.status, status: 'CANCELLED', reasonType: 'CUSTOMER',
+    reason: '일정 변경', expectedPaidTotal: before.paidAmount, cancelFee: 5000 }
+  const submit = (overrides = {}) => createAdminRefundMock(before.id, { ...body, ...overrides }, now)
+  for (const field of ['fromStatus', 'status']) {
+    assert.throws(() => submit({ [field]: 'UNKNOWN' }), { status: 400, code: 'INVALID_INPUT' })
+  }
+  assert.throws(() => submit({ expectedPaidTotal: 1, cancelFee: before.paidAmount + 1 }),
+    { status: 409, code: 'REFUND_AMOUNT_CHANGED' })
+  assert.throws(() => submit({ reasonType: 'AGENCY' }), { status: 400, code: 'INVALID_INPUT' })
+  assert.deepEqual(adminReservationDetailMock(before.id, now), before)
+  const result = submit()
+  assert.equal(result.refundAmount, before.paidAmount - 5000)
+  assert.equal(result.status, 'PENDING')
+  assert.throws(() => submit(), { status: 409, code: 'RESERVATION_INVALID_STATUS' })
+  const after = adminReservationDetailMock(before.id, now)
+  assert.equal(after.status, 'CANCELLED')
+  assert.equal(after.paymentStatus, 'REFUND_PENDING')
+  assert.equal(after.departure.reservedPax, before.departure.reservedPax - before.travelers.length)
+  assert.equal(after.statusHistory.length, before.statusHistory.length + 2)
+})
+
+test('전액 수수료로 취소하면 환불 건 없이 예약상태만 바뀐다', () => {
+  const before = adminReservationDetailMock(2, now)
+  const result = createAdminRefundMock(before.id, { fromStatus: before.status, status: 'CANCELLED',
+    reasonType: 'CUSTOMER', reason: '일정 변경', expectedPaidTotal: before.paidAmount, cancelFee: before.paidAmount }, now)
+  assert.deepEqual(result, { id: null, status: null, reservationId: before.id, reservationStatus: 'CANCELLED',
+    paymentStatus: before.paymentStatus, refundAmount: 0 })
 })
 
 test('신청한 여행자의 연락처와 현금영수증 신청 여부는 관리자만 볼 수 있다', () => {
