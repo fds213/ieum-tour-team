@@ -782,6 +782,8 @@ erDiagram
 | `bank_account_holder` | 글 | ✓ | | `bankAccount.accountHolder` |
 | `kakao_channel_url` | URL | ✓ | | `kakaoChannelUrl` |
 | `company_intro_html` | HTML | ✓ | ✓ | `companyIntroHtml` |
+| `lodging_menu_enabled` | `Y`일 때만 `true`, 미설정 시 `false` | ✓ | | `lodgingMenuEnabled` — 숙박 메뉴 노출 여부 |
+| `pass_menu_enabled` | `Y`일 때만 `true`, 미설정 시 `false` | ✓ | | `passMenuEnabled` — 패스 메뉴 노출 여부 |
 | `city_tour_url` | URL | ✓ | | `cityTourUrl` |
 | `related_links` | JSON 목록 `[{"name","url"}]` | ✓ | ✓ (`name`) | `relatedLinks` |
 | `sns_links` | JSON 목록 `[{"type","url"}]` | ✓ | | `snsLinks` |
@@ -794,6 +796,7 @@ erDiagram
 - 고객 공개에 ✓가 없는 키(운영 설정)는 `GET /api/site-settings`가 보내지 않는다.
 - `company_name`은 저장 API에서 필수로 검사한다. 고객 조회 API(`GET /api/site-settings`)는 `companyName`을 필수 문자열로 반환한다.
 - 은행 세 키가 모두 있을 때만 `bankAccount`를 보내고, 하나라도 비면 `null`이다.
+- 머리글(C-50, #465)의 숙박·패스 메뉴 설정은 관리자 화면(A-49)에서 편집하지 않는다. 개발용 예시에는 두 키가 없어 고객 조회 API가 두 값 모두 `false`로 보낸다.
 - 그 밖의 값이 비면 API는 `null`(목록은 `[]`)을 보낸다.
 - `04_content_values_sample.sql`은 로컬 개발용 가짜 약관 7종과 입금 계좌를 포함한 설정을 넣는다. 시험 데이터는 `backend/src/test/resources/content/fixtures.sql`을 따로 쓴다.
 
