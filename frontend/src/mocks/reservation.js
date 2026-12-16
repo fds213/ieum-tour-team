@@ -11,6 +11,7 @@ import {
 } from '../utils/validation.js'
 import { termsMock } from './content.js'
 import { meMock } from './member.js'
+import { mockRefundCompletedAt } from './refundState.js'
 import { adminDeparturesMock, adminProductEditMock, adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
 
 /*
@@ -496,7 +497,7 @@ function toDetail(r) {
   return {
     reservationNo: r.reservationNo,
     status: r.status,
-    paymentStatus: r.paymentStatus,
+    paymentStatus: r.refund?.refundedAt ? 'REFUNDED' : r.paymentStatus,
     paymentPlan: r.paymentPlan,
     requestedAt: r.requestedAt,
     confirmedAt: r.confirmedAt,
@@ -850,6 +851,16 @@ function paymentTotals(r) {
   return { active, paidAmount, regular, balanceAmount: Math.max(0, r.totalAmount - regular) }
 }
 
+/** A-35 완료 기록을 관리자 예약 목록과 상세의 결제상태에 반영한다. */
+function mockReservationRefundedAt(row, history = row.statusHistory ?? adminHistory(row)) {
+  const pendingAt = history.find((entry) => entry.field === 'PAYMENT_STATUS' && entry.toValue === 'REFUND_PENDING')?.createdAt
+  return row.refund?.refundedAt ?? mockRefundCompletedAt(row.id, pendingAt)
+}
+
+function adminPaymentStatus(row) {
+  return mockReservationRefundedAt(row) ? 'REFUNDED' : row.paymentStatus
+}
+
 /** A-31 관리자 상세. 입금 기록에 요청 번호와 처리자 번호는 내보내지 않는다. */
 export function adminReservationDetailMock(id, now = new Date()) {
   const r = adminReservation(id, now)
@@ -857,9 +868,16 @@ export function adminReservationDetailMock(id, now = new Date()) {
     ({ id, paymentType, amount, depositorName, paidAt, voidedAt, voidReason })
   ).sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt) || b.id - a.id)
   const { paidAmount, balanceAmount } = paymentTotals(r)
+  const statusHistory = r.statusHistory ?? adminHistory(r)
+  const refundedAt = mockReservationRefundedAt(r, statusHistory)
+  const paymentStatus = refundedAt ? 'REFUNDED' : r.paymentStatus
+  const refundHistory = {
+    field: 'PAYMENT_STATUS', fromValue: r.paymentStatus, toValue: paymentStatus, createdAt: refundedAt,
+    changedByType: 'ADMIN', changedById: null, changedByName: null, reason: null,
+  }
   return {
     id, reservationNo: r.reservationNo, channel: r.channel, requestedAt: r.requestedAt, confirmedAt: r.confirmedAt,
-    status: r.status, paymentStatus: r.paymentStatus, paymentPlan: r.paymentPlan,
+    status: r.status, paymentStatus, paymentPlan: r.paymentPlan,
     departure: adminDeparture(r, now), infantOccupiesSeat: true,
     paxAdult: r.paxAdult, paxChild: r.paxChild, paxInfant: r.paxInfant,
     travelers: r.travelers.map((t) => ({ phone: null, email: null, ...t })),
@@ -867,7 +885,8 @@ export function adminReservationDetailMock(id, now = new Date()) {
     customerRequest: r.customerRequest, cashReceiptRequested: r.cashReceiptRequested ?? null,
     totalAmount: r.totalAmount, depositAmount: r.depositAmount, depositDueAt: r.depositDueAt, balanceDueAt: r.balanceDueAt,
     options: r.options ?? [], payments, paidAmount, balanceAmount,
-    statusHistory: r.statusHistory ?? adminHistory(r), memos: r.memos ?? [], cancelPolicyHtml: r.cancelPolicyHtml,
+    statusHistory: refundedAt ? [refundHistory, ...statusHistory] : statusHistory,
+    memos: r.memos ?? [], cancelPolicyHtml: r.cancelPolicyHtml,
   }
 }
 
@@ -883,14 +902,15 @@ function releaseReservationSeats(r) {
   }
 }
 
+const RESERVATION_STATUSES = ['REQUESTED', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'CANCEL_REQUESTED', 'COMPLETED']
+
 /** A-31 확정은 결제상태를 비교하고, 직접 거절·취소는 정정되지 않은 입금 합계를 확인한다. */
 export function changeAdminReservationStatusMock(id, request, now = new Date()) {
   const { fromStatus, fromPaymentStatus, status } = request ?? {}
   const reason = text(request?.reason)
   if (!reason || reason.length > 500) throw invalidInput([{ field: 'reason', reason: '처리 사유를 1–500자로 입력해 주세요.' }])
-  const statuses = ['REQUESTED', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'CANCEL_REQUESTED', 'COMPLETED']
   const payments = ['UNPAID', 'DEPOSIT_PAID', 'PAID', 'REFUND_PENDING', 'REFUNDED']
-  if (!statuses.includes(status) || !statuses.includes(fromStatus)) {
+  if (!RESERVATION_STATUSES.includes(status) || !RESERVATION_STATUSES.includes(fromStatus)) {
     throw invalidInput([{ field: 'status', reason: '예약상태를 확인해 주세요.' }])
   }
   const confirming = fromStatus === 'REQUESTED' && status === 'CONFIRMED'
@@ -910,17 +930,84 @@ export function changeAdminReservationStatusMock(id, request, now = new Date()) 
   if (cancelling && paymentTotals(r).paidAmount > 0) {
     throw new ApiError(409, 'RESERVATION_REFUND_REQUIRED', '받은 돈이 있어 환불 처리가 필요합니다.')
   }
-  const admin = meMock()
+  recordAdminStatus(r, status, reason, cancelling, now, meMock())
+  saveStore()
+  return { id, status, paymentStatus: r.paymentStatus }
+}
+
+/** 검증된 상태 변경을 기록하고 직접 취소·거절이면 좌석을 반환한다. */
+function recordAdminStatus(r, status, reason, cancelling, now, admin) {
+  const fromStatus = r.status
   r.statusHistory ??= adminHistory(r)
   r.status = status
-  if (confirming) r.confirmedAt = koreaIso(now)
+  if (fromStatus === 'REQUESTED' && status === 'CONFIRMED') r.confirmedAt = koreaIso(now)
   else if (cancelling) releaseReservationSeats(r)
   r.statusHistory.unshift({
     field: 'STATUS', fromValue: fromStatus, toValue: status, changedByType: 'ADMIN', changedById: admin.id,
     changedByName: admin.name, reason, createdAt: koreaIso(now),
   })
+}
+
+/** A-35 받은 돈과 상태를 확인한 뒤 거절·취소와 환불 대기를 함께 저장한다. */
+export function createAdminRefundMock(id, request, now = new Date()) {
+  const { fromStatus, status, reasonType, expectedPaidTotal, cancelFee } = request ?? {}
+  const reason = text(request?.reason)
+  const errors = []
+  if (!RESERVATION_STATUSES.includes(status) || !RESERVATION_STATUSES.includes(fromStatus)) {
+    errors.push({ field: 'status', reason: '예약상태를 확인해 주세요.' })
+  }
+  if (!['CUSTOMER', 'AGENCY', 'ETC'].includes(reasonType)) errors.push({ field: 'reasonType', reason: '사유 유형을 확인해 주세요.' })
+  if (!reason || reason.length > 500) errors.push({ field: 'reason', reason: '사유를 1~500자로 입력해 주세요.' })
+  if (!Number.isSafeInteger(expectedPaidTotal) || expectedPaidTotal <= 0) {
+    errors.push({ field: 'expectedPaidTotal', reason: '받은 돈을 확인해 주세요.' })
+  }
+  if (!Number.isSafeInteger(cancelFee) || cancelFee < 0) errors.push({ field: 'cancelFee', reason: '0원 이상 정수로 입력해 주세요.' })
+  if (errors.length) throw invalidInput(errors)
+
+  const r = adminReservation(id, now)
+  const allowed = (status === 'REJECTED' && r.status === 'REQUESTED')
+    || (status === 'CANCELLED' && ['REQUESTED', 'CONFIRMED'].includes(r.status))
+  if (r.status !== fromStatus || !allowed) {
+    throw new ApiError(409, 'RESERVATION_INVALID_STATUS', '현재 예약 상태에서 이 작업을 할 수 없습니다.')
+  }
+  const { paidAmount } = paymentTotals(r)
+  if (paidAmount !== expectedPaidTotal) throw new ApiError(409, 'REFUND_AMOUNT_CHANGED', '받은 돈이 바뀌었습니다. 다시 확인해 주세요.')
+  if (cancelFee > paidAmount || ((status === 'REJECTED' || reasonType === 'AGENCY') && cancelFee !== 0)) {
+    throw invalidInput([{ field: 'cancelFee', reason: '받은 돈과 사유에 맞는 수수료를 입력해 주세요.' }])
+  }
+
+  const admin = meMock()
+  const refundAmount = paidAmount - cancelFee
+  recordAdminStatus(r, status, reason, true, now, admin)
+  if (refundAmount > 0) {
+    const fromValue = r.paymentStatus
+    r.refund = { id: r.id, status: 'PENDING', reasonType, paidTotal: paidAmount, cancelFee, refundAmount }
+    r.paymentStatus = 'REFUND_PENDING'
+    if (fromValue !== r.paymentStatus) {
+      r.statusHistory.unshift({
+        field: 'PAYMENT_STATUS', fromValue, toValue: r.paymentStatus, changedByType: 'ADMIN', changedById: admin.id,
+        changedByName: admin.name, reason, createdAt: koreaIso(now),
+      })
+    }
+  }
   saveStore()
-  return { id, status, paymentStatus: r.paymentStatus }
+  return {
+    id: r.refund?.id ?? null, status: r.refund?.status ?? null, reservationId: id,
+    reservationStatus: status, paymentStatus: r.paymentStatus, refundAmount,
+  }
+}
+
+/** 등록한 환불을 이 탭의 예약 저장소에서 읽는다. */
+export function registeredRefundsMock(now = new Date()) {
+  return adminRows(now).filter((row) => row.refund).map((row) => ({
+    ...row.refund, reservationId: row.id, refundedAt: row.refund.refundedAt ?? null,
+  }))
+}
+
+/** 등록한 환불의 완료 시각을 예약과 같은 저장소에 남긴다. */
+export function saveRegisteredRefundCompletionMock(reservationId, refundedAt, now) {
+  adminReservation(reservationId, now).refund.refundedAt = refundedAt
+  saveStore()
 }
 
 /** A-30 필터를 검증하고 일치하는 행의 필요한 값만 돌려준다. */
@@ -953,7 +1040,7 @@ export function adminReservationListMock(params = {}, now = new Date()) {
       (phoneQuery && row.bookerPhone.includes(phoneQuery))) &&
     (!productId || String(row.departure.productId) === String(productId)) &&
     (!status.length || status.includes(row.status)) &&
-    (!paymentStatus.length || paymentStatus.includes(row.paymentStatus)) &&
+    (!paymentStatus.length || paymentStatus.includes(adminPaymentStatus(row))) &&
     (!channel.length || channel.includes(row.channel)) &&
     [row.departure.departureDate, row.requestedAt.slice(0, 10)].every((date, i) => {
       const [start, end] = bounds[i]
@@ -969,7 +1056,7 @@ export function adminReservationListMock(params = {}, now = new Date()) {
       productName: row.departure.productName, departureDate: row.departure.departureDate,
       bookerName: row.bookerName, bookerPhone: maskPhone(row.bookerPhone),
       paxAdult: row.paxAdult, paxChild: row.paxChild, paxInfant: row.paxInfant,
-      totalAmount: row.totalAmount, status: row.status, paymentStatus: row.paymentStatus, channel: row.channel,
+      totalAmount: row.totalAmount, status: row.status, paymentStatus: adminPaymentStatus(row), channel: row.channel,
     })),
     page: { size: pageSize, number, totalElements: matching.length, totalPages: Math.ceil(matching.length / pageSize) },
   }

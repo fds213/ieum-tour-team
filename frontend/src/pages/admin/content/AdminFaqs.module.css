@@ -1,0 +1,85 @@
+.page {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+  color: var(--gray-900);
+}
+
+.page h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.controls, .category {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.category select, .siteLink {
+  max-width: 100%;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--gray-300);
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--gray-900);
+  font: inherit;
+}
+
+.siteLink {
+  display: inline-flex;
+  align-items: center;
+  color: var(--brand-700);
+  font-weight: 600;
+}
+
+.siteLink:hover {
+  background: var(--brand-50);
+}
+
+.tableBox, .empty {
+  border: 1px solid var(--gray-200);
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.tableBox { overflow-x: auto; }
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.table th, .table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--gray-200);
+  text-align: left;
+}
+
+.table thead { background: var(--gray-50); color: var(--gray-700); }
+.table tbody tr:last-child > * { border-bottom: 0; }
+.table :is(th, td):not(:nth-child(2)) { white-space: nowrap; }
+.table :is(th, td):nth-child(2) { width: 100%; overflow-wrap: anywhere; }
+
+.main, .visible, .hidden {
+  display: inline-block;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.main { margin-inline-start: 0.5rem; white-space: nowrap; }
+.main, .visible { background: var(--brand-50); color: var(--brand-700); }
+.hidden { background: var(--gray-100); color: var(--gray-700); }
+
+.empty {
+  margin: 0;
+  padding: 2.5rem 1rem;
+  text-align: center;
+  color: var(--gray-600);
+}

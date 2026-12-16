@@ -6,9 +6,14 @@ export function detailState(loaded, retry) {
   return { pending, blocked: pending || !!loaded.error }
 }
 
-/** 최신 상세를 읽기 전이나 받은 돈이 있을 때는 이전 화면 값으로 처리할 수 없다. */
-export function directActions({ status, paidAmount }, blocked) {
-  if (blocked || paidAmount !== 0) return []
+/** 예약상태와 조회 상태에 따라 직접 거절·취소 동작을 정한다. */
+export function directActions({ status }, blocked) {
+  if (blocked) return []
   if (status === 'REQUESTED') return ['REJECTED', 'CANCELLED']
   return status === 'CONFIRMED' ? ['CANCELLED'] : []
+}
+
+/** 충돌 뒤 최신 상세에서도 같은 동작과 환불 등록이 가능할 때만 양식을 연다. */
+export function canRegisterRefund(reservation, target) {
+  return reservation.paidAmount > 0 && directActions(reservation, false).includes(target)
 }

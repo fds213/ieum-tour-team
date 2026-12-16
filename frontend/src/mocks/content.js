@@ -364,6 +364,22 @@ export function faqsMock() {
   ]
 }
 
+/** GET /api/admin/faqs — 공개 FAQ에 숨긴 질문을 더하고 관리자용 칸을 채운다. */
+export function adminFaqsMock() {
+  const updatedAt = '2026-12-14T10:00:00+09:00'
+  return [
+    {
+      id: 8,
+      category: '이용 안내',
+      question: '(예시) 공개 전 확인할 질문입니다.',
+      answerHtml: '<p>고객에게 보이지 않는 답변입니다.</p>',
+      visible: false,
+      updatedAt,
+    },
+    ...faqsMock().map((faq) => ({ ...faq, visible: true, updatedAt })),
+  ]
+}
+
 // ── 회사 연혁 (GET /api/company-histories) ─────────────────────────
 
 /** GET /api/company-histories — 연혁(CompanyHistoryResponse[]). 최근 것 먼저 [가정: 명세의 기본 순서]. 화면은 다시 정렬하지 않는다 */
