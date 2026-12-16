@@ -2,7 +2,7 @@
  * 서버 API 호출의 공통 부분. 화면은 이 파일을 직접 쓰지 않고 src/api/<영역>.js 의 함수만 부른다
  * (관리자 틀 src/layouts/ 만 로그인 풀림 알림을 받으려고 쓴다).
  *
- * 서버의 모든 응답은 { success, data, error } 모양이다(서버 common/response/ApiResponse.java, docs/api/README.md).
+ * 파일을 받는 데 성공한 경우를 빼면 응답은 { success, data, error } 모양이다(서버 common/response/ApiResponse.java, docs/api/README.md).
  *   성공: { "success": true,  "data": { … },  "error": null }
  *   실패: { "success": false, "data": null,   "error": { "code": "…", "message": "…", "fieldErrors": [] } }
  * 여기서 이 모양을 풀어 성공이면 data 만 돌려주고, 실패면 ApiError 를 던진다.
@@ -70,9 +70,9 @@ export async function mockResponse(makeData, delayMs = 200) {
  * 서버를 부르고 공통 응답을 풀어 data 만 돌려준다.
  * 주소는 /api/… 로 쓴다. 개발 중에는 Vite 가 서버(8080)로 넘긴다(vite.config.js 의 proxy).
  */
-async function request(path, { method = 'GET', body, form, headers = {} } = {}) {
+async function request(path, { method = 'GET', body, form, headers = {}, file } = {}) {
   const sessionAtStart = adminSession // 보낼 때의 로그인 차례 — 늦게 온 옛 응답으로 화면을 옮기지 않게
-  const sendHeaders = { Accept: 'application/json', ...headers }
+  const sendHeaders = { Accept: file ? '*/*' : 'application/json', ...headers }
   let sendBody
   if (form !== undefined) {
     // 폼 값(username=…&password=…). 관리자 로그인이 이 모양으로 받는다(docs/api/member.md A-01 로그인)
@@ -92,6 +92,16 @@ async function request(path, { method = 'GET', body, form, headers = {} } = {}) 
     response = await fetch(path, { method, headers: sendHeaders, body: sendBody })
   } catch {
     throw new ApiError(0, NETWORK_ERROR, '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.')
+  }
+
+  // 파일도 오류는 아래에서 같은 방법으로 푼다. 프록시가 돌려준 HTML은 파일로 저장하지 않는다.
+  if (file && response.ok && !/^(application\/json|text\/html)\b/i.test(response.headers.get('Content-Type') ?? '')) {
+    const filename = downloadName(response.headers.get('Content-Disposition')) || file.fallbackFilename
+    try {
+      return { blob: await response.blob(), filename }
+    } catch {
+      throw new ApiError(0, NETWORK_ERROR, '파일을 받지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    }
   }
 
   let result
@@ -121,7 +131,28 @@ async function request(path, { method = 'GET', body, form, headers = {} } = {}) 
     if (path.startsWith('/api/admin/') && sessionAtStart === adminSession) notifyAdminAuthError(apiError)
     throw apiError
   }
+  if (file) throw new ApiError(response.status, INVALID_RESPONSE, '서버에서 파일을 받지 못했습니다.')
   return result.data
+}
+
+/** 파일 바이트와 저장 이름을 받는다. 서버에서 이름을 주지 않으면 호출한 쪽의 이름을 쓴다. */
+export function downloadFile(path, fallbackFilename) {
+  return request(path, { file: { fallbackFilename } })
+}
+
+/** Content-Disposition에서 UTF-8 이름을 먼저 풀고 실패하면 일반 이름을 쓴다. */
+function downloadName(disposition) {
+  if (!disposition) return ''
+  const encoded = disposition.match(/(?:^|;)\s*filename\*\s*=\s*UTF-8'[^']*'([^;\s"]+)/i)
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1])
+    } catch {
+      // 퍼센트 인코딩이 깨졌으면 아래의 filename을 시도한다.
+    }
+  }
+  const plain = disposition.match(/(?:^|;)\s*filename\s*=\s*(?:"([^"]*)"|([^;]+))/i)
+  return (plain?.[1] ?? plain?.[2] ?? '').trim()
 }
 
 // ── 관리자 로그인이 풀렸을 때 ──────────────────────────────────
