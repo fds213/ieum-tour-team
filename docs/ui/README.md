@@ -8,7 +8,7 @@
 |---|---|
 | 이 파일 | 화면 흐름, 공통 틀, 색·글꼴, 공통 요소, 상태 표시 규칙 |
 | [customer.md](customer.md) | 고객 MVP 화면 16개 — 설계 때 만든 시안 화면(가짜 데이터)을 찍은 그림 |
-| [admin.md](admin.md) | 관리자 MVP 화면 — 와이어프레임([wireframes/admin.html](wireframes/admin.html)) |
+| [admin.md](admin.md) | 관리자 MVP 화면 — [와이어프레임](wireframes/admin.html)과 출발건 상세(A-23) 실행 화면 |
 
 - 화면마다 **그림 → 번호 표 → 상태·메모** 순서다. 그림의 빨간 번호가 표의 번호다.
 - 화면 ID·이름·권한·관련 API·데이터는 [screens.md](../screens.md)가 원본이다. 요청·응답 모양과 업무 규칙은 [api/](../api/README.md), 상태 코드는 [user-flow.md](../user-flow.md) 4장. 이 문서는 그것을 **화면 위의 어디에 어떻게** 두는지만 적는다. 서로 다르면 screens.md·api가 이기고, 이 문서를 고친다.
