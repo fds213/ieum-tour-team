@@ -5,6 +5,11 @@ import com.ieumtour.common.exception.ErrorCode;
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.member.service.AdminAuthService;
 import com.ieumtour.member.service.AdminSessionFilter;
+import com.ieumtour.member.service.MemberOAuth;
+import com.ieumtour.member.service.MemberService;
+import com.ieumtour.member.service.MemberSessionFilter;
+import com.ieumtour.member.service.MemberSessions;
+import com.ieumtour.member.service.MemberSocialLogin;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -20,8 +25,15 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.logout.LogoutFilter;
+import org.springframework.web.util.HttpSessionMutexListener;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -33,8 +45,10 @@ import tools.jackson.databind.json.JsonMapper;
  * 보안 설정 — 세션 로그인(AGENTS.md 「로그인·보안」, 관리자 로그인 규칙은 docs/api/member.md 1장).
  *
  * <ul>
- *   <li>관리자 API({@code /api/admin/**})는 관리자 권한(ADMIN)만 부를 수 있다. 그 밖의 주소는 누구나 부른다.
- *       회원만 부르는 API가 생기면 그 영역 PR에서 줄을 더한다.
+ *   <li>관리자 API({@code /api/admin/**})는 ADMIN, 내 정보({@code /api/me/**})는 MEMBER 권한으로 구분한다.
+ *   <li>회원은 소셜 로그인 뒤 가입 대기 또는 회원 세션을 받는다. 회원 전용 API와 예약 신청에서는
+ *       {@code MemberSessionFilter}가 로그인 수명과 사용 중지를 다시 본다. 가입 대기와 회원은
+ *       {@code POST /api/members/logout}으로 세션을 끝낸다.
  *   <li>로그인: {@code POST /api/admin/login}에 폼 값 {@code username}·{@code password}를 보낸다. 확인은 관리자 계정 표를 읽는
  *       {@code member/service/AdminAuthenticationProvider}가 한다(빈으로 두면 Spring Security가 저절로 쓴다 — 여기서 또 넣지
  *       않는다). 맞으면 서버 세션에 로그인 정보({@code LoginAdmin})를 담고 브라우저는 세션 쿠키(JSESSIONID)를 받는다.
@@ -78,34 +92,82 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /** 제공자 원본 인증은 세션에 저장하지 않는다. 성공 처리에서 회원 번호만 별도로 저장한다. */
+    @Bean
+    @Order(2)
+    SecurityFilterChain socialLogin(HttpSecurity http, MemberOAuth oauth, MemberSocialLogin login) throws Exception {
+        // 구글은 검증된 ID 토큰의 sub만 쓴다. 별도 프로필 조회는 하지 않는다.
+        var oidc = new OidcUserService();
+        oidc.setRetrieveUserInfo(request -> false);
+        http.securityMatcher("/oauth2/**", "/login/oauth2/**")
+                .requestCache(cache -> cache.disable())
+                .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
+                .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfCookies()))
+                .addFilterBefore(login::guard, OAuth2AuthorizationRequestRedirectFilter.class)
+                .oauth2Login(client -> client.loginPage("/login")
+                        .authorizedClientRepository(oauth)
+                        .userInfoEndpoint(info -> info.oidcUserService(oidc).userService(oauth.users()))
+                        .tokenEndpoint(endpoint -> endpoint.accessTokenResponseClient(oauth.tokenClient()))
+                        .authorizationEndpoint(endpoint -> endpoint.authorizationRequestRepository(login))
+                        .successHandler(login::success)
+                        .failureHandler((req, res, e) -> res.sendRedirect(MemberSocialLogin.FAILURE)));
+        return http.build();
+    }
+
     /**
      * 주소별 권한, 로그인·로그아웃, 세션 확인 필터, 401·403 응답, CSRF를 정한다. {@code AdminAuthService}는 생성자가 아니라 여기서
      * 받는다 — 그 서비스가 이 클래스의 {@code PasswordEncoder}를 쓰므로 생성자로 받으면 서로를 기다린다.
      */
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, AdminAuthService adminAuthService) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, AdminAuthService adminAuthService,
+            MemberService members, MemberSessions sessions) throws Exception {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/me/**").hasRole("MEMBER")
+                .requestMatchers("/api/members/logout").denyAll()
                 .anyRequest().permitAll());
 
         // loginPage 를 정하면 Spring Security가 만드는 기본 로그인 화면(/login)이 생기지 않는다.
         http.formLogin(form -> form
                 .loginPage("/api/admin/login")
                 .loginProcessingUrl("/api/admin/login")
-                .successHandler((request, response, authentication) -> write(response, HttpStatus.OK, ApiResponse.ok()))
+                .successHandler((request, response, authentication) -> {
+                    MemberSocialLogin.reset(request.getSession(false));
+                    write(response, HttpStatus.OK, ApiResponse.ok());
+                })
                 .failureHandler((request, response, exception) -> writeError(response, CommonErrorCode.LOGIN_FAILED))
                 .permitAll());
 
         // CSRF 토큰을 담는 쿠키(XSRF-TOKEN) 저장소. csrf.spa()가 쓰는 것과 같은 설정이고, 로그아웃 때 새 토큰을 주려고 직접 만든다.
         // 화면 스크립트가 값을 읽어 머리글에 넣으므로 HttpOnly가 아니다. SameSite는 세션 쿠키(application.yml)와 같게 Lax로 둔다.
         // Secure는 따로 정하지 않는다 — 저장소가 요청이 https일 때만 붙인다.
-        CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
-        csrfTokenRepository.setCookieCustomizer(cookie -> cookie.sameSite("Lax"));
+        CookieCsrfTokenRepository csrfTokenRepository = csrfCookies();
 
         // 로그아웃은 서버 세션을 끝내고 XSRF-TOKEN 쿠키를 지운다. 화면이 GET 없이 바로 다시 로그인해도 403이 나지 않게 새 토큰을 같이
         // 준다. 브라우저의 세션 쿠키(JSESSIONID — 이름을 바꾸는 설정은 없다)도 지운다. 세션을 찾지 못한 로그아웃에서도 지운다.
+        var paths = PathPatternRequestMatcher.withDefaults();
+        var adminLogout = paths.matcher(HttpMethod.POST, "/api/admin/logout");
+        var memberLogout = paths.matcher(HttpMethod.POST, "/api/members/logout");
+        // 로그인·가입 도중 다른 탭의 로그아웃이 세션을 먼저 지우지 않게 한다.
+        var changes = new OrRequestMatcher(adminLogout, memberLogout,
+                paths.matcher(HttpMethod.POST, "/api/admin/login"),
+                paths.matcher(HttpMethod.POST, "/api/members"),
+                paths.matcher(HttpMethod.GET, "/api/members/signup-pending"));
+        http.addFilterBefore((req, res, chain) -> {
+            var request = (HttpServletRequest) req;
+            var session = changes.matches(request) ? request.getSession(false) : null;
+            if (session == null || !MemberSessions.withCurrent(session, request, (HttpServletResponse) res, chain)) {
+                chain.doFilter(req, res);
+            }
+        }, LogoutFilter.class);
         http.logout(logout -> logout
-                .logoutUrl("/api/admin/logout")
+                .logoutRequestMatcher(request -> {
+                    var login = SecurityContextHolder.getContext().getAuthentication();
+                    boolean member = login != null && login.getPrincipal() instanceof MemberService.LoginMember;
+                    // A-01은 누구나 현재 세션을 끝낼 수 있다. 회원용 주소만 가입 대기·회원으로 한정한다.
+                    return adminLogout.matches(request)
+                            || (memberLogout.matches(request) && (member || sessions.waiting(request.getSession(false))));
+                })
                 .deleteCookies("JSESSIONID")
                 .logoutSuccessHandler((request, response, authentication) -> {
                     csrfTokenRepository.saveToken(csrfTokenRepository.generateToken(request), request, response);
@@ -118,6 +180,7 @@ public class SecurityConfig {
 
         // 관리자 권한으로 통과한 요청만 보도록 주소별 권한 확인 뒤에 둔다. 빈이 아니라 여기서 만든다(AdminSessionFilter 주석).
         http.addFilterAfter(new AdminSessionFilter(adminAuthService, clock, this::writeError), AuthorizationFilter.class);
+        http.addFilterAfter(new MemberSessionFilter(members, sessions, clock, this::writeError), AuthorizationFilter.class);
 
         // 로그인 뒤 원래 화면 주소로 돌려보내는 기능(서버가 화면을 그릴 때 쓰던 것)은 쓰지 않는다.
         http.requestCache(cache -> cache.disable());
@@ -135,6 +198,19 @@ public class SecurityConfig {
                 CsrfFilter.class);
 
         return http.build();
+    }
+
+    /** 서블릿이 다른 세션 래퍼를 주더라도 동일한 잠금을 공유한다. */
+    @Bean
+    HttpSessionMutexListener sessionMutexListener() {
+        return new HttpSessionMutexListener();
+    }
+
+    /** 관리자와 소셜 로그인에서 같은 쿠키 설정으로 CSRF 값을 교체한다. */
+    private CookieCsrfTokenRepository csrfCookies() {
+        var cookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        cookies.setCookieCustomizer(cookie -> cookie.sameSite("Lax"));
+        return cookies;
     }
 
     /** 비밀번호를 BCrypt로 해시한다. */

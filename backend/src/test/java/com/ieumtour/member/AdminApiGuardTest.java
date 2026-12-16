@@ -54,7 +54,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 class AdminApiGuardTest {
 
     /** 컨트롤러가 아니라 Spring Security가 처리하는 쓰기 주소. */
-    static final Set<String> SECURITY_ENDPOINTS = Set.of("/api/admin/login", "/api/admin/logout");
+    static final Set<String> SECURITY_ENDPOINTS = Set.of("/api/admin/login", "/api/admin/logout", "/api/members/logout");
 
     /**
      * {@code /api/admin} 밖에 두는, 로그인 없이 누구나 부르는 쓰기 주소 — 방식과 컨트롤러에 적은 주소 꼴({변수} 그대로)이 함께 맞아야
