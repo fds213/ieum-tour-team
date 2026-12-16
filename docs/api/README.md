@@ -56,7 +56,7 @@
 
 - 본문은 JSON이다. 파일을 올릴 때는 `multipart/form-data`(A-13 이미지), 관리자 로그인(`POST /api/admin/login`)은 폼 값(`username`·`password`)이다([member.md](member.md) A-01).
 - GET이 아닌 요청에는 CSRF 머리글 `X-XSRF-TOKEN`(값은 `XSRF-TOKEN` 쿠키)을 붙인다. 로그인 요청도 그렇다([architecture.md](../architecture.md) 2장).
-- 회원의 자체 가입(`POST /api/members/local`), 로그인(`POST /api/auth/login`), 비밀번호 재설정(`POST /api/auth/password-reset`)도 JSON과 같은 CSRF 규칙을 쓴다. 세션 쿠키는 `JSESSIONID`다. 회원과 관리자 권한을 한 세션에 함께 주지 않는다([회원 명세](member.md#31-가입과-로그인-방식)).
+- 회원의 자체 가입(`POST /api/members/local`), 로그인(`POST /api/auth/login`), 비밀번호 재설정(`POST /api/auth/password-reset`)도 JSON과 같은 CSRF 규칙을 쓴다. [시험용 재설정](member.md#36-자체-가입로그인과-비밀번호-찾기)은 가짜 계정만 쓰는 시험 환경에서 서버가 명시적으로 허용한 경우에만 쓴다. 그 밖에는 `403 FORBIDDEN`이다. 세션 쿠키는 `JSESSIONID`다. 회원과 관리자 권한을 한 세션에 함께 주지 않는다([회원 명세](member.md#31-가입과-로그인-방식)).
 - 소셜 로그인 시작과 복귀는 브라우저가 이동하는 [두 GET 주소](member.md#32-소셜-로그인-c-21c-25)다. 공통 JSON 응답은 그 뒤의 가입 대기 조회와 가입부터 적용한다.
 
 ### 3.3 응답
