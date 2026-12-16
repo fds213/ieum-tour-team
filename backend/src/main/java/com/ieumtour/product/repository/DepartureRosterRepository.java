@@ -3,6 +3,7 @@ package com.ieumtour.product.repository;
 import com.ieumtour.product.dto.AdminDepartureRosterTraveler;
 import com.ieumtour.product.dto.DepartureReservationRow;
 import com.ieumtour.product.dto.DepartureReservationTotals;
+import com.ieumtour.product.dto.DepartureRosterFileRow;
 import com.ieumtour.product.dto.ReservationPaidTotals;
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.reservation.entity.Payment;
@@ -22,15 +23,28 @@ import org.springframework.data.repository.query.Param;
  */
 public interface DepartureRosterRepository extends Repository<Departure, Long> {
 
-    /** 활성 예약의 여행자 전체. 신청 시각 → 예약 번호 → 여행자 번호 순. */
-    @Query("""
-            select new com.ieumtour.product.dto.AdminDepartureRosterTraveler(
-                       r.id, r.reservationNo, t.name, t.ageType, t.birthDate, t.gender)
+    /** 인쇄(A-23)와 파일(A-25)의 대상과 순서가 같아야 한다. */
+    String ACTIVE_TRAVELERS = """
             from ReservationTraveler t join t.reservation r
             where r.departure.id = :departureId and r.status not in :inactive
             order by r.requestedAt, r.id, t.id
-            """)
+            """;
+
+    /** 인쇄 명단에는 예약번호를 담고 연락처는 읽지 않는다. */
+    @Query("""
+            select new com.ieumtour.product.dto.AdminDepartureRosterTraveler(
+                       r.id, r.reservationNo, t.name, t.ageType, t.birthDate, t.gender)
+            """ + ACTIVE_TRAVELERS)
     List<AdminDepartureRosterTraveler> findTravelers(
+            @Param("departureId") long departureId, @Param("inactive") Collection<ReservationStatus> inactive);
+
+    /** 파일에는 연락처를 담되 비회원 조회에 쓰이는 예약번호는 읽지 않는다. */
+    @Query("""
+            select new com.ieumtour.product.dto.DepartureRosterFileRow(
+                       r.id, r.status, t.name, t.ageType, t.birthDate, t.gender, t.phone,
+                       r.bookerName, r.bookerPhone, r.customerRequest)
+            """ + ACTIVE_TRAVELERS)
+    List<DepartureRosterFileRow> findFileTravelers(
             @Param("departureId") long departureId, @Param("inactive") Collection<ReservationStatus> inactive);
 
     /** 활성 예약 수와 총액의 합. 여행자와 조인하지 않아 예약 하나가 한 번만 더해진다. */
