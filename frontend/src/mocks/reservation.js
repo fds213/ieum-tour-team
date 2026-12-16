@@ -11,6 +11,7 @@ import {
 } from '../utils/validation.js'
 import { termsMock } from './content.js'
 import { meMock } from './member.js'
+import { mockRefundCompletedAt } from './refundState.js'
 import { adminDeparturesMock, adminProductEditMock, adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
 
 /*
@@ -850,6 +851,11 @@ function paymentTotals(r) {
   return { active, paidAmount, regular, balanceAmount: Math.max(0, r.totalAmount - regular) }
 }
 
+/** A-35 완료 기록을 관리자 예약 목록과 상세의 결제상태에 반영한다. */
+function adminPaymentStatus(row) {
+  return mockRefundCompletedAt(row.id) ? 'REFUNDED' : row.paymentStatus
+}
+
 /** A-31 관리자 상세. 입금 기록에 요청 번호와 처리자 번호는 내보내지 않는다. */
 export function adminReservationDetailMock(id, now = new Date()) {
   const r = adminReservation(id, now)
@@ -857,9 +863,16 @@ export function adminReservationDetailMock(id, now = new Date()) {
     ({ id, paymentType, amount, depositorName, paidAt, voidedAt, voidReason })
   ).sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt) || b.id - a.id)
   const { paidAmount, balanceAmount } = paymentTotals(r)
+  const refundedAt = mockRefundCompletedAt(id)
+  const paymentStatus = refundedAt ? 'REFUNDED' : r.paymentStatus
+  const statusHistory = r.statusHistory ?? adminHistory(r)
+  const refundHistory = {
+    field: 'PAYMENT_STATUS', fromValue: r.paymentStatus, toValue: paymentStatus, createdAt: refundedAt,
+    changedByType: 'ADMIN', changedById: null, changedByName: null, reason: null,
+  }
   return {
     id, reservationNo: r.reservationNo, channel: r.channel, requestedAt: r.requestedAt, confirmedAt: r.confirmedAt,
-    status: r.status, paymentStatus: r.paymentStatus, paymentPlan: r.paymentPlan,
+    status: r.status, paymentStatus, paymentPlan: r.paymentPlan,
     departure: adminDeparture(r, now), infantOccupiesSeat: true,
     paxAdult: r.paxAdult, paxChild: r.paxChild, paxInfant: r.paxInfant,
     travelers: r.travelers.map((t) => ({ phone: null, email: null, ...t })),
@@ -867,7 +880,8 @@ export function adminReservationDetailMock(id, now = new Date()) {
     customerRequest: r.customerRequest, cashReceiptRequested: r.cashReceiptRequested ?? null,
     totalAmount: r.totalAmount, depositAmount: r.depositAmount, depositDueAt: r.depositDueAt, balanceDueAt: r.balanceDueAt,
     options: r.options ?? [], payments, paidAmount, balanceAmount,
-    statusHistory: r.statusHistory ?? adminHistory(r), memos: r.memos ?? [], cancelPolicyHtml: r.cancelPolicyHtml,
+    statusHistory: refundedAt ? [refundHistory, ...statusHistory] : statusHistory,
+    memos: r.memos ?? [], cancelPolicyHtml: r.cancelPolicyHtml,
   }
 }
 
@@ -953,7 +967,7 @@ export function adminReservationListMock(params = {}, now = new Date()) {
       (phoneQuery && row.bookerPhone.includes(phoneQuery))) &&
     (!productId || String(row.departure.productId) === String(productId)) &&
     (!status.length || status.includes(row.status)) &&
-    (!paymentStatus.length || paymentStatus.includes(row.paymentStatus)) &&
+    (!paymentStatus.length || paymentStatus.includes(adminPaymentStatus(row))) &&
     (!channel.length || channel.includes(row.channel)) &&
     [row.departure.departureDate, row.requestedAt.slice(0, 10)].every((date, i) => {
       const [start, end] = bounds[i]
@@ -969,7 +983,7 @@ export function adminReservationListMock(params = {}, now = new Date()) {
       productName: row.departure.productName, departureDate: row.departure.departureDate,
       bookerName: row.bookerName, bookerPhone: maskPhone(row.bookerPhone),
       paxAdult: row.paxAdult, paxChild: row.paxChild, paxInfant: row.paxInfant,
-      totalAmount: row.totalAmount, status: row.status, paymentStatus: row.paymentStatus, channel: row.channel,
+      totalAmount: row.totalAmount, status: row.status, paymentStatus: adminPaymentStatus(row), channel: row.channel,
     })),
     page: { size: pageSize, number, totalElements: matching.length, totalPages: Math.ceil(matching.length / pageSize) },
   }
