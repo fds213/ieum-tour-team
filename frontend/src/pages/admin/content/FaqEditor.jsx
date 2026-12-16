@@ -37,14 +37,23 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
   const [message, setMessage] = useState('')
   const [conflict, setConflict] = useState(false)
   const [working, setWorking] = useState(null)
+  const [drawer, setDrawer] = useState(null)
   const busy = useRef(false)
+  const pendingFocus = useRef(null)
   const mounted = useMountedRef()
   const isNew = original.id === undefined
   const dirty = Object.keys(FIELD_IDS).some((field) => original[field] !== draft[field])
 
   useEffect(() => {
-    document.getElementById(FIELD_IDS.category)?.focus()
-  }, [])
+    drawer?.querySelector(`#${FIELD_IDS.category}`)?.focus()
+  }, [drawer])
+
+  useEffect(() => {
+    const field = pendingFocus.current
+    if (!drawer || working || !field) return
+    pendingFocus.current = null
+    if (errors[field]) drawer.querySelector(`#${FIELD_IDS[field]}`)?.focus()
+  }, [drawer, errors, working])
 
   /** 목록의 다른 조작이나 닫기가 현재 입력을 버리기 전에 확인한다. */
   function confirmLeave() {
@@ -62,17 +71,16 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
     setErrors((current) => ({ ...current, [field]: undefined }))
   }
 
-  /** 검증에 실패한 첫 칸으로 초점을 옮긴다. */
+  /** 입력 칸이 활성화된 뒤 양식 순서상 첫 오류 칸에 초점을 둔다. */
   function showErrors(next) {
+    pendingFocus.current = Object.keys(FIELD_IDS).find((field) => next[field])
     setErrors(next)
-    const first = Object.keys(next)[0]
-    if (first) document.getElementById(FIELD_IDS[first])?.focus()
   }
 
   /** 폼의 입력과 기존 수정 시각을 서버에 보낸다. */
   async function save(event) {
     event.preventDefault()
-    if (busy.current) return
+    if (!drawer || busy.current) return
     setMessage('')
     const fields = { ...draft, category: draft.category.trim(), question: draft.question.trim() }
     const invalid = validate(fields)
@@ -97,7 +105,7 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
       } else {
         const fields = error.fieldErrors ?? []
         const knownFields = fields.filter(({ field }) => Object.hasOwn(FIELD_IDS, field))
-        setErrors(Object.fromEntries(knownFields.map(({ field, reason }) => [field, reason])))
+        showErrors(Object.fromEntries(knownFields.map(({ field, reason }) => [field, reason])))
         if (fields.length === 0 || knownFields.length !== fields.length) setMessage(error.message)
       }
     } finally {
@@ -135,6 +143,7 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
 
   return (
     <section
+      ref={setDrawer}
       role="dialog"
       aria-labelledby="faq-editor-title"
       className={styles.drawer}
@@ -175,14 +184,18 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
           />
         </Field>
         <Field id={FIELD_IDS.answerHtml} label="답" required error={errors.answerHtml}>
-          <RichTextEditor
-            key={original.updatedAt}
-            id={FIELD_IDS.answerHtml}
-            value={draft.answerHtml}
-            error={errors.answerHtml}
-            disabled={Boolean(working)}
-            onChange={(html) => change('answerHtml', html)}
-          />
+          {/* 서랍이 DOM에 붙은 뒤에 답 편집기를 처음 연다. */}
+          {drawer && (
+            <RichTextEditor
+              key={original.updatedAt}
+              id={FIELD_IDS.answerHtml}
+              className={styles.answerEditor}
+              value={draft.answerHtml}
+              error={errors.answerHtml}
+              disabled={Boolean(working)}
+              onChange={(html) => change('answerHtml', html)}
+            />
+          )}
         </Field>
         <Field id={FIELD_IDS.visible} label="노출" className={styles.checkField} error={errors.visible}>
           <input
@@ -205,7 +218,7 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
         )}
         {message && <Notice>{message}</Notice>}
         <footer className={styles.footer}>
-          <button type="submit" className={styles.primary} disabled={Boolean(working)}>
+          <button type="submit" className={styles.primary} disabled={!drawer || Boolean(working)}>
             {working === 'save' ? '저장 중…' : '저장'}
           </button>
         </footer>

@@ -140,7 +140,14 @@
 }
 
 .drawerHeader h2 { margin: 0; font-size: 1.125rem; }
-.form { display: grid; gap: 1.25rem; padding: 1.25rem; }
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  padding: 1.25rem;
+}
+
+.answerEditor { min-width: 0; overflow-wrap: anywhere; }
 .checkField { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .checkField label { margin: 0; }
 .checkField input { accent-color: var(--brand-700); }
