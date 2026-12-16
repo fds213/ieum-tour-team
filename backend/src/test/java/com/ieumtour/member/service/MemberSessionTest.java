@@ -41,6 +41,18 @@ class MemberSessionTest {
     }
 
     @Test
+    @DisplayName("다른 탭이 먼저 세션을 끝내거나 교체하면 이전 세션의 작업을 실행하지 않는다")
+    void endedSession() throws Exception {
+        var request = new MockHttpServletRequest();
+        request.setSession(new MockHttpSession());
+        var response = new MockHttpServletResponse();
+        jakarta.servlet.FilterChain unexpected = (req, res) -> fail("끝난 세션을 사용했다");
+        assertThat(MemberSessions.withCurrent(session, request, response, unexpected)).isFalse();
+        session.invalidate();
+        assertThat(MemberSessions.withCurrent(session, request, response, unexpected)).isFalse();
+    }
+
+    @Test
     @DisplayName("다른 탭에서 새로 로그인하면 이전 가입 양식은 쓸 수 없고 현재 계정은 바뀌지 않는다")
     void differentTabs() {
         sessions.begin(session, KAKAO, "123");

@@ -2,13 +2,19 @@ package com.ieumtour.member.service;
 
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.member.entity.MemberSocialAccount.Provider;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
 import java.io.Serializable;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.WebUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +30,24 @@ public class MemberSessions {
     private static final String KEY = Pending.class.getName();
     private final Clock clock;
 
+    /** 다른 탭이 잠금을 얻기 전이나 기다리는 동안 로그아웃했으면 이전 세션에서 작업하지 않는다. */
+    public static boolean withCurrent(HttpSession session, HttpServletRequest request, HttpServletResponse response,
+            FilterChain chain) throws IOException, ServletException {
+        Object mutex;
+        try {
+            mutex = WebUtils.getSessionMutex(session);
+        } catch (IllegalStateException ended) {
+            return false;
+        }
+        synchronized (mutex) {
+            if (request.getSession(false) != session) {
+                return false;
+            }
+            chain.doFilter(request, response);
+            return true;
+        }
+    }
+
     /** 가입 폼에는 제공자 번호를 내보내지 않는다. */
     public void begin(HttpSession session, Provider provider, String userId) {
         var form = new SignupPending(provider, UUID.randomUUID().toString());
@@ -37,7 +61,7 @@ public class MemberSessions {
         }
     }
 
-    /** 가입 대기 중에도 회원 로그아웃으로 세션을 끝낼 수 있다. */
+    /** 가입 제출과 회원 로그아웃 때 현재 대기가 유효한지 확인한다. */
     public boolean waiting(HttpSession session) {
         return unexpired(session) != null;
     }
