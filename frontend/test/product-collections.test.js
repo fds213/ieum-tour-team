@@ -57,6 +57,22 @@ test('가짜 데이터의 기획전 목록은 예시 상품과 묶음 순서를 
   assert.equal(unknown.page.totalElements, 0)
 })
 
+test('가짜 상품 검색은 잘못된 출발일과 귀환일을 빈 결과와 구분한다', () => {
+  const now = new Date('2026-12-16T01:34:00Z')
+  const base = { productType: 'ACTIVITY', date: '2026-12-19' }
+  for (const field of ['date', 'returnDate']) {
+    for (const value of ['2027-02-30', '2027-2-03']) {
+      assert.throws(() => productListMock({ ...base, [field]: value }, now), {
+        status: 400,
+        code: 'INVALID_INPUT',
+        fieldErrors: [{ field, reason: '실제 날짜를 YYYY-MM-DD 형식으로 입력해 주세요.' }],
+      })
+    }
+  }
+  assert.deepEqual(productListMock({ ...base, returnDate: '2026-12-20' }, now).content, [])
+  assert.deepEqual(productListMock({ ...base, returnDate: '' }, now), productListMock(base, now))
+})
+
 test('가짜 상품 검색의 귀환일은 당일 체험을 포함하고 기존 arrival은 체험을 제외한다', () => {
   const now = new Date('2026-12-16T01:34:00Z')
   const date = '2026-12-19'

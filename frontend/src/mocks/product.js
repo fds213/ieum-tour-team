@@ -1,7 +1,7 @@
 import { samePhotos } from '../api/productImageSnapshot.js'
 import { ApiError } from '../api/client.js'
 import { PRODUCT_STATUS_MOVES } from '../api/productStatus.js'
-import { addDays, dayOfWeek, koreaIso, koreaToday } from '../utils/dates.js'
+import { addDays, dayOfWeek, isDate, koreaIso, koreaToday } from '../utils/dates.js'
 import { noticeListMock } from './content.js'
 import { homeMockProducts, sampleProductImage, HOME_MOCK_CATEGORIES } from './homepageProducts.js'
 
@@ -922,7 +922,13 @@ export function productListMock(params = {}, now = new Date()) {
   if (params.departureStatus && params.departureStatus !== 'GUARANTEED') {
     throw new ApiError(400, 'INVALID_INPUT', '출발 상태는 출발확정(GUARANTEED)만 고를 수 있습니다.')
   }
-  const departureDate = params.date ?? params.departure
+  const dateErrors = ['date', 'returnDate']
+    .filter((field) => params[field] != null && params[field] !== '' && !isDate(params[field]))
+    .map((field) => ({ field, reason: '실제 날짜를 YYYY-MM-DD 형식으로 입력해 주세요.' }))
+  if (dateErrors.length > 0) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', dateErrors)
+  }
+  const departureDate = params.date || params.departure
   const departureFiltered = Boolean(params.month || params.departureStatus || params.soon ||
     params.origin || departureDate || params.returnDate || params.arrival || params.pax || params.seat)
   const cutoff = params.soon ? addDays(koreaToday(now), UPCOMING_DAYS) : undefined
