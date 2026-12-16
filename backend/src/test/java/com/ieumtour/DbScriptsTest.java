@@ -420,6 +420,59 @@ class DbScriptsTest {
     }
 
     @Test
+    @DisplayName("회원은 제공자와 사용자 번호로 구분하고 가입 동의와 예약 동의는 각각 한 번만 남긴다")
+    void memberAndAgreementConstraints() throws SQLException {
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                // 기존 예약과 그 예약에서 동의한 약관 판을 그대로 쓸 수 있다.
+                long reservation = count(statement, """
+                        select id from reservation where booker_email = 'request@example.invalid' and member_id is null
+                        """);
+                long terms = count(statement, """
+                        select a.terms_id from terms_agreement a join terms t on t.id = a.terms_id
+                        where a.reservation_id = %d and a.member_id is null and t.terms_type = 'SERVICE'
+                        """.formatted(reservation));
+
+                String signup = "insert into member (name, phone) values ('예시회원', '01000000000') returning id";
+                long first = count(statement, signup);
+                long second = count(statement, signup);
+                String link = """
+                        insert into member_social_account (member_id, provider, provider_user_id)
+                        values (%d, '%s', '123')
+                        """;
+                statement.executeUpdate(link.formatted(first, "GOOGLE"));
+                statement.executeUpdate(link.formatted(second, "KAKAO"));
+                statement.executeUpdate(link.formatted(first, "NAVER"));
+                assertRejected(statement, link.formatted(second, "GOOGLE"), "23505");
+                assertRejected(statement, link.formatted(first, "OTHER"), "23514");
+                assertRejected(statement, "insert into member (name, phone) values ('예시회원', '01100000000')", "23514");
+
+                assertRejected(statement, """
+                        insert into member_social_account (member_id, provider, provider_user_id)
+                        values (%d, 'GOOGLE', '  ')
+                        """.formatted(first), "23514");
+                assertRejected(statement, "update reservation set member_id = -1 where id = " + reservation, "23503");
+                assertThat(statement.executeUpdate(
+                        "update reservation set member_id = " + first + " where id = " + reservation)).isOne();
+
+                String agree = """
+                        insert into terms_agreement (reservation_id, member_id, terms_id, agreed_at)
+                        values (%s, %s, %d, now())
+                        """;
+                statement.executeUpdate(agree.formatted(null, first, terms));
+                statement.executeUpdate(agree.formatted(null, second, terms));
+                assertRejected(statement, agree.formatted(null, first, terms), "23505");
+                assertRejected(statement, agree.formatted(reservation, null, terms), "23505");
+                assertRejected(statement, agree.formatted(null, null, terms), "23514");
+                assertRejected(statement, agree.formatted(reservation, first, terms), "23514");
+            }
+        }
+    }
+
+    @Test
     @DisplayName("입금 요청 키는 정정 후에도 예약 안에서 유일하다")
     void paymentRequestKeyRemainsUniqueAfterVoid() throws SQLException {
         try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(

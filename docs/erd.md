@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 회원·소셜 연결과 예약·약관 동의의 회원 번호는 [24_member_tables.sql](../db/24_member_tables.sql)에서 더한다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -52,15 +52,15 @@
 | REFUND | MVP | 환불 기록 | A-24, A-35 |
 | RESERVATION_STATUS_HISTORY | MVP | 예약상태·결제상태가 바뀐 이력 | C-14, A-31 |
 | RESERVATION_MEMO | MVP | 예약별 관리자 메모 | A-31 |
-| TERMS | MVP | 약관 판 | C-10, C-41, A-42 · [content.md](api/content.md) |
-| TERMS_AGREEMENT | MVP | 예약별 약관 동의 기록 | C-10 |
+| TERMS | MVP | 약관 판 | C-10, C-20, C-41, A-42 · [content.md](api/content.md) |
+| TERMS_AGREEMENT | MVP | 예약·가입 약관 동의 기록 | C-10, C-20 |
 | NOTICE | MVP | 공지 | C-01, C-30, A-40 · content.md |
 | FAQ | MVP | FAQ | C-31, A-41 · content.md |
 | COMPANY_HISTORY | MVP | 회사 연혁 | C-40, A-51 · content.md |
 | SITE_SETTING | MVP | 사이트 설정(키-값) | C-50, C-51, C-40, A-49, A-51 · content.md |
 | ADMIN_USER | MVP | 관리자 계정 | A-01, A-47 |
 | PRODUCT_OPTION / RESERVATION_OPTION | [조건부] | 1인실·선택관광 같은 추가요금 | A-15 |
-| MEMBER | P2 | 고객 계정 | C-20–C-25 |
+| MEMBER | P2 | 고객 계정 | C-20, C-21, C-23, C-25 · [member.md](api/member.md) |
 | MEMBER_SOCIAL_ACCOUNT | P2 | 소셜 로그인 연결(카카오·네이버·구글) | C-25 |
 | POINT_HISTORY | P2 | 포인트 적립·사용 | C-27 |
 | REVIEW | P2 | 여행후기 | C-33, A-44 |
@@ -101,7 +101,7 @@ erDiagram
     RESERVATION ||--o{ REFUND : "refunded by"
     RESERVATION ||--o{ RESERVATION_STATUS_HISTORY : logs
     RESERVATION ||--o{ RESERVATION_MEMO : notes
-    RESERVATION ||--o{ TERMS_AGREEMENT : agrees
+    RESERVATION |o--o{ TERMS_AGREEMENT : "booking consent"
     TERMS ||--o{ TERMS_AGREEMENT : "version agreed"
     ADMIN_USER |o--o{ RESERVATION_STATUS_HISTORY : "changed by"
     ADMIN_USER |o--o{ PAYMENT : "recorded by"
@@ -211,7 +211,8 @@ erDiagram
     }
     TERMS_AGREEMENT {
         bigint id PK
-        bigint reservation_id FK
+        bigint reservation_id FK "nullable"
+        bigint member_id FK "nullable, P2"
         bigint terms_id FK
         datetime agreed_at
     }
@@ -259,6 +260,8 @@ erDiagram
     PRODUCT_OPTION ||--o{ RESERVATION_OPTION : chosen
     TRAVEL_PRODUCT ||--o{ TRAVEL_PRODUCT_TRANSLATION : "translated as"
 ```
+
+약관 동의는 2.2의 예약과 2.3의 회원 가운데 한쪽에만 속한다(3.16).
 
 번역 표는 원문 표마다 하나씩이다(4장). 그림에는 상품 하나만 그렸다.
 
@@ -387,7 +390,7 @@ erDiagram
 | reservation_no | 문자열 UK | ✓ | `IE-YYMMDD-XXXXXX` [가정: reservation.md 1.1]. 고객에게 보이는 번호 |
 | departure_id | FK | ✓ | |
 | product_id | FK | ✓ | 조회 편의를 위한 중복 |
-| member_id | FK → MEMBER | | P2에 추가한다. 비회원이면 비운다 |
+| member_id | FK → MEMBER | | 로그인한 채 신청한 회원. 기존 예약과 비회원 예약은 비운다 |
 | channel | 코드 | ✓ | 예약 경로 `WEB`(고객 신청) / `PHONE` / `EMAIL` / `KAKAO` / `NAVER` / `VISIT`. `WEB` 밖은 관리자 대리 등록(A-33). `NAVER`는 네이버 예약으로 받은 예약이다 |
 | payment_plan | 코드 | ✓ | `FULL`(전액) / `DEPOSIT`(예약금 먼저 + 잔금 나중). 고객이 고른다 |
 | booker_name | 문자열 | ✓ | 1–50자 |
@@ -411,6 +414,7 @@ erDiagram
 - 금액·기한은 서버가 계산한다. 계산 규칙은 reservation.md 1.5에 있고 여기에 다시 적지 않는다.
 - 새 신청은 언제나 `REQUESTED` + `UNPAID`. 두 값은 DB 기본값으로도 둔다.
 - [22_reservation_cash_receipt_requested.sql](../db/22_reservation_cash_receipt_requested.sql)은 현금영수증 신청 여부 칸을 기본값 없이 추가한다. 기존 예약은 `null`로 둔다.
+- [24_member_tables.sql](../db/24_member_tables.sql)에서 `member_id`와 내 예약 조회용 색인 `(member_id, requested_at DESC, id DESC)`을 더한다. 회원 번호가 있는 예약만 색인에 넣는다.
 - A-30의 최신순 조회에는 `requested_at` 내림차순, 같은 시각이면 `id` 내림차순 인덱스를 쓴다. 상품·출발건별 조회 인덱스도 둔다.
 
 ### 3.8 RESERVATION_TRAVELER (MVP)
@@ -530,15 +534,15 @@ erDiagram
 
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| reservation_id | FK → RESERVATION | ✓ | 예약 신청에서 동의 |
+| reservation_id | FK → RESERVATION | | 예약 신청에서 동의(회원·비회원 모두) |
 | member_id | FK → MEMBER | | 회원가입에서 동의(P2) |
 | terms_id | FK → TERMS | ✓ | 동의한 **판** |
 | agreed_at | 일시 | ✓ | 서버가 정한 동의 시각 |
 
 - [08_terms_agreement.sql](../db/08_terms_agreement.sql)에서 만든다. 기록 표라 `created_at`(`NOT NULL DEFAULT now()`)만 있고 수정 시각·작성자 칸은 없다.
-- MVP는 예약 동의만 있어 `reservation_id`가 필수다. `member_id`와 "`reservation_id`·`member_id` 중 하나는 꼭 있다" 제약은 P2에서 회원 표와 함께 더한다.
-- `(reservation_id, terms_id)`는 중복할 수 없다(같은 예약이 같은 판에 한 줄). 예약으로 찾는 조회도 이 색인을 쓴다.
-- FK는 기본 삭제 규칙(`NO ACTION`)이다. 동의 기록이 남은 예약·약관 판은 지울 수 없다.
+- [24_member_tables.sql](../db/24_member_tables.sql)에서 `reservation_id`와 `member_id` 중 **정확히 하나**만 채우도록 바꾼다. 회원이 예약할 때도 동의에는 예약 번호만 둔다. 누가 예약했는지는 예약 표에서 찾는다.
+- `(reservation_id, terms_id)`와 `(member_id, terms_id)`는 각각 중복할 수 없다. 가입 때 동의한 판에도 예약마다 다시 동의할 수 있다.
+- FK는 기본 삭제 규칙(`NO ACTION`)이다. 동의 기록이 남은 예약·회원·약관 판은 지울 수 없다.
 - 동의한 약관만 행을 만든다(선택 약관에 동의하지 않으면 행이 없다). 시행 판과 필수 동의 확인은 서버가 한다(#163).
 
 ### 3.17 NOTICE (MVP)
@@ -615,13 +619,39 @@ erDiagram
 
 ### 3.22 조건부·P2 표
 
+#### MEMBER — 회원 (C-20·C-21·C-23)
+
+[24_member_tables.sql](../db/24_member_tables.sql)에서 관리자 계정과 별도로 만든다. 로그인·가입 절차는 [회원 명세](api/member.md) 3장에 있다.
+
+| 칸 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| name | 문자열(50) | ✓ | 공백만으로 된 이름은 허용하지 않는다 |
+| phone | 문자열(11) | ✓ | `010`으로 시작하는 숫자 11자리. 휴대폰 중복 제한은 [미확정]이라 유일 제약을 두지 않는다 |
+| email | 문자열(254) | | [제안] 가입 때 저장하지 않는다. 로그인이나 회원 연결에 쓰지 않는다 |
+| status | 코드(20) | ✓ | `ACTIVE`(사용, 기본값)·`DISABLED`(사용 중지) |
+| last_login_at | 일시 | | 첫 로그인 전에는 비운다 |
+
+- `created_at`과 `updated_at`은 필수이고 기본값은 `now()`다. 선택한 마케팅 동의는 약관 동의 표에 남긴다.
+- 자체 가입과 포인트는 [미확정]이라 `login_id`·`password_hash`·`point_balance`를 두지 않는다.
+
+#### MEMBER_SOCIAL_ACCOUNT — 소셜 로그인 연결 (C-25)
+
+| 칸 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| member_id | FK → MEMBER | ✓ | 회원별 연결을 찾는 색인을 둔다 |
+| provider | 코드(10) | ✓ | `GOOGLE`·`KAKAO`·`NAVER` |
+| provider_user_id | 문자열(255) | ✓ | 제공자가 준 사용자 번호. 비어 있거나 공백뿐이면 거절한다 |
+
+- `(provider, provider_user_id)`는 중복할 수 없다. 제공자가 다르면 같은 번호도 서로 다른 계정이다. 표는 한 회원에 여러 연결을 허용하지만 이번에는 다른 계정을 추가로 연결하는 기능을 만들지 않는다.
+- 연결한 시각 `created_at`만 기록한다(필수, 기본값 `now()`). 제공자 토큰은 저장하지 않는다.
+
+#### 그 밖의 조건부·P2 표
+
 | 표 | 단계 | 핵심 칸 | 설명 |
 |---|---|---|---|
 | PRODUCT_OPTION | [조건부] | product_id, name(1인실 추가 등), price, price_unit(1인/1박/1건), visible | 필요하다고 확인되면 더한다 |
 | RESERVATION_OPTION | [조건부] | reservation_id, option_id, qty, price(스냅샷) | `total_amount`에 더한다 |
-| MEMBER | P2 | login_id·password_hash(자체 가입을 둘 때만 [미확정]), name, phone, email, status, point_balance(캐시), last_login_at | 마케팅 수신 동의는 TERMS_AGREEMENT(`MARKETING`)로 남긴다 |
-| MEMBER_SOCIAL_ACCOUNT | P2 | member_id, provider(`KAKAO`·`NAVER`·`GOOGLE`), provider_user_id | (provider, provider_user_id)는 겹치지 않는다. 한 회원이 여럿을 이을 수 있다 |
-| POINT_HISTORY | P2 | member_id, change_type(`EARN`·`USE`·`EXPIRE`·`CANCEL`), amount(±), reservation_id, reason, expires_at, created_at | 남은 포인트 = `amount`의 합. `MEMBER.point_balance`는 캐시. 적립·사용 방법·기한, 1포인트 = 1원인지 [미확정: C-27] |
+| POINT_HISTORY | P2 | member_id, change_type(`EARN`·`USE`·`EXPIRE`·`CANCEL`), amount(±), reservation_id, reason, expires_at, created_at | 남은 포인트 = `amount`의 합. 포인트를 만들 때 `MEMBER.point_balance`를 캐시로 추가하는 안이다. 적립·사용 방법·기한, 1포인트 = 1원인지 [미확정: C-27] |
 | REVIEW | P2 | member_id, product_id, reservation_id, rating(1–5), content, visible | 여행완료(`COMPLETED`) 예약의 회원만 쓴다 |
 | INQUIRY | P2 | type(`QUOTE`), member_id(비울 수 있음), name, phone, email, pax, preferred_date(글), budget(글), content, answer, status | 단체 견적 문의(C-34). 1:1 문의는 카카오톡 채널로 받아 표를 두지 않는다(C-32, A-43 보류) |
 | BANNER | P2 | image_url, link_url, start_at, end_at, display_order, visible | MVP는 메인 고정 이미지 |
@@ -717,15 +747,16 @@ erDiagram
 - 개인정보는 예외다. 보관 기간이 지나면 **파기(가리기)**해야 할 수 있다. 행은 남기고 개인정보 칸만 지운다. 보관 기간 [미확정: requirements.md 7장 C2].
 
 ### 5.4 개인정보 보호
-- 받는 개인정보: 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌. **여권번호 같은 고유식별정보는 받지 않는다.**
+- 회원은 이름·휴대폰, 소셜 제공자와 사용자 번호, 가입·연결·마지막 로그인 시각을 기록한다. 이메일은 저장하지 않는 안이다([회원 명세](api/member.md) 3.1).
+- 예약 때 받는 개인정보는 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌다. **여권번호 같은 고유식별정보는 받지 않는다.**
 - [제안] 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다. 다른 담당자에게 원문 인계가 필요하면 저장·열람 방식을 별도로 정한다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
 - 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록). 예외로 발권·현지 전달용 명단 파일(A-25)은 여행자·예약자 휴대폰 원문을 담는다 — 파일은 서버에 남기지 않는다([api/product.md](api/product.md#a-25-명단-파일-받기--get-apiadmindeparturesidrosterfile)).
 
 ### 5.5 비회원 예약 조회
-- 예약 신청이 끝났거나 `reservation_no`와 `booker_phone`이 일치하면 토큰을 발급하고, 서버 메모리에 해시와 만료 시각을 보관한다(3.13). 이어지는 호출은 토큰으로 확인한다.
+- 예약 신청이 끝났거나 비회원 조회에서 `reservation_no`와 `booker_phone`이 일치하면 토큰을 발급하고, 서버 메모리에 해시와 만료 시각을 보관한다(3.13). 회원을 연결한 예약은 신청 직후에만 발급하고 비회원 조회에서는 발급하지 않는 안이다([회원 명세](api/member.md) 3.5 [제안]).
 - 조회 실패 횟수와 잠금은 서버 메모리에서 예약번호별로 관리한다(3.14).
 - 예약번호는 순번이 아닌 짐작하기 어려운 형식이고, 고객 API는 예약의 `id`를 내보내지 않는다.
-- 회원 도입(P2) 때 휴대폰·이메일로 지난 비회원 예약을 회원에 잇는 기능을 검토한다.
+- 지난 비회원 예약을 회원에 잇는 방법은 [미확정]이다. 휴대폰·이메일이 같아도 자동으로 잇지 않는다.
 
 ### 5.6 결제상태
 - 결제상태는 관리자가 고르지 않는다. 입금 기록을 넣거나 정정할 때, 관리자가 총액을 고칠 때(A-34), 환불을 기록·완료할 때 서버가 다시 계산해 바꾼다. 규칙은 [user-flow.md](user-flow.md) 4.2.
