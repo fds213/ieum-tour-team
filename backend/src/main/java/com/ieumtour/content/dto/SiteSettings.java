@@ -20,6 +20,8 @@ public record SiteSettings(
         String kakaoChannelUrl,
         String companyIntroHtml,
         String cityTourUrl,
+        boolean lodgingMenuEnabled,
+        boolean passMenuEnabled,
         List<RelatedLink> relatedLinks,
         List<SnsLink> snsLinks) {
 

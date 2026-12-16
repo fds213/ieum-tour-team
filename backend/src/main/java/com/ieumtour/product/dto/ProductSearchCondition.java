@@ -4,6 +4,8 @@ import com.ieumtour.product.entity.DepartureStatus;
 import com.ieumtour.product.entity.ProductType;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 
 /**
  * {@code GET /api/products}의 검색 조건(주소 뒤 값). 명세: product.md C-02. 보내지 않은 조건은 {@code null}이다.
@@ -20,6 +22,9 @@ public record ProductSearchCondition(
         @PositiveOrZero Integer daysFrom,
         @PositiveOrZero Integer daysTo,
         @Pattern(regexp = "[0-9]{4}-(0[1-9]|1[0-2])", message = "달은 YYYY-MM 형식으로 입력해 주세요.") String month,
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate returnDate,
+        Boolean theme,
         DepartureStatus departureStatus,
         ProductType productType,
         Boolean soon) {}

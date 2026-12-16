@@ -49,6 +49,8 @@ class SiteSettingApiTest {
                     ('kakao_channel_url', 'https://example.com/kakao'),
                     ('company_intro_html', '<p>시험 회사 소개</p>'),
                     ('city_tour_url', 'https://example.com/citytour'),
+                    ('lodging_menu_enabled', 'Y'),
+                    ('pass_menu_enabled', 'N'),
                     ('domestic_full_payment_limit_amount', '500000'),
                     ('min_pax_cancel_notice', 'test'),
                     ('unlisted_test_setting', '숨긴 설정')
@@ -93,6 +95,8 @@ class SiteSettingApiTest {
                             "kakaoChannelUrl": "https://example.com/kakao",
                             "companyIntroHtml": "<p>시험 회사 소개</p>",
                             "cityTourUrl": "https://example.com/citytour",
+                            "lodgingMenuEnabled": true,
+                            "passMenuEnabled": false,
                             "relatedLinks": [
                               {"name":"지역 관광","url":"https://example.com/tour"},
                               {"name":"시티투어","url":"https://example.com/citytour"}

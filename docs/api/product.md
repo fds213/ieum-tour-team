@@ -251,8 +251,9 @@
 - 묶음이 숨김이거나 없거나 보이는 상품이 없으면 `200`과 빈 목록을 돌려준다(`data.content`는 `[]`, `data.page.totalElements`는 `0`).
 - 기획전에서 연 목록의 제목에는 [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections)에서 찾은 묶음 이름을 쓴다. 이름을 찾지 못하면 「기획전 상품」을 쓴다.
 - 지역 필터는 하위 카테고리로 한다(국내여행 › 제주). 카테고리가 지역 역할을 한다. [가정]
-- `month`·`departureStatus`·`soon=true`를 보내면 `minPrice`·`nextDepartureDate`·`guaranteed`도 **그 조건에 맞는 출발건으로** 계산한다. 예: `month=2027-01`이면 카드의 최저가와 출발일이 1월 출발건 기준이다.
-- `month`·`departureStatus`·`soon=true` 조건이 없으면 예약할 수 있는 출발건이 하나도 없는 상품도 목록에 나온다. 화면은 "출발일 준비 중"으로 보인다. 세 조건 중 하나라도 보내면 그 조건에 맞는 출발건이 있는 상품만 나온다.
+- `date`를 보내면 그날 예약할 수 있는 출발건이 있는 상품만 반환한다. `month`를 함께 보내면 두 조건을 모두 만족해야 한다.
+- `date`·`returnDate`·`month`·`departureStatus`·`soon=true`를 보내면 `minPrice`·`nextDepartureDate`·`guaranteed`도 **그 조건에 맞는 출발건으로** 계산한다. 예: `month=2027-01`이면 카드의 최저가와 출발일이 1월 출발건 기준이다.
+- `date`·`returnDate`·`month`·`departureStatus`·`soon=true` 조건이 없으면 예약할 수 있는 출발건이 하나도 없는 상품도 목록에 나온다. 화면은 "출발일 준비 중"으로 보인다. 이 조건 중 하나라도 보내면 그 조건에 맞는 출발건이 있는 상품만 나온다.
 
 **요청** (주소 뒤 값)
 
@@ -265,6 +266,9 @@
 | `q` | 문자열 | | 상품명·지역(`countryRegion`)·상품코드에 이 글자가 들어간 상품. 대소문자를 가리지 않는다. 앞뒤 빈칸은 지우고, 지운 뒤 비면 조건 없음 |
 | `daysFrom`, `daysTo` | 정수 | | 여행 일수(`days`) 범위. 양 끝 포함 |
 | `month` | 달 | | 이 달에 예약할 수 있는 출발건이 있는 상품 |
+| `date` | 날짜(YYYY-MM-DD) | | 이 날에 예약할 수 있는 출발건이 있는 상품 |
+| `returnDate` | 날짜(YYYY-MM-DD) | | 귀환일이 이 날과 같은 예약 가능한 출발건이 있는 상품 |
+| `theme` | 참/거짓 | | 참이면 테마·골프·허니문 키워드에 해당하는 상품 |
 | `departureStatus` | 코드(`GUARANTEED`) | | `GUARANTEED`이면 출발확정이면서 예약할 수 있는 출발건이 있는 상품 |
 | `page`, `size` | 정수 | | [README.md](README.md) 3.5. 기본 `0`, `20` |
 | `sort` | 문자열 | | 아래 표. 보내지 않으면 추천순 |

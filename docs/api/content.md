@@ -64,6 +64,7 @@
 | `bankAccount.accountHolder` | 문자열 | 예금주 |
 | `kakaoChannelUrl` | URL? | 카카오톡 채널(C-32) [가정: 채널을 연 뒤]. 비어 있으면 C-32는 전화 안내를 보인다 |
 | `companyIntroHtml` | HTML? | 회사 소개 글(C-40). 관리자가 A-51에서 리치텍스트로 쓴다(A-51은 이번에 만들지 않아(#357) 지금은 DB에 넣은 값을 보낸다). 규칙은 [상품 API](product.md)의 `…Html`과 같다. 비어 있으면 C-40은 「소개 글을 준비하고 있습니다.」를 보인다 |
+| `lodgingMenuEnabled`, `passMenuEnabled` | 참/거짓 | DB의 `lodging_menu_enabled`, `pass_menu_enabled`가 `Y`일 때만 참 |
 | `cityTourUrl` | URL? | 머리글 시티투어 메뉴가 여는 기존 시티투어 예약 사이트 주소. 비어 있으면 메뉴를 그리지 않는다 |
 | `relatedLinks` | 목록 | 패밀리 사이트·관련 링크(시티투어, 지역 관광 정보 등). 관리자가 넣은 순서대로 |
 | `relatedLinks[].name` | 문자열 | |
