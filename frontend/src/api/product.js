@@ -350,10 +350,20 @@ export function getAdminDepartureRoster(id) {
   return api.get(`/api/admin/departures/${id}/roster`)
 }
 
+const ROSTER_FILE_TYPES = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  csv: 'text/csv',
+}
+
 /** A-25 출발건 명단 파일. 가짜 데이터에서는 형식과 관계없이 CSV를 받는다. */
 export function downloadAdminDepartureRosterFile(id, format = 'xlsx') {
   if (isMocked('admin/departures')) return mockResponse(() => mockRosterCsv(id))
-  return downloadFile(`/api/admin/departures/${id}/roster/file${toQueryString({ format })}`, `roster-${id}.${format || 'xlsx'}`)
+  const extension = format || 'xlsx'
+  return downloadFile(
+    `/api/admin/departures/${id}/roster/file${toQueryString({ format })}`,
+    `roster-${id}.${extension}`,
+    ROSTER_FILE_TYPES[extension],
+  )
 }
 
 /** 가짜 인쇄 명단 순서대로 일행을 매기고, 예약 목록에서 상태와 예약자를 가져온다. */

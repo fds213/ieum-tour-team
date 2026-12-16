@@ -94,14 +94,21 @@ async function request(path, { method = 'GET', body, form, headers = {}, file } 
     throw new ApiError(0, NETWORK_ERROR, '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.')
   }
 
-  // 파일도 오류는 아래에서 같은 방법으로 푼다. 프록시가 돌려준 HTML은 파일로 저장하지 않는다.
-  if (file && response.ok && !/^(application\/json|text\/html)\b/i.test(response.headers.get('Content-Type') ?? '')) {
-    const filename = downloadName(response.headers.get('Content-Disposition')) || file.fallbackFilename
+  // 파일 요청도 HTTP 오류는 아래에서 공통 JSON 응답으로 푼다.
+  if (file && response.ok) {
+    const contentType = response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase()
+    if (!contentType || contentType !== file.expectedType) {
+      throw new ApiError(response.status, INVALID_RESPONSE, '선택한 형식의 파일을 받지 못했습니다.')
+    }
+    let blob
     try {
-      return { blob: await response.blob(), filename }
+      blob = await response.blob()
     } catch {
       throw new ApiError(0, NETWORK_ERROR, '파일을 받지 못했습니다. 잠시 후 다시 시도해 주세요.')
     }
+    if (blob.size === 0) throw new ApiError(response.status, INVALID_RESPONSE, '받은 파일이 비어 있습니다.')
+    const filename = downloadName(response.headers.get('Content-Disposition')) || file.fallbackFilename
+    return { blob, filename }
   }
 
   let result
@@ -131,13 +138,12 @@ async function request(path, { method = 'GET', body, form, headers = {}, file } 
     if (path.startsWith('/api/admin/') && sessionAtStart === adminSession) notifyAdminAuthError(apiError)
     throw apiError
   }
-  if (file) throw new ApiError(response.status, INVALID_RESPONSE, '서버에서 파일을 받지 못했습니다.')
   return result.data
 }
 
-/** 파일 바이트와 저장 이름을 받는다. 서버에서 이름을 주지 않으면 호출한 쪽의 이름을 쓴다. */
-export function downloadFile(path, fallbackFilename) {
-  return request(path, { file: { fallbackFilename } })
+/** 기대한 MIME 타입(소문자, charset 제외)의 파일과 저장 이름을 받는다. 이름이 없으면 대체 이름을 쓴다. */
+export function downloadFile(path, fallbackFilename, expectedType) {
+  return request(path, { file: { fallbackFilename, expectedType } })
 }
 
 /** Content-Disposition에서 UTF-8 이름을 먼저 풀고 실패하면 일반 이름을 쓴다. */
