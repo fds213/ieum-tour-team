@@ -473,6 +473,40 @@ class DbScriptsTest {
     }
 
     @Test
+    @DisplayName("상품 옵션은 상품마다 1인실 한 행이고, 0원·숨김은 되지만 빈 이름·음수 가격·다른 유형·없는 상품은 거절한다")
+    void productOptionConstraints() throws SQLException {
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                long first = count(statement, "select min(id) from travel_product");
+                long second = count(statement, "select min(id) from travel_product where id > " + first);
+                String option = """
+                        insert into product_option (product_id, option_type, name, price)
+                        values (%d, '%s', '%s', %d)
+                        """;
+
+                statement.executeUpdate(option.formatted(first, "SINGLE_ROOM", "1인실 추가", 150000));
+                statement.executeUpdate(option.formatted(second, "SINGLE_ROOM", "1인실 무료", 0));
+                assertThat(count(statement, "select count(*) from product_option where visible")).isEqualTo(2);
+                assertRejected(statement, option.formatted(first, "SINGLE_ROOM", "1인실 다시", 1), "23505");
+                assertRejected(statement, option.formatted(first, "TOUR", "선택관광", 1), "23514");
+                assertRejected(statement, option.formatted(second, "TOUR", "  ", 1), "23514");
+                assertRejected(statement, "update product_option set name = '  ' where product_id = " + second, "23514");
+                assertRejected(statement, "update product_option set price = -1 where product_id = " + second, "23514");
+                assertRejected(statement, option.formatted(-1, "SINGLE_ROOM", "없는 상품", 1), "23503");
+
+                // 판매를 멈추면 같은 행을 숨긴다(번호 그대로).
+                long id = count(statement, "select id from product_option where product_id = " + first);
+                assertThat(statement.executeUpdate("update product_option set visible = false where id = " + id)).isOne();
+                assertThat(count(statement, "select count(*) from product_option where id = %d and not visible".formatted(id)))
+                        .isOne();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("입금 요청 키는 정정 후에도 예약 안에서 유일하다")
     void paymentRequestKeyRemainsUniqueAfterVoid() throws SQLException {
         try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(

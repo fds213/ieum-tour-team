@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 회원·소셜 연결과 예약·약관 동의의 회원 번호는 [24_member_tables.sql](../db/24_member_tables.sql)에서 더한다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 회원·소셜 연결과 예약·약관 동의의 회원 번호는 [24_member_tables.sql](../db/24_member_tables.sql)에서 더한다. 상품 옵션(3.25)은 [25_product_option_table.sql](../db/25_product_option_table.sql)에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -59,7 +59,8 @@
 | COMPANY_HISTORY | MVP | 회사 연혁 | C-40, A-51 · content.md |
 | SITE_SETTING | MVP | 사이트 설정(키-값) | C-50, C-51, C-40, A-49, A-51 · content.md |
 | ADMIN_USER | MVP | 관리자 계정 | A-01, A-47 |
-| PRODUCT_OPTION / RESERVATION_OPTION | [조건부] | 1인실·선택관광 같은 추가요금 | A-15 |
+| PRODUCT_OPTION | MVP | 상품 추가요금 — 이번에는 1인실(`SINGLE_ROOM`)만 | A-15, C-04, C-10 |
+| RESERVATION_OPTION | [조건부] (1인실은 MVP) | 예약이 고른 추가요금 | C-10, C-13, A-31 |
 | MEMBER | P2 | 고객 계정 | C-20, C-21, C-23, C-25 · [member.md](api/member.md) |
 | MEMBER_SOCIAL_ACCOUNT | P2 | 소셜 로그인 연결(카카오·네이버·구글) | C-25 |
 | POINT_HISTORY | P2 | 포인트 적립·사용 | C-27 |
@@ -95,6 +96,7 @@ erDiagram
     TRAVEL_PRODUCT |o--o| PRODUCT_DRAFT : "registered from"
     PRODUCT_COLLECTION ||--o{ PRODUCT_COLLECTION_ITEM : contains
     TRAVEL_PRODUCT ||--o{ PRODUCT_COLLECTION_ITEM : "collected in"
+    TRAVEL_PRODUCT ||--o{ PRODUCT_OPTION : "may have"
     TRAVEL_DEPARTURE ||--o{ RESERVATION : receives
     RESERVATION ||--|{ RESERVATION_TRAVELER : includes
     RESERVATION ||--o{ PAYMENT : "paid by"
@@ -228,6 +230,14 @@ erDiagram
         bigint product_id FK
         int display_order
     }
+    PRODUCT_OPTION {
+        bigint id PK
+        bigint product_id FK
+        string option_type "SINGLE_ROOM"
+        string name
+        bigint price
+        boolean visible
+    }
     PRODUCT_DRAFT {
         bigint id PK
         bigint category_id FK "nullable, set null"
@@ -255,7 +265,6 @@ erDiagram
     RESERVATION ||--o| REVIEW : "completed trip"
     MEMBER |o--o{ INQUIRY : asks
     TRAVEL_DEPARTURE ||--o{ WAITLIST : "waits for"
-    TRAVEL_PRODUCT ||--o{ PRODUCT_OPTION : "may have"
     RESERVATION ||--o{ RESERVATION_OPTION : "may add"
     PRODUCT_OPTION ||--o{ RESERVATION_OPTION : chosen
     TRAVEL_PRODUCT ||--o{ TRAVEL_PRODUCT_TRANSLATION : "translated as"
@@ -649,7 +658,6 @@ erDiagram
 
 | 표 | 단계 | 핵심 칸 | 설명 |
 |---|---|---|---|
-| PRODUCT_OPTION | [조건부] | product_id, name(1인실 추가 등), price, price_unit(1인/1박/1건), visible | 필요하다고 확인되면 더한다 |
 | RESERVATION_OPTION | [조건부] | reservation_id, option_id, qty, price(스냅샷) | `total_amount`에 더한다 |
 | POINT_HISTORY | P2 | member_id, change_type(`EARN`·`USE`·`EXPIRE`·`CANCEL`), amount(±), reservation_id, reason, expires_at, created_at | 남은 포인트 = `amount`의 합. 포인트를 만들 때 `MEMBER.point_balance`를 캐시로 추가하는 안이다. 적립·사용 방법·기한, 1포인트 = 1원인지 [미확정: C-27] |
 | REVIEW | P2 | member_id, product_id, reservation_id, rating(1–5), content, visible | 여행완료(`COMPLETED`) 예약의 회원만 쓴다 |
@@ -694,6 +702,23 @@ erDiagram
 - 묶음 표에는 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`를 둔다. 연결 표는 목록을 통째로 바꾸므로 `created_at`·`created_by`(그 목록을 마지막으로 저장한 때·사람)만 둔다.
 - `(collection_id, product_id)`는 중복할 수 없다. 첫 칸이 `collection_id`라 묶음별로 읽는 색인을 겸한다.
 - `ON DELETE CASCADE`는 묶음이 운영 데이터(5.3)가 아니어서 둔다 — 묶음을 지우면 연결 행만 함께 지우고 상품은 그대로다.
+
+### 3.25 PRODUCT_OPTION (MVP) — 상품 옵션
+
+상품마다 고를 수 있는 추가요금이다. 이번에는 1인실만 둔다(#141). 관리자는 A-15에서 정하고, 고객은 C-04에서 고른다.
+
+| 칸 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| product_id | FK → TRAVEL_PRODUCT | ✓ | 상품은 지우지 않으므로 삭제 규칙이 없다 |
+| option_type | 코드(20) | ✓ | `SINGLE_ROOM`(1인실) |
+| name | 문자열(50) | ✓ | 화면에 보일 이름(「1인실 추가」 등). 공백만으로 된 이름은 허용하지 않는다 |
+| price | 금액 | ✓ | 1인·전체 일정 기준 추가요금. 0원도 된다 |
+| visible | 참/거짓 | ✓ | 끄면 고객이 고를 수 없다. 기본 참 |
+
+- [25_product_option_table.sql](../db/25_product_option_table.sql)에서 만든다. 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`도 둔다.
+- `(product_id, option_type)`는 중복할 수 없다 — 상품마다 1인실은 한 행이다. 첫 칸이 `product_id`라 상품별로 읽는 색인을 겸한다.
+- 요금 단위는 1인·전체 일정으로 정해 두어 단위 칸(`price_unit`)을 두지 않는다. 다른 단위가 필요한 옵션을 만들 때 새 번호의 스크립트로 더한다.
+- 판매를 멈추면 행을 지우지 않고 `visible`을 끈다. 다시 켜도 같은 행이라 옵션 번호가 그대로다. 예약이 고른 옵션(RESERVATION_OPTION)이 이 행을 가리키므로 운영 데이터(5.3)처럼 지우지 않는다.
 
 ## 4. 다국어 — 번역 표 (P2)
 
