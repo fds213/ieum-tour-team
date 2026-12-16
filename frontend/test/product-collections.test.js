@@ -57,6 +57,18 @@ test('가짜 데이터의 기획전 목록은 예시 상품과 묶음 순서를 
   assert.equal(unknown.page.totalElements, 0)
 })
 
+test('가짜 상품 검색의 귀환일은 당일 체험을 포함하고 기존 arrival은 체험을 제외한다', () => {
+  const now = new Date('2026-12-16T01:34:00Z')
+  const date = '2026-12-19'
+  const conditions = { productType: 'ACTIVITY', date }
+  const departing = productListMock(conditions, now).content
+  assert.ok(departing.length > 0)
+  assert.ok(departing.every(({ days }) => days === 1))
+  assert.deepEqual(productListMock({ ...conditions, returnDate: date }, now).content, departing)
+  assert.deepEqual(productListMock({ ...conditions, returnDate: '2026-12-20' }, now).content, [])
+  assert.deepEqual(productListMock({ ...conditions, arrival: date }, now).content, [])
+})
+
 test('기획전 목록은 기본 제목을 쓰고 정렬 링크에 묶음 번호를 유지한다', () => {
   const html = renderToStaticMarkup(
     createElement(

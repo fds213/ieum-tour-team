@@ -922,8 +922,9 @@ export function productListMock(params = {}, now = new Date()) {
   if (params.departureStatus && params.departureStatus !== 'GUARANTEED') {
     throw new ApiError(400, 'INVALID_INPUT', '출발 상태는 출발확정(GUARANTEED)만 고를 수 있습니다.')
   }
+  const departureDate = params.date ?? params.departure
   const departureFiltered = Boolean(params.month || params.departureStatus || params.soon ||
-    params.origin || params.departure || params.arrival || params.pax || params.seat)
+    params.origin || departureDate || params.returnDate || params.arrival || params.pax || params.seat)
   const cutoff = params.soon ? addDays(koreaToday(now), UPCOMING_DAYS) : undefined
 
   const rows = PRODUCTS.filter(isVisible)
@@ -947,7 +948,8 @@ export function productListMock(params = {}, now = new Date()) {
           (!params.departureStatus || d.status === params.departureStatus) &&
           (!cutoff || d.departureDate <= cutoff) &&
           (!params.origin || d.departurePlace?.includes(params.origin)) &&
-          (!params.departure || d.departureDate === params.departure) &&
+          (!departureDate || d.departureDate === departureDate) &&
+          (!params.returnDate || d.returnDate === params.returnDate) &&
           (!params.arrival || d.returnDate === params.arrival) &&
           (!params.pax || d.remainingPax >= params.pax),
       )

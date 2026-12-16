@@ -87,7 +87,7 @@ export function getCollections() {
  *   minPrice(없으면 null), nextDepartureDate(없으면 null), guaranteed
  */
 export function getProducts(params = {}) {
-  if (usesProductMock()) return mockResponse(() => productListMock({ ...params, departure: params.date ?? params.departure, arrival: params.returnDate ?? params.arrival }))
+  if (usesProductMock()) return mockResponse(() => productListMock(params))
   return api.get(`/api/products${toQueryString(params)}`)
 }
 
