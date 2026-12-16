@@ -29,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TermService {
 
+    private static final Set<TermType> REQUIRED_SIGNUP_TERMS = Set.of(TermType.SERVICE, TermType.SIGNUP_PRIVACY_CONSENT);
+
     private final TermRepository termRepository;
     private final TermAgreementRepository termAgreementRepository;
     private final Clock clock;
@@ -45,10 +47,6 @@ public class TermService {
     /** 예약에 필요한 최신 약관 동의를 검사하고 같은 트랜잭션에 기록한다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordAgreements(long reservationId, RegionType regionType, List<Long> agreedTermIds) {
-        if (agreedTermIds == null || agreedTermIds.isEmpty()) {
-            throw BusinessException.invalidField("agreedTermIds", "필수 약관에 모두 동의해 주세요.");
-        }
-
         Instant agreedAt = clock.instant();
         AppliesTo region = switch (regionType) {
             case DOMESTIC -> AppliesTo.DOMESTIC;
@@ -57,29 +55,52 @@ public class TermService {
         Predicate<TermType> appliesAtBooking = type -> type.isAgreeAtBooking()
                 && (type.getAppliesTo() == AppliesTo.ALL || type.getAppliesTo() == region);
 
+        Set<Long> validatedIds = validateAgreements(agreedAt, agreedTermIds, appliesAtBooking, TermType::isRequired,
+                "현재 예약에 적용되는 최신 약관을 확인해 주세요.");
+        termAgreementRepository.saveAll(validatedIds.stream()
+                .map(termsId -> new TermAgreement(reservationId, termsId, agreedAt))
+                .toList());
+    }
+
+    /** 가입 약관을 검사하고 회원을 만드는 트랜잭션에 동의 기록을 남긴다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordSignupAgreements(long memberId, List<Long> agreedTermIds) {
+        Instant agreedAt = clock.instant();
+        Predicate<TermType> appliesAtSignup = type -> REQUIRED_SIGNUP_TERMS.contains(type) || type == TermType.MARKETING;
+        Set<Long> validatedIds = validateAgreements(agreedAt, agreedTermIds, appliesAtSignup, REQUIRED_SIGNUP_TERMS::contains,
+                "현재 회원가입에 적용되는 최신 약관을 확인해 주세요.");
+        termAgreementRepository.saveAll(validatedIds.stream()
+                .map(termsId -> TermAgreement.forSignup(memberId, termsId, agreedAt))
+                .toList());
+    }
+
+    private Set<Long> validateAgreements(Instant agreedAt, List<Long> agreedTermIds, Predicate<TermType> applies,
+            Predicate<TermType> required, String invalidTermMessage) {
+        if (agreedTermIds == null || agreedTermIds.isEmpty()) {
+            throw BusinessException.invalidField("agreedTermIds", "필수 약관에 모두 동의해 주세요.");
+        }
+
         Map<Long, TermType> currentTerms = termRepository.findCurrentTerms(agreedAt).stream()
-                .filter(term -> appliesAtBooking.test(term.getTermsType()))
+                .filter(term -> applies.test(term.getTermsType()))
                 .collect(Collectors.toMap(Term::getId, Term::getTermsType));
         Set<Long> uniqueIds = new LinkedHashSet<>(agreedTermIds);
         Set<TermType> agreedTypes = EnumSet.noneOf(TermType.class);
         for (Long id : uniqueIds) {
             TermType type = id == null ? null : currentTerms.get(id);
             if (type == null) {
-                throw BusinessException.invalidField("agreedTermIds", "현재 예약에 적용되는 최신 약관을 확인해 주세요.");
+                throw BusinessException.invalidField("agreedTermIds", invalidTermMessage);
             }
             agreedTypes.add(type);
         }
 
         boolean missingRequired = Arrays.stream(TermType.values())
-                .filter(appliesAtBooking)
-                .filter(TermType::isRequired)
+                .filter(applies)
+                .filter(required)
                 .anyMatch(type -> !agreedTypes.contains(type));
         if (missingRequired) {
             throw BusinessException.invalidField("agreedTermIds", "필수 약관에 모두 동의해 주세요.");
         }
 
-        termAgreementRepository.saveAll(uniqueIds.stream()
-                .map(termsId -> new TermAgreement(reservationId, termsId, agreedAt))
-                .toList());
+        return uniqueIds;
     }
 }
