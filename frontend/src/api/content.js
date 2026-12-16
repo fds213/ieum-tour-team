@@ -1,4 +1,5 @@
 import {
+  adminFaqsMock,
   adminNoticeDetailMock,
   adminNoticeListMock,
   adminSiteSettingsMock,
@@ -107,6 +108,12 @@ export function updateAdminNotice(id, notice) {
 export function getFaqs() {
   if (isMocked('faqs')) return mockResponse(() => faqsMock())
   return api.get('/api/faqs')
+}
+
+/** 관리자 FAQ 목록(A-41). 숨긴 질문을 포함해 서버가 정한 전체 순서로 읽는다. */
+export function getAdminFaqs() {
+  if (isMocked('admin/faqs')) return mockResponse(adminFaqsMock)
+  return api.get('/api/admin/faqs')
 }
 
 /**

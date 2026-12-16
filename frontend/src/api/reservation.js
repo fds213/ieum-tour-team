@@ -5,6 +5,7 @@ import {
   cancelRequestMock,
   changeAdminReservationStatusMock,
   createReservationMock,
+  createAdminRefundMock,
   DEMO_PHONE,
   DEMO_RESERVATIONS,
   lookupReservationMock,
@@ -57,6 +58,8 @@ export const RESERVATION_ACCESS_DENIED = 'RESERVATION_ACCESS_DENIED'
 export const RESERVATION_INVALID_STATUS = 'RESERVATION_INVALID_STATUS'
 /** 직접 거절·취소하려는 예약에 받은 돈이 남아 있다(409) */
 export const RESERVATION_REFUND_REQUIRED = 'RESERVATION_REFUND_REQUIRED'
+/** 환불 양식에서 확인한 입금 합계가 바뀌었다(409) */
+export const REFUND_AMOUNT_CHANGED = 'REFUND_AMOUNT_CHANGED'
 
 /** 조회 확인(accessToken)을 보내는 요청 머리글 이름 (명세 1.2) */
 export const ACCESS_TOKEN_HEADER = 'X-Reservation-Token'
@@ -179,6 +182,12 @@ export function getAdminReservation(id) {
 export function changeAdminReservationStatus(id, request) {
   if (isMocked('admin/reservations')) return mockResponse(() => changeAdminReservationStatusMock(id, request))
   return api.patch(`/api/admin/reservations/${id}/status`, request)
+}
+
+/** A-35 예약 거절·취소와 환불 대기 등록을 한 요청으로 처리한다. */
+export function createAdminRefund(id, request) {
+  if (isMocked('admin/reservations')) return mockResponse(() => createAdminRefundMock(id, request))
+  return api.post(`/api/admin/reservations/${id}/refunds`, request)
 }
 
 /**
