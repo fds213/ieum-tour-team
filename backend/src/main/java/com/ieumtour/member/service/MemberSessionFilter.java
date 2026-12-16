@@ -19,7 +19,10 @@ public class MemberSessionFilter extends OncePerRequestFilter {
     private static final RequestMatcher ME = PathPatternRequestMatcher.withDefaults().matcher("/api/me/**");
     private static final RequestMatcher BOOKING = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/reservations");
+    private static final RequestMatcher SIGNUP = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/members");
     private final MemberService members;
+    private final MemberSessions sessions;
     private final Clock clock;
     private final AdminSessionFilter.ErrorWriter errors;
 
@@ -27,6 +30,11 @@ public class MemberSessionFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        // CSRF 검사 다음, 가입 양식 검사 전에 만료를 알려 화면이 로그인을 다시 시작하게 한다.
+        if (SIGNUP.matches(request) && !sessions.waiting(request.getSession(false))) {
+            errors.write(response, MemberErrorCode.MEMBER_SIGNUP_EXPIRED);
+            return;
+        }
         boolean required = ME.matches(request);
         if (required || BOOKING.matches(request)) {
             var auth = SecurityContextHolder.getContext().getAuthentication();

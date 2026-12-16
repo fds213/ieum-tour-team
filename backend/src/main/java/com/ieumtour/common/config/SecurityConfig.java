@@ -47,6 +47,9 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ul>
  *   <li>관리자 API({@code /api/admin/**})는 ADMIN, 내 정보({@code /api/me/**})는 MEMBER 권한으로 구분한다.
+ *   <li>회원은 소셜 로그인 뒤 가입 대기 또는 회원 세션을 받는다. 회원 전용 API와 예약 신청에서는
+ *       {@code MemberSessionFilter}가 로그인 수명과 사용 중지를 다시 본다. 가입 대기와 회원은
+ *       {@code POST /api/members/logout}으로 세션을 끝낸다.
  *   <li>로그인: {@code POST /api/admin/login}에 폼 값 {@code username}·{@code password}를 보낸다. 확인은 관리자 계정 표를 읽는
  *       {@code member/service/AdminAuthenticationProvider}가 한다(빈으로 두면 Spring Security가 저절로 쓴다 — 여기서 또 넣지
  *       않는다). 맞으면 서버 세션에 로그인 정보({@code LoginAdmin})를 담고 브라우저는 세션 쿠키(JSESSIONID)를 받는다.
@@ -183,7 +186,7 @@ public class SecurityConfig {
 
         // 관리자 권한으로 통과한 요청만 보도록 주소별 권한 확인 뒤에 둔다. 빈이 아니라 여기서 만든다(AdminSessionFilter 주석).
         http.addFilterAfter(new AdminSessionFilter(adminAuthService, clock, this::writeError), AuthorizationFilter.class);
-        http.addFilterAfter(new MemberSessionFilter(members, clock, this::writeError), AuthorizationFilter.class);
+        http.addFilterAfter(new MemberSessionFilter(members, sessions, clock, this::writeError), AuthorizationFilter.class);
 
         // 로그인 뒤 원래 화면 주소로 돌려보내는 기능(서버가 화면을 그릴 때 쓰던 것)은 쓰지 않는다.
         http.requestCache(cache -> cache.disable());

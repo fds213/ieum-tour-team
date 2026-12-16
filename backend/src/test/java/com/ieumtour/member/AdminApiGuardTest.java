@@ -54,7 +54,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 class AdminApiGuardTest {
 
     /** 컨트롤러가 아니라 Spring Security가 처리하는 쓰기 주소. */
-    static final Set<String> SECURITY_ENDPOINTS = Set.of("/api/admin/login", "/api/admin/logout");
+    static final Set<String> SECURITY_ENDPOINTS = Set.of("/api/admin/login", "/api/admin/logout", "/api/members/logout");
 
     /**
      * {@code /api/admin} 밖에 두는, 로그인 없이 누구나 부르는 쓰기 주소 — 방식과 컨트롤러에 적은 주소 꼴({변수} 그대로)이 함께 맞아야
@@ -63,7 +63,6 @@ class AdminApiGuardTest {
      * 요청 본문 없이도 처리되는 주소를 적으면 그 시험이 실제로 쓰기를 실행하니, 그때는 시험 데이터 정리도 함께 본다.
      */
     static final Set<String> PUBLIC_WRITE_ENDPOINTS = Set.of(
-            "POST /api/members", // C-20 로그인 전 가입 — 가입 대기는 MemberLoginApiTest에서 확인
             "POST /api/reservations", // C-10 예약 신청 — 비회원이 로그인 없이 부른다(docs/api/reservation.md)
             "POST /api/reservations/lookup" // C-12 비회원 예약 조회 확인
     );
@@ -106,13 +105,25 @@ class AdminApiGuardTest {
     }
 
     @Test
-    @DisplayName("컨트롤러의 쓰기 주소(GET·HEAD·OPTIONS가 아닌 것)는 공개 쓰기 목록에 방식·주소까지 적은 것 말고는 모두 /api/admin/** 아래다")
+    @DisplayName("공개 쓰기와 가입 대기 전용 POST /api/members 외의 쓰기는 모두 /api/admin/** 아래다")
     void writeEndpointsAreUnderAdmin() {
         List<Endpoint> unlisted = endpoints().stream()
                 .filter(e -> e.isWrite() && !e.isAdminPath())
                 .filter(e -> !PUBLIC_WRITE_ENDPOINTS.contains(e.route()))
+                .filter(e -> !e.route().equals("POST /api/members"))
                 .toList();
         assertThat(unlisted).isEmpty();
+    }
+
+    @Test
+    @DisplayName("가입 대기가 없으면 CSRF를 먼저 보고 양식 검증 전 409로 거절한다")
+    void signupNeedsPendingSession() throws Exception {
+        Cookie csrf = csrfCookie(mockMvc);
+        mockMvc.perform(request(HttpMethod.POST, "/api/members").cookie(csrf))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(withCsrf(request(HttpMethod.POST, "/api/members"), csrf))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("MEMBER_SIGNUP_EXPIRED"));
     }
 
     @Test

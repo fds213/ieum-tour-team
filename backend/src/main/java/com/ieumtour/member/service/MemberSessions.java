@@ -37,8 +37,13 @@ public class MemberSessions {
 
     /** 가입 대기 중에도 회원 로그아웃으로 세션을 끝낼 수 있다. */
     public boolean waiting(HttpSession session) {
-        return session != null && session.getAttribute(KEY) instanceof Pending pending
-                && clock.instant().isBefore(pending.deadline());
+        if (session != null && session.getAttribute(KEY) instanceof Pending pending) {
+            if (clock.instant().isBefore(pending.deadline())) {
+                return true;
+            }
+            clear(session);
+        }
+        return false;
     }
 
     /** 조회해도 대기 시간을 늘리지 않는다. */
@@ -48,11 +53,8 @@ public class MemberSessions {
 
     /** 가입 대기가 없거나 만료됐으면 같은 오류로 답한다. */
     private Pending current(HttpSession session) {
-        if (session != null && session.getAttribute(KEY) instanceof Pending pending) {
-            if (clock.instant().isBefore(pending.deadline())) {
-                return pending;
-            }
-            clear(session);
+        if (waiting(session)) {
+            return (Pending) session.getAttribute(KEY);
         }
         throw new BusinessException(MemberErrorCode.MEMBER_SIGNUP_EXPIRED);
     }
