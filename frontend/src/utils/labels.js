@@ -140,3 +140,16 @@ export const GENDER_LABEL = {
   MALE: '남',
   FEMALE: '여',
 }
+
+/** 환불 상태와 사유 유형 (reservation.md A-35) */
+export const REFUND_STATUS_LABEL = {
+  PENDING: '환불 대기',
+  DONE: '환불 완료',
+}
+
+export const REFUND_REASON_TYPE_LABEL = {
+  CUSTOMER: '고객 사정',
+  AGENCY: '여행사 사정',
+  MIN_PAX_NOT_MET: '인원 미달',
+  ETC: '기타',
+}

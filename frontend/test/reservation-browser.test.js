@@ -10,6 +10,29 @@ import test from 'node:test'
 import react from '@vitejs/plugin-react'
 import { createServer } from 'vite'
 
+test('A-35 완료 응답 전에 뒤로·앞으로 이동해도 중복 제출을 막고 최신 목록을 읽는다', {
+  skip: !findChrome() && 'Chrome 또는 Chromium 설치나 CHROME_PATH 지정이 필요합니다.',
+  timeout: 30_000,
+}, async (t) => {
+  const result = await browserResult(t, 'refund-transfer.html')
+  assert.equal(result.blockedBeforeResponse, true)
+  assert.equal(result.blockedAfterRemount, true)
+  assert.equal(result.patchCount, 1)
+  assert.equal(result.pendingReadsAfterCompletion, 1)
+  assert.equal(result.staleRowHidden, true)
+})
+
+test('A-35 예약 목록을 거쳐 돌아온 뒤 409를 받아도 대기 목록을 다시 읽는다', {
+  skip: !findChrome() && 'Chrome 또는 Chromium 설치나 CHROME_PATH 지정이 필요합니다.',
+  timeout: 30_000,
+}, async (t) => {
+  const result = await browserResult(t, 'refund-transfer.html?conflict')
+  assert.equal(result.blockedAfterRemount, true)
+  assert.equal(result.patchCount, 1)
+  assert.equal(result.pendingReadsAfterCompletion, 1)
+  assert.equal(result.staleRowHidden, true)
+})
+
 // 기존 Chrome·Chromium을 찾는다. 다른 위치에 설치했으면 CHROME_PATH로 지정한다
 function findChrome() {
   if (env.CHROME_PATH) return env.CHROME_PATH
@@ -32,10 +55,13 @@ function findChrome() {
 
 const chromePath = findChrome()
 
-test('C-10 브라우저에서 인원 상한과 신청 오류를 안내하고 이중 제출을 차단한다', {
+const browserTestOptions = {
   skip: !chromePath && 'Chrome 또는 Chromium 설치나 CHROME_PATH 지정이 필요합니다.',
   timeout: 30_000,
-}, async (t) => {
+}
+
+// 브라우저에서 화면을 열고 각 시험 페이지가 보낸 결과를 받는다.
+async function browserResult(t, fixture) {
   const profile = await mkdtemp(join(tmpdir(), 'ieum-reservation-browser-'))
   t.after(() => rm(profile, { recursive: true, force: true, maxRetries: 3 }))
   const { promise: report, resolve } = Promise.withResolvers()
@@ -58,7 +84,7 @@ test('C-10 브라우저에서 인원 상한과 신청 오류를 안내하고 이
   })
   t.after(() => vite.close())
   await vite.listen(0)
-  const page = new URL('/test/fixtures/reservation-submit.html', vite.resolvedUrls.local[0])
+  const page = new URL(`/test/fixtures/${fixture}`, vite.resolvedUrls.local[0])
   const browserArgs = ['--headless', ...(env.CI ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, page.href]
   const browser = spawn(chromePath, browserArgs, { stdio: 'ignore' })
   const closed = once(browser, 'close')
@@ -74,7 +100,11 @@ test('C-10 브라우저에서 인원 상한과 신청 오류를 안내하고 이
     await closed
   }
   assert.equal(result.error, undefined)
+  return result
+}
 
+test('C-10 브라우저에서 인원 상한과 신청 오류를 안내하고 이중 제출을 차단한다', browserTestOptions, async (t) => {
+  const result = await browserResult(t, 'reservation-submit.html')
   await t.test('무료 유아를 합쳐 99명은 신청서가 열리고 100명은 막는다', () => {
     assert.equal(result.opened99, true)
     assert.equal(result.blocked100, true)
