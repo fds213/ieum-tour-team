@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -138,6 +139,26 @@ class ReservationAccessStoreTest {
 
         failTimes(2);
         assertThat(store.lookup(NO, WRONG_PHONE).status()).isEqualTo(LookupStatus.FAILED);
+    }
+
+    @Test
+    @DisplayName("확인 중 예외가 난 기록은 기존 만료 시각에 정리되고, 뒤에 갱신한 기록은 남는다")
+    void cleansUpCanceledRecordBeforeRefreshedRecord() {
+        failTimes("IE-OLD", 4);
+        failTimes("IE-RECENT", 3);
+        clock.advance(Duration.ofHours(23));
+        failTimes("IE-RECENT", 1);
+
+        assertThatThrownBy(() -> store.lookup("IE-OLD", () -> {
+            clock.advance(Duration.ofHours(1));
+            store.cleanUp();
+            throw new IllegalStateException("확인 실패");
+        })).isInstanceOf(IllegalStateException.class);
+
+        store.cleanUp();
+        failTimes("IE-OLD", 2);
+        failTimes("IE-RECENT", 1);
+        assertThat(store.lookup("IE-RECENT", RIGHT_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
     }
 
     @ParameterizedTest

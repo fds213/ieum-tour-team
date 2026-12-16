@@ -12,10 +12,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -32,6 +34,9 @@ public class ReservationAccessStore {
     private final ConcurrentHashMap<String, TokenEntry> tokens = new ConcurrentHashMap<>();
     // 예약번호 → 실패 기록 (synchronized 안에서만 접근)
     private final Map<String, Attempt> attempts = new HashMap<>();
+    // 확인 중이 아닌 실패 기록을 만료 순으로 관리한다 (synchronized 안에서만 접근).
+    private final TreeSet<AttemptExpiry> attemptExpiries = new TreeSet<>(
+            Comparator.comparing(AttemptExpiry::lastFailedAt).thenComparing(AttemptExpiry::reservationNo));
     // 예약번호 → 현재 휴대폰 확인이 진행 중인 동시 시도 수 (synchronized 안에서만 접근)
     private final Map<String, Integer> inFlight = new HashMap<>();
 
@@ -48,6 +53,7 @@ public class ReservationAccessStore {
 
     private record TokenEntry(long reservationId, Instant expiresAt) { }
     private record Attempt(int failures, Instant lockedUntil, Instant lastFailedAt) { }
+    private record AttemptExpiry(String reservationNo, Instant lastFailedAt) { }
 
     //발급 결과: 손님에게 줄 토큰 원본과 만료 시간.
     public record IssuedToken(String token, Instant expiresAt) { }
@@ -89,7 +95,7 @@ public class ReservationAccessStore {
                 return false;
             }
             // 잠금이 풀린 자기 기록은 새로 세기 위해 정리한다
-            attempts.remove(reservationNo);
+            removeAttempt(reservationNo);
             old = null;
         }
 
@@ -107,6 +113,9 @@ public class ReservationAccessStore {
             }
         }
 
+        if (old != null && active == 0) {
+            attemptExpiries.remove(new AttemptExpiry(reservationNo, old.lastFailedAt()));
+        }
         inFlight.put(reservationNo, active + 1);
         return true;
     }
@@ -114,12 +123,16 @@ public class ReservationAccessStore {
     // 휴대폰 확인 중 예외가 나면 진행 중 시도 수만 되돌린다
     private synchronized void cancelLookup(String reservationNo) {
         decrementInFlight(reservationNo);
+        Attempt attempt = attempts.get(reservationNo);
+        if (attempt != null && !inFlight.containsKey(reservationNo)) {
+            attemptExpiries.add(new AttemptExpiry(reservationNo, attempt.lastFailedAt()));
+        }
     }
 
     // 조회에 성공하면 진행 중 시도와 자기 예약번호의 실패 기록만 지운다
     private synchronized void finishSuccess(String reservationNo) {
         decrementInFlight(reservationNo);
-        attempts.remove(reservationNo);
+        removeAttempt(reservationNo);
     }
 
     // 조회가 실패했을 때 실패 기록을 남긴다. 만료 전 기존 기록은 지우지 않는다.
@@ -147,11 +160,17 @@ public class ReservationAccessStore {
         }
 
         attempts.put(reservationNo, new Attempt(Math.min(failures, MAX_FAILURES + 1), lockedUntil, now));
+        if (!inFlight.containsKey(reservationNo)) {
+            attemptExpiries.add(new AttemptExpiry(reservationNo, now));
+        }
     }
 
     // 저장된 실패 기록과 아직 기록이 없는 진행 중 새 번호의 점유 자리 수를 합산한다
     private int occupiedSlots() {
         int count = attempts.size();
+        if (count >= MAX_ATTEMPT_RECORDS) {
+            return count;
+        }
         for (String key : inFlight.keySet()) {
             if (!attempts.containsKey(key)) {
                 count++;
@@ -210,13 +229,20 @@ public class ReservationAccessStore {
         cleanUpAttempts(now);
     }
 
-    // 진행 중이 아닌 하루 지난 실패 기록을 제거한다
-    private synchronized void cleanUpAttempts(Instant now) {
-        attempts.entrySet().removeIf(entry ->
-                !inFlight.containsKey(entry.getKey())
-                        && !now.isBefore(entry.getValue().lastFailedAt().plus(ATTEMPT_KEEP)));
+    // 실패 기록과 만료 인덱스에서 같은 번호를 지운다.
+    private void removeAttempt(String reservationNo) {
+        Attempt removed = attempts.remove(reservationNo);
+        if (removed != null) {
+            attemptExpiries.remove(new AttemptExpiry(reservationNo, removed.lastFailedAt()));
+        }
     }
 
+    // 만료 순서의 앞에서부터 하루 지난 실패 기록만 제거한다.
+    private synchronized void cleanUpAttempts(Instant now) {
+        while (!attemptExpiries.isEmpty() && !now.isBefore(attemptExpiries.first().lastFailedAt().plus(ATTEMPT_KEEP))) {
+            attempts.remove(attemptExpiries.pollFirst().reservationNo());
+        }
+    }
 
 
     //SHA-256 생성
