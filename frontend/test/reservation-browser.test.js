@@ -61,12 +61,13 @@ const browserTestOptions = {
 }
 
 // 브라우저에서 화면을 열고 각 시험 페이지가 보낸 결과를 받는다.
-async function browserResult(t, fixture) {
+async function browserResult(t, fixture, mode) {
   const profile = await mkdtemp(join(tmpdir(), 'ieum-reservation-browser-'))
   t.after(() => rm(profile, { recursive: true, force: true, maxRetries: 3 }))
   const { promise: report, resolve } = Promise.withResolvers()
   const vite = await createServer({
     configFile: false,
+    mode,
     cacheDir: join(profile, 'vite-cache'),
     plugins: [react(), {
       name: 'reservation-browser-result',
@@ -121,4 +122,33 @@ test('C-10 브라우저에서 인원 상한과 신청 오류를 안내하고 이
     assert.equal(result.depositSelected, true)
     assert.equal(result.depositShown, true)
   })
+})
+
+test('A-35 첫 환불 응답 전에는 입금 상세가 갱신되어도 두 번째 POST를 차단한다', browserTestOptions, async (t) => {
+  const { disabled, posted } = await browserResult(t, 'reservation-refund.html?case=pending')
+  assert.equal(disabled, true)
+  assert.equal(posted.length, 1)
+})
+
+test('A-35 예약 목록을 다녀와도 같은 환불 등록을 막고 성공 뒤 현재 상세를 갱신한다', browserTestOptions, async (t) => {
+  const { blockedAfterRemount, posted, refreshed } = await browserResult(t, 'reservation-refund.html?case=route')
+  assert.equal(blockedAfterRemount, true)
+  assert.equal(posted.length, 1)
+  assert.equal(refreshed, true)
+})
+
+test('A-35 금액 충돌 뒤 확정된 예약도 최신 상태와 입금액으로 직접 취소를 다시 확인한다', browserTestOptions, async (t) => {
+  const { reopened, fee, posted } = await browserResult(t, 'reservation-refund.html?case=amount-conflict')
+  assert.equal(reopened, true)
+  assert.equal(fee, '')
+  assert.deepEqual(posted.map(({ fromStatus, status, expectedPaidTotal, cancelFee }) =>
+    [fromStatus, status, expectedPaidTotal, cancelFee]), [
+    ['REQUESTED', 'CANCELLED', 35000, 5000],
+    ['CONFIRMED', 'CANCELLED', 20000, 2000],
+  ])
+})
+
+test('A-35 mock 예약 링크와 새로고침 뒤에도 등록·이체 완료 상태를 유지한다', browserTestOptions, async (t) => {
+  const { completed } = await browserResult(t, 'refund-mock-navigation.html', 'mock')
+  assert.equal(completed, true)
 })

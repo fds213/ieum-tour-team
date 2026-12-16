@@ -3,7 +3,7 @@ import { after, beforeEach, test } from 'node:test'
 import { startNewAdminSession } from '../src/api/client.js'
 import { meMock } from '../src/mocks/member.js'
 import { confirmationRequest } from '../src/pages/admin/reservation/confirmation.js'
-import { detailState, directActions } from '../src/pages/admin/reservation/cancellation.js'
+import { canRegisterRefund, detailState, directActions } from '../src/pages/admin/reservation/cancellation.js'
 import {
   changeAdminReservationStatusMock as changeStatus,
   adminReservationDetailMock as detail, adminReservationListMock, cancelRequestMock, DEMO_PHONE, lookupReservationMock,
@@ -123,16 +123,18 @@ test('직접 취소 409 뒤 재조회가 실패하면 이전 0원으로 처리�
   const actions = (loaded, retry) => directActions(loaded.data, detailState(loaded, retry).blocked)
   assert.deepEqual(actions({ data: old, retry: 0 }, 1), [])
   assert.deepEqual(actions({ data: old, retry: 1, error: { status: 503 } }, 1), [])
-  assert.deepEqual(actions({ data: detail(1), retry: 2 }, 2), [])
+  assert.deepEqual(actions({ data: detail(1), retry: 2 }, 2), ['REJECTED', 'CANCELLED'])
+  assert.equal(canRegisterRefund(detail(1), 'CANCELLED'), true)
   correct(1, id, '입금 정정')
   assert.deepEqual(actions({ data: detail(1), retry: 3 }, 3), ['REJECTED', 'CANCELLED'])
+  assert.equal(canRegisterRefund(detail(1), 'CANCELLED'), false)
 })
 
-test('직접 거절·취소는 최신 조회에 성공하고 받은 돈이 0원일 때만 가능하다', () => {
+test('직접 거절·취소는 최신 조회가 성공하고 상태 전이가 가능할 때 선택할 수 있다', () => {
   const r = detail(1)
   assert.deepEqual(directActions(r, false), ['REJECTED', 'CANCELLED'])
   assert.deepEqual(directActions(r, true), [])
-  assert.deepEqual(directActions({ ...r, paidAmount: 5000 }, false), [])
+  assert.deepEqual(directActions({ ...r, paidAmount: 5000 }, false), ['REJECTED', 'CANCELLED'])
   assert.deepEqual(directActions({ ...r, status: 'CONFIRMED' }, false), ['CANCELLED'])
   assert.deepEqual(directActions({ ...r, status: 'CANCEL_REQUESTED' }, false), [])
 })
