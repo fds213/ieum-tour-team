@@ -10,6 +10,29 @@
   font-size: 1.5rem;
 }
 
+.header, .drawerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.withEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 24rem);
+  grid-template-areas: "list editor";
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.list {
+  display: grid;
+  grid-area: list;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
 .controls, .category {
   display: flex;
   flex-wrap: wrap;
@@ -39,6 +62,24 @@
 .siteLink:hover {
   background: var(--brand-50);
 }
+
+.primary, .secondary, .edit {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary { background: var(--brand-700); color: #fff; }
+.primary:hover:enabled { background: var(--brand-900); }
+.secondary, .edit { background: #fff; border-color: var(--gray-300); color: var(--gray-800); }
+.secondary:hover:enabled, .edit:hover { background: var(--gray-50); }
+.primary:disabled, .secondary:disabled { opacity: 0.55; cursor: default; }
+.edit { min-height: 2rem; padding-block: 0.25rem; }
 
 .tableBox, .empty {
   border: 1px solid var(--gray-200);
@@ -82,4 +123,35 @@
   padding: 2.5rem 1rem;
   text-align: center;
   color: var(--gray-600);
+}
+
+.drawer {
+  grid-area: editor;
+  min-width: 0;
+  border: 1px solid var(--gray-200);
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 0.5rem 1.5rem rgb(15 23 42 / 8%);
+}
+
+.drawerHeader {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--gray-200);
+}
+
+.drawerHeader h2 { margin: 0; font-size: 1.125rem; }
+.form { display: grid; gap: 1.25rem; padding: 1.25rem; }
+.checkField { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.checkField label { margin: 0; }
+.checkField input { accent-color: var(--brand-700); }
+.checkField p { flex-basis: 100%; }
+.footer { display: flex; justify-content: flex-end; padding-top: 1rem; border-top: 1px solid var(--gray-200); }
+
+@media (max-width: 72rem) {
+  .withEditor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "editor"
+      "list";
+  }
 }
