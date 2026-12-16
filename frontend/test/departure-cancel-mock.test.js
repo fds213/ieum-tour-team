@@ -7,12 +7,13 @@ import {
   adminDeparturesMock,
   cancelAdminDepartureMock,
 } from '../src/mocks/product.js'
-import { koreaToday } from '../src/utils/dates.js'
+import { addMonths, koreaToday } from '../src/utils/dates.js'
 
 // A-24 가짜 데이터가 서버처럼 상태·확인 날짜를 보고, 행사취소하면 활성 예약을 모두 취소완료로 바꾸는지 본다
+// 이번 달과 다음 달을 본다 — 월말에는 이번 달에 오늘 뒤 출발건이 없을 수 있다(#458 리뷰)
 const month = koreaToday().slice(0, 7)
-const open = () => adminDeparturesMock({ productId: 3, month: '2027-01' })
-  .concat(adminDeparturesMock({ productId: 3, month }))
+const open = () => adminDeparturesMock({ productId: 3, month })
+  .concat(adminDeparturesMock({ productId: 3, month: addMonths(month, 1) }))
   .find((d) => d.departureDate > koreaToday() && ['OPEN', 'GUARANTEED'].includes(d.status) && d.reservedPax > 0)
 const codeOf = (fn) => {
   try {

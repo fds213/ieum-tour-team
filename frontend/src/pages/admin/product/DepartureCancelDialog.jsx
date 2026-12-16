@@ -1,16 +1,17 @@
 // A-24 행사취소 일괄처리 — A-23 출발건 상세 위에 뜨는 창. 명세: docs/api/product.md 「A-24 출발건 행사취소」
 import { useState } from 'react'
 import { cancelAdminDeparture } from '../../../api/product.js'
-import { CustomerDialog } from '../../../components/CustomerDialog.jsx'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { formatDate } from '../../../utils/format.js'
 import { DEPARTURE_CANCEL_REASON_LABEL } from '../../../utils/labels.js'
+import { AdminDialog } from '../member/AdminDialog.jsx'
 import styles from './AdminDepartureDetail.module.css'
 import listStyles from './AdminProductList.module.css'
 
 /*
  * 출발일을 그대로 입력해야 처리 단추가 눌린다. 끝나면(성공·충돌) 부르는 화면이 창을 닫고 상세를 다시 읽는다.
  * 확인 날짜 칸 오류(400)면 창을 둔 채 상세를 다시 읽고 날짜를 다시 받는다. 없는 출발건(404)은 목록으로 돌아간다.
+ * 보내는 중에는 닫기·Esc로 닫지 않는다 — 닫았다 다시 열면 처리 중 상태가 사라져 같은 출발건에 두 번 보낼 수 있다(#458 리뷰).
  */
 
 // 행사취소 창 — 사유·영향 안내·출발일 확인 입력
@@ -44,7 +45,7 @@ function DepartureCancelDialog({ departure: d, summary, onClose, onDone, onConfl
   }
 
   return (
-    <CustomerDialog title={`행사취소 — ${formatDate(d.departureDate)} 출발`} onDismiss={onClose}>
+    <AdminDialog title={`행사취소 — ${formatDate(d.departureDate)} 출발`} onClose={onClose} closable={!busy}>
       <form className={styles.cancelForm} onSubmit={submit}>
         <fieldset className={styles.reasons}>
           <legend>사유 (필수)</legend>
@@ -64,7 +65,6 @@ function DepartureCancelDialog({ departure: d, summary, onClose, onDone, onConfl
         <Field id="cancel-date" label={`확인을 위해 출발일 ${d.departureDate} 을 입력하세요`} required error={dateError}>
           <TextInput
             id="cancel-date"
-            data-initial-focus
             value={date}
             onChange={(e) => setDate(e.target.value.trim())}
             placeholder="YYYY-MM-DD"
@@ -82,7 +82,7 @@ function DepartureCancelDialog({ departure: d, summary, onClose, onDone, onConfl
           </button>
         </div>
       </form>
-    </CustomerDialog>
+    </AdminDialog>
   )
 }
 
