@@ -108,9 +108,13 @@ function ProductBody({ product, categories }) {
         </ol>
       </nav>
 
+      <header className={styles.detailHeading}>
+        <p className={styles.code}>상품코드 {product.productCode}</p>
+        <h1 className={styles.name}>{product.name}</h1>
+      </header>
+      <Gallery product={product} />
       <div className={styles.layout}>
         <div className={styles.top}>
-          <Gallery product={product} />
           <Summary product={product} />
         </div>
         {/* id: 휴대폰 아래 띠의 「출발일 고르기」가 여기로 옮겨 온다 */}
@@ -193,7 +197,7 @@ function categoryPath(categories, categoryId) {
   return []
 }
 
-// 그림: 큰 그림 하나 + (넓은 화면에서) 작은 그림 둘
+// 대표 사진 한 장과 추가 사진 최대 두 장을 표시한다.
 function Gallery({ product }) {
   const [main, ...rest] = product.images
   const thumbs = rest.slice(0, 2)
@@ -231,8 +235,6 @@ function Summary({ product }) {
   ]
   return (
     <div className={styles.summary}>
-      <p className={styles.code}>상품코드 {product.productCode}</p>
-      <h1 className={styles.name}>{product.name}</h1>
       {product.summary && <p className={styles.lead}>{product.summary}</p>}
       <p className={styles.price}>
         {product.minPrice !== null ? (

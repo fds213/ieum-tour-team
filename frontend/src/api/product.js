@@ -77,14 +77,14 @@ export function getCollections() {
 
 /**
  * 상품 목록·검색(C-02, C-03).
- * params(모두 선택): categoryId, collectionId, q, daysFrom, daysTo, month("2027-01"), departureStatus("GUARANTEED"),
+ * params(모두 선택): categoryId, collectionId, q, daysFrom, daysTo, month("2027-01"), date("2027-01-12"), departureStatus("GUARANTEED"),
  *   productType, soon, page(0부터), size, sort("minPrice,asc" · "minPrice,desc" · "nextDepartureDate,asc" — 보내지 않으면 추천순)
  * 응답: { content: [ProductListItem], page: { size, number, totalElements, totalPages } }
  *   ProductListItem: id, productCode, name, summary, thumbnailUrl, regionType, countryRegion, nights, days,
  *   minPrice(없으면 null), nextDepartureDate(없으면 null), guaranteed
  */
 export function getProducts(params = {}) {
-  if (usesProductMock()) return mockResponse(() => productListMock(params))
+  if (usesProductMock()) return mockResponse(() => productListMock({ ...params, departure: params.date ?? params.departure, arrival: params.returnDate ?? params.arrival }))
   return api.get(`/api/products${toQueryString(params)}`)
 }
 

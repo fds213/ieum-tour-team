@@ -330,6 +330,26 @@ class ProductApiTest {
     }
 
     @Test
+    @DisplayName("출발일을 보내면 해당 날짜의 예약 가능한 상품과 가격만 돌려준다")
+    void listByDate() throws Exception {
+        getOk("/api/products?date=2027-01-12")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)))
+                .andExpect(jsonPath("$.data.content[0].minPrice").value(520000))
+                .andExpect(jsonPath("$.data.content[0].nextDepartureDate").value("2027-01-12"));
+        getOk("/api/products?date=2027-01-12&returnDate=2027-01-14")
+                .andExpect(jsonPath("$.data.content[*].id", contains(101)));
+        getOk("/api/products?date=2027-01-12&returnDate=2027-01-15")
+                .andExpect(jsonPath("$.data.content", empty()));
+        getOk("/api/products?date=2027-01-12&month=2026-12")
+                .andExpect(jsonPath("$.data.content", empty()));
+        getOk("/api/products?date=2027-01-12&departureStatus=GUARANTEED")
+                .andExpect(jsonPath("$.data.content", empty()));
+        mockMvc.perform(get("/api/products?date=2027-02-30"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    @Test
     @DisplayName("상품 목록의 달이 네 자리 연도와 두 자리 월 형식이 아니면 입력 오류를 돌려준다")
     void rejectsInvalidListMonth() throws Exception {
         for (String month : new String[] {"+10000-01", "-4713-01", "2026-1", "2026-13"}) {

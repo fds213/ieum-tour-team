@@ -930,6 +930,8 @@ export function productListMock(params = {}, now = new Date()) {
     .filter((p) => !collectionOrder || collectionOrder.has(p.id))
     .filter((p) => !categoryIds || categoryIds.includes(p.categoryId))
     .filter((p) => !params.productType || params.productType === p.productType)
+    .filter((p) => !params.theme || ['테마', '골프', '허니문'].some((word) =>
+      [p.name, p.countryRegion ?? '', p.productCode].some((value) => value.includes(word))))
     .filter((p) => !params.trip || p.productType === 'ACTIVITY' || params.trip === (p.plan?.trip ?? 'round'))
     .filter((p) => !params.arrival || p.productType !== 'ACTIVITY')
     .filter((p) => !params.seat || p.plan?.seatClasses?.includes(params.seat))

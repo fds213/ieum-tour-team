@@ -1,0 +1,18 @@
+.entry { width: min(100% - 2rem, 29rem); margin: clamp(2rem, 7vw, 5rem) auto; padding: clamp(1rem, 4vw, 2rem); border: 1px solid var(--brand-100); border-radius: 1rem; }
+.entry h1 { font-size: 1.45rem; }
+.logo { display: block; width: 10rem; max-width: 75%; margin: 1rem auto; }
+.status { margin-bottom: .75rem; color: var(--brand-600); font-size: .85rem; }
+.fields { display: grid; gap: .65rem; padding: 0; border: 0; min-width: 0; }
+.fields label { display: grid; gap: .25rem; font-size: .85rem; }
+.fields input,.fields button,.switch { width: 100%; min-height: 2.7rem; border: 1px solid var(--brand-200); border-radius: .5rem; padding: .5rem .75rem; }
+.fields button { background: var(--brand-50); color: var(--brand-600); font-weight: 750; }
+.divider { display: flex; gap: .65rem; align-items: center; margin: 1rem 0 .75rem; color: var(--brand-600); font-size: .8rem; }
+.divider::before,.divider::after { content: ''; flex: 1; height: 1px; background: var(--brand-100); }
+.providers { display: flex; justify-content: center; gap: .75rem; margin-bottom: 1rem; }
+.providers button { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border: 1px solid var(--brand-100); border-radius: 50%; background: white; }
+.providers button:first-child { background: #fee500; border-color: #fee500; }
+.providers button:last-child { background: #03a94d; border-color: #03a94d; }
+.providers svg { width: 1.45rem; height: 1.45rem; }
+.switch,.guest { display: block; text-align: center; font-weight: 700; }
+.switch { background: var(--accent-50); color: var(--brand-800); border-color: var(--accent-500); }
+.guest { margin-top: 1rem; text-decoration: underline; font-size: .85rem; }

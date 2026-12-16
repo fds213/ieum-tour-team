@@ -69,6 +69,8 @@ public class SiteSettingService {
                 values.get(PublicKey.KAKAO_CHANNEL_URL.settingKey()),
                 values.get(PublicKey.COMPANY_INTRO_HTML.settingKey()),
                 values.get(PublicKey.CITY_TOUR_URL.settingKey()),
+                "Y".equals(values.get(PublicKey.LODGING_MENU_ENABLED.settingKey())),
+                "Y".equals(values.get(PublicKey.PASS_MENU_ENABLED.settingKey())),
                 readLinks(values, PublicKey.RELATED_LINKS, RelatedLink[].class),
                 readLinks(values, PublicKey.SNS_LINKS, SnsLink[].class));
     }
@@ -141,6 +143,8 @@ public class SiteSettingService {
         KAKAO_CHANNEL_URL,
         COMPANY_INTRO_HTML,
         CITY_TOUR_URL,
+        LODGING_MENU_ENABLED,
+        PASS_MENU_ENABLED,
         RELATED_LINKS,
         SNS_LINKS;
 

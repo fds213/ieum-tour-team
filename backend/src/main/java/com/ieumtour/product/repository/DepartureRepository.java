@@ -65,6 +65,7 @@ public interface DepartureRepository extends JpaRepository<Departure, Long> {
             where price.ageType = ADULT
               and d.product.id in :productIds
               and d.departureDate between :from and :to
+              and (cast(:returnDate as date) is null or d.returnDate = :returnDate)
               and d.status in :statuses
               and""" + BOOKABLE + """
             group by d.product.id
@@ -73,6 +74,7 @@ public interface DepartureRepository extends JpaRepository<Departure, Long> {
             @Param("productIds") Collection<Long> productIds,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to,
+            @Param("returnDate") LocalDate returnDate,
             @Param("statuses") Collection<DepartureStatus> statuses,
             @Param("today") LocalDate today,
             @Param("now") Instant now);
@@ -85,10 +87,21 @@ public interface DepartureRepository extends JpaRepository<Departure, Long> {
             Collection<DepartureStatus> statuses,
             LocalDate today,
             Instant now) {
+        return findBookableSummaryMap(productIds, from, to, statuses, today, now, null);
+    }
+
+    default Map<Long, BookableSummary> findBookableSummaryMap(
+            Collection<Long> productIds,
+            LocalDate from,
+            LocalDate to,
+            Collection<DepartureStatus> statuses,
+            LocalDate today,
+            Instant now,
+            LocalDate returnDate) {
         if (productIds.isEmpty()) {
             return Map.of();
         }
-        return findBookableSummaries(productIds, from, to, statuses, today, now).stream()
+        return findBookableSummaries(productIds, from, to, returnDate, statuses, today, now).stream()
                 .collect(Collectors.toMap(BookableSummary::productId, summary -> summary));
     }
 

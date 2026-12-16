@@ -88,6 +88,7 @@ class AdminSiteSettingApiTest {
         assertThat(settings.getDomesticFullPaymentLimitAmount()).hasValue(9_007_199_254_740_991L);
         expected.remove(List.of("version", "unpaidReleaseDays", "infantOccupiesSeat", "domesticFullPaymentLimitAmount"));
         expected.putNull("cityTourUrl").putNull("companyIntroHtml");
+        expected.put("lodgingMenuEnabled", false).put("passMenuEnabled", false);
         assertThat(data(mvc.perform(get("/api/site-settings")))).isEqualTo(expected);
         assertThat(jdbc.queryForObject("""
                 select count(*) from site_setting where setting_key in ('company_name', 'lunch_hours')

@@ -71,7 +71,7 @@ function Faq() {
       </div>
     )
   } else {
-    body = <FaqGroups faqs={faqs} requested={searchParams.get('category')} />
+    body = <FaqGroups faqs={faqs} requested={searchParams.get('category')} question={searchParams.get('question')} />
   }
 
   return (
@@ -83,7 +83,7 @@ function Faq() {
 }
 
 // 분류 고르기 + 분류별 질문 + 「찾는 답이 없나요?」. requested 는 주소의 ?category= 값
-function FaqGroups({ faqs, requested }) {
+function FaqGroups({ faqs, requested, question }) {
   const groups = groupByCategory(faqs)
   // 주소는 사용자가 바꿀 수 있으니 없는 분류면 전체로 본다
   const selected = groups.find((g) => g.category === requested)?.category
@@ -116,7 +116,7 @@ function FaqGroups({ faqs, requested }) {
             </h2>
             <div className={styles.faqList}>
               {group.items.map((faq) => (
-                <details key={faq.id}>
+                <details key={faq.id} open={String(faq.id) === question || undefined}>
                   <summary className={styles.question}>
                     <span className={styles.q}>Q</span>
                     <span className={styles.questionText}>{faq.question}</span>
