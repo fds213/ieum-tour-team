@@ -8,6 +8,7 @@ import com.ieumtour.product.dto.ProductDeparture;
 import com.ieumtour.product.dto.ProductDetail;
 import com.ieumtour.product.dto.ProductListItem;
 import com.ieumtour.product.dto.ProductSearchCondition;
+import com.ieumtour.product.service.DepartureService;
 import com.ieumtour.product.service.ProductService;
 import jakarta.validation.Valid;
 import java.time.YearMonth;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProductController {
 
     private final ProductService productService;
+    private final DepartureService departureService;
 
     /** 메인(C-01)의 상품 묶음·출발건·공지 요약을 조회한다. */
     @GetMapping("/api/main")
@@ -65,6 +67,6 @@ public class ProductController {
     /** 한 달 치 출발건(C-04 출발일). {@code month}는 {@code 2026-12} 모양(필수). */
     @GetMapping("/api/products/{id}/departures")
     public ApiResponse<List<ProductDeparture>> departures(@PathVariable long id, @RequestParam YearMonth month) {
-        return ApiResponse.ok(productService.getDepartures(id, month));
+        return ApiResponse.ok(departureService.getDepartures(id, month));
     }
 }

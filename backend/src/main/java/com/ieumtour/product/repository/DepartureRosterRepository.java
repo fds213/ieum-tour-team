@@ -1,11 +1,13 @@
 package com.ieumtour.product.repository;
 
 import com.ieumtour.product.dto.AdminDepartureRosterTraveler;
+import com.ieumtour.product.dto.DepartureBookedTravelers;
 import com.ieumtour.product.dto.DepartureReservationRow;
 import com.ieumtour.product.dto.DepartureReservationTotals;
 import com.ieumtour.product.dto.ReservationPaidTotals;
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.reservation.entity.Payment;
+import com.ieumtour.reservation.entity.ReservationChannel;
 import com.ieumtour.reservation.entity.ReservationStatus;
 import java.util.Collection;
 import java.util.List;
@@ -77,4 +79,20 @@ public interface DepartureRosterRepository extends Repository<Departure, Long> {
             """,
             countQuery = "select count(r) from Reservation r where r.departure.id = :departureId")
     Page<DepartureReservationRow> findReservations(@Param("departureId") long departureId, Pageable pageable);
+
+    /**
+     * 출발건마다 C-04 예약 인원(#407) — 그 경로(홈페이지)로 들어온 활성 예약의 여행자 수. 좌석 수({@code reserved_pax})와 따로 센다.
+     * 예약이 없는 출발건은 줄이 없다(부르는 쪽이 0으로 본다).
+     */
+    @Query("""
+            select new com.ieumtour.product.dto.DepartureBookedTravelers(
+                       r.departure.id, sum(r.paxAdult + r.paxChild + r.paxInfant))
+            from Reservation r
+            where r.departure.id in :departureIds and r.channel = :channel and r.status not in :inactive
+            group by r.departure.id
+            """)
+    List<DepartureBookedTravelers> sumBookedTravelers(
+            @Param("departureIds") Collection<Long> departureIds,
+            @Param("channel") ReservationChannel channel,
+            @Param("inactive") Collection<ReservationStatus> inactive);
 }
