@@ -130,6 +130,13 @@ test('A-35 첫 환불 응답 전에는 입금 상세가 갱신되어도 두 번�
   assert.equal(posted.length, 1)
 })
 
+test('A-35 예약 목록을 다녀와도 같은 환불 등록을 막고 성공 뒤 현재 상세를 갱신한다', browserTestOptions, async (t) => {
+  const { blockedAfterRemount, posted, refreshed } = await browserResult(t, 'reservation-refund.html?case=route')
+  assert.equal(blockedAfterRemount, true)
+  assert.equal(posted.length, 1)
+  assert.equal(refreshed, true)
+})
+
 test('A-35 금액 충돌 뒤 확정된 예약도 최신 상태와 입금액으로 직접 취소를 다시 확인한다', browserTestOptions, async (t) => {
   const { reopened, fee, posted } = await browserResult(t, 'reservation-refund.html?case=amount-conflict')
   assert.equal(reopened, true)

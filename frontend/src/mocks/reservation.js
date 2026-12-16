@@ -497,7 +497,7 @@ function toDetail(r) {
   return {
     reservationNo: r.reservationNo,
     status: r.status,
-    paymentStatus: r.paymentStatus,
+    paymentStatus: r.refund?.refundedAt ? 'REFUNDED' : r.paymentStatus,
     paymentPlan: r.paymentPlan,
     requestedAt: r.requestedAt,
     confirmedAt: r.confirmedAt,

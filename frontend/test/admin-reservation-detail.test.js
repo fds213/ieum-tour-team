@@ -7,9 +7,10 @@ import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { createServer } from 'vite'
 import { termsMock } from '../src/mocks/content.js'
 import { adminDepartureMock, departuresMock } from '../src/mocks/product.js'
+import { completeAdminRefundMock } from '../src/mocks/refund.js'
 import {
   adminReservationDetailMock, adminReservationListMock, changeAdminReservationStatusMock,
-  createAdminRefundMock, createReservationMock, reservationDetailMock, resetReservationMock,
+  createAdminRefundMock, createReservationMock, DEMO_PHONE, lookupReservationMock, reservationDetailMock, resetReservationMock,
 } from '../src/mocks/reservation.js'
 import {
   historyEntryView, paymentSchedule, totalBreakdown, visibleActionNotice,
@@ -123,6 +124,22 @@ test('전액 수수료로 취소하면 환불 건 없이 예약상태만 바뀐�
     reasonType: 'CUSTOMER', reason: '일정 변경', expectedPaidTotal: before.paidAmount, cancelFee: before.paidAmount }, now)
   assert.deepEqual(result, { id: null, status: null, reservationId: before.id, reservationStatus: 'CANCELLED',
     paymentStatus: before.paymentStatus, refundAmount: 0 })
+})
+
+test('이체 완료를 기록하면 고객 상세도 관리자 상세와 같은 환불완료를 반환한다', () => {
+  const { id, reservationNo, status, paidAmount } = adminReservationDetailMock(1001, now)
+  const { accessToken } = lookupReservationMock({ reservationNo, bookerPhone: DEMO_PHONE }, now)
+  const refund = createAdminRefundMock(id, {
+    fromStatus: status, status: 'CANCELLED', reasonType: 'CUSTOMER',
+    reason: '일정 변경', expectedPaidTotal: paidAmount, cancelFee: 0,
+  }, now)
+  assert.equal(reservationDetailMock(reservationNo, accessToken, now).paymentStatus, 'REFUND_PENDING')
+  completeAdminRefundMock(refund.id, {
+    fromStatus: 'PENDING', status: 'DONE',
+    refundBank: '예시은행', refundHolder: '예시예약자', refundAccount: '00001234',
+  }, now)
+  assert.equal(reservationDetailMock(reservationNo, accessToken, now).paymentStatus, 'REFUNDED')
+  assert.equal(adminReservationDetailMock(id, now).paymentStatus, 'REFUNDED')
 })
 
 test('신청한 여행자의 연락처와 현금영수증 신청 여부는 관리자만 볼 수 있다', () => {

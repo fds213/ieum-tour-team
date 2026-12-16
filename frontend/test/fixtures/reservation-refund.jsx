@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
 import { adminReservationDetailMock } from '../../src/mocks/reservation.js'
 import { ReservationCancellation } from '../../src/pages/admin/reservation/ReservationCancellation.jsx'
 
@@ -23,6 +25,17 @@ globalThis.fetch = async (url, options) => {
 // 최초 조회와 재조회가 반환한 예약 상세를 같은 화면에 반영한다.
 function render() {
   root.render(<ReservationCancellation reservation={reservation} blocked={false} reload={render} />)
+}
+
+/** 상세를 다시 열면 그 화면이 가진 조회와 안내만 바뀐다. */
+export function RoutedDetail() {
+  const [data, setData] = useState(reservation)
+  const [notice, setNotice] = useState(null)
+  return <>
+    <Link to="/admin/reservations">예약 목록</Link>
+    {notice && <p>{notice.text}</p>}
+    <ReservationCancellation reservation={data} blocked={false} reload={() => setData(reservation)} onResult={setNotice} />
+  </>
 }
 
 function button(label) {
@@ -51,10 +64,32 @@ async function waitFor(check) {
 }
 
 async function run() {
-  flushSync(render)
+  if (scenario === 'route') {
+    history.replaceState(null, '', '/admin/reservations/1')
+    flushSync(() => root.render(<BrowserRouter><Routes>
+      <Route path="/admin/reservations/1" element={<RoutedDetail />} />
+      <Route path="/admin/reservations" element={<h1>예약 목록 화면</h1>} />
+    </Routes></BrowserRouter>))
+  } else {
+    flushSync(render)
+  }
   flushSync(() => button('예약 취소').click())
   enterRefund('5000')
   flushSync(() => button('예약 취소 및 환불 등록').click())
+
+  if (scenario === 'route') {
+    document.querySelector('a[href="/admin/reservations"]').click()
+    await waitFor(() => document.body.textContent.includes('예약 목록 화면'))
+    history.back()
+    await waitFor(() => button('예약 취소'))
+    const blockedAfterRemount = button('예약 취소').disabled
+    if (!blockedAfterRemount) return { blockedAfterRemount, posted }
+    button('예약 취소').click()
+    reservation = { ...reservation, status: 'CANCELLED', paymentStatus: 'REFUND_PENDING' }
+    firstPost.resolve(Response.json({ success: true, data: { refundAmount: 30000 } }))
+    await waitFor(() => !button('예약 취소') && document.body.textContent.includes('30,000원 환불을 대기 상태로 등록했습니다.'))
+    return { blockedAfterRemount, posted, refreshed: true }
+  }
 
   if (scenario === 'pending') {
     reservation = { ...reservation, paidAmount: 20000 }

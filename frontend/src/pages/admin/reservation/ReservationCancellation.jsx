@@ -1,5 +1,5 @@
 // A-31 직접 거절·취소와 A-35 환불 양식 연결
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import {
   changeAdminReservationStatus, createAdminRefund, REFUND_AMOUNT_CHANGED, RESERVATION_INVALID_STATUS, RESERVATION_REFUND_REQUIRED,
 } from '../../../api/reservation.js'
@@ -7,6 +7,7 @@ import { Field, Notice, TextArea } from '../../../components/FormField.jsx'
 import { formatPrice } from '../../../utils/format.js'
 import { canRegisterRefund, directActions } from './cancellation.js'
 import { ReservationRefundForm } from './ReservationRefundForm.jsx'
+import { finishRefundRequest, startRefundRequest, useRefundRequest } from './refundRequests.js'
 import styles from './AdminReservationDetail.module.css'
 import buttons from './AdminReservationList.module.css'
 
@@ -17,12 +18,34 @@ export function ReservationCancellation({ reservation, blocked, reload, onResult
   const [localError, setLocalError] = useState('')
   const [busy, setBusy] = useState(false)
   const [refund, setRefund] = useState(null)
+  const [refundDraft, setRefundDraft] = useState(null)
+  const [displayedRefund, setDisplayedRefund] = useState(null)
   const input = useRef(null)
-  const refundPosting = useRef(false)
-  const actions = directActions(reservation, blocked || busy || refund?.waiting)
+  const handledRefund = useRef(null)
   const { id, status, paidAmount } = reservation
+  const request = useRefundRequest(id)
+  const posting = request?.pendingId != null
+  const actions = directActions(reservation, blocked || busy || posting || refund?.waiting)
+  const result = request?.result
 
-  if (refund && !blocked && refund.reservation !== reservation) {
+  // 응답은 현재 열린 상세에서 처리하고, 서버 상태를 확인할 때까지 이전 화면의 동작을 다시 열지 않는다.
+  useLayoutEffect(() => {
+    if (posting || !result || result.invalid || result === handledRefund.current) return
+    handledRefund.current = result
+    onResult?.(result.notice)
+    reload()
+  }, [result, posting, onResult, reload])
+
+  if (!posting && result && result !== displayedRefund) {
+    setDisplayedRefund(result)
+    setRefundDraft(null)
+    if (result.invalid) {
+      if (!refundDraft) setLocalError(result.notice.text)
+    } else {
+      setLocalError(result.notice.kind === 'error' ? result.notice.text : '')
+      setRefund(result.amountChanged && refundDraft ? { ...refundDraft, waiting: true } : null)
+    }
+  } else if (refund && !blocked && refund.reservation !== reservation) {
     const stillAllowed = canRegisterRefund(reservation, refund.target)
     const sameStatus = refund.reservation.status === status
     setRefund(stillAllowed && (sameStatus || refund.waiting)
@@ -32,7 +55,7 @@ export function ReservationCancellation({ reservation, blocked, reload, onResult
 
   /** 관리자가 확인한 동작과 사유, 상세에서 본 예약상태를 전송한다. */
   async function submit(target) {
-    if (!actions.includes(target) || refundPosting.current) return
+    if (!actions.includes(target)) return
     if (paidAmount > 0) {
       setLocalError('')
       onResult?.(null)
@@ -84,13 +107,13 @@ export function ReservationCancellation({ reservation, blocked, reload, onResult
 
   /** 상세가 갱신되어 양식이 바뀌어도 환불 응답을 받을 때까지 제출을 잠근다. */
   async function submitRefund({ reasonType, reason, cancelFee }) {
-    if (blocked || busy || refundPosting.current) return
+    if (blocked || busy || !refund || !startRefundRequest(id, id)) return
     const { target } = refund
     const action = target === 'REJECTED' ? '거절' : '취소'
-    refundPosting.current = true
-    setBusy(true)
+    setRefundDraft({ target, reservation, reasonType, reason })
     setLocalError('')
     onResult?.(null)
+    let outcome
     try {
       const { refundAmount } = await createAdminRefund(id, {
         fromStatus: status, status: target, reasonType, reason, expectedPaidTotal: paidAmount, cancelFee,
@@ -98,23 +121,20 @@ export function ReservationCancellation({ reservation, blocked, reload, onResult
       const result = refundAmount > 0
         ? `${formatPrice(refundAmount)} 환불을 대기 상태로 등록했습니다.`
         : '전액 수수료로 처리했습니다. 환불액은 0원입니다.'
-      onResult?.({ kind: 'success', fromStatus: status, targetStatus: target, text: `예약을 ${action}했습니다. ${result}` })
-      setRefund(null)
+      outcome = { notice: { kind: 'success', fromStatus: status, targetStatus: target, text: `예약을 ${action}했습니다. ${result}` } }
     } catch (e) {
-      if (e.status === 400) throw e
       const message = e.status >= 400 && e.status < 500
         ? e.message
         : '처리 결과를 확인하지 못했습니다. 예약상태와 이력을 확인해 주세요.'
-      setLocalError(message)
-      onResult?.({ kind: 'error', activeStatuses: ['REQUESTED', 'CONFIRMED'], text: message })
-      setRefund(e.status === 409 && e.code === REFUND_AMOUNT_CHANGED
-        ? { target, reservation, waiting: true, reasonType, reason }
-        : null)
+      outcome = {
+        invalid: e.status === 400,
+        amountChanged: e.status === 409 && e.code === REFUND_AMOUNT_CHANGED,
+        notice: { kind: 'error', activeStatuses: ['REQUESTED', 'CONFIRMED'], text: message },
+      }
+      if (outcome.invalid) throw e
     } finally {
-      refundPosting.current = false
-      setBusy(false)
+      finishRefundRequest(id, outcome)
     }
-    reload()
   }
 
   if (!['REQUESTED', 'CONFIRMED'].includes(status)) return null
@@ -127,7 +147,7 @@ export function ReservationCancellation({ reservation, blocked, reload, onResult
         {refund && !refund.waiting && canRegisterRefund(reservation, refund.target) ? (
           <ReservationRefundForm
             key={`${status}:${paidAmount}`}
-            reservation={reservation} target={refund.target} blocked={blocked} busy={busy}
+            reservation={reservation} target={refund.target} blocked={blocked} busy={busy || posting}
             draft={refund} onClose={() => setRefund(null)} onSubmit={submitRefund}
           />
         ) : (
