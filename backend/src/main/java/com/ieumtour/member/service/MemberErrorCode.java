@@ -4,10 +4,12 @@ import com.ieumtour.common.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 /**
- * 관리자 계정 영역의 오류. 명세: docs/api/member.md 각 API의 「오류」. 로그인·권한 오류 넷(UNAUTHORIZED·LOGIN_FAILED·FORBIDDEN·
+ * 회원·관리자 계정 영역의 오류. 명세: docs/api/member.md 각 API의 「오류」. 로그인·권한 오류 넷(UNAUTHORIZED·LOGIN_FAILED·FORBIDDEN·
  * ADMIN_PASSWORD_CHANGE_REQUIRED)은 모든 영역이 같이 써서 {@code CommonErrorCode}에 있다.
  */
 public enum MemberErrorCode implements ErrorCode {
+    MEMBER_SIGNUP_EXPIRED(HttpStatus.CONFLICT, "가입 대기가 끝났습니다. 소셜 로그인을 다시 시작해 주세요."),
+    MEMBER_ALREADY_REGISTERED(HttpStatus.CONFLICT, "이미 가입한 계정입니다. 다시 로그인해 주세요."),
     /** 비밀번호 바꾸기에서 지금 비밀번호가 틀렸거나 계정이 잠겼다 — 둘을 가르지 않는다(member.md 1.3, A-01 비밀번호 바꾸기). */
     ADMIN_CURRENT_PASSWORD_MISMATCH(
             HttpStatus.BAD_REQUEST,
