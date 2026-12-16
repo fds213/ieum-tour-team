@@ -1,4 +1,4 @@
-/* A-23 출발건 상세·명단 — 표·단추는 AdminProductList.module.css 를 함께 쓴다 */
+/* A-23 출발건 상세·명단, A-25 명단 파일 받기 — 표·단추는 AdminProductList.module.css 를 함께 쓴다 */
 .header {
   align-items: flex-start;
   margin-bottom: 1.25rem;
@@ -75,6 +75,26 @@
   color: var(--accent-700);
 }
 .statusClose:enabled:hover { background: var(--accent-100); }
+.utilityActions button:disabled,
+.download button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.download {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+.download label {
+  font-weight: 600;
+}
+.download span {
+  color: var(--gray-600);
+  word-break: keep-all;
+}
 
 .summary {
   display: grid;

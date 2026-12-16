@@ -32,7 +32,8 @@ import {
   updateAdminProductDetailMock,
   updateAdminProductMock,
 } from '../mocks/product.js'
-import { api, isMocked, mockResponse, toQueryString } from './client.js'
+import { AGE_TYPE_LABEL, GENDER_LABEL, RESERVATION_STATUS_LABEL } from '../utils/labels.js'
+import { api, downloadFile, isMocked, mockResponse, toQueryString } from './client.js'
 
 /*
  * 상품 영역 API (상품·출발일·카테고리). 명세: docs/api/product.md — 칸을 바꾸려면 명세부터 고친다.
@@ -347,6 +348,55 @@ export function updateAdminDeparture(id, request) {
 export function getAdminDepartureRoster(id) {
   if (isMocked('admin/departures')) return mockResponse(() => adminDepartureRosterMock(id))
   return api.get(`/api/admin/departures/${id}/roster`)
+}
+
+const ROSTER_FILE_TYPES = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  csv: 'text/csv',
+}
+
+/** A-25 출발건 명단 파일. 가짜 데이터에서는 형식과 관계없이 CSV를 받는다. */
+export function downloadAdminDepartureRosterFile(id, format = 'xlsx') {
+  if (isMocked('admin/departures')) return mockResponse(() => mockRosterCsv(id))
+  const extension = format || 'xlsx'
+  return downloadFile(
+    `/api/admin/departures/${id}/roster/file${toQueryString({ format })}`,
+    `roster-${id}.${extension}`,
+    ROSTER_FILE_TYPES[extension],
+  )
+}
+
+/** 가짜 인쇄 명단 순서대로 일행을 매기고, 예약 목록에서 상태와 예약자를 가져온다. */
+function mockRosterCsv(id) {
+  const { travelers } = adminDepartureRosterMock(id)
+  const reservations = new Map()
+  for (let page = 0; ; page++) {
+    const result = adminDepartureReservationsMock(id, { page, size: 100 })
+    for (const row of result.content) reservations.set(row.id, row)
+    if (page + 1 >= result.page.totalPages) break
+  }
+  const groups = new Map()
+  const lines = ['번호,일행,예약상태,이름,구분,생년월일,성별,휴대폰,예약자,예약자 휴대폰,요청사항,객실']
+  for (const [i, t] of travelers.entries()) {
+    const r = reservations.get(t.reservationId)
+    if (!groups.has(r.id)) groups.set(r.id, groups.size + 1)
+    // 가짜 명단에는 여행자 연락처가 없어 일행 모두 예약자의 가짜 번호를 쓴다.
+    const phone = r.bookerPhone.replace('****', '0000')
+    const values = [
+      i + 1, groups.get(r.id), RESERVATION_STATUS_LABEL[r.status], t.name, AGE_TYPE_LABEL[t.ageType],
+      t.birthDate, GENDER_LABEL[t.gender], phone, r.bookerName, phone, r.customerRequest, '',
+    ]
+    lines.push(values.map(csvValue).join(','))
+  }
+  const blob = new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=UTF-8' })
+  return { blob, filename: `roster-${id}.csv` }
+}
+
+/** CSV 수식 기호를 먼저 막은 뒤 쉼표·따옴표·줄바꿈이 있는 값을 감싼다. */
+function csvValue(value) {
+  let text = String(value ?? '')
+  if (/^[\t\r\n]|^\s*[=+@＝＋－＠-]/u.test(text)) text = "'" + text
+  return /[,"\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
 /**
