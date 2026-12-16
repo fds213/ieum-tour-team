@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>이음여행 관리자 화면 와이어프레임 (UI설계서)</title>
 <!--
-  관리자 화면 와이어프레임의 원본이다. 그림(docs/ui/img/A-*.png)은 이 파일을 브라우저로 열어 화면마다 찍었다.
+  관리자 화면 와이어프레임의 원본이다. A-23은 실행 화면에서 찍고, 다른 그림(docs/ui/img/A-*.png)은 이 파일을 브라우저로 열어 찍는다.
   - 화면 하나 = <section class="screen" id="화면ID" data-menu="왼쪽 메뉴에서 켤 이름" data-title="머리 제목">.
     data-bare 가 있으면 왼쪽 메뉴·머리 없이 그린다(로그인).
   - data-n="번호" 를 붙인 요소에 빨간 번호와 점선이 붙는다. 번호는 docs/ui/admin.md 의 표 번호다.
@@ -371,13 +371,14 @@ td.n,th.n{text-align:right}
 
 <!-- ───────────── A-23 출발건 상세·명단 ───────────── -->
 <section class="screen" id="A-23" data-menu="출발일관리" data-title="출발건 — 제주 동쪽 오름과 우도 3일 · 12.03 (수)" data-crumb="출발일관리 › 상세">
-  <div class="card row" style="align-items:center" data-n="1">
+  <div class="note">A-23의 이전 설계 시안이다. 관리자 화면 문서에는 <a href="../img/A-23.png">실행 화면</a>을 쓴다.</div>
+  <div class="card row" style="align-items:center">
     <span class="tag">모객중</span><span>12.03 (수) – 12.05 (금) · 김포 07:30</span>
     <span>예약 <b>6</b> / 최소 8 / 최대 20</span><span class="bar2"><i style="width:30%"></i><b style="left:40%"></b></span>
     <span>입금 합계 <b>1,467,000원</b> / 총액 2,934,000원</span>
-    <div class="btns" style="margin-left:auto" data-n="2"><span class="btn">출발확정</span><span class="btn">마감</span><span class="btn d">행사취소</span><span class="btn">명단 인쇄</span><span class="btn">수정</span></div>
+    <div class="btns" style="margin-left:auto"><span class="btn">출발확정</span><span class="btn">마감</span><span class="btn d">행사취소</span><span class="btn">명단 인쇄</span><span class="btn">수정</span></div>
   </div>
-  <div class="card" data-n="3">
+  <div class="card">
     <h2>예약 (4건 · 6명)</h2>
     <table>
       <tr><th>예약번호</th><th>예약자</th><th>휴대폰</th><th class="n">인원</th><th>예약상태</th><th>결제상태</th><th class="n">총액</th><th class="n">입금</th></tr>
@@ -387,7 +388,7 @@ td.n,th.n{text-align:right}
       <tr><td>IE-261125-W4X5YZ</td><td>최산</td><td>010-****-3456</td><td class="n">1</td><td><span class="tag warn">취소요청</span></td><td><span class="tag">결제완료</span></td><td class="n">489,000</td><td class="n">489,000</td></tr>
     </table>
   </div>
-  <div class="card" data-n="4">
+  <div class="card">
     <h2>여행자 명단 (취소완료·예약불가 제외)</h2>
     <table>
       <tr><th>#</th><th>이름</th><th>연령</th><th>생년월일</th><th>성별</th><th>휴대폰</th><th>예약번호</th></tr>
