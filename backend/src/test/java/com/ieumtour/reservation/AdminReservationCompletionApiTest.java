@@ -18,7 +18,9 @@ import com.ieumtour.support.MovableClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -185,6 +187,88 @@ class AdminReservationCompletionApiTest {
             send(patch(correction).session(admin), reason).andExpect(status().isOk());
         }
         detail("CONFIRMED", "DEPOSIT_PAID", completeFirst ? 5 : 3);
+    }
+
+    @ParameterizedTest(name = "여행완료 먼저 = {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("당일치기 여행의 행사취소와 여행완료는 먼저 잠근 요청만 성공하고, 완료를 되돌리면 취소할 수 있다")
+    void departureCancellation(boolean completeFirst) throws Exception {
+        clock.advance(Duration.ofSeconds(1));
+        jdbc.update("update travel_departure set departure_date=return_date where id=1011");
+        jdbc.update("update reservation set payment_status='PAID' where id=7101");
+        jdbc.update("""
+                insert into payment (reservation_id, payment_type, method, amount, paid_at)
+                select id, 'FULL', 'BANK_TRANSFER', total_amount, requested_at from reservation where id in (7101, 7103)
+                """);
+        var departure = jdbc.queryForMap("select * from travel_departure where id=1011");
+        var others = jdbc.queryForList("select * from reservation where departure_id=1011 and id<>7101 order by id");
+        var reservationAdmin = login(mvc, "test-super");
+        var departureAdmin = login(mvc, "test-super");
+        Callable<ResultActions> complete = () -> send(patch(STATUS).session(reservationAdmin), COMPLETE);
+        Callable<ResultActions> cancel = () -> send(post("/api/admin/departures/1011/cancel").session(departureAdmin), """
+                {"fromStatus":"OPEN","reasonType":"AGENCY","confirmationDate":"2026-12-12"}
+                """);
+
+        ResultActions cancelled;
+        if (completeFirst) {
+            overlap(complete, cancel, "DEPARTURE_INVALID_STATUS")
+                    .andExpect(jsonPath("$.data.status").value("COMPLETED"));
+            detail("COMPLETED", "PAID", 1);
+            assertThat(jdbc.queryForMap("select * from travel_departure where id=1011")).isEqualTo(departure);
+            assertThat(jdbc.queryForList("select * from reservation where departure_id=1011 and id<>7101 order by id"))
+                    .isEqualTo(others);
+            assertThat(jdbc.queryForList("select reservation_id from reservation_status_history", Long.class))
+                    .containsExactly(7101L);
+
+            send(patch(STATUS).session(reservationAdmin), UNDO).andExpect(status().isOk());
+            detail("CONFIRMED", "PAID", 2);
+            cancelled = cancel.call().andExpect(status().isOk());
+        } else {
+            cancelled = overlap(cancel, complete, "RESERVATION_INVALID_STATUS");
+        }
+
+        cancelled.andExpect(jsonPath("$.data.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.cancelledReservationCount").value(3))
+                .andExpect(jsonPath("$.data.pendingRefundCount").value(2));
+        assertThat(jdbc.queryForMap("select status, reserved_pax from travel_departure where id=1011"))
+                .containsEntry("status", "CANCELLED").containsEntry("reserved_pax", 0);
+        assertThat(jdbc.queryForList("""
+                select id || ':' || status || ':' || payment_status from reservation where departure_id=1011 order by id
+                """, String.class)).containsExactly("7101:CANCELLED:REFUND_PENDING", "7103:CANCELLED:REFUND_PENDING",
+                        "7104:CANCELLED:UNPAID", "7105:CANCELLED:UNPAID");
+        assertThat(jdbc.queryForList("""
+                select reservation_id || ':' || status || ':' || refund_amount from refund order by reservation_id
+                """, String.class)).containsExactly("7101:PENDING:1028000", "7103:PENDING:450000");
+        // 새 취소 3건과 환불대기 2건에, 완료가 먼저였을 때만 완료와 되돌리기 이력이 남는다.
+        assertThat(jdbc.queryForObject("select count(*) from reservation_status_history", Integer.class))
+                .isEqualTo(completeFirst ? 7 : 5);
+    }
+
+    /** 출발건을 잠시 잡아 두고 두 요청이 순서대로 기다리는 것을 확인한 뒤 잠금을 푼다. */
+    private ResultActions overlap(Callable<ResultActions> first, Callable<ResultActions> second, String error)
+            throws Exception {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var requests = transaction.execute(tx -> {
+                int blocker = jdbc.queryForObject("select pg_backend_pid() from travel_departure where id=1011 for update",
+                        Integer.class);
+                var winner = pool.submit(first);
+                int firstPid = waitingFor(blocker);
+                var loser = pool.submit(second);
+                waitingFor(firstPid);
+                return List.of(winner, loser);
+            });
+            var success = requests.getFirst().get(10, TimeUnit.SECONDS).andExpect(status().isOk());
+            requests.getLast().get(10, TimeUnit.SECONDS).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value(error));
+            return success;
+        }
+    }
+
+    /** 지정한 PostgreSQL 연결의 잠금이 풀리기를 기다리는 연결 번호를 읽는다. */
+    private int waitingFor(int blocker) {
+        return org.awaitility.Awaitility.await("출발건 잠금 대기 확인").pollInSameThread().until(() -> jdbc.queryForList("""
+                select pid from pg_locks where not granted and ? = any(pg_blocking_pids(pid))
+                """, Integer.class, blocker), pids -> pids.size() == 1).getFirst();
     }
 
     /** 매 요청마다 화면처럼 CSRF 값을 붙인다. */
