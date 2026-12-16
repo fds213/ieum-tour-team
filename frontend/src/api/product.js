@@ -112,8 +112,9 @@ export function getProduct(id) {
 /**
  * 한 상품의 한 달 치 출발건(C-04 출발일). month 는 "2026-12" 모양(필수).
  * 응답(ProductDeparture[]): id, departureDate, returnDate, startTime("10:00"·null), departurePlace, flightInfo,
- *   status("OPEN"·"GUARANTEED"·"CLOSED"), remainingPax, bookable, bookingDeadline,
- *   prices: [{ ageType("ADULT"·"CHILD"·"INFANT"), price, ageRuleText }]
+ *   status("OPEN"·"GUARANTEED"·"CLOSED"), remainingPax(인원 선택 상한에만), bookable, bookingDeadline,
+ *   prices: [{ ageType("ADULT"·"CHILD"·"INFANT"), price, ageRuleText }],
+ *   bookedTravelers(홈페이지 신청의 활성 예약 여행자 수, 없으면 0 — #407), minPax
  */
 export function getProductDepartures(id, month) {
   if (isMocked('products')) return mockResponse(() => departuresMock(id, month))
