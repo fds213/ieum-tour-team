@@ -140,19 +140,19 @@ class DbScriptsTest {
     }
 
     @Test
-    @DisplayName("22번을 두 번 실행해도 예약 50건과 입금 12건이 남고 취소를 제외한 114명만 정원 안에서 자리를 쓴다")
+    @DisplayName("23번을 두 번 실행해도 예약 50건과 입금 12건이 남고 취소를 제외한 114명만 정원 안에서 자리를 쓴다")
     void moreReservationSamples() throws Exception {
         Path dbDir = Path.of("..", "db");
-        String script = Files.readString(dbDir.resolve("22_reservation_more_values_sample.sql"));
+        String script = Files.readString(dbDir.resolve("23_reservation_more_values_sample.sql"));
         try (PostgreSQLContainer db = new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE))) {
             db.start();
             try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
                     Statement statement = connection.createStatement();
                     var scripts = Files.list(dbDir)) {
-                // 02번이 미리 채운 좌석과 14번의 기존 예약을 22번 실행 직전에 기록한다.
+                // 02번이 미리 채운 좌석과 14번의 기존 예약을 23번 실행 직전에 기록한다.
                 for (Path file : scripts.sorted().toList()) {
                     String name = file.getFileName().toString();
-                    if (name.endsWith(".sql") && name.compareTo("22_") < 0) {
+                    if (name.endsWith(".sql") && name.compareTo("23_") < 0) {
                         statement.execute(Files.readString(file));
                     }
                 }
