@@ -113,6 +113,18 @@ public class ReservationRepository {
                 .getResultList();
     }
 
+    /** 마지막 여행완료 시각을 돌려준다. 완료 이력이 없으면 null이다. */
+    public Instant lastCompletedAt(long id) {
+        return entityManager.createQuery("""
+                        select max(h.createdAt) from ReservationStatusHistory h
+                        where h.reservation.id = :id and h.field = :field
+                          and h.fromValue = 'CONFIRMED' and h.toValue = 'COMPLETED'
+                        """, Instant.class)
+                .setParameter("id", id)
+                .setParameter("field", ReservationStatusHistory.Field.STATUS)
+                .getSingleResult();
+    }
+
     /** 해당 예약에 기존 예약 상태 이력이 있는지 확인한다. */
     public boolean hasStatusHistory(long reservationId) {
         return !entityManager.createQuery("""

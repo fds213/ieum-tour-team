@@ -28,13 +28,14 @@ import {
   statusChangeConfirmMessage,
 } from './departureDetail.js'
 import { STATUS_ACTIONS } from './departureStatus.js'
+import { DepartureCancelDialog } from './DepartureCancelDialog.jsx'
 import styles from './AdminDepartureDetail.module.css'
 import listStyles from './AdminProductList.module.css'
 
 /*
  * /admin/departures/:id?page=2 — 예약 목록의 쪽은 화면 주소에서 1부터 센다(API는 0부터).
  * 출발건 칸은 A-21 출발건 하나, 명단·합계는 /roster, 예약 목록은 /reservations 로 따로 읽는다. 쪽을 바꿔도 명단·합계는 그대로다.
- * 행사취소(A-24)는 뒤에 따로 만든다.
+ * 행사취소(A-24)는 이 화면 위에 뜨는 창(DepartureCancelDialog)에서 한다.
  */
 
 const PAGE_SIZE = 20
@@ -49,6 +50,9 @@ function AdminDepartureDetail() {
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [done, setDone] = useState('') // 행사취소 결과
+  const [cancelling, setCancelling] = useState(false) // 행사취소 창을 열었다
+  const navigate = useNavigate()
 
   const headKey = `${id}|${reload}`
   const listKey = `${id}|${page}|${reload}`
@@ -183,6 +187,21 @@ function AdminDepartureDetail() {
                 수정
               </Link>
             )}
+            {/* 행사취소도 수정과 같이 준비중·모객중·출발확정·마감, 출발 당일까지(명세 A-24) */}
+            {editable && (
+              <button
+                type="button"
+                className={styles.danger}
+                disabled={busy}
+                onClick={() => {
+                  setDone('')
+                  setMessage('')
+                  setCancelling(true)
+                }}
+              >
+                행사취소
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -191,6 +210,31 @@ function AdminDepartureDetail() {
         <div className={styles.noPrint}>
           <Notice>{message}</Notice>
         </div>
+      )}
+      {done && (
+        <div className={styles.noPrint}>
+          <Notice tone="info">{done}</Notice>
+        </div>
+      )}
+
+      {cancelling && (
+        <DepartureCancelDialog
+          departure={d}
+          summary={summary}
+          onClose={() => setCancelling(false)}
+          onDone={({ cancelledReservationCount, pendingRefundCount }) => {
+            setCancelling(false)
+            setDone(`행사취소했습니다. 예약 ${cancelledReservationCount}건을 취소했고 환불 대기 ${pendingRefundCount}건을 만들었습니다. 고객에게 연락해 주세요.`)
+            setReload((n) => n + 1)
+          }}
+          onConflict={(text) => {
+            setCancelling(false)
+            setMessage(text)
+            setReload((n) => n + 1)
+          }}
+          onReload={() => setReload((n) => n + 1)}
+          onNotFound={() => navigate('/admin/departures')}
+        />
       )}
 
       <section className={`${styles.summary} ${styles.noPrint}`} aria-label="요약">

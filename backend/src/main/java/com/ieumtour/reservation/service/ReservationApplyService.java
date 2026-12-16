@@ -1,7 +1,5 @@
 package com.ieumtour.reservation.service;
 
-import static com.ieumtour.reservation.service.ReservationPaymentRule.UNPAID_RELEASE_DAYS;
-
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.content.service.SiteSettingService;
@@ -91,6 +89,7 @@ public class ReservationApplyService {
         Instant requestedAt = Instant.now(clock);
         LocalDate today = requestedAt.atZone(KoreaTime.ZONE).toLocalDate();
         checkBeforeDeadline(departure, requestedAt, today);
+        int unpaidReleaseDays = siteSettingService.getUnpaidReleaseDays();
 
         // 성인이 포함됐는지 확인하고, 여행자 연령을 출발건 가격표와 대조한다.
         Map<AgeType, Long> unitPrices = departureSeatService.getUnitPrices(departure.getId());
@@ -127,7 +126,7 @@ public class ReservationApplyService {
             }
             // 잔금 기한이 첫 입금 기한보다 늦지 않으면 예약금 방식을 고를 수 없다
             if (!ReservationPaymentRule.canPayByDeposit(today, departure.getDepartureDate(),
-                    product.getBalanceDueDays(), UNPAID_RELEASE_DAYS)) {
+                    product.getBalanceDueDays(), unpaidReleaseDays)) {
                 throw BusinessException.invalidField("paymentPlan", "이 출발일은 전액 결제만 할 수 있습니다.");
             }
             // 가격이 바뀌지 않았을 때만 신청 시점의 국내 전액 결제 기준과 비교한다.
@@ -141,7 +140,7 @@ public class ReservationApplyService {
 
         // 4. 입금 기한을 정하고 예약·여행자를 저장한다
         LocalDate departureDate = departure.getDepartureDate();
-        Instant depositDueAt = endOfDay(ReservationPaymentRule.depositDueDate(today, departureDate, UNPAID_RELEASE_DAYS));
+        Instant depositDueAt = endOfDay(ReservationPaymentRule.depositDueDate(today, departureDate, unpaidReleaseDays));
         Instant balanceDueAt = request.paymentPlan() == PaymentPlan.DEPOSIT
                 ? endOfDay(ReservationPaymentRule.balanceDueDate(departureDate, product.getBalanceDueDays()))
                 : null;
@@ -154,13 +153,12 @@ public class ReservationApplyService {
                 .toList();
 
         // shortcut: 예약번호가 겹치면(하루 32^6가지 중) UK 제약으로 커밋이 실패한다. 신청이 많아지면 다시 만들어 저장하게 바꾼다
-        // TODO 현금영수증 신청 여부(cashReceiptRequested) 저장 — 저장 칸은 #97(jbjsw0716)과 맞춘 뒤
         String reservationNo = newReservationNo(today);
         long reservationId = reservationService.saveReservation(new ReservationSaveCommand(
                 reservationNo, departure.getId(), request.paymentPlan(),
                 request.bookerName(), request.bookerPhone(), request.bookerEmail(),
                 price.totalAmount(), price.depositAmount(), depositDueAt, balanceDueAt,
-                request.customerRequest(), travelers), requestedAt);
+                request.customerRequest(), request.cashReceiptRequested(), travelers), requestedAt);
 
         // 5. 예약 ID가 필요하므로 저장 직후 같은 트랜잭션에서 약관 동의를 확인하고 기록한다.
         termService.recordAgreements(reservationId, product.getRegionType(), request.agreedTermIds());

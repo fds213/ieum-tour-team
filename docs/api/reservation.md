@@ -5,13 +5,13 @@
 | API | 화면 | 상태 |
 |---|---|---|
 | [`GET /api/departures/{id}`](#c-10-신청서용-출발건--get-apideparturesid) | C-10 | 서버 |
-| [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 서버(한 건당 99명 상한은 명세) |
+| [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 서버·화면(한 건당 99명 상한 반영) |
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 서버 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 서버 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
 | [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 서버 |
 | [`GET /api/admin/reservations/{id}`](#a-31-관리자-예약-상세--get-apiadminreservationsid) | A-31 | 명세 [제안] |
-| [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 서버(예약 확정·직접 거절·취소) |
+| [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 서버(예약 확정·직접 거절·취소·여행완료·당일 되돌리기) |
 | [`POST /api/admin/reservations/{id}/payments`](#a-32-입금-등록--post-apiadminreservationsidpayments) | A-32 | 명세 [제안] |
 | [`PATCH /api/admin/reservations/{id}/payments/{paymentId}/void`](#a-32-입금-정정--patch-apiadminreservationsidpaymentspaymentidvoid) | A-32 | 명세 [제안] |
 | [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 서버 |
@@ -83,7 +83,8 @@
   - 1인 가격(연령별 판매가 `price`)은 100,000,000원 이하다. 출발건 가격을 저장할 때 검사한다(A-21). 정가(`listPrice`)는 금액 계산에 쓰지 않으므로 상한을 두지 않는다.
   - 예약 총액(`totalAmount`, 1인실 추가 요금 포함)은 100,000,000,000원 이하다. 넘으면 예약을 만들지 않고 `400 INVALID_INPUT`이며 `fieldErrors`에 `travelers`를 담는다. 화면(C-10)은 예상 총액이 넘으면 이유를 알리고 신청을 막는다.
   - 1인실 추가 요금의 단가 상한은 따로 두지 않는다. 1인실 추가 요금을 더한 예약 총액에 위 상한을 적용한다.
-- **첫 입금 기한** `depositDueAt` = 신청한 날(한국 날짜) + 미입금 자리 해제 기간(운영 설정 A-49) 일째 23:59:59(`+09:00`). [가정: 기본 2일]
+- **첫 입금 기한** `depositDueAt`은 한국 날짜로 신청일에 A-49의 미입금 자리 해제 기간(`unpaid_release_days`, 0–30일)을 더한 날의 23:59:59(`+09:00`)다. 설정값이 없으면 2일이고, 0일이면 신청 당일 23:59:59다.
+  - 신청서용 출발건 조회는 `paymentPlans`를 계산할 때, 실제 예약 신청은 결제 방식과 첫 입금 기한을 계산할 때 같은 설정값을 각각 읽는다.
   - **출발 전날을 넘지 않는다.** 출발이 코앞이면 기한이 여행 시작 뒤가 되지 않도록 줄인다. 신청한 날보다 앞서지도 않는다(당일 출발이면 신청한 날 23:59:59). [가정]
 - **잔금 기한** `balanceDueAt` = 출발일 − `balanceDueDays`일의 23:59:59(`+09:00`). `DEPOSIT`일 때만 있고 `FULL`이면 `null`.
 - 잔금 기한이 첫 입금 기한(위 상한을 적용한 값)보다 늦지 않으면(같은 날이거나 이르면) 그 출발건은 `DEPOSIT`을 고를 수 없다(→ 신청서용 출발건의 `paymentPlans`).
@@ -105,7 +106,7 @@
 
 ### 1.6 좌석
 
-- **고객 신청 한 건의 여행자 수**는 출발건 정원과 별도로 성인·아동·유아를 합쳐 1–99명이다([#417 합의](https://github.com/fds213/ieum-tour-team/issues/417#issuecomment-7724703850), 서버 검사와 신청서 안내는 반영 예정). 좌석을 쓰지 않거나 무료인 유아도 한 명으로 센다.
+- **고객 신청 한 건의 여행자 수**는 출발건 정원과 별도로 성인·아동·유아를 합쳐 1–99명이다([#417 합의](https://github.com/fds213/ieum-tour-team/issues/417#issuecomment-7724703850)). 좌석을 쓰지 않거나 무료인 유아도 한 명으로 센다.
   - 예를 들어 유아가 좌석을 쓰지 않는다면 성인 1명과 유아 98명은 여행자 99명이고 필요한 좌석은 1석이다. 유아를 한 명 더 넣으면 좌석이 남아도 신청할 수 없다.
 - 신청하면 **그 자리에 바로 좌석을 잡는다**([user-flow.md](../user-flow.md) 2.1). 입금하지 않으면 담당자가 해제한다(P2에서 자동).
 - 점유 인원의 기준은 [erd.md](../erd.md) 5.2다. 유아도 좌석을 차지하는지는 사이트 설정이고 기본은 차지한다 [가정: [product.md](product.md) 「C-04 출발일」과 같다].
@@ -204,7 +205,7 @@
 | 화면 | C-10 (신청서), C-11 (완료) |
 |---|---|
 | 권한 | 누구나 (회원 로그인은 P2) |
-| 상태 | 서버(한 건당 99명 상한은 명세) |
+| 상태 | 서버·화면(한 건당 99명 상한 반영) |
 
 **하는 일·업무 규칙**
 - 예약 한 건을 만든다. 예약자 1명 + 여행자 N명, 선택한 옵션(있는 경우), 그리고 동의한 약관.
@@ -250,7 +251,7 @@
 | `options[].optionId` | 정수 | `options`에 항목이 있으면 ✓ | 상품 옵션 `id` |
 | `options[].qty` | 정수 | `options`에 항목이 있으면 ✓ | 사용 인원 수(1 이상, 성인+아동 수 이하, 유아 제외) |
 | `customerRequest` | 문자열? | | 요청사항 |
-| `cashReceiptRequested` | 참/거짓 | ✓ | 현금영수증 신청 여부 [가정: 저장 칸은 #97(`jbjsw0716`)과 맞춘 뒤 확정] |
+| `cashReceiptRequested` | 참/거짓 | ✓ | 현금영수증 신청 여부. 요청의 `true` 또는 `false`를 `reservation.cash_receipt_requested`에 그대로 저장한다 |
 | `agreedTermIds` | 목록(정수) | ✓ | 동의한 약관 `id` |
 
 ```json
@@ -483,7 +484,7 @@
 }
 ```
 
-예시의 날짜는 모두 신청일 2026-11-24 기준이다: 출발 12-24, 잔금 기한 = 출발일 − 14일 = 12-10, 첫 입금 기한 = 신청일 + 2일 = 11-26. 위 예시는 1인실을 고르지 않아 `"options": []`인 경우다. 1인실을 고르면 `"options": [{ "name": "1인실 추가", "qty": 1, "price": 50000, "amount": 50000 }]`처럼 내려간다(`optionId`는 미노출).
+예시의 날짜는 모두 신청일 2026-11-24 기준이다: 출발 12-24, 잔금 기한 = 출발일 − 14일 = 12-10, 첫 입금 기한 = 신청일 + 기본값 2일 = 11-26. 위 예시는 1인실을 고르지 않아 `"options": []`인 경우다. 1인실을 고르면 `"options": [{ "name": "1인실 추가", "qty": 1, "price": 50000, "amount": 50000 }]`처럼 내려간다(`optionId`는 미노출).
 
 **오류** (화면이 따로 처리하는 것만)
 
@@ -647,13 +648,14 @@
 | `departure` | `id`, `productId`, `productName`, `departureDate`, `returnDate`, `status`, `maxPax`, `reservedPax`. 최대 인원 미지정은 null, 확보한 좌석은 대리 등록 포함. 최대 20석에 18석을 잡고 있으면 두 값은 20과 18 |
 | `infantOccupiesSeat` | 참/거짓. 서버가 좌석 계산에 쓰는 현재 사이트 설정값. 설정이 없을 때의 기본값은 `true` [가정]이다([표 설계 5.2](../erd.md#52-예약인원과-초과-예약-막기)). A-34는 이 값이 참일 때만 성인·아동 수에 유아 수를 더해 수정 전후의 점유 좌석을 각각 구한다 |
 | `paxAdult`, `paxChild`, `paxInfant`, `travelers[]` | 인원과 여행자별 `ageType`, `name`, `birthDate`, `gender`, `phone`, `email`(선택, null 가능), `price` |
-| `bookerName`, `bookerPhone`, `bookerEmail`, `customerRequest`, `cashReceiptRequested` | 담당자가 업무에 쓰는 상세 화면에서만 연락처 전체를 보낸다(1.3). 현금영수증은 신청 여부만 표시한다. 기존 예약의 미기록값 표시는 [미확정: #97] |
+| `bookerName`, `bookerPhone`, `bookerEmail`, `customerRequest` | 담당자가 업무에 쓰는 상세 화면에서만 연락처 전체를 보낸다(1.3) |
+| `cashReceiptRequested` | 저장된 현금영수증 신청 여부. 화면에서 `true`는 「신청」, `false`는 「미신청」, `null`은 「기록 없음」으로 표시한다 |
 | `totalAmount`, `depositAmount`, `depositDueAt`, `balanceDueAt`, `options[]` | 금액·기한과 신청 시점 옵션. `FULL`의 잔금 기한은 null. 1인실 옵션은 저장한 `name`, `qty`, `price`, `amount`를 반환한다. 이미 총액에 포함돼 있다 |
 | `paidAmount`, `balanceAmount`, `payments[]` | 실제 받은 돈(정정분 제외, 추가요금 포함), 남은 잔금(0원 이상, 추가요금 제외), 입금 이력. 각 행에는 `id`, `paymentType`, `amount`, `depositorName`, `paidAt`, `voidedAt`, `voidReason`을 담는다. 정정한 행도 이력에 표시한다 |
 | `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
 | `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
 
-목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. [미확정] 현금영수증·옵션·입금·메모의 저장 준비와 이전 예약의 표시 방법은 각 표 담당자와 확인한다. 1인실과 메모 쓰기는 이번에 만들지 않아(#357) 지금 `options`·`memos`는 늘 빈 배열이다.
+목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. 1인실과 메모 쓰기는 이번에 만들지 않아(#357) 지금 `options`·`memos`는 늘 빈 배열이다.
 
 [가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모에만 포함한다.
 
@@ -673,15 +675,15 @@
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
-**서버(예약 확정·직접 거절·취소)** · 관리자 세션과 CSRF 머리글. 성공 응답 이름은 `AdminReservationStatusResponse`다.
+**서버(예약 확정·직접 거절·취소·여행완료·당일 되돌리기)** · 관리자 세션과 CSRF 머리글. 성공 응답 이름은 `AdminReservationStatusResponse`다.
 
-현재 서버는 [예약 확정](https://github.com/fds213/ieum-tour-team/issues/364)과 [받은 돈이 없는 예약의 직접 거절·취소](https://github.com/fds213/ieum-tour-team/issues/386)를 처리한다. 여행완료는 별도 작업이다. 아래 A-35 환불 양식을 연결하기 전까지는 받은 돈이 있으면 화면에 “환불 처리가 필요합니다”라고 안내하고 직접 거절·취소 요청을 보내지 않는다. 409 뒤 최신 상세를 읽지 못하면 다시 읽을 때까지 처리를 막는다.
+현재 서버는 [예약 확정](https://github.com/fds213/ieum-tour-team/issues/364)과 [받은 돈이 없는 예약의 직접 거절·취소](https://github.com/fds213/ieum-tour-team/issues/386), [여행완료와 당일 되돌리기](https://github.com/fds213/ieum-tour-team/issues/394)를 처리한다. 아래 A-35 환불 양식을 연결하기 전까지는 받은 돈이 있으면 화면에 “환불 처리가 필요합니다”라고 안내하고 직접 거절·취소 요청을 보내지 않는다. 409 뒤 최신 상세를 읽지 못하면 다시 읽을 때까지 처리를 막는다.
 
 신청과 반환은 각각 그때의 유아 좌석 설정을 읽는다. 현재 [사이트 설정(A-49)](content.md#a-49-관리자-사이트-설정-저장--put-apiadminsite-settings)에서 `infantOccupiesSeat`는 읽기 전용이며 저장 요청에 넣으면 400이다. 신청 뒤 DB에서 설정만 바꾸면 유아 수만큼 좌석이 남거나 더 풀릴 수 있다. 반환할 좌석이 점유 좌석보다 많으면 500으로 실패하고 상태·이력도 되돌린다. 편집을 허용하려면 [ERD 5.2](../erd.md#52-예약인원과-초과-예약-막기)에 따라 출발일이 지나지 않은 출발건의 점유 좌석도 함께 다시 계산해야 한다.
 
 [행사취소(A-24)](product.md#a-24-출발건-행사취소--post-apiadmindeparturesidcancel)도 취소 시점의 설정으로 이번에 취소한 예약의 점유 좌석을 합쳐 한 번에 반환한다. 유아가 있는 예약을 받은 뒤 점유 좌석을 다시 계산하지 않고 DB 설정만 미포함에서 포함으로 바꾸면 유아 수만큼 더 반환하려 한다. 이때 합계가 출발건의 점유 좌석을 넘으면 반환에 실패해 출발건·예약·환불·이력 변경을 모두 되돌린다(공통 오류 500). 반대로 포함에서 미포함으로 바꾸면 행사취소 뒤에도 유아 수만큼 좌석이 남는다.
 
-`PATCH /api/admin/reservations/{id}/status`. 본문의 `fromStatus`는 상세 화면에서 본 예약상태, `status`는 목표 예약상태다. 확정 요청에는 그 화면에서 본 결제상태(`paymentStatus`)도 `fromPaymentStatus`로 보낸다. 확정할 때 이 값이 없거나 1.4의 결제상태 코드가 아니면 `400 INVALID_INPUT`이다. 직접 거절·취소 요청에서는 이 칸을 생략한다. 서버도 그 두 동작에서는 결제상태를 비교하지 않는다. 여행완료와 되돌리기 요청에서도 생략한다(아래 「여행완료」). `reason`은 공백을 지운 뒤 1–500자 [제안]이다. 처리자와 변경 시각은 서버가 기록한다.
+`PATCH /api/admin/reservations/{id}/status`. 본문의 `fromStatus`는 상세 화면에서 본 예약상태, `status`는 목표 예약상태다. 예약접수에서 확정하는 요청에만 그 화면에서 본 결제상태(`paymentStatus`)도 `fromPaymentStatus`로 보낸다. 확정할 때 이 값이 없거나 1.4의 결제상태 코드가 아니면 `400 INVALID_INPUT`이다. 직접 거절·취소 요청에서는 이 칸을 생략한다. 서버도 그 두 동작에서는 결제상태를 비교하지 않는다. 여행완료와 되돌리기 요청에서도 생략한다(아래 「여행완료」). `reason`은 앞뒤 공백을 지운 뒤 1–500자다. 처리자와 변경 시각은 서버가 기록한다.
 
 ```json
 { "fromStatus": "REQUESTED", "fromPaymentStatus": "UNPAID", "status": "CONFIRMED", "reason": "단체 담당자와 입금 일정을 확인했습니다." }
@@ -705,18 +707,18 @@
 
 - **조건**: 잠근 뒤 읽은 값이 아래를 모두 만족해야 한다. 하나라도 어긋나면 `409 RESERVATION_INVALID_STATUS`이고 아무것도 저장하지 않는다.
   - 예약상태가 `CONFIRMED`다. 귀국일이 된 예약접수(`REQUESTED`)는 먼저 확정하고, 취소요청(`CANCEL_REQUESTED`)은 먼저 처리한다.
-  - 결제상태가 `PAID`다. 예약 표의 `payment_status`를 읽는다. 입금 등록·정정(A-32)이 입금 변경과 결제상태 갱신을 같은 예약 잠금과 트랜잭션에서 처리하므로 입금을 다시 합산하지 않는다. 잔금이 남았으면 A-32로 입금을 기록해 `PAID`가 된 뒤 처리한다. [제안] 총액이 0원인 예약은 낼 돈이 없어 입금 없이 `UNPAID`로 남으므로 `UNPAID`여도 받는다.
+  - 결제상태가 `PAID`다. 예약 표의 `payment_status`를 읽는다. 입금 등록·정정(A-32)이 입금 변경과 결제상태 갱신을 같은 예약 잠금과 트랜잭션에서 처리하므로 입금을 다시 합산하지 않는다. 잔금이 남았으면 A-32로 입금을 기록해 `PAID`가 된 뒤 처리한다. 총액이 0원인 예약은 낼 돈이 없어 입금 없이 `UNPAID`로 남으므로 `UNPAID`여도 받는다.
   - 출발건의 귀국일(`return_date`)이 서버 시계의 한국 날짜로 오늘이거나 오늘보다 앞이다. 날짜는 잠근 뒤에 판단한다. 귀국일이 2026-12-20이면 2026-12-20 00:00(`+09:00`)부터 처리할 수 있다.
   - 출발건이 행사취소(`CANCELLED`)가 아니다. 행사취소는 소속 예약을 모두 취소하므로 정상 흐름에서는 생기지 않는다.
 - **잠금**: 직접 거절·취소, 행사취소(A-24)와 같은 순서다. 예약에서 잠금 없이 `departure_id`만 읽고 `DepartureSeatService.lockDeparture`로 출발건을 잠근 다음 예약을 잠근다. 귀국일과 출발건상태는 잠근 뒤 예약 쪽 조회로 읽는다. 출발건 수정(A-21)이나 행사취소가 겹쳐도 바뀌기 전 값으로 판단하지 않는다.
-- **행사취소와 겹칠 때**: 출발일과 귀국일이 같은 상품은 그날 여행완료와 행사취소가 모두 가능하다. 출발건 잠금을 먼저 잡은 쪽만 처리된다. 행사취소가 먼저면 예약이 `CANCELLED`라 여행완료가 409다. 여행완료가 먼저면 행사취소가 전체를 되돌리고 `409 DEPARTURE_INVALID_STATUS`로 끝난다([product.md](product.md) A-24). 이때 행사를 취소해야 하면 아래 되돌리기 [제안]를 먼저 한다.
-- **출발건 날짜를 미룰 때**: 출발일이 오늘인 출발건은 A-21이 출발일·귀국일 변경을 예약 상태와 상관없이 `409 DEPARTURE_NOT_EDITABLE`로 거절한다([product.md](product.md) 「A-21 출발일 수정」, #382). 그래서 귀국일이 미래인 여행완료 예약은 생기지 않는다. 출발 당일에 일정을 미뤄야 하면 여행완료 예약이 있을 때 그날 안에 먼저 되돌리고(아래 [제안]), 행사취소(A-24)한 뒤 새 출발건을 등록한다. 되돌리지 않으면 여행완료 예약이 남아 행사취소가 409다(「행사취소와 겹칠 때」).
+- **행사취소와 겹칠 때**: 출발일과 귀국일이 같은 상품은 그날 여행완료와 행사취소가 모두 가능하다. 출발건 잠금을 먼저 잡은 쪽만 처리된다. 행사취소가 먼저면 예약이 `CANCELLED`라 여행완료가 409다. 여행완료가 먼저면 행사취소가 전체를 되돌리고 `409 DEPARTURE_INVALID_STATUS`로 끝난다([product.md](product.md) A-24). 이때 행사를 취소해야 하면 아래 되돌리기를 먼저 한다.
+- **출발건 날짜를 미룰 때**: 출발일이 오늘인 출발건은 A-21이 출발일·귀국일 변경을 예약 상태와 상관없이 `409 DEPARTURE_NOT_EDITABLE`로 거절한다([product.md](product.md) 「A-21 출발일 수정」, #382). 그래서 귀국일이 미래인 여행완료 예약은 생기지 않는다. 출발 당일에 일정을 미뤄야 하면 여행완료 예약이 있을 때 그날 안에 먼저 되돌리고, 행사취소(A-24)한 뒤 새 출발건을 등록한다. 되돌리지 않으면 여행완료 예약이 남아 행사취소가 409다(「행사취소와 겹칠 때」).
 - **바뀌는 것**: 예약상태와 상태 이력 한 건(`STATUS`, `CONFIRMED → COMPLETED`, 관리자, 사유)이다. 결제상태·`confirmedAt`·좌석은 그대로다. 여행완료도 좌석을 잡는 예약으로 센다([erd.md](../erd.md) 5.2). 여행완료 시각은 이 이력의 `createdAt`으로 본다.
 - **처리한 뒤**: 직접 취소와 A-35 환불 등록은 `409 RESERVATION_INVALID_STATUS`다. A-32의 새 입금 등록과 아직 정정하지 않은 입금의 정정은 `409 PAYMENT_NOT_EDITABLE`이다. 이미 저장한 입금을 같은 요청 키로 다시 보냈을 때처럼 그보다 먼저 확인하는 경우는 A-32 그대로다.
 
-**여행완료 되돌리기 `COMPLETED → CONFIRMED`** [제안]
+**여행완료 되돌리기 `COMPLETED → CONFIRMED`**
 
-잘못 처리한 여행완료를 관리자가 예약확정으로 되돌린다. 지금 `ReservationStatusPolicy`는 여행완료에서 나가는 전이를 모두 막으므로, 구현할 때 관리자에게만 이 전이를 더한다.
+잘못 처리한 여행완료를 관리자만 예약확정으로 되돌릴 수 있다.
 
 ```json
 { "fromStatus": "COMPLETED", "status": "CONFIRMED", "reason": "다른 예약을 잘못 눌러 되돌립니다." }

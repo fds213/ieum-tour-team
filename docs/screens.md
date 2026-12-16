@@ -31,7 +31,7 @@
 
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
-| C-10 | 예약 신청서 | 선택 출발건·인원·금액 확인 → 예약자 정보 → 여행자 정보(인원수만큼, "예약자와 동일" 체크로 첫 여행자 채우기) → 요청사항 → **예약자 휴대폰 본인인증**(비회원, PASS 앱·문자. 아이핀은 두지 않고, 예약 조회(C-12) 때는 인증하지 않는다. 인증 업체가 정해질 때까지 인증 자리와 가짜 구현만 둔다 [미확정: 업체·요청 칸·인증 API]) → **결제 방식 선택(전액 / 예약금 먼저 + 잔금 나중)** — 국내 상품은 예약 총액이 기준 금액 이하면(같아도) 전액만 보인다. 기준을 넘거나 해외 상품이면 신청서용 출발건의 `paymentPlans`대로 보인다(잔금 기한·예약금 규칙은 그대로). 1인실을 고르면 1인실 추가 요금(상품 옵션)을 총액에 더하고, 정액 예약금에는 넣지 않으며 비율 예약금은 옵션 포함 총액에 매긴다(요금 단위 1인·전체 일정, 수량 상한 성인+아동 수, C-04에서 `optionId`·`optionQty`로 전달). 할인 이벤트 중에는 할인된 1인 가격으로 계산한다 [가정] → **현금영수증 신청**(신청 여부만 받는다. 발급은 담당자가 사이트 밖에서 한다) → **약관 전체동의**(필수/선택 분리 — 신청 단추 바로 위). 여행자 항목: 이름·생년월일·성별·휴대폰 필수, 이메일 선택. 최대 인원이 빈 출발건은 `remainingPax`가 `null`이면 정원 검사만 생략하고 숫자가 있을 때만 비교한다 [가정: #115·#110 `kddong991121` 확인 전]. "여권 정보는 담당자가 따로 연락드립니다" 안내 | GUEST | `GET /api/departures/{id}` · `GET /api/terms` · `POST /api/reservations` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_OPTION, TERMS, TERMS_AGREEMENT | MVP |
+| C-10 | 예약 신청서 | 선택 출발건·인원·금액 확인 → 예약자 정보 → 여행자 정보(인원수만큼, "예약자와 동일" 체크로 첫 여행자 채우기) → 요청사항 → **예약자 휴대폰 본인인증**(비회원, PASS 앱·문자. 아이핀은 두지 않고, 예약 조회(C-12) 때는 인증하지 않는다. 인증 업체가 정해질 때까지 인증 자리와 가짜 구현만 둔다 [미확정: 업체·요청 칸·인증 API]) → **결제 방식 선택(전액 / 예약금 먼저 + 잔금 나중)** — 국내 상품은 예약 총액이 기준 금액 이하면(같아도) 전액만 보인다. 기준을 넘거나 해외 상품이면 신청서용 출발건의 `paymentPlans`대로 보인다(잔금 기한·예약금 규칙은 그대로). 1인실을 고르면 1인실 추가 요금(상품 옵션)을 총액에 더하고, 정액 예약금에는 넣지 않으며 비율 예약금은 옵션 포함 총액에 매긴다(요금 단위 1인·전체 일정, 수량 상한 성인+아동 수, C-04에서 `optionId`·`optionQty`로 전달). 할인 이벤트 중에는 할인된 1인 가격으로 계산한다 [가정] → **현금영수증 신청**(신청 여부만 받는다. 발급은 담당자가 사이트 밖에서 한다) → **약관 전체동의**(필수/선택 분리 — 신청 단추 바로 위). 여행자 항목: 이름·생년월일·성별·휴대폰 필수, 이메일 선택. 한 건에 성인·아동·유아를 합쳐 1–99명(성인 1명 이상)까지 신청한다. 좌석을 쓰지 않거나 무료인 유아도 한 명으로 센다. 출발건 정원 검사는 `remainingPax`가 `null`이면 생략하고 숫자이면 필요한 좌석 수와 비교한다. "여권 정보는 담당자가 따로 연락드립니다" 안내 | GUEST | `GET /api/departures/{id}` · `GET /api/terms` · `POST /api/reservations` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_OPTION, TERMS, TERMS_AGREEMENT | MVP |
 | C-11 | 예약 신청 완료 | 예약번호, 입금 계좌·금액(고른 결제 방식에 따라 예약금 또는 전액)·기한, "담당자 확인 후 확정" 안내, 조회 방법 | GUEST | `GET /api/reservations/{reservationNo}` (신청 응답의 조회 확인 `accessToken`으로) | MVP |
 | C-12 | 비회원 예약 조회 | 예약번호 + 휴대폰번호 입력, 시도 횟수 제한 | GUEST | `POST /api/reservations/lookup` | MVP |
 | C-13 | 예약 상세 | 예약상태·결제상태, 출발건 정보, 금액·선택 옵션·입금내역 요약, 여행자, 취소규정, 취소 요청 버튼(C-14 보류 중에는 숨긴다 [가정]) | 본인(조회 확인) | `GET /api/reservations/{reservationNo}` · RESERVATION, PAYMENT(합계), RESERVATION_TRAVELER, RESERVATION_OPTION | MVP |
@@ -123,16 +123,16 @@
 | A-20 | 출발일 목록 | 상품별/월별 조회, 달력·리스트 보기, 상태·예약/최소/최대 인원, 상태 변경. **마감**: 정원이 차거나 마감일시가 지나면 자동 마감, 관리자가 더 일찍 닫거나 다시 열 수 있다 | ADMIN | `GET /api/admin/departures?productId=&month=` · TRAVEL_DEPARTURE | MVP |
 | A-21 | 출발일 등록/수정 | 출발·귀국일, 시작 시각(선택) [가정], 항공·출발지, 최소/최대(최대는 비울 수 있다), 연령별 가격(성인·아동·유아), 마감일시(비우면 출발 3일 전 23:59:59), 상태(등록은 언제나 준비중, 수정 때 보이기만) | ADMIN | `POST /api/admin/departures` · `PUT /api/admin/departures/{id}` · TRAVEL_DEPARTURE, DEPARTURE_PRICE | MVP |
 | A-22 | 출발일 일괄 등록 | 기간 + 요일 선택 → 여러 출발건 생성, 공통 가격 적용 후 개별 수정. 성수기·비수기는 기간을 나눠 각각 등록한다 | ADMIN | `POST /api/admin/departures/bulk` | MVP (없으면 매일출발 상품 등록 불가) |
-| A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄 | ADMIN | `GET /api/admin/departures/{id}` · `GET /api/admin/departures/{id}/roster` · `GET /api/admin/departures/{id}/reservations` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
+| A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄, 명단 받기(A-25) | ADMIN | `GET /api/admin/departures/{id}` · `GET /api/admin/departures/{id}/roster` · `GET /api/admin/departures/{id}/reservations` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
 | A-24 | 행사취소 일괄처리 | 사유 선택(인원미달·여행사사정) → 소속 예약 일괄 취소, 환불 건 생성 | ADMIN | `POST /api/admin/departures/{id}/cancel` · RESERVATION, REFUND, RESERVATION_STATUS_HISTORY | MVP |
-| A-25 | 명단 Excel 다운로드 | | ADMIN | | P2 |
+| A-25 | 명단 파일 받기 | A-23의 「명단 받기」 단추. 엑셀(xlsx)·CSV 중 골라 여행자 명단(일행 번호·예약자·휴대폰·요청사항·빈 객실 칸, 예약번호는 넣지 않음. 1인실 수량은 1인실을 만들 때 더한다)을 받는다. xlsx에는 출발 정보와 일차별 숙소 시트를 더한다 | ADMIN | `GET /api/admin/departures/{id}/roster/file?format=` · TRAVEL_PRODUCT, TRAVEL_DEPARTURE, PRODUCT_ITINERARY, RESERVATION, RESERVATION_TRAVELER | MVP |
 
 ### 2.4 예약관리
 
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
 | A-30 | 예약 목록 | 검색(예약번호·예약자명·전화·입금자명), 필터(예약상태·결제상태·상품·출발일·신청일·채널), 연락처 마스킹 | ADMIN(P2: RESERVATION) | `GET /api/admin/reservations` · RESERVATION | MVP |
-| A-31 | 예약 상세 | 예약·결제 상태, 출발건, 금액, 여행자 정보, 상태 변경(확정/거절/취소/여행완료, 사유 필수. 여행완료 되돌리기는 그날만 [제안]), 상태 이력, 메모, 현금영수증 신청 여부. 1인실을 고른 예약은 신청 시점의 옵션 이름·수량·1인 단가·합계를 금액에 표시한다. 상세 응답은 A-34의 정원 초과 안내를 위해 출발건 최대 인원과 현재 확보한 좌석 수(`reservedPax`, 대리 등록 포함)를 제공한다. **입금 전에도 확정할 수 있다**(단체 등 예외) — 미입금 확정은 확인 창을 띄운다 | ADMIN | `GET /api/admin/reservations/{id}` · `PATCH /api/admin/reservations/{id}/status` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_OPTION, RESERVATION_STATUS_HISTORY, RESERVATION_MEMO | MVP |
+| A-31 | 예약 상세 | 예약·결제 상태, 출발건, 금액, 여행자 정보, 상태 변경(확정/거절/취소/여행완료, 사유 필수. 여행완료 되돌리기는 그날만), 상태 이력, 메모, 현금영수증 신청 여부. 1인실을 고른 예약은 신청 시점의 옵션 이름·수량·1인 단가·합계를 금액에 표시한다. 상세 응답은 A-34의 정원 초과 안내를 위해 출발건 최대 인원과 현재 확보한 좌석 수(`reservedPax`, 대리 등록 포함)를 제공한다. **입금 전에도 확정할 수 있다**(단체 등 예외) — 미입금 확정은 확인 창을 띄운다 | ADMIN | `GET /api/admin/reservations/{id}` · `PATCH /api/admin/reservations/{id}/status` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_OPTION, RESERVATION_STATUS_HISTORY, RESERVATION_MEMO | MVP |
 | A-32 | 입금 등록 | 유형(예약금/잔금/전액), 금액, 입금자명, 입금일시 → 결제상태 자동 갱신, 정정(void) | ADMIN | `POST /api/admin/reservations/{id}/payments` · [제안] 정정 `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void` · PAYMENT | MVP (A-31 내 패널) |
 | A-33 | 예약 대리 등록 | 전화·메일·카카오톡·네이버로 들어온 예약을 관리자가 입력, 예약 경로 선택. 담당자는 최대 인원을 넘겨 등록할 수 있고, 행사취소 출발건은 등록을 막는다. 최대 인원이 있고 등록 뒤 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없으면 확인창을 띄우지 않는다. 네이버 예약과 자리를 맞추는 방법 [미확정] | ADMIN | `POST /api/admin/reservations` | MVP — 이번에 만들지 않음(#357) |
 | A-34 | 예약 정보 수정 | 인원·여행자·금액 조정(사유 필수). A-31 상세에서 받은 유아 좌석 포함 여부(`infantOccupiesSeat`)를 수정 전후 좌석 계산에 똑같이 적용한다. 담당자가 인원을 늘릴 때 최대 인원을 넘길 수 있고, 행사취소 출발건의 좌석 추가는 막는다. 최대 인원이 있고 점유 좌석이 늘어 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없거나 점유 좌석이 늘지 않으면 확인창을 띄우지 않는다 | ADMIN | `PUT /api/admin/reservations/{id}` | MVP — 이번에 만들지 않음(#357) |
@@ -165,8 +165,8 @@
 | 구분 | MVP | 그중 이번에 만들지 않음(#357) | P2 | P3 | 보류 |
 |---|---|---|---|---|---|
 | 고객 | 16 (머리글·바닥글 포함) | - | 9 | 1 | - |
-| 관리자 | 25 (+A-15 조건부) | 4 (A-33, A-34, A-42, A-51) | 6 | 1 | 1 |
+| 관리자 | 26 (+A-15 조건부) | 4 (A-33, A-34, A-42, A-51) | 5 | 1 | 1 |
 
-- 관리자 MVP 25 가운데 이번에 만드는 화면은 21이다. 고객 16은 그대로이고, 그중 C-14 취소 요청은 원래대로 MVP [보류]다. A-15는 1인실만 MVP이고 이번에 만들지 않는다.
-- 화면은 만들지만 일부 기능을 이번에 만들지 않는 곳: A-10 복사, A-16 상품 묶음 관리, A-31 메모 쓰기, C-04·C-10·C-13 1인실([mvp-scope.md](mvp-scope.md) 0장).
+- 관리자 MVP 26 가운데 이번에 만드는 화면은 22이다. 고객 16은 그대로이고, 그중 C-14 취소 요청은 원래대로 MVP [보류]다. A-15는 1인실만 MVP이고 이번에 만들지 않는다.
+- 화면은 만들지만 일부 기능을 이번에 만들지 않는 곳: A-10 복사, A-16 상품 묶음 관리, A-31 메모 쓰기, C-04·C-10·C-13·A-25 1인실([mvp-scope.md](mvp-scope.md) 0장).
 - 관리자 MVP 화면 수가 고객보다 많다. 사이트의 본체는 운영 시스템이다.

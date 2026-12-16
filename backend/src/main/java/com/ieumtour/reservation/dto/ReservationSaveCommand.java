@@ -12,7 +12,7 @@ public record ReservationSaveCommand(
         String reservationNo, long departureId, PaymentPlan paymentPlan,
         String bookerName, String bookerPhone, String bookerEmail,
         long totalAmount, long depositAmount, Instant depositDueAt, Instant balanceDueAt,
-        String customerRequest, List<Traveler> travelers) {
+        String customerRequest, boolean cashReceiptRequested, List<Traveler> travelers) {
 
     /** 저장 도중 인원과 여행자 목록이 달라지지 않게 입력 목록을 복사한다. */
     public ReservationSaveCommand {

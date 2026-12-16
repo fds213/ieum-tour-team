@@ -1614,11 +1614,44 @@ function mockReservationsOf(d) {
   return rows
 }
 
-/** 출발건을 찾고 그 예약을 만든다 */
+/** 출발건을 찾고 그 예약을 만든다. 행사취소한 출발건은 취소할 때 남긴 예약 */
 function reservationsOfDeparture(id) {
   const d = findAdminDeparture(id)
   if (!d) throw departureNotFound()
-  return mockReservationsOf(d)
+  return CANCELLED_RESERVATIONS.get(d.id) ?? mockReservationsOf(d)
+}
+
+const CANCELLABLE_DEPARTURE = ['READY', 'OPEN', 'GUARANTEED', 'CLOSED']
+/** 행사취소한 출발건 id → 취소할 때의 예약(취소완료로 바꾼 것). 출발건 응답에 섞이지 않게 따로 둔다 */
+const CANCELLED_RESERVATIONS = new Map()
+
+/** POST /api/admin/departures/{id}/cancel — 활성 예약을 모두 취소완료로, 받은 돈이 있는 예약 수를 환불 대기 건수로 센다 */
+export function cancelAdminDepartureMock(id, { fromStatus, reasonType, confirmationDate }, now = new Date()) {
+  const d = findAdminDeparture(id)
+  if (!d) throw departureNotFound()
+  if (!['MIN_PAX_NOT_MET', 'AGENCY'].includes(reasonType)) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [{ field: 'reasonType', reason: '사유를 골라 주세요.' }])
+  }
+  const shown = toAdminDeparture(d, now).status
+  if (d.departureDate < koreaToday(now) || shown !== fromStatus || !CANCELLABLE_DEPARTURE.includes(shown)) {
+    throw new ApiError(409, 'DEPARTURE_INVALID_STATUS', '다른 관리자가 먼저 바꿨거나 행사취소할 수 없는 상태입니다.')
+  }
+  if (confirmationDate !== d.departureDate) {
+    throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [{ field: 'confirmationDate', reason: '출발일과 다릅니다.' }])
+  }
+  const rows = mockReservationsOf(d)
+  const cancelled = rows.filter((r) => !INACTIVE_RESERVATION.includes(r.status))
+  CANCELLED_RESERVATIONS.set(d.id, rows.map((r) => (cancelled.includes(r)
+    ? { ...r, status: 'CANCELLED', paymentStatus: r.paidAmount > 0 ? 'REFUND_PENDING' : r.paymentStatus }
+    : r)))
+  d.status = 'CANCELLED'
+  d.reservedPax = 0
+  return {
+    id: d.id,
+    status: 'CANCELLED',
+    cancelledReservationCount: cancelled.length,
+    pendingRefundCount: cancelled.filter((r) => r.paidAmount > 0).length,
+  }
 }
 
 /** GET /api/admin/departures/{id}/roster — 활성 예약의 여행자 전체와 합계 */

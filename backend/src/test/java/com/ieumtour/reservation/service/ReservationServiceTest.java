@@ -103,7 +103,7 @@ class ReservationServiceTest {
     private long saveReservationAndHistory(String reservationNo) {
         long reservationId = service.saveReservation(new ReservationSaveCommand(
                 reservationNo, 1011, PaymentPlan.FULL, "시험 예약자", "01000000000", "booker@example.test",
-                1500000L, 1500000L, Instant.parse("2026-12-02T03:00:00Z"), null, null,
+                1500000L, 1500000L, Instant.parse("2026-12-02T03:00:00Z"), null, null, false,
                 List.of(
                         new Traveler(AgeType.ADULT, "성인 하나", LocalDate.of(1990, 1, 1), Gender.FEMALE,
                                 "01000000001", "adult1@example.test", 500000L),

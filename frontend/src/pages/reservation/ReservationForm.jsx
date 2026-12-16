@@ -33,7 +33,7 @@ const BIRTH_MESSAGE = '생년월일을 확인해 주세요. 예: 1985-03-02'
 const GENDERS = Object.keys(GENDER_LABEL)
 
 /** 신청서에 입력 칸이 있는 서버 오류의 칸 이름(여행자 칸은 아래 isRenderedField 가 따로 본다) */
-const RENDERED_FIELDS = ['agreedTermIds', 'bookerName', 'bookerPhone', 'bookerEmail', 'customerRequest', 'paymentPlan']
+const RENDERED_FIELDS = ['agreedTermIds', 'bookerName', 'bookerPhone', 'bookerEmail', 'customerRequest', 'paymentPlan', 'travelers']
 
 /**
  * 예약 신청서. 순서: 예약자 → 여행자(인원만큼) → 요청사항 → 결제 방식 → 약관 동의(전체 동의) → 신청 단추(결제 금액 옆).
@@ -206,7 +206,7 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
 
   // 칸 하나의 틀린 이유(없으면 undefined)
   const err = (key) => errors[key]
-  // 화면에 칸이 없는 서버 오류(출발건·여행자 전체·총액 등)는 알림에 같이 보인다
+  // 화면에 칸이 없는 서버 오류(출발건·예상 금액 등)는 알림에 같이 보인다
   const strayErrors = Object.entries(errors)
     .filter(([key]) => !isRenderedField(key, travelers.length))
   const { chooseDeparture, reloadPrice, reloadPlan, reloadTerms } = bookingFailureActions(failure)
@@ -221,8 +221,9 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
           <DepartureSummary departure={departure} />
           <div className={styles.paxRow}>
             <span>{paxSummary(pax)}</span>
-            <Link to={backHref}>출발일·인원 바꾸기</Link>
+            <Link to={backHref} id="field-travelers">출발일·인원 바꾸기</Link>
           </div>
+          {err('travelers') && <div id="traveler-count-error"><Notice>{err('travelers')}</Notice></div>}
         </Section>
 
         <Section title="예약자 정보" description="입금 안내와 예약 조회에 쓰입니다.">

@@ -43,7 +43,7 @@ flowchart LR
 | DB | `db/`, `docker-compose.yml` | PostgreSQL 18(도커 `postgres:18-alpine`) | 표 구조와 예시 데이터는 번호 붙은 SQL 스크립트로 만든다(4장) |
 
 - 주소 규칙: 고객 화면이 부르는 API는 `/api/{자원}`, 관리자 화면이 부르는 API는 `/api/admin/{자원}`이다. 주소에 판 번호를 넣지 않는다([api/README.md](api/README.md) 3.1).
-- 응답 모양 하나: 모든 API가 `{ success, data, error: { code, message, fieldErrors } }` + HTTP 상태 코드로 답한다. 서버는 `common/response/ApiResponse`로 만들고, 화면은 `src/api/client.js` 한 곳에서 이 모양을 푼다([api/README.md](api/README.md) 3.3).
+- 응답 모양 하나: 모든 API가 `{ success, data, error: { code, message, fieldErrors } }` + HTTP 상태 코드로 답한다(파일을 내려받는 주소만 성공 응답이 파일이다 — [api/README.md](api/README.md) 3.3). 서버는 `common/response/ApiResponse`로 만들고, 화면은 `src/api/client.js` 한 곳에서 이 모양을 푼다([api/README.md](api/README.md) 3.3).
 
 ### Spring Legacy와 다른 점
 

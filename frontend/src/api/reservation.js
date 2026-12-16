@@ -175,7 +175,7 @@ export function getAdminReservation(id) {
   return api.get(`/api/admin/reservations/${id}`)
 }
 
-/** A-31 예약 확정·거절·취소. 확정할 때만 상세에서 본 결제상태를 함께 보낸다. */
+/** A-31 예약 확정·거절·취소·여행완료·되돌리기. 예약접수에서 확정할 때만 상세에서 본 결제상태를 함께 보낸다. */
 export function changeAdminReservationStatus(id, request) {
   if (isMocked('admin/reservations')) return mockResponse(() => changeAdminReservationStatusMock(id, request))
   return api.patch(`/api/admin/reservations/${id}/status`, request)

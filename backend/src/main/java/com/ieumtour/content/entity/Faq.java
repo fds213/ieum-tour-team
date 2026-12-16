@@ -70,4 +70,9 @@ public class Faq {
         this.updatedBy = adminId;
         this.updatedAt = updatedAt;
     }
+
+    /** 순서만 바꿀 때는 수정자와 수정 시각을 보존한다. */
+    public void changeDisplayOrder(int displayOrder) {
+        this.displayOrder = displayOrder;
+    }
 }
