@@ -25,9 +25,12 @@ class ReservationUnpaidReleaseJob {
     void run() {
         var now = KoreaTime.toApi(clock.instant());
         var dueBefore = ReservationStatusPolicy.dueBefore(now);
+        if (dueBefore.isEmpty()) {
+            return;
+        }
         long afterId = 0;
         while (true) {
-            var ids = repository.findUnpaidCandidates(afterId, dueBefore, now.toLocalDate());
+            var ids = repository.findUnpaidCandidates(afterId, dueBefore.get(), now.toLocalDate());
             if (ids.isEmpty()) {
                 return;
             }

@@ -68,7 +68,7 @@ class ReservationUnpaidReleaseTest {
     /** 12월 3일 기한인 성인 둘·유아 하나, 다른 예약 몫까지 출발건에 다섯 자리가 잡혀 있다. */
     @BeforeEach
     void prepare() {
-        at("04T12:00:00");
+        at("04T18:00:00");
         job = new ReservationUnpaidReleaseJob(repository, release, clock);
         jdbc.update("update reservation set status = 'CANCELLED' where id <> 7101");
         jdbc.update("update reservation set updated_by = 9001 where id = 7101");
@@ -92,20 +92,20 @@ class ReservationUnpaidReleaseTest {
     }
 
     @Test
-    @DisplayName("시험에서는 자동 실행을 끄고 기존 예약은 설정을 바꿔도 저장된 기한 다음 날 낮 12시부터 한 번만 해제한다")
+    @DisplayName("시험에서는 자동 실행을 끄고 기존 예약은 설정을 바꿔도 저장된 기한 뒤 첫 평일 18시부터 한 번만 해제한다")
     void boundary(@Autowired ApplicationContext context) {
         assertThat(context.getBeansOfType(ReservationUnpaidReleaseJob.class)).isEmpty();
         jdbc.update("insert into site_setting (setting_key, setting_value) values ('unpaid_release_days', '30')");
-        for (String time : new String[]{"03T23:59:58", "03T23:59:59", "03T23:59:59.500", "04T00:00:00", "04T11:59:59.999"}) {
+        for (String time : new String[]{"03T23:59:58", "03T23:59:59", "03T23:59:59.500", "04T00:00:00", "04T17:59:59.999"}) {
             at(time);
             job.run();
-            release.releaseIfOverdue(7101);
+            cancelUnpaid.run();
             check("REQUESTED", "UNPAID", 5, 0);
         }
-        at("04T12:00:00");
+        at("04T18:00:00");
         job.run();
         job.run();
-        release.releaseIfOverdue(7101);
+        cancelUnpaid.run();
         check("CANCELLED", "UNPAID", 2, 1);
         assertThat(jdbc.queryForObject("select updated_by from reservation where id = 7101", Long.class)).isNull();
         assertThat(jdbc.queryForMap("select * from reservation_status_history"))
@@ -116,6 +116,22 @@ class ReservationUnpaidReleaseTest {
                 .toInstant()).isEqualTo(clock.instant());
     }
 
+    @ParameterizedTest
+    @CsvSource({"04T15:00,04T17:59:59,04", "04T17:59:59,04T17:59:59,04", "04T18:00,04T18:05,07",
+            "04T18:01,05T18:00,07", "05T15:00,06T18:00,07", "05T15:00,07T17:59:59,07", "25T15:00,25T17:59:59,25"})
+    @DisplayName("마감 뒤 첫 평일 18시에 해제한다. 토·일은 건너뛰고 금요일인 성탄절은 포함한다")
+    void weekday(String due, String waiting, String day) {
+        jdbc.update("update travel_departure set departure_date='2026-12-28', return_date='2026-12-30' where id=1011");
+        jdbc.update("update reservation set deposit_due_at=? where id=7101", OffsetDateTime.parse("2026-12-" + due + "+09:00"));
+        at(waiting);
+        job.run();
+        cancelUnpaid.run();
+        check("REQUESTED", "UNPAID", 5, 0);
+        at(day + "T18:00:00");
+        job.run();
+        check("CANCELLED", "UNPAID", 2, 1);
+    }
+
     @Test
     @DisplayName("늦게 만료되는 앞 번호도 다음 검사에서 찾고 유아가 좌석을 쓰지 않으면 성인 두 자리만 돌려준다")
     void restart() {
@@ -124,10 +140,10 @@ class ReservationUnpaidReleaseTest {
                 update reservation set status = 'REQUESTED', payment_plan = 'DEPOSIT',
                 deposit_due_at = '2026-11-30 23:59:59+09', balance_due_at = '2026-12-06 23:59:59+09' where id = 7105
                 """); // 신청 당일(0일) 기한
-        at("01T12:00:00");
+        at("01T18:00:00");
         job.run();
         check("REQUESTED", "UNPAID", 4, 0);
-        at("04T12:00:00");
+        at("04T18:00:00");
         job.run();
         new ReservationUnpaidReleaseJob(repository, release, clock).run();
         check("CANCELLED", "UNPAID", 2, 1);
@@ -158,17 +174,17 @@ class ReservationUnpaidReleaseTest {
     }
 
     @Test
-    @DisplayName("기한이 출발 전날이면 출발일 낮 12시에 해제하고 당일 신청처럼 출발일이 지났으면 계속 유지한다")
+    @DisplayName("출발 전날 마감이면 평일인 출발일 18시에 해제하고 출발일이 이미 지났으면 유지한다")
     void departureDate() {
         jdbc.update("update reservation set deposit_due_at = '2026-12-09 23:59:59+09' where id = 7101");
         jdbc.update("""
                 update reservation set status = 'REQUESTED', requested_at = '2026-12-10 09:00+09',
                 deposit_due_at = '2026-12-10 23:59:59+09' where id = 7105
                 """);
-        at("10T12:00:00");
+        at("10T18:00:00");
         job.run();
         check("CANCELLED", "UNPAID", 2, 1);
-        at("11T12:00:00");
+        at("11T18:00:00");
         new ReservationUnpaidReleaseJob(repository, release, clock).run();
         release.releaseIfOverdue(7105);
         assertThat(jdbc.queryForObject("select status from reservation where id = 7105", String.class)).isEqualTo("REQUESTED");
@@ -182,7 +198,7 @@ class ReservationUnpaidReleaseTest {
     @DisplayName("잠근 뒤 예약접수·입금대기가 아니면 상태·이력·좌석을 유지한다")
     void excludedStatus(String status, String payment) {
         jdbc.update("update reservation set status = ?, payment_status = ? where id = 7101", status, payment);
-        release.releaseIfOverdue(7101);
+        cancelUnpaid.run();
         check(status, payment, 5, 0);
     }
 

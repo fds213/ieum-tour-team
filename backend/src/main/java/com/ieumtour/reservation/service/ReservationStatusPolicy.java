@@ -8,7 +8,6 @@ import static com.ieumtour.reservation.entity.ReservationStatus.REJECTED;
 import static com.ieumtour.reservation.entity.ReservationStatus.REQUESTED;
 
 import com.ieumtour.common.exception.BusinessException;
-import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.entity.PaymentStatus;
 import com.ieumtour.reservation.entity.Reservation;
@@ -16,15 +15,17 @@ import com.ieumtour.reservation.entity.ReservationStatus;
 import com.ieumtour.reservation.entity.ReservationStatusHistory.Actor;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Optional;
 
 /** 예약 상태 전이와 미입금 자동 해제 조건을 검사한다. 좌석 변경은 호출하는 서비스가 맡는다. */
 public final class ReservationStatusPolicy {
 
     private ReservationStatusPolicy() {}
 
-    /** 낮 12시부터는 오늘 0시 전까지, 그 전에는 어제 0시 전까지 기한이 끝난 건을 본다. */
-    static Instant dueBefore(OffsetDateTime now) {
-        return now.minusHours(12).toLocalDate().atStartOfDay(KoreaTime.ZONE).toInstant();
+    /** 한국 시각 월~금 18시부터 검사한다. 18시 정각 마감은 다음 평일에 처리한다. */
+    static Optional<Instant> dueBefore(OffsetDateTime now) {
+        return now.getDayOfWeek().getValue() > 5 || now.getHour() < 18
+                ? Optional.empty() : Optional.of(now.toLocalDate().atTime(18, 0).toInstant(now.getOffset()));
     }
 
     /** 잠근 예약에 한해 시스템의 예약접수 → 취소완료를 허용한다. */
@@ -33,7 +34,7 @@ public final class ReservationStatusPolicy {
                 ? reservation.getTotalAmount() : reservation.getDepositAmount();
         return reservation.getStatus() == REQUESTED && reservation.getPaymentStatus() == PaymentStatus.UNPAID
                 && firstAmount > 0 && !hasPayment
-                && reservation.getDepositDueAt().isBefore(dueBefore(now))
+                && dueBefore(now).filter(reservation.getDepositDueAt()::isBefore).isPresent()
                 && !reservation.getDeparture().getDepartureDate().isBefore(now.toLocalDate());
     }
 
