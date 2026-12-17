@@ -152,7 +152,8 @@ public class SecurityConfig {
         var changes = new OrRequestMatcher(adminLogout, memberLogout,
                 paths.matcher(HttpMethod.POST, "/api/admin/login"),
                 paths.matcher(HttpMethod.POST, "/api/members"),
-                paths.matcher(HttpMethod.GET, "/api/members/signup-pending"));
+                paths.matcher(HttpMethod.GET, "/api/members/signup-pending"),
+                paths.matcher(HttpMethod.HEAD, "/api/members/signup-pending"));
         http.addFilterBefore((req, res, chain) -> {
             var request = (HttpServletRequest) req;
             var session = changes.matches(request) ? request.getSession(false) : null;
