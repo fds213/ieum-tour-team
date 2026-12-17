@@ -17,6 +17,7 @@ after(() => vite.close())
 const { BookingForm } = await vite.ssrLoadModule('/src/pages/reservation/ReservationNew.jsx')
 const { CompleteView } = await vite.ssrLoadModule('/src/pages/reservation/ReservationComplete.jsx')
 const { DetailView } = await vite.ssrLoadModule('/src/pages/reservation/ReservationDetail.jsx')
+const { ReservationLookup } = await vite.ssrLoadModule('/src/pages/reservation/ReservationLookup.jsx')
 const { bookingDepartureMock } = await vite.ssrLoadModule('/src/mocks/reservation.js')
 const { departuresMock } = await vite.ssrLoadModule('/src/mocks/product.js')
 
@@ -51,8 +52,10 @@ const reservation = {
 }
 
 // 화면의 초기 HTML에서 폼의 상태와 읽기 순서를 확인한다
-function render(Component, props) {
-  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Component, props)))
+function render(Component, props, initialEntries) {
+  return renderToStaticMarkup(
+    createElement(MemoryRouter, initialEntries ? { initialEntries } : null, createElement(Component, props)),
+  )
 }
 
 test('C-10 시행 약관이 없으면 전체 동의를 체크하지 않고 신청을 막는다', () => {
@@ -141,6 +144,24 @@ test('가짜 신청서용 출발건(bookingDepartureMock)은 체험과 비체험
   assert.ok(packaged)
   assert.equal(bookingDepartureMock(activity.id, now).productType, 'ACTIVITY')
   assert.equal(bookingDepartureMock(packaged.id, now).productType, 'PACKAGE')
+})
+
+test('C-11 완료 화면과 C-13 만료 안내(C-12)는 회원 내 예약과 비회원 예약 조회 두 경로를 함께 안내한다', () => {
+  const completeHtml = render(CompleteView, { reservation })
+  assert.match(completeHtml, /href="\/reservations\/lookup"/)
+  assert.match(completeHtml, /예약 조회/)
+  assert.match(completeHtml, /href="\/login"/)
+  assert.match(completeHtml, /내 예약/)
+
+  const expiredHtml = render(
+    ReservationLookup,
+    null,
+    ['/reservations/lookup?reservationNo=IE-261215-ABC123&expired=1'],
+  )
+  assert.match(expiredHtml, /예약 조회 확인이 끝났습니다/)
+  assert.match(expiredHtml, /비회원 예약/)
+  assert.match(expiredHtml, /href="\/login"/)
+  assert.match(expiredHtml, /내 예약/)
 })
 
 test('C-10 회원으로 연 신청서는 현재 로그인 계정 안내를 표시한다', () => {

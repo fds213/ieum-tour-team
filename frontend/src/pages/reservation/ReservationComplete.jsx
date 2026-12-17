@@ -65,8 +65,12 @@ function CompleteView({ reservation, bankAccount }) {
         <p className={completeStyles.numberLabel}>예약번호</p>
         <p className={`${completeStyles.number} ${styles.mono}`}>{reservation.reservationNo}</p>
         <p className={completeStyles.numberNote}>
-          예약번호와 신청할 때 입력한 휴대폰번호로 언제든 <Link to="/reservations/lookup">예약 조회</Link>에서 확인할 수
-          있습니다. 번호를 적어 두세요.
+          비회원으로 신청한 예약은 예약번호와 신청할 때 입력한 휴대폰번호로{' '}
+          <Link to="/reservations/lookup">예약 조회</Link>에서 확인할 수 있습니다.
+        </p>
+        <p className={completeStyles.numberNote}>
+          회원으로 신청한 예약은 <Link to="/login">로그인</Link>한 뒤 내 예약에서 확인할 수 있으며, 비회원 예약
+          조회에서는 조회되지 않습니다. 번호를 적어 두세요.
         </p>
       </section>
 

@@ -1,5 +1,14 @@
 /* C-12 비회원 예약 조회(ReservationLookup.jsx)만 쓰는 모양 */
 
+.lead a {
+  color: var(--brand-700);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.noticeLine {
+  margin-top: 0.25rem;
+}
+
 .form {
   display: flex;
   flex-direction: column;
