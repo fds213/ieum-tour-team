@@ -35,15 +35,18 @@ import com.ieumtour.reservation.entity.RefundStatus;
 import com.ieumtour.reservation.entity.ReservationTraveler.Gender;
 import com.ieumtour.reservation.service.ReservationAlimtalkMessage.Type;
 import com.ieumtour.reservation.service.ReservationApplyService.Applied;
-import com.ieumtour.support.FixedClockConfig;
+import com.ieumtour.support.MovableClockConfig;
+import com.ieumtour.support.MovableClockConfig.MovableClock;
 import com.ieumtour.support.TestcontainersConfig;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -62,7 +65,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
-@Import({TestcontainersConfig.class, FixedClockConfig.class})
+@Import({TestcontainersConfig.class, MovableClockConfig.class})
 @Sql({"/member/fixtures.sql", "/reservation/apply-fixtures.sql"})
 @Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql", "/member/cleanup.sql"},
         executionPhase = AFTER_TEST_METHOD)
@@ -74,6 +77,8 @@ class ReservationAlimtalkTest {
     private static final Instant BALANCE_DUE = Instant.parse("2026-12-06T23:59:59+09:00");
 
     @Autowired ReservationApplyService applications;
+    @Autowired ReservationUnpaidReleaseService release;
+    @Autowired MovableClock clock;
     @Autowired AdminReservationService reservations;
     @Autowired AdminPaymentService payments;
     @Autowired AdminRefundService refunds;
@@ -83,19 +88,30 @@ class ReservationAlimtalkTest {
     @Autowired JdbcTemplate jdbc;
     @MockitoSpyBean FakeReservationAlimtalkSender sender;
 
-    @Test
-    @DisplayName("예약금 방식 접수와 입금 전 확정, 직접 취소를 각각 커밋 뒤 한 번씩 알린다")
-    void sendsOnlyAfterCommit() {
+    /** 신청 시각을 12월 1일 낮 12시로 되돌린다. */
+    @BeforeEach
+    void resetClock() {
+        clock.reset();
+    }
+
+    /** 발송 순간에 다른 DB 연결에서 보이는 예약 상태를 차례로 기록한다. */
+    private List<String> observeStatusesAtSend() {
         var reader = new TransactionTemplate(transaction.getTransactionManager());
         reader.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         var visibleStatuses = new ArrayList<String>();
         doAnswer(call -> {
             ReservationAlimtalkMessage message = call.getArgument(0);
-            // 발송 시점에 다른 연결에서도 접수·확정·취소 결과가 보여야 한다.
             visibleStatuses.add(reader.execute(status -> jdbc.queryForObject(
                     "select status from reservation where reservation_no = ?", String.class, message.reservationNo())));
             return call.callRealMethod();
         }).when(sender).send(any());
+        return visibleStatuses;
+    }
+
+    @Test
+    @DisplayName("예약금 방식 접수와 입금 전 확정, 직접 취소를 각각 커밋 뒤 한 번씩 알린다")
+    void sendsOnlyAfterCommit() {
+        var visibleStatuses = observeStatusesAtSend();
         Applied applied = transaction.execute(status -> {
             var result = apply(DEPOSIT);
             verifyNoInteractions(sender);
@@ -114,6 +130,44 @@ class ReservationAlimtalkTest {
         });
         assertSent(message(applied, Type.CANCELLED, null, null));
         assertThat(visibleStatuses).containsExactly("REQUESTED", "CONFIRMED", "CANCELLED");
+    }
+
+    @Test
+    @DisplayName("미입금 자동 해제는 18시 전에는 건너뛰고 취소 커밋 뒤 한 번만 알린다")
+    void unpaidReleaseAfterCommit() {
+        var applied = apply(FULL);
+        long id = applied.reservationId();
+        clearInvocations(sender);
+        var visibleStatuses = observeStatusesAtSend();
+        clock.advance(Duration.ofDays(2)); // 12월 3일 낮 12시 마감
+        release.releaseIfOverdue(id);
+        verifyNoInteractions(sender);
+        clock.advance(Duration.ofHours(6));
+        transaction.executeWithoutResult(status -> {
+            release.releaseIfOverdue(id);
+            verifyNoInteractions(sender);
+        });
+        assertSent(message(applied, Type.CANCELLED, null, null));
+        assertThat(visibleStatuses).containsExactly("CANCELLED");
+        release.releaseIfOverdue(id);
+        verifyNoInteractions(sender);
+    }
+
+    @Test
+    @DisplayName("미입금 자동 해제로 취소 알림을 요청한 뒤 저장을 되돌리면 발송하지 않는다")
+    void unpaidReleaseRollback() {
+        var applied = apply(FULL);
+        clearInvocations(sender);
+        events.clear();
+        clock.advance(Duration.ofHours(54)); // 12월 3일 18시
+        transaction.executeWithoutResult(status -> {
+            release.releaseIfOverdue(applied.reservationId());
+            assertThat(events.stream(ReservationAlimtalkMessage.class))
+                    .containsExactly(message(applied, Type.CANCELLED, null, null));
+            verifyNoInteractions(sender);
+            status.setRollbackOnly();
+        });
+        verifyNoInteractions(sender);
     }
 
     @Test
