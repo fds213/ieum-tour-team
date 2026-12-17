@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { getTerms } from '../../api/content.js'
-import { DEPARTURE_NOT_FOUND, getBookingDeparture } from '../../api/reservation.js'
+import { DEPARTURE_NOT_FOUND, getBookingDeparture, isMemberReservationBlocked } from '../../api/reservation.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { Notice } from '../../components/FormField.jsx'
 import { Loading } from '../../components/Loading.jsx'
@@ -23,16 +23,16 @@ import { ReservationForm } from './ReservationForm.jsx'
  */
 
 // 예약 신청서 화면. 출발건 번호가 바뀌면(주소를 바꾸면) key 로 새로 그려 이전 출발건이 남지 않게 한다.
-function ReservationNew({ checkMemberSession = readMemberSession } = {}) {
+function ReservationNew({ checkMemberSession = readMemberSession, memberBookingBlocked = isMemberReservationBlocked() } = {}) {
   usePageTitle('예약 신청')
   const [searchParams] = useSearchParams()
   const departureId = idParam(searchParams.get('departureId'))
   if (departureId === undefined) return <DepartureNotFound />
-  return <NewReservationView key={departureId} departureId={departureId} checkMemberSession={checkMemberSession} />
+  return <NewReservationView key={departureId} departureId={departureId} checkMemberSession={checkMemberSession} memberBookingBlocked={memberBookingBlocked} />
 }
 
 // 출발건·약관과 신청서를 열 때의 로그인 상태를 불러와 신청서를 그린다
-function NewReservationView({ departureId, checkMemberSession }) {
+function NewReservationView({ departureId, checkMemberSession, memberBookingBlocked }) {
   const [searchParams] = useSearchParams()
   const [reload, setReload] = useState(0) // 가격·결제 방식·약관 판이 바뀌었을 때 출발건·약관을 다시 부른다(늘릴 때마다)
   const [memberRetry, setMemberRetry] = useState(0) // 처음 열 때 로그인 확인이 실패해 다시 시도할 때만 늘린다
@@ -96,6 +96,7 @@ function NewReservationView({ departureId, checkMemberSession }) {
         searchParams={searchParams}
         initialMember={memberLoaded.session}
         checkMemberSession={checkMemberSession}
+        memberBookingBlocked={memberBookingBlocked}
         onReload={() => setReload((n) => n + 1)}
         reloading={loaded.key !== requestKey}
         reloadError={reloadError}
@@ -114,7 +115,7 @@ function NewReservationView({ departureId, checkMemberSession }) {
 }
 
 // 출발건과 주소의 인원을 맞춰 보고, 신청할 수 있으면 신청서를 그린다
-function BookingForm({ departure, terms, searchParams, initialMember = GUEST_SESSION, checkMemberSession = readMemberSession, onReload, reloading, reloadError }) {
+function BookingForm({ departure, terms, searchParams, initialMember = GUEST_SESSION, checkMemberSession = readMemberSession, memberBookingBlocked = isMemberReservationBlocked(), onReload, reloading, reloadError }) {
   const backHref = linkWith(`/products/${departure.productId}`, new URLSearchParams(), {
     month: departure.departureDate.slice(0, 7),
     date: departure.departureDate,
@@ -157,6 +158,7 @@ function BookingForm({ departure, terms, searchParams, initialMember = GUEST_SES
       backHref={backHref}
       initialMember={initialMember}
       checkMemberSession={checkMemberSession}
+      memberBookingBlocked={memberBookingBlocked}
       onReload={onReload}
       reloading={reloading}
       reloadError={reloadError}

@@ -6,6 +6,8 @@ import {
   ApiError,
   createReservation,
   DEPARTURE_NOT_FOUND,
+  isMemberReservationBlocked,
+  MEMBER_PREVIEW_BLOCKED_MESSAGE,
   UNAUTHORIZED,
 } from '../../api/reservation.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
@@ -63,7 +65,7 @@ const RENDERED_FIELDS = [
  * reloading: 출발건·약관을 다시 불러오는 중이다(그동안 신청 단추를 잠근다)
  * reloadError: 다시 불러오기가 실패했다(ApiError). 입력은 두고, 다시 불러올 때까지 신청 단추를 잠근다 — 옛 금액·약관으로 보내지 않게
  */
-function ReservationForm({ departure, pax, terms, backHref, initialMember = GUEST_SESSION, checkMemberSession = readMemberSession, onReload, reloading, reloadError }) {
+function ReservationForm({ departure, pax, terms, backHref, initialMember = GUEST_SESSION, checkMemberSession = readMemberSession, memberBookingBlocked = isMemberReservationBlocked(), onReload, reloading, reloadError }) {
   const navigate = useNavigate()
   const mounted = useMountedRef()
   const submitting = useRef(false)
@@ -98,6 +100,8 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
   )
   const sortedTerms = [...terms].sort((a, b) => Number(b.required) - Number(a.required))
   const noTerms = terms.length === 0
+  const requiresPhoneVerification = !initialMember.signedIn
+  const previewMemberBlocked = initialMember.signedIn && memberBookingBlocked
   const phoneVerified = verifiedMethod !== null
   const allAgreed = !noTerms && terms.every((term) => agreed.has(term.id)) && (!isActivity || activityAgreed)
 
@@ -148,7 +152,7 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
     if (isActivity && !activityAgreed) {
       found.activityConsent = '체험 면책·건강 안내를 확인하고 동의해 주세요.'
     }
-    if (!phoneVerified) {
+    if (requiresPhoneVerification && !phoneVerified) {
       found.phoneVerification = '예약자 휴대폰 본인인증을 완료해 주세요.'
     }
     if (!booker.name.trim()) found.bookerName = '예약자 이름을 입력해 주세요.'
@@ -179,7 +183,7 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
   /** 신청 단추: 화면에서 먼저 검사하고, 맞으면 서버에 보낸다. 성공하면 신청 완료(C-11)로 간다 */
   async function onSubmit(event) {
     event.preventDefault()
-    if (submitting.current || reloading || reloadError || overLimit || noTerms) return
+    if (submitting.current || reloading || reloadError || overLimit || noTerms || previewMemberBlocked) return
     const found = validate()
     setErrors(found)
     setFailure(null)
@@ -240,7 +244,10 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
 
     let created
     try {
-      created = await createReservation(request, { memberReservation: initialMember.signedIn })
+      created = await createReservation(request, {
+        memberReservation: initialMember.signedIn,
+        previewBlocked: memberBookingBlocked,
+      })
     } catch (error) {
       if (!mounted.current) return // 기다리는 사이 다른 화면으로 옮겼다
       const result = toFailure(error)
@@ -278,12 +285,17 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
   return (
     <form onSubmit={onSubmit} noValidate className={styles.form}>
       <div className={styles.main}>
-        {initialMember.signedIn && (
+        {initialMember.signedIn && (previewMemberBlocked ? (
+          <Notice>
+            <p>{MEMBER_PREVIEW_BLOCKED_MESSAGE}</p>
+            <Link to="/login" className={styles.failureLink}>로그아웃·계정 확인</Link>
+          </Notice>
+        ) : (
           <Notice tone="info">
             <strong>{initialMember.name}</strong> 님 계정으로 예약을 신청합니다. 신청한 예약은 로그인 후 내 예약에서
             확인할 수 있습니다.
           </Notice>
-        )}
+        ))}
         <Section title="선택한 여행">
           <DepartureSummary departure={departure} />
           <div className={styles.paxRow}>
@@ -483,43 +495,45 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
           </Field>
         </Section>
 
-        <Section
-          title="예약자 휴대폰 본인인증"
-          description="예약 신청을 위해 PASS 앱 또는 문자로 본인인증을 완료해 주세요."
-        >
-          <div className={styles.verificationOptions} role="group" aria-label="휴대폰 본인인증 방식">
-            <button
-              id="field-phoneVerification"
-              type="button"
-              aria-pressed={verifiedMethod === 'PASS'}
-              aria-invalid={err('phoneVerification') ? true : undefined}
-              aria-describedby={err('phoneVerification') ? 'field-phoneVerification-error' : undefined}
-              className={`${styles.verificationButton} ${verifiedMethod === 'PASS' ? styles.verificationSelected : ''}`}
-              onClick={() => verifyBookerPhone('PASS')}
-            >
-              {verifiedMethod === 'PASS' ? 'PASS 앱 인증 완료' : 'PASS 앱 인증'}
-            </button>
-            <button
-              id="field-phoneVerification-sms"
-              type="button"
-              aria-pressed={verifiedMethod === 'SMS'}
-              className={`${styles.verificationButton} ${verifiedMethod === 'SMS' ? styles.verificationSelected : ''}`}
-              onClick={() => verifyBookerPhone('SMS')}
-            >
-              {verifiedMethod === 'SMS' ? '문자 인증 완료' : '문자 인증'}
-            </button>
-          </div>
-          {phoneVerified && (
-            <p role="status" className={styles.verificationDone}>
-              {verifiedMethod === 'PASS' ? 'PASS 앱' : '문자'} 본인인증이 완료되었습니다.
-            </p>
-          )}
-          {err('phoneVerification') && (
-            <p id="field-phoneVerification-error" role="alert" className={styles.fieldError}>
-              {err('phoneVerification')}
-            </p>
-          )}
-        </Section>
+        {requiresPhoneVerification && (
+          <Section
+            title="예약자 휴대폰 본인인증"
+            description="예약 신청을 위해 PASS 앱 또는 문자로 본인인증을 완료해 주세요."
+          >
+            <div className={styles.verificationOptions} role="group" aria-label="휴대폰 본인인증 방식">
+              <button
+                id="field-phoneVerification"
+                type="button"
+                aria-pressed={verifiedMethod === 'PASS'}
+                aria-invalid={err('phoneVerification') ? true : undefined}
+                aria-describedby={err('phoneVerification') ? 'field-phoneVerification-error' : undefined}
+                className={`${styles.verificationButton} ${verifiedMethod === 'PASS' ? styles.verificationSelected : ''}`}
+                onClick={() => verifyBookerPhone('PASS')}
+              >
+                {verifiedMethod === 'PASS' ? 'PASS 앱 인증 완료' : 'PASS 앱 인증'}
+              </button>
+              <button
+                id="field-phoneVerification-sms"
+                type="button"
+                aria-pressed={verifiedMethod === 'SMS'}
+                className={`${styles.verificationButton} ${verifiedMethod === 'SMS' ? styles.verificationSelected : ''}`}
+                onClick={() => verifyBookerPhone('SMS')}
+              >
+                {verifiedMethod === 'SMS' ? '문자 인증 완료' : '문자 인증'}
+              </button>
+            </div>
+            {phoneVerified && (
+              <p role="status" className={styles.verificationDone}>
+                {verifiedMethod === 'PASS' ? 'PASS 앱' : '문자'} 본인인증이 완료되었습니다.
+              </p>
+            )}
+            {err('phoneVerification') && (
+              <p id="field-phoneVerification-error" role="alert" className={styles.fieldError}>
+                {err('phoneVerification')}
+              </p>
+            )}
+          </Section>
+        )}
 
         <Section title="결제 방식" description="무통장입금입니다. 입금 계좌와 기한은 신청 직후 알려 드립니다.">
           <div
@@ -774,7 +788,7 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
           {/* 새 금액·약관을 다시 불러오는 동안(reloading)과 불러오지 못했을 때(reloadError)도 잠근다 — 옛 금액·약관으로 다시 보내지 않게 */}
           <button
             type="submit"
-            disabled={pending || reloading || Boolean(reloadError) || overLimit || noTerms}
+            disabled={pending || reloading || Boolean(reloadError) || overLimit || noTerms || previewMemberBlocked}
             className={styles.submit}
           >
             {pending ? '신청하는 중…' : '예약 신청하기'}

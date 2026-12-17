@@ -13,7 +13,8 @@ import {
   reservationDetailMock,
   voidAdminPaymentMock,
 } from '../mocks/reservation.js'
-import { api, isMocked, mockResponse, toQueryString } from './client.js'
+import { api, ApiError, isMocked, mockResponse, toQueryString } from './client.js'
+import { memberPreview } from './member.js'
 
 /** 서버가 거절했을 때 오는 오류(status·code·message·fieldErrors)와 인증 오류 코드. 화면이 client.js 를 직접 가져오지 않게 여기서 내보낸다 */
 export { ApiError, UNAUTHORIZED } from './client.js'
@@ -65,6 +66,15 @@ export const REFUND_AMOUNT_CHANGED = 'REFUND_AMOUNT_CHANGED'
 export const ACCESS_TOKEN_HEADER = 'X-Reservation-Token'
 /** 로그인한 회원이 연 예약 신청서임을 서버에 알리는 요청 머리글 이름 (이슈 #492) */
 export const MEMBER_RESERVATION_HEADER = 'X-Member-Reservation'
+/** 회원 API만 체험용이고 예약 API는 실제 서버인 동안 체험 계정의 실제 예약 신청을 막는다 */
+export const MEMBER_RESERVATION_UNAVAILABLE = 'MEMBER_RESERVATION_UNAVAILABLE'
+export const MEMBER_PREVIEW_BLOCKED_MESSAGE =
+  '현재 체험용 회원 계정으로는 실제 예약을 신청할 수 없습니다. 로그아웃한 뒤 비회원으로 신청해 주세요.'
+
+/** 회원 API만 체험용이고 예약 API는 실제 서버인 조합인지 확인한다 */
+export function isMemberReservationBlocked(preview = memberPreview, reservationsMocked = isMocked('reservations')) {
+  return preview && !reservationsMocked
+}
 
 // ── 고객 화면 ───────────────────────────────────────────────────
 
@@ -94,9 +104,12 @@ export function getBookingDeparture(id) {
  *   404 DEPARTURE_NOT_FOUND, 409 DEPARTURE_FULL · DEPARTURE_NOT_BOOKABLE · RESERVATION_PRICE_CHANGED
  * memberReservation 이 참이면 회원이 연 신청서임을 머리글(X-Member-Reservation: true)로 알린다. 본문에는 회원 번호를 넣지 않는다.
  */
-export function createReservation(request, { memberReservation = false } = {}) {
+export function createReservation(request, { memberReservation = false, previewBlocked = isMemberReservationBlocked() } = {}) {
   if (isMocked('reservations')) {
     return mockResponse(() => createReservationMock(request, undefined, { memberReservation }))
+  }
+  if (memberReservation && previewBlocked) {
+    return Promise.reject(new ApiError(0, MEMBER_RESERVATION_UNAVAILABLE, MEMBER_PREVIEW_BLOCKED_MESSAGE))
   }
   return api.post(
     '/api/reservations',

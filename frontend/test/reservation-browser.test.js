@@ -134,10 +134,13 @@ test('C-10 브라우저에서 본인인증 전 제출을 막고 체험 상품만
   assert.equal(result.schemaOnly, true)
 })
 
-test('C-10 브라우저에서 회원 신청 헤더 유/무, 계정 변경 차단, 401 재로그인 안내를 확인한다', browserTestOptions, async (t) => {
+test('C-10 브라우저에서 체험 회원 차단, 회원 본인인증 생략, 헤더 유/무, 계정 변경 차단, 401 안내를 확인한다', browserTestOptions, async (t) => {
   const result = await browserResult(t, 'reservation-submit.html?case=member-apply')
+  assert.equal(result.guestBlockedBeforeVerification, true)
   assert.equal(result.guestHeaderAbsent, true)
   assert.equal(result.guestHasNoMemberId, true)
+  assert.equal(result.previewMemberBlocked, true)
+  assert.equal(result.memberHasNoVerification, true)
   assert.equal(result.memberHeaderSent, true)
   assert.equal(result.memberHasNoMemberId, true)
   assert.equal(result.blockedOnAccountChange, true)
