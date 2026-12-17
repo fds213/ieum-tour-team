@@ -47,6 +47,13 @@ class MemberPasswordRuleTest {
         assertThat(MemberPasswordRule.problem(limit + "다", EMAIL)).contains(TOO_LONG);
     }
 
+    @ParameterizedTest(name = "{index}")
+    @ValueSource(strings = {"\0abcdefghijklmno", "abcdefgh\0abcdefgh", "abcdefghijklmno\0"})
+    @DisplayName("길이가 맞아도 비밀번호의 처음·중간·끝에 NUL이 있으면 거절한다")
+    void nulCharacter(String password) {
+        assertThat(MemberPasswordRule.problem(password, EMAIL)).contains("비밀번호에 NUL 문자는 쓸 수 없습니다.");
+    }
+
     @Test
     @DisplayName("공백과 대소문자만 다른 이메일도 거절한다")
     void sameAsEmail() {
