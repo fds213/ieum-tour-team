@@ -8,7 +8,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
-import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -38,10 +37,22 @@ public class MemberSessionFilter extends OncePerRequestFilter {
             return;
         }
         boolean required = ME.matches(request);
-        if (required || BOOKING.matches(request)) {
+        boolean booking = BOOKING.matches(request);
+        if (booking) {
+            // 작성 중 세션이 사라진 회원 신청은 본문 검사 전에 거절한다. 표시는 권한을 주지 않는다.
+            var intent = request.getHeaders("X-Member-Reservation");
+            if (intent.hasMoreElements()) {
+                if (!"true".equals(intent.nextElement()) || intent.hasMoreElements()) {
+                    errors.write(response, CommonErrorCode.INVALID_INPUT);
+                    return;
+                }
+                required = true;
+            }
+        }
+        if (required || booking) {
             var auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth != null && auth.getPrincipal() instanceof LoginMember login) {
-                if (clock.instant().isBefore(login.loggedInAt().plus(Duration.ofHours(12)))) {
+                if (login.validAt(clock.instant())) {
                     members.active(login.id()).ifPresent(me -> request.setAttribute("memberMe", me));
                 }
                 if (request.getAttribute("memberMe") == null) {
@@ -55,5 +66,9 @@ public class MemberSessionFilter extends OncePerRequestFilter {
             }
         }
         chain.doFilter(request, response);
+        // 좌석 잠금을 기다리는 동안 로그인 기한이 지나거나 사용 중지된 경우도 세션을 끝낸다.
+        if (booking && request.getAttribute("memberMe") != null && response.getStatus() == 401) {
+            AdminSessions.end(request);
+        }
     }
 }

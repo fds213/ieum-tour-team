@@ -31,6 +31,9 @@ public class Reservation extends BaseTimeEntity {
     @Column(name = "id")
     private Long id;
 
+    @Column(name = "member_id", updatable = false)
+    private Long memberId;
+
     @Column(name = "reservation_no", nullable = false, unique = true, length = 16)
     private String reservationNo;
 
@@ -128,7 +131,8 @@ public class Reservation extends BaseTimeEntity {
     }
 
     /** 서버에서 검증한 웹 신청과 가격 스냅샷으로 처음 저장할 예약을 만든다. */
-    public Reservation(ReservationSaveCommand command, Departure departure, Instant requestedAt) {
+    public Reservation(ReservationSaveCommand command, Departure departure, Instant requestedAt, Long memberId) {
+        this.memberId = memberId;
         this.reservationNo = command.reservationNo();
         this.departure = departure;
         this.product = departure.getProduct();

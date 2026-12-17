@@ -4,15 +4,21 @@ import com.ieumtour.product.entity.Departure;
 import com.ieumtour.product.entity.Product;
 import com.ieumtour.reservation.dto.ReservationDetail.Traveler;
 import com.ieumtour.reservation.entity.Payment;
+import com.ieumtour.reservation.entity.PaymentStatus;
 import com.ieumtour.reservation.entity.Reservation;
+import com.ieumtour.reservation.entity.ReservationStatus;
 import com.ieumtour.reservation.entity.ReservationStatusHistory;
 import com.ieumtour.reservation.entity.ReservationTraveler;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -43,6 +49,43 @@ public class ReservationRepository {
         return entityManager.createQuery("""
                         select r.id from Reservation r where r.reservationNo = :reservationNo
                         """, Long.class)
+                .setParameter("reservationNo", reservationNo)
+                .getSingleResultOrNull();
+    }
+
+    public record MemberRow(String reservationNo, String productName, LocalDate departureDate, Instant requestedAt,
+                            ReservationStatus status, PaymentStatus paymentStatus, long totalAmount) {}
+
+    /** 목록과 전체 건수에 같은 회원 조건을 걸고, 신청 시각이 같으면 예약 순번이 큰 것부터 읽는다. */
+    public Page<MemberRow> findMemberReservations(long memberId, Pageable pageable) {
+        long total = entityManager.createQuery("""
+                        select count(r) from Reservation r where r.memberId = :memberId
+                        """, Long.class)
+                .setParameter("memberId", memberId)
+                .getSingleResult();
+        if (pageable.getOffset() >= total || pageable.getOffset() > Integer.MAX_VALUE) {
+            return new PageImpl<>(List.of(), pageable, total);
+        }
+        var rows = entityManager.createQuery("""
+                        select r.reservationNo, r.product.name, r.departure.departureDate, r.requestedAt,
+                               r.status, r.paymentStatus, r.totalAmount
+                        from Reservation r where r.memberId = :memberId
+                        order by r.requestedAt desc, r.id desc
+                        """, MemberRow.class)
+                .setParameter("memberId", memberId)
+                .setFirstResult((int) pageable.getOffset())
+                .setMaxResults(pageable.getPageSize())
+                .getResultList();
+        return new PageImpl<>(rows, pageable, total);
+    }
+
+    /** 회원 전용 상세는 그 회원에게 연결된 예약만 찾는다. */
+    public Long findMemberReservationId(long memberId, String reservationNo) {
+        return entityManager.createQuery("""
+                        select r.id from Reservation r
+                        where r.memberId = :memberId and r.reservationNo = :reservationNo
+                        """, Long.class)
+                .setParameter("memberId", memberId)
                 .setParameter("reservationNo", reservationNo)
                 .getSingleResultOrNull();
     }
@@ -142,11 +185,11 @@ public class ReservationRepository {
         entityManager.persist(history);
     }
 
-    /** 예약번호와 예약자 휴대폰이 모두 맞는 예약의 ID를 읽는다(C-12). */
+    /** 예약번호와 예약자 휴대폰이 모두 맞는 비회원 예약의 ID를 읽는다(C-12). */
     public Optional<Long> findIdByBooker(String reservationNo, String bookerPhone) {
         return Optional.ofNullable(entityManager.createQuery("""
                         select r.id from Reservation r
-                        where r.reservationNo = :reservationNo and r.bookerPhone = :bookerPhone
+                        where r.reservationNo = :reservationNo and r.bookerPhone = :bookerPhone and r.memberId is null
                         """, Long.class)
                 .setParameter("reservationNo", reservationNo)
                 .setParameter("bookerPhone", bookerPhone)
