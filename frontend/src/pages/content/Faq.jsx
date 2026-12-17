@@ -1,6 +1,6 @@
 // C-31 자주 묻는 질문. 명세: docs/api/content.md 「C-31 FAQ」 · 모양: docs/ui/customer.md C-31
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { getFaqs } from '../../api/content.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { ChevronIcon } from '../../components/Icons.jsx'
@@ -71,7 +71,7 @@ function Faq() {
       </div>
     )
   } else {
-    body = <FaqGroups faqs={faqs} requested={searchParams.get('category')} />
+    body = <FaqGroups faqs={faqs} requested={searchParams.get('category')} question={searchParams.get('question')} />
   }
 
   return (
@@ -83,11 +83,20 @@ function Faq() {
 }
 
 // 분류 고르기 + 분류별 질문 + 「찾는 답이 없나요?」. requested 는 주소의 ?category= 값
-function FaqGroups({ faqs, requested }) {
+function FaqGroups({ faqs, requested, question }) {
+  const { key } = useLocation()
+  const target = useRef(null)
   const groups = groupByCategory(faqs)
   // 주소는 사용자가 바꿀 수 있으니 없는 분류면 전체로 본다
   const selected = groups.find((g) => g.category === requested)?.category
   const shown = selected ? groups.filter((g) => g.category === selected) : groups
+
+  // 직접 접은 질문을 검색에서 다시 고르면 같은 주소라도 다시 펼친다.
+  useEffect(() => {
+    if (!target.current) return
+    target.current.open = true
+    target.current.querySelector('summary').scrollIntoView({ block: 'center' })
+  }, [key, question])
 
   return (
     <>
@@ -116,7 +125,8 @@ function FaqGroups({ faqs, requested }) {
             </h2>
             <div className={styles.faqList}>
               {group.items.map((faq) => (
-                <details key={faq.id}>
+                <details key={faq.id} ref={String(faq.id) === question ? target : null}
+                  open={String(faq.id) === question || undefined}>
                   <summary className={styles.question}>
                     <span className={styles.q}>Q</span>
                     <span className={styles.questionText}>{faq.question}</span>

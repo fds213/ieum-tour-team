@@ -96,7 +96,7 @@ erDiagram
     TRAVEL_PRODUCT |o--o| PRODUCT_DRAFT : "registered from"
     PRODUCT_COLLECTION ||--o{ PRODUCT_COLLECTION_ITEM : contains
     TRAVEL_PRODUCT ||--o{ PRODUCT_COLLECTION_ITEM : "collected in"
-    TRAVEL_PRODUCT ||--o{ PRODUCT_OPTION : "may have"
+    TRAVEL_PRODUCT ||--o{ PRODUCT_OPTION : "may have (현재 1인실 최대 1개)"
     TRAVEL_DEPARTURE ||--o{ RESERVATION : receives
     RESERVATION ||--|{ RESERVATION_TRAVELER : includes
     RESERVATION ||--o{ PAYMENT : "paid by"

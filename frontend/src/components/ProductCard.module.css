@@ -121,3 +121,10 @@
 .featured .summary {
   line-height: 1.25rem;
 }
+
+.card:not(.featured) { box-shadow: none; border-radius: 0; }
+.card:not(.featured) .imageBox { border-radius: .8rem; }
+.card:not(.featured) .body { padding: .7rem .1rem .45rem; }
+.card:not(.featured) .image { aspect-ratio: 1.58; }
+.card:not(.featured) .bottom { flex-wrap: wrap; row-gap: .2rem; padding-top: .65rem; }
+.card:not(.featured) .guaranteed { background: var(--brand-800); }

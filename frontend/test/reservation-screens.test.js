@@ -17,6 +17,7 @@ after(() => vite.close())
 const { BookingForm } = await vite.ssrLoadModule('/src/pages/reservation/ReservationNew.jsx')
 const { CompleteView } = await vite.ssrLoadModule('/src/pages/reservation/ReservationComplete.jsx')
 const { DetailView } = await vite.ssrLoadModule('/src/pages/reservation/ReservationDetail.jsx')
+const { ReservationLookup } = await vite.ssrLoadModule('/src/pages/reservation/ReservationLookup.jsx')
 const { bookingDepartureMock } = await vite.ssrLoadModule('/src/mocks/reservation.js')
 const { departuresMock } = await vite.ssrLoadModule('/src/mocks/product.js')
 
@@ -51,8 +52,10 @@ const reservation = {
 }
 
 // 화면의 초기 HTML에서 폼의 상태와 읽기 순서를 확인한다
-function render(Component, props) {
-  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Component, props)))
+function render(Component, props, initialEntries) {
+  return renderToStaticMarkup(
+    createElement(MemoryRouter, initialEntries ? { initialEntries } : null, createElement(Component, props)),
+  )
 }
 
 test('C-10 시행 약관이 없으면 전체 동의를 체크하지 않고 신청을 막는다', () => {
@@ -141,4 +144,46 @@ test('가짜 신청서용 출발건(bookingDepartureMock)은 체험과 비체험
   assert.ok(packaged)
   assert.equal(bookingDepartureMock(activity.id, now).productType, 'ACTIVITY')
   assert.equal(bookingDepartureMock(packaged.id, now).productType, 'PACKAGE')
+})
+
+test('C-11 완료 화면과 C-13 만료 안내(C-12)는 회원 내 예약과 비회원 예약 조회 두 경로를 함께 안내한다', () => {
+  const completeHtml = render(CompleteView, { reservation })
+  assert.match(completeHtml, /href="\/reservations\/lookup"/)
+  assert.match(completeHtml, /예약 조회/)
+  assert.match(completeHtml, /href="\/login"/)
+  assert.match(completeHtml, /내 예약/)
+
+  const expiredHtml = render(
+    ReservationLookup,
+    null,
+    ['/reservations/lookup?reservationNo=IE-261215-ABC123&expired=1'],
+  )
+  assert.match(expiredHtml, /예약 조회 확인이 끝났습니다/)
+  assert.match(expiredHtml, /비회원 예약/)
+  assert.match(expiredHtml, /href="\/login"/)
+  assert.match(expiredHtml, /내 예약/)
+})
+
+test('C-10 회원 신청서는 본인인증을 숨기고, 체험 회원과 실제 예약 조합에서는 신청을 막는다', () => {
+  const sampleTerms = [{ id: 1, title: '여행약관', version: 'v1', contentHtml: '<p>약관</p>', required: true, agreeAtBooking: true, appliesTo: 'ALL' }]
+  const liveMemberHtml = render(BookingForm, {
+    departure,
+    terms: sampleTerms,
+    searchParams: new URLSearchParams('adult=1'),
+    initialMember: { signedIn: true, name: '홍길동' },
+    memberBookingBlocked: false,
+  })
+  assert.match(liveMemberHtml, /홍길동/)
+  assert.match(liveMemberHtml, /내 예약/)
+  assert.doesNotMatch(liveMemberHtml, /예약자 휴대폰 본인인증|field-phoneVerification/)
+
+  const previewBlockedHtml = render(BookingForm, {
+    departure,
+    terms: sampleTerms,
+    searchParams: new URLSearchParams('adult=1'),
+    initialMember: { signedIn: true, name: '홍길동' },
+  })
+  assert.match(previewBlockedHtml, /체험용 회원 계정으로는 실제 예약을 신청할 수 없습니다/)
+  assert.doesNotMatch(previewBlockedHtml, /내 예약에서/)
+  assert.match(previewBlockedHtml, /<button[^>]*disabled[^>]*>예약 신청하기<\/button>/)
 })

@@ -1,6 +1,6 @@
 // C-12 비회원 예약 조회. 명세: docs/api/reservation.md 「C-12」 · 모양: docs/ui/customer.md C-12
 import { useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, getLookupDemo, lookupReservation } from '../../api/reservation.js'
 import { Field, Notice, TextInput } from '../../components/FormField.jsx'
 import { useMountedRef } from '../../utils/mounted.js'
@@ -31,12 +31,23 @@ function ReservationLookup() {
     <div className={`${styles.container} ${styles.containerNarrow}`}>
       <meta name="robots" content="noindex, nofollow" />
       <h1 className={styles.pageTitle}>예약 조회</h1>
-      <p className={styles.lead}>
-        예약번호와 예약자 휴대폰번호를 입력하면 예약 내용을 확인할 수 있습니다.
+      <p className={`${styles.lead} ${lookupStyles.lead}`}>
+        비회원 예약은 예약번호와 예약자 휴대폰번호로 확인할 수 있습니다. 회원으로 신청한 예약은{' '}
+        <Link to="/login">로그인</Link>한 뒤 내 예약에서 확인해 주세요.
       </p>
       <div className={`${styles.pageBodyLoose} ${styles.stack}`}>
         {expired && (
-          <Notice tone="info">예약 조회 확인이 끝났습니다. 안전을 위해 30분 뒤에는 다시 확인해야 합니다.</Notice>
+          <Notice tone="info">
+            <p>예약 조회 확인이 끝났습니다. 안전을 위해 30분 뒤에는 다시 확인해야 합니다.</p>
+            <p className={lookupStyles.noticeLine}>
+              비회원 예약은 아래에서 예약번호와 휴대폰번호로 다시{' '}
+              <a href="#reservationNo" className={styles.noticeLink}>예약 조회</a>해 주세요.
+            </p>
+            <p className={lookupStyles.noticeLine}>
+              회원으로 신청한 예약은 <Link to="/login" className={styles.noticeLink}>로그인</Link>한 뒤 내 예약에서
+              확인해 주세요. (비회원 예약 조회에서는 조회되지 않습니다.)
+            </p>
+          </Notice>
         )}
         {/* 주소의 예약번호가 바뀌면 칸을 새로 채운다 */}
         <LookupForm key={initialReservationNo} initialReservationNo={initialReservationNo} />

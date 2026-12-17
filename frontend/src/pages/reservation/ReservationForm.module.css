@@ -478,6 +478,23 @@
   font-weight: 600;
   text-decoration: underline;
 }
+.failureActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.failureLinkButton {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
 .checkFields {
   margin-top: 1rem;
   color: var(--accent-700);

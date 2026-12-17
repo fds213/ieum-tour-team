@@ -1,15 +1,14 @@
 // C-50 머리글·메뉴, C-51 바닥글 — 고객 화면 공통.
 import { useEffect, useRef, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { getSiteSettings } from '../api/content.js'
-import { getCategories, getCollections, getProducts } from '../api/product.js'
-import { CustomerDialog } from '../components/CustomerDialog.jsx'
+import { getCategories, getCollections } from '../api/product.js'
 import { SearchIcon } from '../components/Icons.jsx'
 import { Logo } from '../components/Logo.jsx'
 import { PageErrorBoundary } from '../components/PageErrorBoundary.jsx'
 import { PhoneText } from '../components/PhoneText.jsx'
 import { SNS_LABEL, TERMS_TYPE_FOOTER_LABEL } from '../utils/labels.js'
-import { linkWith } from '../utils/query.js'
+import { SiteSearch } from './SiteSearch.jsx'
 import { findHomeActivity, HOME_CATEGORY_ID } from '../pages/product/homeCategories.js'
 import { CustomerProductNav } from './CustomerProductNav.jsx'
 import styles from './CustomerLayout.module.css'
@@ -23,8 +22,6 @@ const FOOTER_LINKS = [
   { to: '/faq', label: '자주 묻는 질문' },
   { to: '/support', label: '상담 안내' },
 ]
-// [미확정] 인기 검색어 운영 기준을 정할 때까지 쓰는 예시다.
-const POPULAR = ['제주', '오사카', '요트', '다낭', '경주']
 
 // 공통에서 읽은 카테고리·사이트 설정은 메인에도 전달한다.
 function CustomerLayout() {
@@ -59,7 +56,10 @@ function CustomerLayout() {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  // 목록은 로딩 뒤 직접 복원한다. 같은 상세에서 날짜만 바꾸면 그대로 둔다.
+  useEffect(() => {
+    if (pathname !== '/products') window.scrollTo(0, 0)
+  }, [pathname])
 
   const domesticCategory = categories?.find(({ id }) => id === HOME_CATEGORY_ID.domestic)
   const activityCategory = findHomeActivity(categories, domesticCategory)
@@ -76,7 +76,7 @@ function CustomerLayout() {
   )
 }
 
-// 상품 메뉴와 고객 메뉴, 상품 검색 단추를 배치한다.
+// 상품 메뉴와 고객 메뉴, 통합 검색 단추를 배치한다.
 function SiteHeader({ settings, headerRef, categories, collections, previewUpcoming }) {
   const [open, setOpen] = useState(false)
   const opener = useRef(null)
@@ -92,65 +92,60 @@ function SiteHeader({ settings, headerRef, categories, collections, previewUpcom
         <CustomerProductNav className={styles.productNav} categories={categories}
           cityTourUrl={settings?.cityTourUrl} collections={collections} lodgingEnabled={settings?.lodgingMenuEnabled}
           passEnabled={settings?.passMenuEnabled} previewUpcoming={previewUpcoming} />
-        <nav aria-label="고객 메뉴" className={styles.utility}>
-          <Link to="/reservations/lookup">예약 조회</Link><Link to="/support">고객센터</Link>
-        </nav>
-        <button type="button" ref={opener} className={styles.headerSearch} aria-haspopup="dialog" onClick={() => setOpen(true)}><SearchIcon size={17} />상품 검색</button>
+        <div className={styles.utility}>
+          <button type="button" ref={opener} className={styles.headerSearch} aria-haspopup="dialog" onClick={() => setOpen(true)}><SearchIcon size={17} />통합 검색</button>
+          <SupportMenu />
+          <Link to="/login">로그인</Link>
+        </div>
       </div>
-      {open && <HeaderSearch initial={params.get('q') ?? ''} onDismiss={dismiss} />}
+      {open && <SiteSearch initial={params.get('q') ?? ''} onDismiss={dismiss} />}
     </header>
   )
 }
 
-// 공개 키워드 검색을 짧게 기다렸다 호출하고, 이전 입력의 응답을 무시한다.
-function HeaderSearch({ initial, onDismiss }) {
-  const navigate = useNavigate()
-  const [query, setQuery] = useState(initial)
-  const [result, setResult] = useState(null)
-  const [index, setIndex] = useState(-1)
-  const q = query.trim()
-  const options = result?.q === q ? result.items : []
-  const active = options[index]
-  useEffect(() => {
-    if (q.length < 2) return
-    let current = true
-    const delay = window.setTimeout(() => {
-      getProducts({ q, size: 6 }).then(
-        (data) => { if (current) setResult({ q, items: data.content }) },
-        () => { if (current) setResult({ q, items: [] }) },
-      )
-    }, 180)
-    return () => { current = false; window.clearTimeout(delay) }
-  }, [q])
+const SUPPORT_LINKS = [
+  ['/notices', '공지사항'],
+  ['/faq', 'FAQ'],
+  ['/support', '고객센터'],
+  ['/reservations/lookup', '예약 조회'],
+]
 
-  function go(keyword, item) {
-    onDismiss()
-    navigate(item ? `/products/${item.id}` : linkWith('/products', new URLSearchParams(), { q: keyword }))
-  }
+// 고객지원은 다른 메뉴로 이동하거나 바깥을 누르면 닫는다.
+function SupportMenu() {
+  const details = useRef(null)
+  const summary = useRef(null)
+  const { key } = useLocation()
+  useEffect(() => { details.current.open = false }, [key])
+  useEffect(() => {
+    function dismiss(event) {
+      if (details.current?.open && !details.current.contains(event.target)) details.current.open = false
+    }
+    // 큰 화면에서는 클릭 없이 마우스만 옮겨도 상품 메뉴가 열린다.
+    function enterProducts(event) {
+      if (details.current?.open && event.pointerType === 'mouse' && window.matchMedia('(min-width: 60.01rem)').matches
+        && event.target.closest?.(`.${styles.productNav}`)) dismiss(event)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    document.addEventListener('pointerover', enterProducts)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+      document.removeEventListener('pointerover', enterProducts)
+    }
+  }, [])
 
   return (
-    <CustomerDialog title="어디로 떠나고 싶으세요?" onDismiss={onDismiss}>
-      <form role="search" className={styles.searchForm} onSubmit={(event) => { event.preventDefault(); go(q, active) }}>
-        <label htmlFor="header-keyword" className="sr-only">지역·상품명·상품코드</label>
-        <input id="header-keyword" type="search" role="combobox" data-initial-focus autoComplete="off" value={query}
-          placeholder="지역·상품명·상품코드" aria-expanded={options.length > 0} aria-autocomplete="list"
-          aria-controls="header-suggestions" aria-activedescendant={active ? `header-option-${active.id}` : undefined}
-          onChange={(event) => { setQuery(event.target.value); setIndex(-1) }}
-          onKeyDown={(event) => {
-            if (!options.length || event.nativeEvent.isComposing || !['ArrowDown', 'ArrowUp'].includes(event.key)) return
-            event.preventDefault()
-            const down = event.key === 'ArrowDown'
-            setIndex((current) => current < 0 ? (down ? 0 : options.length - 1) : (current + (down ? 1 : -1) + options.length) % options.length)
-          }} />
-        <button type="submit">검색</button>
-      </form>
-      <ul id="header-suggestions" role="listbox" aria-label="자동완성" hidden={!options.length} className={styles.suggestions}>
-        {options.map((item, i) => <li key={item.id} id={`header-option-${item.id}`} role="option" aria-selected={i === index}>
-          <button tabIndex={-1} type="button" onClick={() => go(q, item)}>{item.name}<small>{item.productCode}</small></button>
-        </li>)}
-      </ul>
-      {!q && <div className={styles.popular}><h3>인기 검색어</h3><div>{POPULAR.map((word) => <button type="button" key={word} onClick={() => go(word)}>{word}</button>)}</div></div>}
-    </CustomerDialog>
+    <details ref={details} className={styles.supportMenu} onKeyDown={(event) => {
+      if (event.key === 'Escape' && details.current.open) {
+        event.preventDefault()
+        details.current.open = false
+        summary.current.focus()
+      }
+    }}>
+      <summary ref={summary}>고객지원</summary>
+      <ul>{SUPPORT_LINKS.map(([url, label]) => <li key={url}><Link to={url}>{label}</Link></li>)}</ul>
+    </details>
   )
 }
 

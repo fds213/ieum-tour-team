@@ -21,6 +21,7 @@ const SECTIONS = [
 ]
 const SHELF_LIMIT = 8
 const TABS = [['all', '전체'], ['soon', '곧 출발']]
+const DESTINATIONS = [[12, 'card-08'], [14, 'card-21'], [24, 'card-02'], [21, 'card-10']]
 const allSoon = '/products?soon=1&sort=departure'
 
 // API 응답을 다른 섹션과 독립적으로 갱신한다.
@@ -61,12 +62,42 @@ function Home() {
   const main = useSection(getMain, 'main')
   const notices = useSection(loadNotices, 'notices')
   const faqs = useSection(loadFaqs, 'faqs')
+  const collections = main.data?.collections ?? []
+  const destinations = DESTINATIONS.map(([id, photo]) => ({
+    category: categories?.flatMap(({ children }) => children).find((item) => item.id === id),
+    photo,
+  })).filter(({ category }) => category)
 
   return (
     <div className={styles.home}>
       <HomeHero categories={categories} activityCategory={activityCategory} />
       <div className={`${styles.frame} ${styles.content}`}>
-        {main.data?.collections.map(({ id, name, products }) => (
+        {collections.length > 0 && (
+          <nav className={styles.campaigns} aria-label="기획전">
+            {collections.map(({ id, name, products }, index) => (
+              <Link key={id} to={`/products?collectionId=${id}`} className={styles.campaign} data-tone={index % 2}>
+                <div><span>기획전</span><strong>{name}</strong><span>기획전 보기 <ChevronIcon size={14} /></span></div>
+                <ProductImage src={products[0]?.thumbnailUrl} alt="" className={styles.campaignImage} />
+              </Link>
+            ))}
+          </nav>
+        )}
+        {destinations.length > 0 && (
+          <section className={styles.shelf} aria-labelledby="home-destinations">
+            <div className={styles.sectionHead}><h2 id="home-destinations">추천 여행지</h2></div>
+            <ul className={styles.destinations}>
+              {destinations.map(({ category, photo }) => (
+                <li key={category.id}>
+                  <Link to={`/products?categoryId=${category.id}`}>
+                    <img src={`/home/a/${photo}.webp`} alt="" loading="lazy" />
+                    <span>{category.name}<ChevronIcon size={16} /></span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {collections.map(({ id, name, products }) => (
           <section key={id} className={`${styles.shelf} ${styles.collection}`} aria-labelledby={`home-collection-${id}`}>
             <div className={styles.sectionHead}>
               <h2 id={`home-collection-${id}`}>{name}</h2>
