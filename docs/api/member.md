@@ -8,6 +8,7 @@
 | [`POST /api/admin/logout`](#a-01-로그아웃--post-apiadminlogout) | 관리자 화면 머리 | 서버 |
 | [`GET /api/admin/me`](#a-01-내-정보--get-apiadminme) | 관리자 화면 전체 | 서버 |
 | [`PUT /api/admin/me/password`](#a-01-비밀번호-바꾸기--put-apiadminmepassword) | A-01(비밀번호 바꾸기) | 서버 |
+| [`GET /api/admin/dashboard`](#a-02-대시보드--get-apiadmindashboard) | A-02 | 명세 |
 | [`GET /api/admin/admin-users`](#a-47-관리자-계정-목록--get-apiadminadmin-users) | A-47 | 서버 |
 | [`POST /api/admin/admin-users`](#a-47-계정-추가--post-apiadminadmin-users) | A-47 | 서버 |
 | [`POST /api/admin/admin-users/{id}/password-reset`](#a-47-비밀번호-초기화--post-apiadminadmin-usersidpassword-reset) | A-47 | 서버 |
@@ -21,7 +22,6 @@
 | `GET /api/me/reservations` · `GET /api/me/reservations/{reservationNo}` | C-23, C-13 | 명세 |
 
 - A-01(로그인·로그아웃·내 정보·비밀번호 바꾸기)은 서버에 있다(PR #54, 이슈 #52). 로그인은 관리자 계정 표(`ADMIN_USER`)를 읽어 1.3의 틀린 횟수 잠금과 실패 문장대로 하고, 로그아웃은 세션을 끝낸다. 관리자 API 요청마다 1.1의 절대 수명(로그인한 지 12시간)을 보고, 계정을 다시 읽어 1.4의 임시 비밀번호 차단과 1.5의 세션 끊기(사용 중지·판 번호가 바뀐 세션)를 한다. `.env`의 개발용 계정(`DEV_ADMIN_…`)은 없앴고, 로컬에서는 예시 데이터(`db/03_admin_sample.sql`)의 계정으로 로그인한다. A-47 계정 관리(목록·추가·비밀번호 초기화·사용 중지/다시 사용)도 서버에 있다(이슈 #53). A-47 화면(`/admin/admin-users`)과 화면의 API 함수(`src/api/member.js`)도 있다. 구조(트랜잭션·잠금·세션 끊기)와 그 이유는 이슈 #47에 있다.
-- 대시보드(A-02, `GET /api/admin/dashboard`)는 `ksw1748`이 이 파일 2장에 더한다.
 - 회원의 로그인·가입과 내 예약은 3장에 있다. 관리자 권한 나누기(A-48)는 별도다.
 
 ## 1. 관리자 계정 공통 규칙
@@ -278,6 +278,71 @@ username=admin&password=...
 | 400 | `INVALID_INPUT` | 새 비밀번호가 규칙에 맞지 않는다(길이·글자·아이디와 같음·지금과 같음) · `newPassword` 칸 옆에 이유를 보인다. 지금 비밀번호가 비었으면 `currentPassword` 칸의 이유다(화면이 보내기 전에 막는다 — 틀린 횟수로 세지 않는다) |
 | 400 | `ADMIN_CURRENT_PASSWORD_MISMATCH` | 지금 비밀번호가 틀렸거나 잠겼다 · 지금 비밀번호 칸 옆에 문장을 보이고 그 칸을 비운다 |
 | 409 | `ADMIN_USER_BUSY` | 같은 계정의 다른 요청(로그인·계정 관리)이 계정 행을 잡고 있어 3초 안에 차례가 오지 않았다(1.3). 아무것도 바뀌지 않았다 · 받은 문장을 보이고, 다시 누르면 된다 |
+
+### A-02 대시보드 — `GET /api/admin/dashboard`
+
+| 화면 | [A-02](../ui/admin.md#a-02-대시보드) |
+|---|---|
+| 권한 | 로그인한 관리자만 (`/api/admin/**`, 1.2) |
+| 상태 | 명세 |
+
+**하는 일·업무 규칙**
+- 서버가 요청마다 기준 시각 `asOf`를 한 번 정한다. [집계 기준](https://github.com/fds213/ieum-tour-team/issues/255#issuecomment-7572387129)에 따라 `AdminDashboardService.readDashboard(Instant asOf)`가 예약·상품·출발건에서 필요한 값만 읽는다. 오늘은 이 시각의 한국 날짜(`Asia/Seoul`)다.
+- 카드별로 조건을 만족하는 예약을 모두 센다. 한 예약이 여러 카드에 잡힐 수 있다. 목록은 각각 최대 10건이고 쪽을 나누지 않는다. 결과가 없으면 건수는 `0`, 가장 이른 시각은 `null`, 목록은 `[]`다.
+- 입금 기한 경과는 기한이 지나면 바로 센다. [미입금 자동 해제](https://github.com/fds213/ieum-tour-team/issues/494)는 대상과 처리 시점이 따로 있다. 해제되어 `CANCELLED`가 된 예약은 이 카드에서 제외한다.
+- 두 기한 카드는 금액을 따로 검사하지 않는다. 예를 들어 첫 입금액이 0원이고 결제상태가 `UNPAID`인 예약도 예약상태와 첫 기한 조건이 맞으면 입금 기한 경과에만 해당한다. 카드 건수만 보고 좌석을 해제하지 않는다.
+- [가정] 미처리 신청·취소 요청은 `status`, 환불 대기는 `paymentStatus`, 오늘 신청은 `requestedAtFrom`·`requestedAtTo`에 같은 한국 날짜를 넣어 [예약 목록(A-30)](reservation.md#a-30-예약-목록--get-apiadminreservations)을 연다. 이 응답에 별도 취소 요청 목록은 없다.
+- [미확정] 입금·잔금 기한 필터는 A-30에 없다. 예약 담당과 같은 조건으로 조회할 방법을 정한 뒤 두 카드를 연결한다.
+
+**요청** 없음. 기준 시각도 화면에서 받지 않는다.
+
+**응답 `data`** — `AdminDashboardResponse`
+
+| 칸 | 형식 | 설명 |
+|---|---|---|
+| `asOf` | 날짜+시각 | 집계와 경과 시간 계산의 기준. 모든 날짜+시각은 `+09:00` |
+| `requestedCount` | 정수 | 미처리 신청. 예약상태가 `REQUESTED` |
+| `oldestRequestedAt` | 날짜+시각? | 미처리 신청 중 가장 이른 `requestedAt`. 화면은 `asOf`와의 차이로 대기 시간을 보인다 |
+| `todayCount` | 정수 | 오늘 신청. 오늘 0시 이상 내일 0시 미만에 신청한 모든 예약(상태·경로 무관) |
+| `overdueDepositCount` | 정수 | 입금 기한 경과. `REQUESTED`·`CONFIRMED` 중 결제상태가 `UNPAID`이고 `depositDueAt < asOf`. 취소요청은 제외 |
+| `balanceDueSoonCount` | 정수 | 잔금 기한 임박. `REQUESTED`·`CONFIRMED` 중 `DEPOSIT_PAID`이고 잔금 기한이 오늘 기준 8일 뒤 0시 미만(지난 기한과 7일 뒤 하루 전체 포함). `balanceDueAt`이 없으면 `depositDueAt`을 쓴다([전액 방식 일부 입금 등](reservation.md#151-다음-입금-nextpayment)) |
+| `cancelRequestedCount` | 정수 | 취소 요청. `CANCEL_REQUESTED` |
+| `oldestCancelRequestedAt` | 날짜+시각? | 취소 요청 중 가장 이른 `cancelRequestedAt` |
+| `refundPendingCount` | 정수 | 환불 대기. 예약상태에 관계없이 결제상태가 `REFUND_PENDING`인 예약 수. 환불 기록이 여럿이어도 한 건 |
+| `requests` | 목록 | `REQUESTED` 예약을 `requestedAt` → `id` 오름차순으로 정렬한 첫 10건 |
+| `requests[].id`, `requests[].reservationNo` | 정수, 문자열 | 예약 ID(A-31)와 예약번호 |
+| `requests[].requestedAt` | 날짜+시각 | 신청 시각 |
+| `requests[].productName`, `requests[].departureDate` | 문자열, 날짜 | 상품명과 출발일 |
+| `requests[].bookerName` | 문자열 | 예약자명. 연락처는 보내지 않는다 |
+| `requests[].paxAdult`, `requests[].paxChild`, `requests[].paxInfant` | 정수 | 성인·아동·유아 신청 인원 |
+| `requests[].paymentStatus` | 코드 | [결제상태](../user-flow.md) 4.2 |
+| `departures` | 목록 | 오늘부터 30일 뒤까지 양끝을 포함해 출발하는 건 중 `CANCELLED`·`DEPARTED` 제외. `departureDate` → `id` 오름차순 첫 10건 |
+| `departures[].id`, `departures[].productName` | 정수, 문자열 | 출발건 ID(A-23)와 상품명 |
+| `departures[].departureDate`, `departures[].status` | 날짜, 코드 | 출발일과 출발건 상태(`READY`·`OPEN`·`GUARANTEED`·`CLOSED`) |
+| `departures[].reservedPax`, `departures[].minPax` | 정수 | 예약 인원과 최소 인원 |
+| `departures[].maxPax` | 정수? | 최대 인원. `null`이면 ‘최대 제한 없음’으로 보이고 최대 인원 막대는 숨긴다 |
+
+```json
+{
+  "asOf": "2026-12-01T12:00:00+09:00",
+  "requestedCount": 1, "oldestRequestedAt": "2026-12-01T09:00:00+09:00",
+  "todayCount": 1, "overdueDepositCount": 0, "balanceDueSoonCount": 0,
+  "cancelRequestedCount": 0, "oldestCancelRequestedAt": null, "refundPendingCount": 0,
+  "requests": [{
+    "id": 7, "reservationNo": "IE-261201-K7M3Q9", "requestedAt": "2026-12-01T09:00:00+09:00",
+    "productName": "제주 오름 여행", "departureDate": "2026-12-20", "bookerName": "김이음",
+    "paxAdult": 2, "paxChild": 0, "paxInfant": 1, "paymentStatus": "UNPAID"
+  }],
+  "departures": [{
+    "id": 51, "productName": "제주 오름 여행", "departureDate": "2026-12-20",
+    "status": "OPEN", "reservedPax": 3, "minPax": 4, "maxPax": null
+  }]
+}
+```
+
+**서버에서 시험할 것**
+- 미로그인 401·회원 403·관리자 200, 빈 결과와 시각 형식, 카드별 상태 조합과 같은 예약에 환불 기록이 여럿인 경우를 확인한다.
+- 한국 자정 전후, 첫 입금 기한이 기준 시각과 같을 때와 지났을 때, 지난 잔금 기한과 전액 방식 일부 입금, 7일·30일 끝과 그다음 날을 확인한다. 두 목록의 정렬과 10건 제한, 최대 인원이 없는 경우도 확인한다.
 
 ### A-47 관리자 계정 목록 — `GET /api/admin/admin-users`
 
