@@ -198,10 +198,15 @@
 
 #### 1.7.6 승인 결과를 모를 때
 
-응답을 받지 못했거나 값이 주문과 다르거나 우리 쪽 저장에 실패하면, 별도 트랜잭션에서 주문을 확인 필요로 남긴다. 승인 요청은 다시 보내지 않고 [주문번호로 업체에 조회](https://docs.tosspayments.com/reference)해 결말을 정한다. 승인 응답이 오류여도 업체가 승인하지 않았다고 분명히 알린 코드(카드사 거절, 결제 시간 만료 등)만 바로 실패로 끝낸다. 그 목록은 승인 구현 PR에서 [공식 오류 코드](https://docs.tosspayments.com/reference/error-codes)와 대조해 정하고, 목록에 없는 코드는 확인 필요로 둔다.
+응답을 받지 못했거나 값이 주문과 다르거나 우리 쪽 저장에 실패하면, 별도 트랜잭션에서 주문을 확인 필요로 남긴다. 승인 요청은 다시 보내지 않고 [주문번호로 업체에 조회](https://docs.tosspayments.com/reference)해 결말을 정한다. 승인 응답이 오류일 때는 [업체 오류 코드](https://docs.tosspayments.com/reference/error-codes)로 나눈다 [제안].
+
+- **바로 실패** — 업체가 승인 요청을 받지 않았거나 카드사가 거절한 코드다. `INVALID_PAYMENT_KEY`·`NOT_FOUND_PAYMENT`·`NOT_FOUND_PAYMENT_SESSION`·`INVALID_REQUEST`·`FORBIDDEN_REQUEST`·`REJECT_CARD_COMPANY`·`INVALID_REJECT_CARD` 등이며 나머지 카드 거절 코드는 승인 구현 PR에서 더한다. 결제창을 거치지 않고 아무 `paymentKey`나 보낸 요청이 확인 필요로 남으면, 돈을 내지 않은 예약 하나가 출발건의 행사취소를 막는다.
+- **확인 필요** — 응답 없음, 5xx, 401(키 오류), `ALREADY_PROCESSED_PAYMENT`·`ALREADY_PROCESSING_REQUEST`·`IDEMPOTENT_REQUEST_PROCESSING`, 그리고 위 목록에 없는 모든 코드다.
+
+조회한 결과는 다음과 같이 다룬다.
 
 - 조회 결과는 먼저 주문번호와 `paymentKey`가 우리 주문과 같은지 본다. 하나라도 다르면 업체 상태가 무엇이든 확인 필요로 둔다.
-- 승인 응답, 자동 조회, 관리자 재조회의 결과는 모두 같은 방법으로 저장한다. 예약 → 주문 순으로 다시 잠그고 주문이 아직 승인 중이거나 확인 필요일 때만 바꾼다. 이미 끝난 주문의 상태와 입금은 늦게 온 결과로 바꾸지 않는다.
+- 승인 응답, 자동 조회, 관리자 재조회의 결과는 모두 같은 방법으로 저장한다. 예약 → 주문 순으로 다시 잠그고 주문이 아직 승인 중이거나 확인 필요일 때만 바꾼다. 이미 끝난 주문은 늦게 온 결과로 바꾸지 않고 저장된 결과를 돌려준다.
 
 | 업체 조회 결과(주문번호·`paymentKey`가 같을 때) | 처리 |
 |---|---|
@@ -682,13 +687,15 @@
 { "paymentKey": "(결제창이 준 값)", "amount": 250000 }
 ```
 
+`paymentKey`는 공백이 아닌 1–200자, `amount`는 100 이상의 정수다. 어긋나면 `400 INVALID_INPUT`이다.
+
 서버는 예약 → 주문 순으로 잠근 뒤 다음 순서로 본다.
 
 1. 이 주문에 저장된 `paymentKey`가 있으면 보낸 `paymentKey`·`amount`와 비교한다. 둘 다 같으면 업체를 다시 부르지 않고 지금 결과를 돌려준다. 하나라도 다르면 `409 CARD_PAYMENT_CONFLICT`다. 기한이나 예약상태는 그다음에 보므로, 응답을 못 받은 화면이 나중에 다시 보내도 처음 결과를 받는다.
-2. 만료됐거나 닫힌 주문이면 `409 CARD_PAYMENT_EXPIRED`다.
-3. 예약상태·수단·기한과 다시 계산한 종류·금액이 주문과 맞지 않으면 주문을 닫고 `409 CARD_PAYMENT_NOT_PAYABLE`이다.
+2. 만료됐거나 닫힌 주문이면 `409 CARD_PAYMENT_EXPIRED`다. `expiresAt`과 같은 초까지는 받는다(초 미만은 버린다).
+3. 예약상태·수단·기한과 다시 계산한 종류·금액이 주문과 맞지 않으면 주문을 닫고 `409 CARD_PAYMENT_NOT_PAYABLE`이다. 닫은 상태는 커밋한 뒤 오류를 돌려준다.
 4. 보낸 `amount`가 주문 금액과 다르거나 다른 주문에 쓴 `paymentKey`면 `409 CARD_PAYMENT_CONFLICT`다. 주문은 준비 상태로 둔다.
-5. 승인 중으로 바꿔 커밋한 뒤 업체에 승인을 요청하고 결과를 반영한다(1.7.4).
+5. 시험용 키가 없거나 맞지 않으면 `409 CARD_PAYMENT_UNAVAILABLE`이고 주문은 준비 상태로 둔다. 키를 확인한 뒤에만 승인 중으로 바꿔 커밋하고, 업체에 승인을 요청해 결과를 반영한다(1.7.4).
 
 **응답 `data`** — `CardPaymentResult`. 승인이 거절돼도 요청은 처리된 것이라 200이고 `status`로 구분한다 [제안].
 
@@ -868,7 +875,7 @@
 | `cashReceiptRequested` | 저장된 현금영수증 신청 여부. 화면에서 `true`는 「신청」, `false`는 「미신청」, `null`은 「기록 없음」으로 표시한다 |
 | `totalAmount`, `depositAmount`, `depositDueAt`, `balanceDueAt`, `options[]` | 금액·기한과 신청 시점 옵션. `FULL`의 잔금 기한은 null. 1인실 옵션은 저장한 `name`, `qty`, `price`, `amount`를 반환한다. 이미 총액에 포함돼 있다 |
 | `paidAmount`, `balanceAmount`, `payments[]` | 실제 받은 돈(정정분 제외, 추가요금 포함), 남은 잔금(0원 이상, 추가요금 제외), 입금 이력. 각 행에는 `id`, `paymentType`, `amount`, `depositorName`, `paidAt`, `voidedAt`, `voidReason`을 담는다. 정정한 행도 이력에 표시한다. 카드 입금은 `depositorName`이 null이고 `paidAt`이 승인 시각이다 |
-| `cardPayments[]` | 승인을 시작한 카드 주문. 최신순이고 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 `NO_RESPONSE`·`RESULT_MISMATCH`·`SAVE_FAILED` [제안]), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다 |
+| `cardPayments[]` | 승인을 시작한 카드 주문. 최신순이고 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 `NO_RESPONSE`, 수단·금액이 다르거나 `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. 다음 조회가 실패하면 앞서 저장한 `RESULT_MISMATCH`를 지우지 않는다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다 |
 | `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
 | `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
 
@@ -969,7 +976,7 @@
 
 - `action`과 `reason`(앞뒤 공백을 지운 뒤 1–500자)은 필수다. 조건에 맞지 않는 `CANCEL_UNMATCHED`·`CLOSE_NOT_FOUND`는 `CHECK`와 같게 처리한다. 예를 들어 값이 모두 맞는 승인은 취소하지 않고 입금으로 반영한다. 담당자가 승인 완료로 직접 바꿀 수는 없다.
 - 조회를 마치면 사유·관리자·시각을 주문에 기록한다. 조회에 실패해도 기록은 남긴다. 주문 상태는 1.7.6대로 아직 끝나지 않았을 때만 바꾼다.
-- 승인을 시작한 지 2분이 안 된 주문이나 이미 끝난 주문이면 업체를 부르지 않고 지금 상태를 돌려준다.
+- 승인을 시작한 지 2분이 안 된 승인 중 주문이나 이미 끝난 주문이면 업체를 부르지 않고 기록도 남기지 않은 채 지금 상태를 돌려준다. 확인 필요 주문은 바로 조회한다.
 - 성공은 200이고 응답은 `CardPaymentResult`다. 화면은 상세를 다시 읽는다. 없는 예약은 `404 RESERVATION_NOT_FOUND`, 없거나 다른 예약의 주문은 `404 CARD_PAYMENT_NOT_FOUND`, 키 문제는 `409 CARD_PAYMENT_UNAVAILABLE`이다.
 
 ### A-32 입금 등록 — `POST /api/admin/reservations/{id}/payments`
@@ -1075,11 +1082,11 @@ A-31에서 받은 돈(`paidAmount`, 추가요금 포함)이 있는 예약을 직
 2. 정정되지 않은 입금 전체(`EXTRA` 포함)를 합친 `paidTotal`이 `expectedPaidTotal`과 다르면 `409 REFUND_AMOUNT_CHANGED`다. 예를 들어 받은 돈 35,000원에 수수료 30,000원을 입력한 사이 입금이 20,000원으로 줄면 이 오류를 먼저 돌려준다. 화면은 예약 상세를 다시 읽어 바뀐 금액을 보여 주고 수수료를 다시 확인받는다. 입금이 모두 정정돼 0원이면 A-31로 돌아가 직접 취소·거절을 다시 확인받는다.
 3. 두 금액이 일치할 때만 실제 받은 돈을 기준으로 수수료 상한을 확인한다. `cancelFee > paidTotal`이면 `400 INVALID_INPUT`이다. [제안] 거절 또는 `AGENCY` 사유의 수수료가 0원이 아니어도 같은 오류다. 직접 취소·거절의 환불액은 받은 돈에서 수수료를 뺀 금액이다. A-24 행사취소의 환불액은 받은 돈 전액이다.
 
-**카드 예약(#506)** — 요청과 응답은 같다. 환불할 금액을 **최근 승인부터** 나눠 정하고 환불과 함께 저장한다. 예를 들어 예약금 30,000원과 잔금 70,000원을 카드로 받고 수수료가 10,000원이면 잔금 70,000원 전액과 예약금 20,000원을 취소한다. 부분취소는 많아야 한 건이다.
+**카드 예약(#506)** — 요청과 응답은 같다. 환불할 금액을 **최근 승인부터**(`paidAt` 내림차순, 같으면 입금 `id` 내림차순) 나눠 정하고 환불과 함께 저장한다. 예를 들어 예약금 30,000원과 잔금 70,000원을 카드로 받고 수수료가 10,000원이면 잔금 70,000원 전액과 예약금 20,000원을 취소한다. 부분취소는 많아야 한 건이다.
 
 - 1번 다음에 카드 주문을 본다. 승인 중이거나 확인이 필요한 주문이 있으면 `409 CARD_PAYMENT_IN_PROGRESS`, 준비만 한 주문은 같은 트랜잭션에서 닫는다(1.7.5).
-- 부분취소할 건이 있으면 트랜잭션을 열기 전에 업체에 남은 금액과 [부분취소 가능 여부](https://docs.tosspayments.com/reference)를 조회한다. 부분취소할 수 없거나 남은 금액이 우리 기록과 다르면 `409 CARD_PARTIAL_CANCEL_UNAVAILABLE`이고 예약과 좌석은 그대로다. 화면은 수수료를 다시 확인하게 한다. 조회하지 못했으면 `409 CARD_PAYMENT_UNAVAILABLE`이다.
-- 잠근 뒤 입금과 배분이 조회할 때와 같은지 다시 확인한다. 입금이 달라졌으면 2번대로 `409 REFUND_AMOUNT_CHANGED`다.
+- 부분취소할 건이 있으면 잠금 없이 1번–3번과 카드 주문을 먼저 확인한다. 어긋나면 업체를 부르지 않고 그 오류로 끝낸다. 모두 맞으면 트랜잭션을 열기 전에 업체에 남은 금액과 [부분취소 가능 여부](https://docs.tosspayments.com/reference)를 조회한다. 부분취소할 수 없거나 남은 금액이 우리 기록과 다르면 `409 CARD_PARTIAL_CANCEL_UNAVAILABLE`이고 예약과 좌석은 그대로다. 화면은 수수료를 다시 확인하게 한다. 조회하지 못했으면 `409 CARD_PAYMENT_UNAVAILABLE`이다.
+- 잠근 뒤 같은 확인을 처음부터 다시 하고 입금과 배분이 조회할 때와 같은지도 본다. 입금이 달라졌으면 2번대로 `409 REFUND_AMOUNT_CHANGED`다.
 - 행사취소(A-24)로 만드는 환불도 같은 트랜잭션에서 건별 취소 금액을 저장한다. 전액 환불이라 부분취소는 생기지 않고 업체를 부르지 않는다.
 - 환불액이 0원이면 환불과 카드 취소를 만들지 않고 결제상태를 유지한다.
 - 이 요청으로 카드가 취소되지는 않는다. 관리자가 아래 「테스트 카드 취소」를 눌러야 업체에 요청한다.
@@ -1113,10 +1120,10 @@ MVP에서는 이체 담당을 한 명으로 정한다. 지정된 담당자가 �
 
 **명세(#506)** · 관리자 세션과 CSRF 머리글. 본문은 없다. 환불 대기인 카드 환불에서 아직 끝나지 않은 취소를 차례로 처리한다. 자동으로 환불하지 않는다.
 
-1. 예약 → 환불 → 취소 건 순으로 잠근다. 무통장입금 환불이면 `409 REFUND_METHOD_MISMATCH`, 이미 완료한 환불이면 `409 REFUND_INVALID_STATUS`다. 처리 중인 지 5분이 안 된 건이 있으면 업체를 부르지 않고 지금 상태를 돌려준다 [제안]. 없으면 끝나지 않은 첫 건을 처리 중으로 바꾸고 시작 시각을 저장해 커밋한다. 동시에 온 요청 가운데 하나만 이 단계를 지난다.
+1. 예약 → 환불 → 취소 건 순으로 잠근다. 무통장입금 환불이면 `409 REFUND_METHOD_MISMATCH`, 이미 완료한 환불이면 `409 REFUND_INVALID_STATUS`, 키가 없거나 맞지 않으면 `409 CARD_PAYMENT_UNAVAILABLE`이고 아무것도 바꾸지 않는다. 처리 중인 지 5분이 안 된 건이 있으면 업체를 부르지 않고 지금 상태를 돌려준다 [제안]. 없으면 끝나지 않은 첫 건을 처리 중으로 바꾸고 시작 시각을 저장해 커밋한다. 동시에 온 요청 가운데 하나만 이 단계를 지난다.
 2. 잠금 없이 그 건을 업체에 조회한다. 취소 사유에 우리 요청번호가 있고 금액·성공 상태·취소 거래번호·남은 금액이 모두 맞는 취소가 이미 있으면 요청하지 않고 4번에서 완료로 저장한다.
-3. 그런 취소가 없고 남은 금액이 취소 전 금액 그대로면 취소를 요청한다. 취소 사유에는 개인정보 없이 요청번호만 넣는다. 다시 보낼 때는 같은 재시도 키와 같은 내용을 쓰고, 키의 [유효기간 15일](https://docs.tosspayments.com/reference/using-api/authorization)이 지나면 보내지 않는다.
-4. 같은 순서로 다시 잠그고 결과를 저장한다. 응답을 2번과 같이 확인해 맞으면 완료로 두고 다음 건을 1번부터 처리한다. 응답이 없거나 거절됐거나 값이 다르면 확인 필요로 두고 남은 건의 요청도 멈춘다. 이미 완료된 건과 그사이 다른 요청이 이어받은 건은 늦게 온 실패로 바꾸지 않는다.
+3. 그런 취소가 없고 남은 금액이 취소 전 금액 그대로면 취소를 요청한다. 취소 사유에는 개인정보 없이 요청번호만 넣는다. 다시 보낼 때는 같은 재시도 키와 같은 내용을 쓰고, 업체에 처음 취소를 요청한 때부터 키의 [유효기간 15일](https://docs.tosspayments.com/reference/using-api/authorization)이 지나면 보내지 않는다. 환불을 등록한 날부터 세지 않는다.
+4. 같은 순서로 다시 잠그고 결과를 저장한다. 응답을 2번과 같이 확인해 맞으면 완료로 두고 다음 건을 1번부터 처리한다. 조회나 취소의 응답이 없거나, 거절됐거나, 남은 금액 등이 다르면 확인 필요로 두고 남은 건의 요청도 멈춘다. 이미 완료된 건과 그사이 다른 요청이 이어받은 건은 늦게 온 실패로 바꾸지 않는다.
 5. 모든 건이 완료된 뒤에만 환불을 완료로 바꾸고 누른 관리자와 완료 시각을 남긴다. 결제상태는 이체 완료와 같은 규칙으로 `REFUND_PENDING`에서 `REFUNDED`가 된다. 완료된 건은 다시 취소하지 않는다.
 
 성공은 200이다. 두 건 중 한 건만 취소됐어도 200이고 `status`는 `PENDING`으로 남는다. 응답은 `AdminCardRefundResult`다.
