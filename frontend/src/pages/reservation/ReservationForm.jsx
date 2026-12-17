@@ -33,10 +33,20 @@ const BIRTH_MESSAGE = '생년월일을 확인해 주세요. 예: 1985-03-02'
 const GENDERS = Object.keys(GENDER_LABEL)
 
 /** 신청서에 입력 칸이 있는 서버 오류의 칸 이름(여행자 칸은 아래 isRenderedField 가 따로 본다) */
-const RENDERED_FIELDS = ['agreedTermIds', 'bookerName', 'bookerPhone', 'bookerEmail', 'customerRequest', 'paymentPlan', 'travelers']
+const RENDERED_FIELDS = [
+  'activityConsent',
+  'agreedTermIds',
+  'bookerName',
+  'bookerPhone',
+  'bookerEmail',
+  'customerRequest',
+  'paymentPlan',
+  'phoneVerification',
+  'travelers',
+]
 
 /**
- * 예약 신청서. 순서: 예약자 → 여행자(인원만큼) → 요청사항 → 결제 방식 → 약관 동의(전체 동의) → 신청 단추(결제 금액 옆).
+ * 예약 신청서. 순서: 예약자 → 여행자(인원만큼) → 요청사항 → 예약자 휴대폰 본인인증 → 결제 방식 → 약관 동의(전체 동의·체험 안내) → 신청 단추(결제 금액 옆).
  * 금액은 화면이 미리 계산해 보여 줄 뿐이고(utils/estimate.js), 실제 금액은 서버가 다시 계산한다 —
  * 화면이 본 총액을 함께 보내 서버 계산과 다르면 신청이 거절된다(RESERVATION_PRICE_CHANGED).
  *
@@ -57,8 +67,11 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
   const overLimit = estimate.totalAmount > MAX_TOTAL_AMOUNT
   const fullOnlyReason = fullPaymentOnlyReason(departure, estimate)
   const depositChoosable = fullOnlyReason === null
+  const isActivity = departure.productType === 'ACTIVITY'
 
   const [agreed, setAgreed] = useState(() => new Set())
+  const [activityAgreed, setActivityAgreed] = useState(false)
+  const [verifiedMethod, setVerifiedMethod] = useState(null)
   const [booker, setBooker] = useState({ name: '', phone: '', email: '' })
   const [people, setPeople] = useState(() =>
     ageTypes.map(() => ({ name: '', birthDate: '', gender: '', phone: '', email: '' })),
@@ -77,7 +90,8 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
   )
   const sortedTerms = [...terms].sort((a, b) => Number(b.required) - Number(a.required))
   const noTerms = terms.length === 0
-  const allAgreed = !noTerms && terms.every((term) => agreed.has(term.id))
+  const phoneVerified = verifiedMethod !== null
+  const allAgreed = !noTerms && terms.every((term) => agreed.has(term.id)) && (!isActivity || activityAgreed)
 
   // 고치기 시작한 칸의 오류를 지운다
   const clearError = (...keys) =>
@@ -105,10 +119,16 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
     setAgreed(next)
     clearError('agreedTermIds')
   }
-  // 전체 동의
+  // 전체 동의(체험 상품이면 면책·건강 안내 동의도 함께 바꾼다)
   const toggleAllTerms = (checked) => {
     setAgreed(checked ? new Set(terms.map((term) => term.id)) : new Set())
-    clearError('agreedTermIds')
+    if (isActivity) setActivityAgreed(checked)
+    clearError('agreedTermIds', 'activityConsent')
+  }
+  // shortcut: 인증 업체가 정해질 때까지 누르면 바로 통과하는 가짜 인증으로 둔다(명세 C-10)
+  const verifyBookerPhone = (method) => {
+    setVerifiedMethod(method)
+    clearError('phoneVerification')
   }
 
   /** 틀린 칸을 모은다. 칸 이름은 서버의 fieldErrors 와 같다(명세 C-10) */
@@ -116,6 +136,12 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
     const found = {}
     if (terms.some((term) => term.required && !agreed.has(term.id))) {
       found.agreedTermIds = '필수 약관에 모두 동의해 주세요.'
+    }
+    if (isActivity && !activityAgreed) {
+      found.activityConsent = '체험 면책·건강 안내를 확인하고 동의해 주세요.'
+    }
+    if (!phoneVerified) {
+      found.phoneVerification = '예약자 휴대폰 본인인증을 완료해 주세요.'
     }
     if (!booker.name.trim()) found.bookerName = '예약자 이름을 입력해 주세요.'
     if (!isValidPhone(booker.phone)) found.bookerPhone = PHONE_MESSAGE
@@ -416,6 +442,44 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
           </Field>
         </Section>
 
+        <Section
+          title="예약자 휴대폰 본인인증"
+          description="예약 신청을 위해 PASS 앱 또는 문자로 본인인증을 완료해 주세요."
+        >
+          <div className={styles.verificationOptions} role="group" aria-label="휴대폰 본인인증 방식">
+            <button
+              id="field-phoneVerification"
+              type="button"
+              aria-pressed={verifiedMethod === 'PASS'}
+              aria-invalid={err('phoneVerification') ? true : undefined}
+              aria-describedby={err('phoneVerification') ? 'field-phoneVerification-error' : undefined}
+              className={`${styles.verificationButton} ${verifiedMethod === 'PASS' ? styles.verificationSelected : ''}`}
+              onClick={() => verifyBookerPhone('PASS')}
+            >
+              {verifiedMethod === 'PASS' ? 'PASS 앱 인증 완료' : 'PASS 앱 인증'}
+            </button>
+            <button
+              id="field-phoneVerification-sms"
+              type="button"
+              aria-pressed={verifiedMethod === 'SMS'}
+              className={`${styles.verificationButton} ${verifiedMethod === 'SMS' ? styles.verificationSelected : ''}`}
+              onClick={() => verifyBookerPhone('SMS')}
+            >
+              {verifiedMethod === 'SMS' ? '문자 인증 완료' : '문자 인증'}
+            </button>
+          </div>
+          {phoneVerified && (
+            <p role="status" className={styles.verificationDone}>
+              {verifiedMethod === 'PASS' ? 'PASS 앱' : '문자'} 본인인증이 완료되었습니다.
+            </p>
+          )}
+          {err('phoneVerification') && (
+            <p id="field-phoneVerification-error" role="alert" className={styles.fieldError}>
+              {err('phoneVerification')}
+            </p>
+          )}
+        </Section>
+
         <Section title="결제 방식" description="무통장입금입니다. 입금 계좌와 기한은 신청 직후 알려 드립니다.">
           <div
             id="field-paymentPlan"
@@ -512,6 +576,42 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                 </details>
               </li>
             ))}
+            {isActivity && (
+              <li>
+                <div className={styles.activityConsentRow}>
+                  <label className={styles.term}>
+                    <input
+                      id="field-activityConsent"
+                      type="checkbox"
+                      checked={activityAgreed}
+                      onChange={(event) => {
+                        setActivityAgreed(event.target.checked)
+                        clearError('activityConsent')
+                      }}
+                      aria-invalid={err('activityConsent') ? true : undefined}
+                      aria-describedby={err('activityConsent') ? 'field-activityConsent-error' : undefined}
+                    />
+                    <span>
+                      <span className={styles.termRequired}>[필수]</span>
+                      체험 면책·건강 안내 확인 및 동의
+                    </span>
+                  </label>
+                  <a
+                    href="/activity-notice"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={styles.activityNoticeLink}
+                  >
+                    면책·건강 안내 보기
+                  </a>
+                </div>
+                {err('activityConsent') && (
+                  <p id="field-activityConsent-error" role="alert" className={`${styles.fieldError} ${styles.activityConsentError}`}>
+                    {err('activityConsent')}
+                  </p>
+                )}
+              </li>
+            )}
           </ul>
         </Section>
       </div>

@@ -41,9 +41,10 @@ public class ReservationController {
         return ApiResponse.ok(departureService.getBookingDeparture(id));
     }
 
-    /** 예약 신청(C-10). 신청 트랜잭션이 커밋된 뒤 조회 토큰을 발급한다 — 토큰은 메모리에 있어 DB 롤백으로 되돌아가지 않는다 */
+    /** 예약 신청(C-10). 트랜잭션 밖에서 본인인증을 확인하고, 신청 트랜잭션이 커밋된 뒤 조회 토큰을 발급한다 — 토큰은 메모리에 있어 DB 롤백으로 되돌아가지 않는다 */
     @PostMapping("/api/reservations")
     public ApiResponse<ReservationCreated> apply(@Valid @RequestBody ReservationCreateRequest request) {
+        applyService.verifyBookerPhone(request.bookerPhone());
         Applied applied = applyService.apply(request);
         IssuedToken token = accessStore.issue(applied.reservationId());
         return ApiResponse.ok(new ReservationCreated(

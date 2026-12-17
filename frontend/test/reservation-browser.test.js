@@ -124,6 +124,16 @@ test('C-10 브라우저에서 인원 상한과 신청 오류를 안내하고 이
   })
 })
 
+test('C-10 브라우저에서 본인인증 전 제출을 막고 체험 상품만 면책·건강 안내 동의를 요구한다', browserTestOptions, async (t) => {
+  const result = await browserResult(t, 'reservation-submit.html?case=verification-consent')
+  assert.equal(result.packageHasNoActivityConsent, true)
+  assert.equal(result.blockedWithoutVerification, true)
+  assert.equal(result.activityNoticeLinkValid, true)
+  assert.equal(result.blockedWithoutActivityConsent, true)
+  assert.equal(result.submittedCount, 2)
+  assert.equal(result.schemaOnly, true)
+})
+
 test('A-35 첫 환불 응답 전에는 입금 상세가 갱신되어도 두 번째 POST를 차단한다', browserTestOptions, async (t) => {
   const { disabled, posted } = await browserResult(t, 'reservation-refund.html?case=pending')
   assert.equal(disabled, true)
