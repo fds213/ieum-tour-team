@@ -65,7 +65,8 @@ class AdminApiGuardTest {
      */
     static final Set<String> PUBLIC_WRITE_ENDPOINTS = Set.of(
             "POST /api/reservations", // C-10 예약 신청 — 비회원이 로그인 없이 부른다(docs/api/reservation.md)
-            "POST /api/reservations/lookup" // C-12 비회원 예약 조회 확인
+            "POST /api/reservations/lookup", // C-12 비회원 예약 조회 확인
+            "POST /api/auth/login" // C-21 자체 로그인
     );
 
     @Autowired
