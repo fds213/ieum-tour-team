@@ -17,6 +17,8 @@ after(() => vite.close())
 const { BookingForm } = await vite.ssrLoadModule('/src/pages/reservation/ReservationNew.jsx')
 const { CompleteView } = await vite.ssrLoadModule('/src/pages/reservation/ReservationComplete.jsx')
 const { DetailView } = await vite.ssrLoadModule('/src/pages/reservation/ReservationDetail.jsx')
+const { bookingDepartureMock } = await vite.ssrLoadModule('/src/mocks/reservation.js')
+const { departuresMock } = await vite.ssrLoadModule('/src/mocks/product.js')
 
 const departure = {
   id: 301,
@@ -83,4 +85,60 @@ test('C-13 여행 정보가 여행자·예약자보다 먼저 나오고 입금 �
   assert.match(html, /<h3[^>]*id="payment-guide-title"/)
   const headings = [...html.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((match) => match[1])
   assert.deepEqual(headings, ['신청 현황', '여행 정보', '금액', '여행자', '예약자'])
+})
+
+test('C-10 요청사항과 결제 방식 사이에 PASS 앱·문자 본인인증 자리를 두고 아이핀은 두지 않는다', () => {
+  const html = render(BookingForm, {
+    departure: { ...departure, productType: 'PACKAGE' },
+    terms: [{ id: 1, title: '여행약관', version: 'v1', contentHtml: '<p>약관</p>', required: true, agreeAtBooking: true, appliesTo: 'ALL' }],
+    searchParams: new URLSearchParams('adult=1'),
+  })
+  const headings = [...html.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((match) => match[1])
+  assert.deepEqual(headings, [
+    '선택한 여행',
+    '예약자 정보',
+    '여행자 정보',
+    '요청사항',
+    '예약자 휴대폰 본인인증',
+    '결제 방식',
+    '약관 동의',
+    '결제 금액',
+  ])
+  assert.match(html, /PASS 앱 인증/)
+  assert.match(html, /문자 인증/)
+  assert.doesNotMatch(html, /아이핀/)
+})
+
+test('C-10 체험(ACTIVITY) 출발건일 때만 면책·건강 안내 동의 칸과 새 탭 링크를 표시한다', () => {
+  const sampleTerms = [
+    { id: 1, title: '여행약관', version: 'v1', contentHtml: '<p>약관</p>', required: true, agreeAtBooking: true, appliesTo: 'ALL' },
+  ]
+  for (const productType of ['PACKAGE', 'FREE']) {
+    const html = render(BookingForm, {
+      departure: { ...departure, productType },
+      terms: sampleTerms,
+      searchParams: new URLSearchParams('adult=1'),
+    })
+    assert.doesNotMatch(html, /field-activityConsent/)
+    assert.doesNotMatch(html, /\/activity-notice/)
+  }
+
+  const activityHtml = render(BookingForm, {
+    departure: { ...departure, productType: 'ACTIVITY' },
+    terms: sampleTerms,
+    searchParams: new URLSearchParams('adult=1'),
+  })
+  assert.match(activityHtml, /id="field-activityConsent"/)
+  assert.match(activityHtml, /체험 면책·건강 안내 확인 및 동의/)
+  assert.match(activityHtml, /<a[^>]*href="\/activity-notice"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
+})
+
+test('가짜 신청서용 출발건(bookingDepartureMock)은 체험과 비체험 productType을 함께 제공한다', () => {
+  const now = new Date('2026-12-17T09:00:00+09:00')
+  const activity = departuresMock(2, '2026-12', now).find((item) => item.bookable)
+  const packaged = departuresMock(3, '2026-12', now).find((item) => item.bookable)
+  assert.ok(activity)
+  assert.ok(packaged)
+  assert.equal(bookingDepartureMock(activity.id, now).productType, 'ACTIVITY')
+  assert.equal(bookingDepartureMock(packaged.id, now).productType, 'PACKAGE')
 })

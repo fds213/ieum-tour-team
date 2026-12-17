@@ -38,16 +38,14 @@ public class MemberSessionFilter extends OncePerRequestFilter {
         }
         boolean required = ME.matches(request);
         boolean booking = BOOKING.matches(request);
-        if (booking) {
-            // 작성 중 세션이 사라진 회원 신청은 본문 검사 전에 거절한다. 표시는 권한을 주지 않는다.
+        // 작성 중 세션이 사라진 회원 신청은 본문 검사 전에 거절한다. 표시는 권한을 주지 않는다.
+        if (booking && request.getHeader("X-Member-Reservation") != null) {
             var intent = request.getHeaders("X-Member-Reservation");
-            if (intent.hasMoreElements()) {
-                if (!"true".equals(intent.nextElement()) || intent.hasMoreElements()) {
-                    errors.write(response, CommonErrorCode.INVALID_INPUT);
-                    return;
-                }
-                required = true;
+            if (!"true".equals(intent.nextElement()) || intent.hasMoreElements()) {
+                errors.write(response, CommonErrorCode.INVALID_INPUT);
+                return;
             }
+            required = true;
         }
         if (required || booking) {
             var auth = SecurityContextHolder.getContext().getAuthentication();

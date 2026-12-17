@@ -3,6 +3,11 @@ package com.ieumtour.reservation;
 import static com.ieumtour.support.AdminLogin.csrfCookie;
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.reset;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -10,6 +15,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ieumtour.reservation.service.ReservationApplyService;
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
@@ -22,12 +28,16 @@ import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -35,9 +45,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -62,6 +74,14 @@ class ReservationApplyApiTest {
 
     @Autowired
     JsonMapper mapper;
+
+    @MockitoSpyBean
+    ReservationApplyService applyService;
+
+    @AfterEach
+    void resetSpy() {
+        reset(applyService);
+    }
 
     /** 출발건 4001에 성인 1명, 전액 방식. */
     static final String VALID = """
@@ -172,6 +192,33 @@ class ReservationApplyApiTest {
                 .isEqualTo(travelers);
         assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class))
                 .isEqualTo(reservedPax);
+    }
+
+    @Test
+    @DisplayName("예약 신청 경로는 트랜잭션과 좌석 점유 전에 예약자 휴대폰 본인인증 메서드를 거치고 신청에 성공한다")
+    void verifiesBookerPhoneBeforeTransactionOnApplyPath() throws Exception {
+        AtomicBoolean txActiveDuringVerify = new AtomicBoolean(true);
+        AtomicInteger reservedPaxDuringVerify = new AtomicInteger(-1);
+        doAnswer(invocation -> {
+            txActiveDuringVerify.set(TransactionSynchronizationManager.isActualTransactionActive());
+            reservedPaxDuringVerify.set(
+                    jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class));
+            return invocation.callRealMethod();
+        }).when(applyService).verifyBookerPhone("01012345678");
+
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.reservationNo").isNotEmpty());
+
+        InOrder inOrder = inOrder(applyService);
+        inOrder.verify(applyService).verifyBookerPhone("01012345678");
+        inOrder.verify(applyService).apply(any(), isNull());
+        assertThat(txActiveDuringVerify.get()).isFalse();
+        assertThat(reservedPaxDuringVerify.get()).isEqualTo(5);
+        assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class))
+                .isEqualTo(6);
     }
 
     @Test

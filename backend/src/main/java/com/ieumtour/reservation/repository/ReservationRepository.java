@@ -58,11 +58,8 @@ public class ReservationRepository {
 
     /** 목록과 전체 건수에 같은 회원 조건을 걸고, 신청 시각이 같으면 예약 순번이 큰 것부터 읽는다. */
     public Page<MemberRow> findMemberReservations(long memberId, Pageable pageable) {
-        long total = entityManager.createQuery("""
-                        select count(r) from Reservation r where r.memberId = :memberId
-                        """, Long.class)
-                .setParameter("memberId", memberId)
-                .getSingleResult();
+        long total = entityManager.createQuery("select count(r) from Reservation r where r.memberId = :memberId", Long.class)
+                .setParameter("memberId", memberId).getSingleResult();
         if (pageable.getOffset() >= total || pageable.getOffset() > Integer.MAX_VALUE) {
             return new PageImpl<>(List.of(), pageable, total);
         }

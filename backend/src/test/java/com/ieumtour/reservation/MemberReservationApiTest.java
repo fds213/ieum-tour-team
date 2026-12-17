@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ieumtour.member.entity.MemberSocialAccount.Provider;
 import com.ieumtour.member.service.MemberService.LoginMember;
 import com.ieumtour.member.service.MemberSessions;
+import com.ieumtour.reservation.service.ReservationApplyService;
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
@@ -20,6 +21,7 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -30,6 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -57,6 +60,7 @@ class MemberReservationApiTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired MemberSessions sessions;
+    @MockitoSpyBean ReservationApplyService applyService;
 
     /** 소셜 로그인 성공 때와 같은 서버 인증 정보를 쓴다. */
     static RequestPostProcessor member(long id, Instant loggedInAt) {
@@ -85,21 +89,19 @@ class MemberReservationApiTest {
     @Test
     @DisplayName("같은 전화번호의 두 회원과 비회원 중 내 예약만 세고, 같은 시각이면 나중에 저장한 예약부터 보여 준다")
     void onlyMine() throws Exception {
-        var first = apply(form().with(member(77001, NOW)).header(INTENT, "true"));
-        var last = apply(form().with(member(77001, NOW)));
+        String first = apply(form().with(member(77001, NOW)).header(INTENT, "true")).get("reservationNo").asString();
+        String last = apply(form().with(member(77001, NOW))).get("reservationNo").asString();
         apply(form().with(member(77002, NOW)));
         apply(form());
-        jdbc.update("update reservation set status = 'REJECTED' where reservation_no = ?",
-                first.get("reservationNo").asString());
-        jdbc.update("update reservation set status = 'CANCELLED' where reservation_no = ?",
-                last.get("reservationNo").asString());
+        jdbc.update("update reservation set status = 'REJECTED' where reservation_no = ?", first);
+        jdbc.update("update reservation set status = 'CANCELLED' where reservation_no = ?", last);
 
         mvc.perform(get(MINE).with(member(77001, NOW)).param("memberId", "77002"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.page.totalElements").value(2))
                 .andExpect(jsonPath("$.data.page.size").value(20))
                 .andExpect(jsonPath("$.data.content.length()").value(2))
-                .andExpect(jsonPath("$.data.content[0].reservationNo").value(last.get("reservationNo").asString()))
+                .andExpect(jsonPath("$.data.content[0].reservationNo").value(last))
                 .andExpect(jsonPath("$.data.content[0].status").value("CANCELLED"))
                 .andExpect(jsonPath("$.data.content[0].paymentStatus").value("UNPAID"))
                 .andExpect(jsonPath("$.data.content[0].productName").value("신청 시험 상품"))
@@ -112,12 +114,11 @@ class MemberReservationApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.page.totalElements").value(2))
                 .andExpect(jsonPath("$.data.content.length()").value(1))
-                .andExpect(jsonPath("$.data.content[0].reservationNo").value(first.get("reservationNo").asString()))
+                .andExpect(jsonPath("$.data.content[0].reservationNo").value(first))
                 .andExpect(jsonPath("$.data.content[0].status").value("REJECTED"));
-        jdbc.update("update reservation set requested_at = requested_at - interval '1 hour' where reservation_no = ?",
-                last.get("reservationNo").asString());
+        jdbc.update("update reservation set requested_at = requested_at - interval '1 hour' where reservation_no = ?", last);
         mvc.perform(get(MINE).with(member(77001, NOW))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.content[0].reservationNo").value(first.get("reservationNo").asString()));
+                .andExpect(jsonPath("$.data.content[0].reservationNo").value(first));
     }
 
     @Test
@@ -140,6 +141,7 @@ class MemberReservationApiTest {
     void ownDetail() throws Exception {
         var body = mapper.readTree(ReservationApplyApiTest.VALID).asObject().put("memberId", 77002);
         var created = apply(form().with(member(77001, NOW)).header(INTENT, "true").content(body.toString()));
+        Mockito.verify(applyService, Mockito.never()).verifyBookerPhone(Mockito.any());
         String number = created.get("reservationNo").asString();
         assertThat(jdbc.queryForObject("select member_id from reservation where reservation_no = ?", Long.class, number))
                 .isEqualTo(77001L);
@@ -248,6 +250,7 @@ class MemberReservationApiTest {
 
     /** 거절된 신청은 예약과 동의를 남기지 않고 좌석 수도 바꾸지 않는다. */
     private void assertNothingSaved() {
+        Mockito.verifyNoInteractions(applyService);
         assertThat(jdbc.queryForObject("select count(*) from reservation", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from terms_agreement", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class))

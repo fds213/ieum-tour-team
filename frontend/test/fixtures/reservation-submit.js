@@ -5,14 +5,24 @@ import { ReservationNew } from '../../src/pages/reservation/ReservationNew.jsx'
 
 const root = document.getElementById('root')
 const sendResult = window.fetch.bind(window)
+const params = new URLSearchParams(window.location.search)
+const testCase = params.get('case')
 const submitted = []
+const bodies = []
 const limitMessage = '한 번에 최대 99명까지 신청할 수 있습니다. 인원을 줄여 주세요.'
 const serverTravelerMessage = '시험 여행자 목록 오류'
 
 const departure = {
-  id: 301, productId: 3, productName: '시험 상품', bookable: true, remainingPax: null,
+  id: 301, productId: 3, productName: '시험 상품', productType: 'PACKAGE', bookable: true, remainingPax: null,
   departureDate: '2099-12-20', returnDate: '2099-12-20', nights: 0, days: 1,
   paymentPlans: ['FULL', 'DEPOSIT'], depositType: 'FIXED', depositAmount: 50_000, balanceDueDays: 7,
+}
+const activityDeparture = {
+  ...departure,
+  id: 302,
+  productId: 2,
+  productName: '시험 체험 상품',
+  productType: 'ACTIVITY',
 }
 const terms = [{ id: 1, title: '시험 약관', required: true, agreeAtBooking: true, appliesTo: 'ALL' }]
 
@@ -25,9 +35,27 @@ window.fetch = async (path, options) => {
     ]
     return Response.json({ success: true, data: { ...departure, prices } })
   }
+  if (path === '/api/departures/302') {
+    return Response.json({
+      success: true,
+      data: { ...activityDeparture, prices: [{ ageType: 'ADULT', price: 45_000 }] },
+    })
+  }
   if (path === '/api/terms') return Response.json({ success: true, data: terms })
   if (path === '/api/reservations' && options.method === 'POST') {
-    submitted.push(JSON.parse(options.body).paymentPlan)
+    const parsed = JSON.parse(options.body)
+    bodies.push(parsed)
+    submitted.push(parsed.paymentPlan)
+    if (testCase === 'verification-consent') {
+      return Response.json({
+        success: true,
+        data: {
+          reservationNo: `IE-261217-TEST0${bodies.length}`,
+          accessToken: `token-${bodies.length}`,
+          accessExpiresAt: '2099-12-20T12:30:00+09:00',
+        },
+      })
+    }
     if (submitted.length === 2) {
       return Response.json({ success: false, error: {
         code: 'INVALID_INPUT',
@@ -83,6 +111,7 @@ async function run() {
   enter('field-travelers[0].phone', '01000000002')
   enter('field-travelers[0].birthDate', '19900101')
   document.getElementById('field-travelers[0].gender').click()
+  document.getElementById('field-phoneVerification').click()
   document.getElementById('field-agreedTermIds').click()
   const deposit = root.querySelectorAll('input[name="paymentPlan"]')[1]
   deposit.click()
@@ -109,5 +138,98 @@ async function run() {
   return result
 }
 
-const result = await run().catch((error) => ({ error: error.stack }))
+// 본인인증 전 제출 차단과 체험·비체험 면책 동의 분기 및 요청 스키마를 확인한다
+async function runVerificationAndConsent() {
+  document.cookie = 'XSRF-TOKEN=test'
+  const app = createRoot(root)
+  const fillPeople = () => {
+    enter('field-bookerName', '시험 예약자')
+    enter('field-bookerPhone', '01000000001')
+    enter('field-bookerEmail', 'booking@example.test')
+    enter('field-travelers[0].name', '시험 여행자')
+    enter('field-travelers[0].phone', '01000000002')
+    enter('field-travelers[0].birthDate', '19900101')
+    document.getElementById('field-travelers[0].gender').click()
+  }
+
+  // 1) 비체험(PACKAGE): 면책 동의 칸 없음, 문자 인증 전 제출 차단 → 문자 인증 후 제출 성공
+  app.render(createElement(
+    MemoryRouter,
+    { key: 'package', initialEntries: ['/reservations/new?departureId=301&adult=1'] },
+    createElement(ReservationNew),
+  ))
+  await until(() => document.getElementById('field-bookerName'), '비체험 신청서가 열리지 않았습니다.')
+  const packageHasNoActivityConsent = !document.getElementById('field-activityConsent')
+    && !root.querySelector('a[href="/activity-notice"]')
+    && !root.textContent.includes('아이핀')
+
+  fillPeople()
+  document.getElementById('field-agreedTermIds').click()
+  root.querySelector('form').requestSubmit()
+  await until(() => document.getElementById('field-phoneVerification-error'), '본인인증 누락 오류가 표시되지 않았습니다.')
+  const blockedWithoutVerification = bodies.length === 0
+    && document.activeElement?.id === 'field-phoneVerification'
+
+  document.getElementById('field-phoneVerification-sms').click()
+  await until(() => root.textContent.includes('문자 본인인증이 완료되었습니다.'), '문자 인증 완료 안내가 표시되지 않았습니다.')
+  root.querySelector('form').requestSubmit()
+  await until(() => bodies.length === 1, '문자 인증 뒤 신청 요청이 전송되지 않았습니다.')
+
+  // 2) 체험(ACTIVITY): 면책 동의 칸·새 탭 링크 표시, 미동의 시 제출 차단 → 동의 후 제출 성공
+  app.render(createElement(
+    MemoryRouter,
+    { key: 'activity', initialEntries: ['/reservations/new?departureId=302&adult=1'] },
+    createElement(ReservationNew),
+  ))
+  await until(() => document.getElementById('field-activityConsent'), '체험 신청서의 면책 동의 칸이 열리지 않았습니다.')
+  const noticeLink = root.querySelector('a[href="/activity-notice"]')
+  const activityNoticeLinkValid = Boolean(noticeLink)
+    && noticeLink.getAttribute('target') === '_blank'
+    && noticeLink.getAttribute('rel') === 'noopener noreferrer'
+
+  fillPeople()
+  document.getElementById('field-phoneVerification').click()
+  await until(() => root.textContent.includes('PASS 앱 본인인증이 완료되었습니다.'), 'PASS 앱 인증 완료 안내가 표시되지 않았습니다.')
+  // 전체 동의 뒤 면책·건강 안내만 해제해 미동의 제출 차단을 확인한다
+  document.getElementById('field-agreedTermIds').click()
+  await until(() => document.getElementById('field-activityConsent').checked, '전체 동의로 체험 안내 동의가 선택되지 않았습니다.')
+  document.getElementById('field-activityConsent').click()
+  await until(() => !document.getElementById('field-activityConsent').checked, '체험 안내 동의 해제가 반영되지 않았습니다.')
+
+  root.querySelector('form').requestSubmit()
+  await until(() => document.getElementById('field-activityConsent-error'), '체험 안내 미동의 오류가 표시되지 않았습니다.')
+  const blockedWithoutActivityConsent = bodies.length === 1
+    && document.activeElement?.id === 'field-activityConsent'
+
+  document.getElementById('field-activityConsent').click()
+  root.querySelector('form').requestSubmit()
+  await until(() => bodies.length === 2, '체험 안내 동의 뒤 신청 요청이 전송되지 않았습니다.')
+
+  const allowedKeys = [
+    'agreedTermIds',
+    'bookerEmail',
+    'bookerName',
+    'bookerPhone',
+    'cashReceiptRequested',
+    'customerRequest',
+    'departureId',
+    'expectedDepositAmount',
+    'expectedTotalAmount',
+    'paymentPlan',
+    'travelers',
+  ]
+  const schemaOnly = bodies.every((body) => JSON.stringify(Object.keys(body).sort()) === JSON.stringify(allowedKeys))
+
+  return {
+    packageHasNoActivityConsent,
+    blockedWithoutVerification,
+    activityNoticeLinkValid,
+    blockedWithoutActivityConsent,
+    submittedCount: bodies.length,
+    schemaOnly,
+  }
+}
+
+const runner = testCase === 'verification-consent' ? runVerificationAndConsent : run
+const result = await runner().catch((error) => ({ error: error.stack }))
 await sendResult('/__reservation-test-result', { method: 'POST', body: JSON.stringify(result) })
