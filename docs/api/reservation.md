@@ -18,7 +18,7 @@
 | [`POST /api/admin/reservations/{id}/refunds`](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) | A-35 | 서버 |
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
 
-약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 회원의 내 예약 목록·상세(`GET /api/me/reservations`, `GET /api/me/reservations/{reservationNo}`)는 [member.md](member.md#35-내-예약-c-10c-23c-13) 3.5에, 관리자 API는 3장에 적는다.
+약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 회원의 내 예약 목록·상세(`GET /api/me/reservations`, `GET /api/me/reservations/{reservationNo}`)는 [member.md](member.md#35-내-예약-c-10c-23c-13) 3.5에, 관리자 API는 3장에 적는다. 로그인한 회원의 예약 연결(C-10)과 비회원 조회(C-12)의 회원 예약 제외는 #495부터 적용한다.
 
 ## 1. 이 영역의 공통 규칙
 
@@ -221,7 +221,7 @@
   - 머리글이 있는데 유효한 회원 인증이 없으면(미로그인·세션 만료·가입 대기·관리자 세션) 좌석을 잡기 전에 `401 UNAUTHORIZED`로 거절해 비회원 예약으로 저장되지 않게 한다. 가입 대기나 관리자 세션은 끝내지 않는다.
   - 머리글이 없어도 로그인한 회원이면 본인 예약으로 저장하고, 비회원이면 `member_id`를 비워 둔다.
   - 로그인한 회원 요청은 출발건 잠금을 얻은 뒤 예약 신청 트랜잭션 안에서 회원 상태와 로그인 기한을 다시 확인한다. 잠금 대기 중 사용 중지되거나 기한이 지났으면 잡은 좌석까지 되돌리고 세션을 끝낸 뒤 `401 UNAUTHORIZED`를 돌려준다.
-- **작성 중 계정 변경**: 서버는 `X-Member-Reservation` 값으로 계정을 구별하지 않는다. 신청서를 열었을 때의 계정과 제출 직전의 계정이 달라진 경우는 화면이 제출 직전 현재 로그인 상태를 다시 확인해 제출을 막고, 자동으로 재신청하지 않는다.
+- **작성 중 계정 변경**: 서버는 `X-Member-Reservation` 값으로 계정을 구별하지 않는다. 화면은 신청서를 회원·비회원 어느 쪽으로 열었는지와 관계없이 제출 직전에 로그인 상태(`GET /api/me`)를 다시 확인하고, 비회원에서 회원으로 바뀐 경우를 포함해 변경을 확인하면 제출을 멈춘다(자동으로 재신청하지 않는다). 단, `X-Member-Reservation: true` 머리글은 회원으로 신청서를 열었을 때만 보낸다. 예약이 저장되지 않는 경우는 서버가 `401`로 거절했거나 화면이 변경을 확인해 제출을 멈춘 경우로 한정된다. 한계: #492에서 `GET /api/me`에 계정 구분값(`accountKey`)을 추가하기 전까지는 이름이 같은 다른 회원을 구별할 수 없고, 재확인 직후 계정이 바뀐 요청은 요청 시점에 로그인한 회원에게 연결될 수 있다(계정 구분값 추가 뒤에도 남는 한계).
 - **현금영수증은 신청 여부만 받는다**(`cashReceiptRequested`). 번호 같은 발급용 값은 받지 않고, 발급은 담당자가 사이트 밖에서 따로 한다(requirements.md 4.3).
 - **여행자 수는 `travelers` 목록의 길이다.** 예약자 정보로 한 명을 더하지 않는다. 연령 구분별 인원은 `travelers[].ageType`의 개수다. 따로 보내지 않는다.
 - **금액은 서버가 계산한다.** 화면이 보여 준 총액(`expectedTotalAmount`)이 서버 계산과 다르면 만들지 않는다(→ `409 RESERVATION_PRICE_CHANGED`). 신청서를 연 뒤에 관리자가 출발건 가격이나 1인실 옵션 단가를 바꿔도 모르는 금액으로 신청되지 않게 한다.
