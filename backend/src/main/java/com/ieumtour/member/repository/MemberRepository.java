@@ -23,4 +23,13 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
             on conflict on constraint member_social_account_provider_user_unique do nothing
             """, nativeQuery = true)
     int link(long memberId, String provider, String userId);
+
+    /** 이메일 중복은 오류 로그 없이 0행으로 받고, 새로 저장한 경우에만 동의를 기록할 회원 번호를 받는다. */
+    @Query(value = """
+            insert into member (name, phone, email, password_hash)
+            values (:name, :phone, :email, :hash)
+            on conflict on constraint member_email_unique do nothing
+            returning id
+            """, nativeQuery = true)
+    Optional<Long> insertLocal(String name, String phone, String email, String hash);
 }
