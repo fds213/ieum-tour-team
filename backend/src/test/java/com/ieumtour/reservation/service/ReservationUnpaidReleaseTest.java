@@ -22,17 +22,16 @@ import com.ieumtour.reservation.repository.ReservationRepository;
 import com.ieumtour.support.TestcontainersConfig;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -65,13 +64,13 @@ class ReservationUnpaidReleaseTest {
     private ReservationUnpaidReleaseJob job;
     private final Runnable cancelUnpaid = () -> release.releaseIfOverdue(7101);
 
-    /** 12월 3일 기한인 성인 둘·유아 하나, 다른 예약 몫까지 출발건에 다섯 자리가 잡혀 있다. */
+    /** 12월 3일 기한인 성인 둘·아동 하나, 다른 예약 몫까지 출발건에 다섯 자리가 잡혀 있다. */
     @BeforeEach
     void prepare() {
         at("04T18:00:00");
         job = new ReservationUnpaidReleaseJob(repository, release, clock);
         jdbc.update("update reservation set status = 'CANCELLED' where id <> 7101");
-        jdbc.update("update reservation set updated_by = 9001 where id = 7101");
+        jdbc.update("update reservation set updated_by = 9001, pax_child = 1, pax_infant = 0 where id = 7101");
     }
 
     /** 시험할 시각을 2026년 12월 한국 시각으로 고정한다. */
@@ -132,8 +131,23 @@ class ReservationUnpaidReleaseTest {
         check("CANCELLED", "UNPAID", 2, 1);
     }
 
+    @ParameterizedTest
+    @CsvSource({"false,true,2", "true,false,3"})
+    @DisplayName("유아 좌석 설정이 바뀌어도 성인 한 명과 유아 한 명의 예약과 같은 출발건의 다른 한 자리를 지킨다")
+    void infantSeats(String before, String after, int seats) {
+        jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', ?)", before);
+        jdbc.update("update reservation set pax_adult = 1, pax_child = 0, pax_infant = 1 where id = 7101");
+        jdbc.update("update reservation set status = 'CONFIRMED' where id = 7105");
+        jdbc.update("update travel_departure set reserved_pax = ? where id = 1011", seats);
+        jdbc.update("update site_setting set setting_value = ? where setting_key = 'infant_occupies_seat'", after);
+        job.run();
+        cancelUnpaid.run();
+        check("REQUESTED", "UNPAID", seats, 0);
+        assertThat(repository.findUnpaidCandidates(0, clock.instant(), LocalDate.now(clock))).isEmpty();
+    }
+
     @Test
-    @DisplayName("늦게 만료되는 앞 번호도 다음 검사에서 찾고 유아가 좌석을 쓰지 않으면 성인 두 자리만 돌려준다")
+    @DisplayName("늦게 만료되는 앞 번호도 다음 검사에서 찾고 유아 미포함 설정에서도 성인과 아동의 세 자리를 돌려준다")
     void restart() {
         jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', 'false')");
         jdbc.update("""
@@ -146,7 +160,7 @@ class ReservationUnpaidReleaseTest {
         at("04T18:00:00");
         job.run();
         new ReservationUnpaidReleaseJob(repository, release, clock).run();
-        check("CANCELLED", "UNPAID", 2, 1);
+        check("CANCELLED", "UNPAID", 1, 1);
         assertThat(jdbc.queryForObject("select count(*) from reservation_status_history", Integer.class)).isEqualTo(2);
     }
 
@@ -245,31 +259,20 @@ class ReservationUnpaidReleaseTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("입금 등록과 해제 중 입금이 먼저면 유지하고 해제가 먼저면 입금은 409다")
-    void concurrentPayment(boolean payFirst) throws Exception {
-        if (payFirst) {
-            overlap(this::pay, cancelUnpaid, null);
-            check("REQUESTED", "DEPOSIT_PAID", 5, 1);
+    @CsvSource({"입금,true", "입금,false", "확정,true", "확정,false"})
+    @DisplayName("입금 등록이나 확정이 먼저면 좌석을 유지하고 해제가 먼저면 입금·확정은 409다")
+    void concurrentAdminAction(String type, boolean adminFirst) throws Exception {
+        boolean payment = type.equals("입금");
+        Runnable action = payment ? this::pay : () -> change(CONFIRMED);
+        if (adminFirst) {
+            overlap(action, cancelUnpaid, null);
+            check(payment ? "REQUESTED" : "CONFIRMED", payment ? "DEPOSIT_PAID" : "UNPAID", 5, 1);
         } else {
-            overlap(cancelUnpaid, this::pay, ReservationErrorCode.PAYMENT_NOT_EDITABLE);
+            overlap(cancelUnpaid, action, payment ? ReservationErrorCode.PAYMENT_NOT_EDITABLE
+                    : ReservationErrorCode.RESERVATION_INVALID_STATUS);
             check("CANCELLED", "UNPAID", 2, 1);
         }
-        assertThat(jdbc.queryForObject("select count(*) from payment", Integer.class)).isEqualTo(payFirst ? 1 : 0);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("입금 전 확정이 먼저면 유지하고 해제가 먼저면 확정은 409다")
-    void concurrentConfirm(boolean confirmFirst) throws Exception {
-        Runnable confirm = () -> change(CONFIRMED);
-        if (confirmFirst) {
-            overlap(confirm, cancelUnpaid, null);
-            check("CONFIRMED", "UNPAID", 5, 1);
-        } else {
-            overlap(cancelUnpaid, confirm, ReservationErrorCode.RESERVATION_INVALID_STATUS);
-            check("CANCELLED", "UNPAID", 2, 1);
-        }
+        assertThat(jdbc.queryForObject("select count(*) from payment", Integer.class)).isEqualTo(payment && adminFirst ? 1 : 0);
     }
 
     @ParameterizedTest
@@ -320,16 +323,11 @@ class ReservationUnpaidReleaseTest {
             var pending = tx.execute(status -> {
                 first.run();
                 var attempt = executor.submit(second);
-                for (int i = 0; i < 200; i++) {
-                    if (Boolean.TRUE.equals(jdbc.queryForObject("""
-                            select exists(select 1 from pg_stat_get_backend_idset() as b(id)
-                                where pg_backend_pid() = any(pg_blocking_pids(pg_stat_get_backend_pid(b.id))))
-                            """, Boolean.class))) {
-                        return attempt;
-                    }
-                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(25));
-                }
-                throw new AssertionError("두 번째 요청이 잠금을 기다리지 않았습니다.");
+                org.awaitility.Awaitility.await().pollInSameThread().until(() -> jdbc.queryForObject("""
+                        select exists(select 1 from pg_stat_get_backend_idset() as b(id)
+                            where pg_backend_pid() = any(pg_blocking_pids(pg_stat_get_backend_pid(b.id))))
+                        """, Boolean.class));
+                return attempt;
             });
             if (expected == null) {
                 pending.get(10, TimeUnit.SECONDS);

@@ -28,12 +28,12 @@ public final class ReservationStatusPolicy {
                 ? Optional.empty() : Optional.of(now.toLocalDate().atTime(18, 0).toInstant(now.getOffset()));
     }
 
-    /** 잠근 예약에 한해 시스템의 예약접수 → 취소완료를 허용한다. */
+    /** 확보 좌석 수를 저장하기 전(#450)에는 유아가 있으면 잠금 뒤에도 신청 당시 좌석 수를 알 수 없다. */
     static boolean canReleaseUnpaid(Reservation reservation, OffsetDateTime now, boolean hasPayment) {
         long firstAmount = reservation.getPaymentPlan() == PaymentPlan.FULL
                 ? reservation.getTotalAmount() : reservation.getDepositAmount();
         return reservation.getStatus() == REQUESTED && reservation.getPaymentStatus() == PaymentStatus.UNPAID
-                && firstAmount > 0 && !hasPayment
+                && reservation.getPaxInfant() == 0 && firstAmount > 0 && !hasPayment
                 && dueBefore(now).filter(reservation.getDepositDueAt()::isBefore).isPresent()
                 && !reservation.getDeparture().getDepartureDate().isBefore(now.toLocalDate());
     }

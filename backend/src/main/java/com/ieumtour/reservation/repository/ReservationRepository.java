@@ -44,7 +44,7 @@ public class ReservationRepository {
         return entityManager.createQuery("""
                         select r.id from Reservation r
                         where r.id > :afterId and r.status = REQUESTED and r.paymentStatus = UNPAID
-                          and r.depositDueAt < :dueBefore and r.departure.departureDate >= :today
+                          and r.paxInfant = 0 and r.depositDueAt < :dueBefore and r.departure.departureDate >= :today
                         order by r.id
                         """, Long.class)
                 .setParameter("afterId", afterId)
