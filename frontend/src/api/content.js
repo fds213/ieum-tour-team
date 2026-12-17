@@ -6,9 +6,11 @@ import {
   companyHistoriesMock,
   createAdminFaqMock,
   createAdminNoticeMock,
+  deleteAdminFaqMock,
   faqsMock,
   noticeDetailMock,
   noticeListMock,
+  reorderAdminFaqsMock,
   siteSettingsMock,
   termsMock,
   updateAdminFaqMock,
@@ -128,6 +130,22 @@ export function createAdminFaq(fields) {
 export function updateAdminFaq(id, fields) {
   if (isMocked('admin/faqs')) return mockResponse(() => updateAdminFaqMock(id, fields))
   return api.put(`/api/admin/faqs/${id}`, fields)
+}
+
+/** 숨긴 질문까지 모두 보내고, 옮기기 전의 분류와 순서를 대조한다. */
+export function reorderAdminFaqs(before, ordered) {
+  const body = {
+    faqIds: ordered.map(({ id }) => id),
+    before: before.map(({ id, category }) => ({ id, category })),
+  }
+  if (isMocked('admin/faqs')) return mockResponse(() => reorderAdminFaqsMock(body))
+  return api.patch('/api/admin/faqs/order', body)
+}
+
+/** 서랍을 열 때 읽은 수정 시각이 아직 같은 질문만 지운다. */
+export function deleteAdminFaq(id, updatedAt) {
+  if (isMocked('admin/faqs')) return mockResponse(() => deleteAdminFaqMock(id, updatedAt))
+  return api.delete(`/api/admin/faqs/${id}${toQueryString({ updatedAt })}`)
 }
 
 /**

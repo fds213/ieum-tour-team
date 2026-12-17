@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8">
+  <title>FAQ 순서 변경과 편집 시험</title>
+  <div id="root"></div>
+  <script type="module">
+    import { createElement } from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { MemoryRouter } from 'react-router-dom'
+    import { AdminFaqs } from '../../src/pages/admin/content/AdminFaqs.jsx'
+
+    const send = window.fetch.bind(window)
+    const updatedAt = '2026-12-14T10:00:00+09:00'
+    let faqs = [1, 2].map((id) => ({ id, category: '예약', question: `질문 ${id}`, answerHtml: '<p>답</p>', visible: true, updatedAt }))
+    let attempts = 0
+    let saved
+    document.cookie = 'XSRF-TOKEN=example'
+    window.confirm = () => { throw new Error('순서 변경 중 서랍을 닫으려 했습니다.') }
+    window.fetch = async (path, options) => {
+      if (path === '/api/admin/faqs/order') {
+        if (++attempts === 2) {
+          return Response.json({ success: false, error: { code: 'FAQ_CHANGED' } }, { status: 409 })
+        }
+        faqs = faqs.toReversed()
+      } else if (path === '/api/admin/faqs/1') {
+        const { question, updatedAt } = JSON.parse(options.body)
+        saved = { question, updatedAt }
+      }
+      return Response.json({ success: true, data: faqs })
+    }
+
+    async function waitFor(read) {
+      for (let i = 0; i < 100; i++) {
+        const value = read()
+        if (value) return value
+        await new Promise((resolve) => setTimeout(resolve, 30))
+      }
+      throw new Error('서랍 또는 FAQ 목록이 바뀌지 않았습니다.')
+    }
+
+    const button = (label) => document.querySelector(`button[aria-label="${label}"]:enabled`)
+    try {
+      createRoot(document.querySelector('#root')).render(createElement(MemoryRouter, null, createElement(AdminFaqs)))
+      ;(await waitFor(() => button('질문 1 수정'))).click()
+      const input = await waitFor(() => document.querySelector('#faq-question'))
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '작성 중이던 질문')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      button('질문 1 아래로').click()
+      ;(await waitFor(() => button('질문 1 위로'))).click()
+      await waitFor(() => document.body.innerText.includes('최신 목록에서 다시 옮겨 주세요.') && button('질문 1 위로'))
+      if (document.querySelector('#faq-question') !== input || input.value !== '작성 중이던 질문') {
+        throw new Error('순서 변경 뒤 편집 중이던 입력이 사라졌습니다.')
+      }
+      document.querySelector('button[type="submit"]').click()
+      await waitFor(() => saved)
+      await send('/__faq-test-result', { method: 'POST', body: JSON.stringify(saved) })
+    } catch (error) {
+      await send('/__faq-test-result', { method: 'POST', body: JSON.stringify({ error: error.message }) })
+    }
+  </script>
+</html>
