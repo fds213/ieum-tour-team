@@ -3,17 +3,18 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { CustomerDialog } from '../components/CustomerDialog.jsx'
 import { ChevronIcon, ExternalIcon } from '../components/Icons.jsx'
+import { PRODUCT_TYPE_LABEL } from '../utils/labels.js'
 import { linkWith } from '../utils/query.js'
 import styles from './CustomerProductNav.module.css'
 
 const TRAVEL_FORMS = [
-  { id: 'PACKAGE', title: '패키지' },
-  { id: 'FREE', title: '자유여행', detail: '에어텔 등' },
+  { id: 'PACKAGE', title: PRODUCT_TYPE_LABEL.PACKAGE },
+  { id: 'FREE', title: PRODUCT_TYPE_LABEL.FREE, detail: '에어텔 등' },
   { id: 'THEME', title: '테마여행', detail: '골프·허니문' },
 ]
 const THEMES = ['골프', '허니문']
 
-// 공개 API에 역할 코드가 없어 문서의 카테고리 이름과 계층에서 일치하는 항목 하나를 찾는다.
+// 이름은 전용 패널의 형식을 고를 때만 쓴다. 나머지 공개 항목은 일반 목록에 표시한다.
 function findCategory(categories, ...names) {
   const matches = categories?.filter(({ name }) => names.includes(name.replace(/\s+/g, '')))
   return matches?.length === 1 ? matches[0] : undefined
@@ -80,8 +81,8 @@ function OverseasPanel({ category, onSelect }) {
   )
 }
 
-function DomesticPanel({ category, activityId, onSelect, lodging }) {
-  const regions = (category.children ?? []).filter(({ id }) => id !== activityId)
+function DomesticPanel({ category, activity, onSelect, lodging }) {
+  const regions = (category.children ?? []).filter(({ id }) => id !== activity?.id)
   const jeju = findCategory(regions, '제주', '제주도')
   const otherRegions = regions.filter(({ id }) => id !== jeju?.id)
 
@@ -94,12 +95,23 @@ function DomesticPanel({ category, activityId, onSelect, lodging }) {
           <BrowseLinks items={otherRegions.map((region) => categoryLink(region))} onSelect={onSelect} columns />
         </div>
       )}
-      {lodging && <BrowseLinks items={[lodging]} onSelect={onSelect} columns />}
+      {(activity || lodging) && <BrowseLinks items={[activity && categoryLink(activity), lodging].filter(Boolean)} onSelect={onSelect} columns />}
       <Link className={styles.allLink} to={productUrl({ categoryId: category.id })} onClick={onSelect}>
         국내여행 전체 보기<ChevronIcon size={15} />
       </Link>
     </div>
   )
+}
+
+function CategoryPanel({ categories, onSelect }) {
+  return <div className={styles.domestic}>
+    {categories.map((category) => (
+      <div key={category.id}>
+        <BrowseLinks items={[categoryLink(category)]} onSelect={onSelect} />
+        {category.children?.length > 0 && <BrowseLinks items={category.children.map((child) => categoryLink(child))} onSelect={onSelect} columns />}
+      </div>
+    ))}
+  </div>
 }
 
 function CustomerProductNav({ className, categories, cityTourUrl, collections = [], lodgingEnabled, passEnabled, previewUpcoming = import.meta.env.DEV }) {
@@ -120,6 +132,8 @@ function CustomerProductNav({ className, categories, cityTourUrl, collections = 
   const overseasCategory = findCategory(categories, '해외여행')
   const activityCategory = findCategory(domesticCategory?.children, '체험')
     ?? findCategory(categories, '체험')
+  const assigned = [domesticCategory?.id, overseasCategory?.id, activityCategory?.id]
+  const otherCategories = categories?.filter(({ id }) => !assigned.includes(id)) ?? []
   const lodging = pendingItem('숙박·펜션', lodgingEnabled, { categoryId: domesticCategory?.id, q: '숙박' })
   const pass = pendingItem('입장권·패스', passEnabled, { q: '패스' })
   const tours = []
@@ -128,8 +142,10 @@ function CustomerProductNav({ className, categories, cityTourUrl, collections = 
   if (pass) tours.push(pass)
   const events = collections.map(({ id, name }) => ({ label: name, to: productUrl({ collectionId: id }) }))
   const menus = [
-    overseasCategory && { id: 'overseas', title: '해외여행', category: overseasCategory },
+    { id: 'overseas', title: '해외여행', category: overseasCategory,
+      items: overseasCategory ? undefined : TRAVEL_FORMS.slice(0, 2).map(({ id, title }) => ({ label: title, to: productUrl({ productType: id }) })) },
     domesticCategory && { id: 'domestic', title: '국내여행', category: domesticCategory },
+    otherCategories.length > 0 && { id: 'categories', title: '전체 카테고리' },
     tours.length > 0 && { id: 'tours', title: '투어·티켓', items: tours },
     events.length > 0 && { id: 'events', title: '기획전·이벤트', items: events },
   ].filter(Boolean)
@@ -190,8 +206,9 @@ function CustomerProductNav({ className, categories, cityTourUrl, collections = 
             </button>
             <section id={regionId} className={styles.panel} data-menu={id} aria-label={title + ' 메뉴'} hidden={!expanded}>
               <div className={styles.panelInner}>
-                {id === 'overseas' && <OverseasPanel category={category} onSelect={select} />}
-                {id === 'domestic' && <DomesticPanel category={category} activityId={activityCategory?.id} onSelect={select} lodging={lodging} />}
+                {id === 'overseas' && category && <OverseasPanel category={category} onSelect={select} />}
+                {id === 'domestic' && <DomesticPanel category={category} activity={activityCategory} onSelect={select} lodging={lodging} />}
+                {id === 'categories' && <CategoryPanel categories={otherCategories} onSelect={select} />}
                 {items && <BrowseLinks items={items} onSelect={select} columns />}
               </div>
             </section>

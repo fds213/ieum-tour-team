@@ -63,18 +63,18 @@ test('공개 묶음은 투어 옆의 접힌 기획전 패널에 받은 순서대
 })
 
 test('기획전은 다른 공개 메뉴와 독립적이며 운영 미정 항목은 노출하지 않는다', () => {
-  assert.deepEqual(menuLabels(productMenu({ collections })), ['기획전·이벤트'])
+  assert.deepEqual(menuLabels(productMenu({ collections })), ['해외여행', '기획전·이벤트'])
   const menu = productMenu({ ...headerProps, collections: [] })
   assert.deepEqual(menuLabels(menu), ['해외여행', '국내여행', '투어·티켓'])
   assert.doesNotMatch(menu, /기획전|collectionId=|입장권|숙박·펜션/)
 })
 
-test('여행지는 서버 ID로 연결되고, 체험은 투어에서만 찾을 수 있다', () => {
+test('여행지는 서버 ID로 연결되고, 국내여행과 투어에서 체험을 찾을 수 있다', () => {
   const html = productMenu(headerProps)
   assert.match(html, /href="\/products\?categoryId=21&amp;productType=PACKAGE"/)
   const domestic = html.match(/<section\b[^>]*data-menu="domestic"[^>]*>.*?<\/section>/s)?.[0]
   assert.match(domestic, /categoryId=7[^>]*>제주도.*?내륙·섬.*?categoryId=3[^>]*>화성/s)
-  assert.doesNotMatch(domestic, /categoryId=8(?!\d)/)
+  assert.match(domestic, /categoryId=8[^>]*>체험/)
   const tours = html.match(/<section\b[^>]*data-menu="tours"[^>]*>.*?<\/section>/s)?.[0]
   assert.match(tours, /categoryId=8[^>]*>원데이클래스·체험/)
   assert.doesNotMatch(tours, /categoryId=3(?!\d)/)
@@ -84,8 +84,32 @@ test('여행지는 서버 ID로 연결되고, 체험은 투어에서만 찾을 �
   assert.doesNotMatch(productMenu({ ...headerProps, categories }), /원데이클래스·체험/)
 })
 
-test('카테고리·묶음 조회를 기다리는 동안에도 헤더 검색은 쓸 수 있다', () => {
-  const html = render(CustomerLayout)
-  assert.doesNotMatch(html, /기획전/)
-  assert.match(html, /(?:상품|통합) 검색/)
+test('공개 상위 이름이 바뀌거나 중복돼도 상위와 하위의 실제 링크가 남는다', () => {
+  const [, domestic] = headerProps.categories
+  for (const categories of [
+    [{ ...domestic, name: '국내 관광' }],
+    [domestic, { id: 38, name: domestic.name, children: [{ id: 39, name: '문화 체험' }] }],
+  ]) {
+    const html = productMenu({ ...headerProps, categories })
+    const panel = html.match(/<section\b[^>]*data-menu="categories"[^>]*>.*?<\/section>/s)?.[0]
+    assert.ok(panel)
+    const links = new Map(Array.from(panel.matchAll(/href="([^"]+)"[^>]*>([^<]+)/g), ([, href, label]) => [href, label]))
+    for (const { id, name } of categories.flatMap((root) => [root, ...root.children])) {
+      assert.equal(links.get(`/products?categoryId=${id}`), name)
+    }
+  }
+})
+
+test('해외 구분 불가, 조회 전·실패에도 카테고리 없는 상품 유형 링크를 쓸 수 있다', () => {
+  const [overseas] = headerProps.categories
+  for (const html of [
+    render(CustomerLayout),
+    productMenu({ categories: [] }),
+    productMenu({ categories: [{ ...overseas, name: '해외 패키지' }] }),
+    productMenu({ categories: [overseas, { ...overseas, id: 29 }] }),
+  ]) {
+    assert.match(html, /href="\/products\?productType=FREE"[^>]*>자유여행/)
+    assert.match(html, /href="\/products\?productType=PACKAGE"[^>]*>패키지/)
+  }
+  assert.match(render(CustomerLayout), /(?:상품|통합) 검색/)
 })
