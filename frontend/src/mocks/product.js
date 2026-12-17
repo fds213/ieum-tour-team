@@ -700,6 +700,8 @@ function makeDeparture(product, date, startTime, slot, now) {
   const plan = product.plan
   const h = hash(`${product.id}:${date}:${slot}`)
   const reservedPax = h % (plan.maxPax + 1)
+  // 유아 가격이 있는 상품에는 좌석을 쓰지 않는 가짜 여행자도 일부 넣는다.
+  const infantsWithoutSeats = plan.prices.some((p) => p.ageType === 'INFANT') ? Math.floor(reservedPax / 5) : 0
   const status = Math.floor(h / 256) % 11 === 0 ? 'CLOSED' : reservedPax * 2 >= plan.maxPax ? 'GUARANTEED' : 'OPEN'
   const remainingPax = Math.max(plan.maxPax - reservedPax, 0)
   const bookingDeadline =
@@ -723,6 +725,8 @@ function makeDeparture(product, date, startTime, slot, now) {
     flightInfo: plan.flightInfo,
     status,
     remainingPax,
+    bookedTravelers: reservedPax + infantsWithoutSeats,
+    minPax: product.defaultMinPax,
     bookable,
     bookingDeadline,
     // 천 원 단위로 반올림
