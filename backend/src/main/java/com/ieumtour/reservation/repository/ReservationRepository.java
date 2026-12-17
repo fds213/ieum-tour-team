@@ -10,6 +10,7 @@ import com.ieumtour.reservation.entity.ReservationTraveler;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,21 @@ public class ReservationRepository {
         return entityManager.createQuery("select r.departure.id from Reservation r where r.id = :id", Long.class)
                 .setParameter("id", reservationId)
                 .getSingleResultOrNull();
+    }
+
+    /** 검사 중 앞쪽 예약이 사라져도 다음 대상을 건너뛰지 않도록 번호순으로 읽는다. */
+    public List<Long> findUnpaidCandidates(long afterId, Instant dueBefore, LocalDate today) {
+        return entityManager.createQuery("""
+                        select r.id from Reservation r
+                        where r.id > :afterId and r.status = REQUESTED and r.paymentStatus = UNPAID
+                          and r.depositDueAt < :dueBefore and r.departure.departureDate >= :today
+                        order by r.id
+                        """, Long.class)
+                .setParameter("afterId", afterId)
+                .setParameter("dueBefore", dueBefore)
+                .setParameter("today", today)
+                .setMaxResults(100)
+                .getResultList();
     }
 
     /** 토큰 대조에 쓰는 예약 ID만 먼저 읽는다. */
