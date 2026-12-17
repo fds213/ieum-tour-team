@@ -6,6 +6,12 @@ import { MEMBER_PROVIDER_LABEL } from '../../utils/labels.js'
 import { MemberSignup } from '../member/MemberSignup.jsx'
 import styles from '../member/Member.module.css'
 
+const PROVIDER_ICON = {
+  KAKAO: (<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#191600" d="M12 3C6.2 3 2 6.4 2 10.6c0 2.7 1.7 5.1 4.5 6.4l-1 3.5c-.1.4.3.7.7.4l3.8-2.6c.7.1 1.3.2 2 .2 5.8 0 10-3.4 10-7.9S17.8 3 12 3Z"/></svg>),
+  GOOGLE: (<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5h6.6c3.9-3.6 6.1-8.8 6.1-14.9Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.6l-6.6-5c-1.8 1.2-4.2 2-6.9 2-5.3 0-9.8-3.6-11.4-8.3H5.8v5.2A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 28.1a12.3 12.3 0 0 1 0-8.2v-5.2H5.8a20 20 0 0 0 0 18.6Z"/><path fill="#EA4335" d="M24 11.6c3 0 5.6 1 7.7 3l5.8-5.8A19.2 19.2 0 0 0 24 4 20 20 0 0 0 5.8 14.7l6.8 5.2c1.6-4.8 6.1-8.3 11.4-8.3Z"/></svg>),
+  NAVER: (<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4 4h5.4l5.2 8V4H20v16h-5.4l-5.2-8v8H4z"/></svg>),
+}
+
 // 로그인 결과는 주소가 아니라 서버 세션으로 확인한다.
 export function MemberEntry({ signup, pending, complete }) {
   const [params] = useSearchParams()
@@ -69,8 +75,8 @@ export function MemberEntry({ signup, pending, complete }) {
 
   return (
     <section className={styles.entry} aria-labelledby="member-title">
-      <img className={styles.logo} src="/brand/logo-horizontal.svg" alt="이음여행" />
       <h1 id="member-title">{session?.name ? '로그인 완료' : pending || signup ? '회원가입' : '로그인'}</h1>
+      <img className={styles.logo} src="/brand/logo-horizontal.svg" alt="이음여행" />
       {memberPreview && <p className={styles.note}>체험 화면입니다. 예시 정보만 입력해 주세요. 실제 가입이나 로그인은 되지 않습니다.</p>}
       {failed && <p role="alert">소셜 로그인에 실패했습니다. 다시 시도해 주세요.</p>}
       {error && <p role="alert">{error}</p>}
@@ -83,12 +89,15 @@ export function MemberEntry({ signup, pending, complete }) {
       )}
       {session && !pending && !session.name && <>
         <p>처음 오셨다면 소셜 로그인 후 가입을 이어갑니다.</p>
-        {Object.entries(MEMBER_PROVIDER_LABEL).map(([provider, label]) => (
-          <button key={provider} data-provider={provider} onClick={() => login(provider)}>
-            {label}로 {signup ? '가입' : '로그인'}
-          </button>
-        ))}
-        <Link to={signup ? '/login' : '/signup'}>{signup ? '이미 가입하셨나요? 로그인' : '회원가입'}</Link>
+        <div className={styles.providers}>
+          {Object.entries(MEMBER_PROVIDER_LABEL).map(([provider, label]) => (
+            <button type="button" key={provider} data-provider={provider} onClick={() => login(provider)}
+              aria-label={`${label}로 ${signup ? '가입' : '로그인'}`}>
+              {PROVIDER_ICON[provider]}
+            </button>
+          ))}
+        </div>
+        <Link to={signup ? '/login' : '/signup'}>{signup ? '통합 계정으로 로그인' : '통합 회원 가입'}</Link>
         <Link to="/reservations/lookup">비회원 예약 조회</Link>
       </>}
     </section>
