@@ -301,12 +301,12 @@ function invalidInput(field, reason) {
 // C-20·C-21·C-25 시험용. 입력한 개인정보는 보관하지 않고 새로고침하면 처음부터 시작한다.
 const registered = new Set()
 let pending
-let signedIn = false
+let signedIn = null
 let sequence = 0
 
 /** 가입한 제공자면 로그인하고 처음이면 10분짜리 양식을 만든다. */
 export function memberLoginMock(provider) {
-  signedIn = registered.has(provider)
+  signedIn = registered.has(provider) ? provider : null
   pending = signedIn ? null : { provider, signupId: String(++sequence), expires: Date.now() + 600000 }
   return signedIn ? '/login/complete' : '/signup/social'
 }
@@ -319,24 +319,29 @@ export function signupPendingMock() {
   return { provider: pending.provider, signupId: pending.signupId }
 }
 
+/** 예시 회원은 제공자마다 한 명씩, 가입한 순서대로 1번부터 번호를 쓴다. */
+function memberId(provider) {
+  return [...registered].indexOf(provider) + 1
+}
+
 /** 가입과 로그인을 구분한다. */
 export function signupMock(signupId) {
   const { provider, signupId: expected } = signupPendingMock()
   if (signupId !== expected) throw new ApiError(409, 'MEMBER_SIGNUP_EXPIRED', '다시 로그인해 주세요.')
   registered.add(provider)
   pending = null
-  return { id: registered.size, provider }
+  return { id: memberId(provider), provider }
 }
 
-/** 로그인한 예시 회원의 이름만 돌려준다. */
+/** 예시 회원은 이름이 같아도 가입할 때 받은 회원 번호로 구분한다. */
 export function memberMeMock() {
   if (!signedIn) throw new ApiError(401, 'UNAUTHORIZED', '로그인이 필요합니다.')
-  return { name: '예시 회원' }
+  return { name: '예시 회원', accountKey: String(memberId(signedIn)) }
 }
 
 /** 가입 대기와 로그인을 끝낸다. */
 export function memberLogoutMock() {
   pending = null
-  signedIn = false
+  signedIn = null
   return null
 }

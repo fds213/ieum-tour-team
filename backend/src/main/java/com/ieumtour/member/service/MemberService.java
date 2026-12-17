@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MemberService {
     public record LoginMember(long id, Instant loggedInAt) implements Serializable {}
-    public record MemberMe(String name) {}
+    public record MemberMe(String name, String accountKey) {}
 
     private final MemberRepository members;
     private final Clock clock;
@@ -50,6 +50,6 @@ public class MemberService {
     @Transactional(readOnly = true)
     public Optional<MemberMe> active(long id) {
         return members.findById(id).filter(member -> member.getStatus() == Member.Status.ACTIVE)
-                .map(member -> new MemberMe(member.getName()));
+                .map(member -> new MemberMe(member.getName(), member.getId().toString()));
     }
 }
