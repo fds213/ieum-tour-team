@@ -80,7 +80,7 @@
 
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
-| C-50 | 머리글·메뉴 | 로고, 해외여행·국내여행·투어·티켓·기획전·이벤트, 통합 검색, 예약 조회. 체험은 국내여행과 투어·티켓에서 찾는다. 투어·티켓 안의 시티투어는 기존 예약 사이트로 연결한다. P2 로그인·마이페이지 메뉴는 꼭 만든다. P2 언어 선택(영·중·일) [가정] — 규칙부터 | GUEST | `GET /api/me` · `GET /api/categories` · `GET /api/collections` · `GET /api/site-settings` · CATEGORY, PRODUCT_COLLECTION, SITE_SETTING | MVP |
+| C-50 | 머리글·메뉴 | 로고, 해외여행·국내여행·투어·티켓·기획전·이벤트, 통합 검색, 예약 조회. 체험은 국내여행과 투어·티켓에서 찾는다. 투어·티켓 안의 시티투어는 기존 예약 사이트로 연결한다. P2 로그인·마이페이지 메뉴는 꼭 만든다. P2 언어 선택(영·중·일) [가정] — 규칙부터 | GUEST | `GET /api/me` · `GET /api/categories` · `GET /api/collections` · `GET /api/site-settings` · `GET /api/products?q=` · `GET /api/notices` · `GET /api/faqs` · CATEGORY, PRODUCT_COLLECTION, SITE_SETTING, TRAVEL_PRODUCT, NOTICE, FAQ | MVP |
 | C-51 | 바닥글 | 상호·대표·사업자번호·관광사업자 등록번호·보증보험·통신판매업·연락처·입금계좌, 패밀리 사이트·관련 링크(시티투어, 지역 관광 정보 등), SNS 링크, 약관 링크. 설정된 점심시간은 상담 시간과 별도로 24시 표기 | GUEST | `GET /api/site-settings` · SITE_SETTING | MVP |
 
 - 시티투어는 기존 시스템(감면 확인 연동 포함)을 그대로 쓰고, 우리 사이트에는 메뉴만 둔다. 시티투어 사이트는 따로 운영한다.

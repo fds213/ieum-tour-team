@@ -106,6 +106,7 @@ const SUPPORT_LINKS = [
   ['/reservations/lookup', '예약 조회'],
 ]
 
+// 고객지원은 다른 메뉴로 이동하거나 바깥을 누르면 닫는다.
 function SupportMenu() {
   const details = useRef(null)
   const summary = useRef(null)
@@ -115,11 +116,18 @@ function SupportMenu() {
     function dismiss(event) {
       if (details.current?.open && !details.current.contains(event.target)) details.current.open = false
     }
+    // 큰 화면에서는 클릭 없이 마우스만 옮겨도 상품 메뉴가 열린다.
+    function enterProducts(event) {
+      if (details.current?.open && event.pointerType === 'mouse' && window.matchMedia('(min-width: 60.01rem)').matches
+        && event.target.closest?.(`.${styles.productNav}`)) dismiss(event)
+    }
     document.addEventListener('pointerdown', dismiss)
     document.addEventListener('focusin', dismiss)
+    document.addEventListener('pointerover', enterProducts)
     return () => {
       document.removeEventListener('pointerdown', dismiss)
       document.removeEventListener('focusin', dismiss)
+      document.removeEventListener('pointerover', enterProducts)
     }
   }, [])
 

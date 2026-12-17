@@ -32,7 +32,8 @@
 .suggestions button { border: 0; background: white; display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; width: 100%; min-height: 2.45rem; padding: .4rem .5rem; text-align: left; overflow-wrap: anywhere; }
 .suggestions small { color: var(--brand-600); }
 .suggestions .resultKind { margin-inline-end: .45rem; font-weight: 750; }
-.suggestions li[aria-selected=true], .suggestions button:hover { background: var(--brand-50); }
+.suggestions button:hover { background: var(--brand-50); }
+.suggestions li[aria-selected=true] > button { background: var(--brand-100); outline: 2px solid var(--brand-500); outline-offset: -2px; }
 .searchStatus { margin-top: .55rem; color: var(--brand-600); font-size: .8rem; }
 .allProductResults { margin-top: .55rem; padding: .4rem .6rem; border: 1px solid var(--brand-100); border-radius: .5rem; background: white; color: var(--brand-800); font-size: .85rem; }
 .popular h3 { margin-top: .85rem; margin-bottom: .45rem; font-size: .9rem; }
