@@ -1,6 +1,6 @@
 // C-50 머리글·메뉴, C-51 바닥글 — 고객 화면 공통.
 import { useEffect, useRef, useState } from 'react'
-import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { getSiteSettings } from '../api/content.js'
 import { getCategories, getCollections } from '../api/product.js'
 import { SearchIcon } from '../components/Icons.jsx'
@@ -30,6 +30,7 @@ function CustomerLayout() {
   const [collections, setCollections] = useState([])
   const [settings, setSettings] = useState(null)
   const { pathname } = useLocation()
+  const navigationType = useNavigationType()
   const pageRef = useRef(null)
   const headerRef = useRef(null)
 
@@ -56,7 +57,9 @@ function CustomerLayout() {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  useEffect(() => {
+    if (pathname !== '/products' || navigationType !== 'POP') window.scrollTo(0, 0)
+  }, [pathname, navigationType])
 
   const domesticCategory = categories?.find(({ id }) => id === HOME_CATEGORY_ID.domestic)
   const activityCategory = findHomeActivity(categories, domesticCategory)
@@ -92,6 +95,7 @@ function SiteHeader({ settings, headerRef, categories, collections, previewUpcom
         <div className={styles.utility}>
           <button type="button" ref={opener} className={styles.headerSearch} aria-haspopup="dialog" onClick={() => setOpen(true)}><SearchIcon size={17} />통합 검색</button>
           <SupportMenu />
+          <Link to="/login">로그인</Link>
         </div>
       </div>
       {open && <SiteSearch initial={params.get('q') ?? ''} onDismiss={dismiss} />}
