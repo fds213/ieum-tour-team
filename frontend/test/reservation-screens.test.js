@@ -163,3 +163,27 @@ test('C-11 완료 화면과 C-13 만료 안내(C-12)는 회원 내 예약과 비
   assert.match(expiredHtml, /href="\/login"/)
   assert.match(expiredHtml, /내 예약/)
 })
+
+test('C-10 회원 신청서는 본인인증을 숨기고, 체험 회원과 실제 예약 조합에서는 신청을 막는다', () => {
+  const sampleTerms = [{ id: 1, title: '여행약관', version: 'v1', contentHtml: '<p>약관</p>', required: true, agreeAtBooking: true, appliesTo: 'ALL' }]
+  const liveMemberHtml = render(BookingForm, {
+    departure,
+    terms: sampleTerms,
+    searchParams: new URLSearchParams('adult=1'),
+    initialMember: { signedIn: true, name: '홍길동' },
+    memberBookingBlocked: false,
+  })
+  assert.match(liveMemberHtml, /홍길동/)
+  assert.match(liveMemberHtml, /내 예약/)
+  assert.doesNotMatch(liveMemberHtml, /예약자 휴대폰 본인인증|field-phoneVerification/)
+
+  const previewBlockedHtml = render(BookingForm, {
+    departure,
+    terms: sampleTerms,
+    searchParams: new URLSearchParams('adult=1'),
+    initialMember: { signedIn: true, name: '홍길동' },
+  })
+  assert.match(previewBlockedHtml, /체험용 회원 계정으로는 실제 예약을 신청할 수 없습니다/)
+  assert.doesNotMatch(previewBlockedHtml, /내 예약에서/)
+  assert.match(previewBlockedHtml, /<button[^>]*disabled[^>]*>예약 신청하기<\/button>/)
+})

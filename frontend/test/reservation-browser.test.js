@@ -134,6 +134,20 @@ test('C-10 브라우저에서 본인인증 전 제출을 막고 체험 상품만
   assert.equal(result.schemaOnly, true)
 })
 
+test('C-10 브라우저에서 체험 회원 차단, 회원 본인인증 생략, 헤더 유/무, 계정 변경 차단, 401 안내를 확인한다', browserTestOptions, async (t) => {
+  const result = await browserResult(t, 'reservation-submit.html?case=member-apply')
+  assert.equal(result.guestBlockedBeforeVerification, true)
+  assert.equal(result.guestHeaderAbsent, true)
+  assert.equal(result.guestHasNoMemberId, true)
+  assert.equal(result.previewMemberBlocked, true)
+  assert.equal(result.memberHasNoVerification, true)
+  assert.equal(result.memberHeaderSent, true)
+  assert.equal(result.memberHasNoMemberId, true)
+  assert.equal(result.blockedOnAccountChange, true)
+  assert.equal(result.reloginShown, true)
+  assert.equal(result.noAutoRetryOn401, true)
+})
+
 test('A-35 첫 환불 응답 전에는 입금 상세가 갱신되어도 두 번째 POST를 차단한다', browserTestOptions, async (t) => {
   const { disabled, posted } = await browserResult(t, 'reservation-refund.html?case=pending')
   assert.equal(disabled, true)
