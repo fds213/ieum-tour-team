@@ -203,7 +203,7 @@ erDiagram
         datetime paid_at
         bigint recorded_by FK
         bigint card_payment_attempt_id FK,UK "nullable"
-        string pg_tid UK "nullable"
+        string pg_tid "nullable, unique for CARD only"
         datetime voided_at "nullable"
     }
     REFUND {
@@ -489,13 +489,14 @@ erDiagram
 | request_id | UUID | | A-32 등록 재시도 키. 기존 행은 비워 둔다. 같은 예약에서 같은 키는 한 번만 사용하고 정정한 행에도 키를 남긴다 |
 | recorded_by | FK → ADMIN_USER | | 입금을 확인한 관리자. 카드 승인 시 서버가 기록하는 입금은 비운다 |
 | memo | `text` | | DB에 길이 제한을 두지 않는다 |
-| pg_tid | `text` UK | | 카드 입금은 주문의 `payment_key`를 기록한다. 값이 있으면 유일하다. 서버는 무통장입금 때 이 칸을 비운다 |
+| pg_tid | `text` | | 카드 입금은 주문의 `payment_key`를 기록하며 카드 입금끼리만 중복을 막는다. 서버는 무통장입금 때 이 칸을 비운다 |
 | card_payment_attempt_id | FK → CARD_PAYMENT_ATTEMPT, UK | | 카드 입금은 주문 한 건과 연결한다. 무통장입금은 비운다 |
 | voided_at, voided_by, void_reason | 일시, FK, `text` | | **정정**. 잘못 넣은 입금은 지우지 않고 이 칸을 채운다 |
 
 - [17_reservation_payment_table.sql](../db/17_reservation_payment_table.sql)에서 표를 만들고, [18_reservation_payment_request_id.sql](../db/18_reservation_payment_request_id.sql)에서 예약별 키 유일 제약 `UNIQUE (reservation_id, request_id)`를 더한다. 기존 키 없는 입금은 그대로 두며 A-32에서는 새 등록의 키를 필수로 받는다. 예약별 입금 이력은 `paid_at`·`id` 내림차순 색인을 사용한다.
 - [27_card_payment_tables.sql](../db/27_card_payment_tables.sql)에서 예약의 결제 수단과 카드 주문·취소 표를 더하고 입금 제약을 바꾼다. `(card_payment_attempt_id, reservation_id)`가 주문의 `(id, reservation_id)`를 참조하므로 다른 예약의 주문을 연결할 수 없다.
-- 카드 입금은 `pg_tid`와 `card_payment_attempt_id`가 필수다. 입금자명·확인 관리자·A-32 재시도 키·정정 세 칸은 비우고 `EXTRA`는 허용하지 않는다. 서버는 예약과 입금의 수단, 승인한 주문의 상태·종류·금액·결제 식별값을 대조한다([예약 API](api/reservation.md) 1.7).
+- 카드 입금은 `pg_tid`와 `card_payment_attempt_id`가 필수다. `payment_pg_tid_idx`는 `method = 'CARD'`인 행만 검사하므로 무통장입금의 `pg_tid`는 다른 무통장입금이나 카드 입금과 같아도 된다.
+- 카드 입금은 입금자명·확인 관리자·A-32 재시도 키·정정 세 칸을 비우고 `EXTRA`는 허용하지 않는다. 서버는 예약과 입금의 수단, 승인한 주문의 상태·종류·금액·결제 식별값을 대조한다([예약 API](api/reservation.md) 1.7).
 - 예약 한 건에 여러 행. 정정된 행(`voided_at`이 있는 행)은 합계·결제상태·고객 응답에서 뺀다.
 - `EXTRA`는 총액(`total_amount`)에 들지 않으므로 결제상태와 잔금 계산에서 뺀다(user-flow.md 4.2, reservation.md 1.5.1).
 

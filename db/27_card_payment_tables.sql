@@ -70,7 +70,7 @@ alter table payment
             and voided_at is null and voided_by is null and void_reason is null)
     );
 
-create unique index payment_pg_tid_idx on payment (pg_tid) where pg_tid is not null;
+create unique index payment_pg_tid_idx on payment (pg_tid) where method = 'CARD';
 
 -- 환불 한 건을 여러 입금에 나눠 취소할 수 있다.
 create table card_cancellation (

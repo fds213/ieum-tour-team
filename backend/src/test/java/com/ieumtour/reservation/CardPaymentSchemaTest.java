@@ -27,7 +27,7 @@ class CardPaymentSchemaTest {
     private Connection connection;
     private Statement sql;
 
-    // 시험마다 26번까지의 DB에 무통장 입금과 환불을 넣고 27번을 적용한다.
+    // 26번까지 허용된 무통장 입금의 중복 식별값과 환불을 남긴 채 27번을 적용한다.
     @BeforeEach
     void migrate() throws Exception {
         connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
@@ -56,6 +56,7 @@ class CardPaymentSchemaTest {
                 insert into payment (reservation_id, payment_type, method, amount, paid_at, request_id, recorded_by,
                     depositor_name, voided_at, voided_by, void_reason)
                     values (3, 'EXTRA', 'BANK_TRANSFER', 5000, now(), gen_random_uuid(), 9001, '시험', now(), 9001, '정정');
+                update payment set pg_tid = 'key-1' where reservation_id = 3;
                 insert into refund (reservation_id, reason_type, paid_total, cancel_fee, refund_amount, status)
                     values (3, 'CUSTOMER', 30000, 0, 30000, 'PENDING');
                 create temporary table old_reservations as table reservation;
@@ -94,6 +95,29 @@ class CardPaymentSchemaTest {
         reject("23514", "update reservation set payment_method = 'CARD', channel = 'PHONE' where id = 1");
         reject("23514", "update reservation set payment_method = 'CARD', cash_receipt_requested = true where id = 1");
         assertThat(sql.executeUpdate("update reservation set payment_method = 'CARD' where id in (1, 2)")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("기존 무통장 입금의 중복 식별값을 보존하고 예약이 달라도 카드 입금끼리만 중복을 막는다")
+    void duplicateBankPgTid() throws SQLException {
+        try (var rows = sql.executeQuery("select count(*) from payment where method = 'BANK_TRANSFER' and pg_tid = 'key-1'")) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getInt(1)).isEqualTo(2);
+        }
+        assertThat(sql.executeUpdate("""
+                insert into payment (reservation_id, payment_type, method, amount, paid_at, request_id, pg_tid)
+                    values (3, 'EXTRA', 'BANK_TRANSFER', 1000, now(), gen_random_uuid(), 'key-1')
+                """)).isOne();
+        approvedOrders();
+        assertThat(sql.executeUpdate("""
+                update card_payment_attempt set reservation_id = 2, payment_type = 'DEPOSIT', amount = 30000 where id = 12
+                """)).isOne();
+        payments();
+        try (var rows = sql.executeQuery("select pg_tid from payment where id = 21")) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getString("pg_tid")).isEqualTo("key-1");
+        }
+        reject("23505", "update payment set pg_tid = 'key-1' where reservation_id = 2");
     }
 
     @Test
