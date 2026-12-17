@@ -11,8 +11,10 @@ import styles from './ProductCard.module.css'
  */
 function ProductCard({ product, variant = 'standard', departureDate }) {
   const featured = variant === 'featured'
+  const selection = { month: departureDate?.slice(0, 7), date: departureDate }
+  const detailLink = linkWith(`/products/${product.id}`, new URLSearchParams(), selection)
   return (
-    <Link to={linkWith(`/products/${product.id}`, new URLSearchParams(), { date: departureDate })} className={`${styles.card} ${featured ? styles.featured : ''}`}>
+    <Link to={detailLink} className={`${styles.card} ${featured ? styles.featured : ''}`}>
       <div className={styles.imageBox}>
         <ProductImage src={product.thumbnailUrl} alt={product.name} className={styles.image} />
         {product.guaranteed && <span className={styles.guaranteed}>{DEPARTURE_STATUS_LABEL.GUARANTEED}</span>}

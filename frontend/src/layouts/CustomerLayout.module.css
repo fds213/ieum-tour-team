@@ -6,7 +6,7 @@
 .header { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--brand-100); background: white; }
 .mainBar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 1rem; min-height: 4.5rem; align-items: center; }
 /* 한 줄에 메뉴가 빠듯할 때는 로고가 남은 너비에 맞게 줄어든다. */
-.mainBar > a { justify-self: start; min-width: 0; }
+.mainBar > a { justify-self: start; min-width: 0; max-width: 100%; }
 .mainBar > a img { min-width: 0; }
 .productNav { display: flex; align-self: stretch; gap: clamp(.65rem, 1.35vw, 1.3rem); justify-content: center; align-items: stretch; }
 .utility a:hover, .footer a:hover { color: #2145d7; text-decoration: underline; }

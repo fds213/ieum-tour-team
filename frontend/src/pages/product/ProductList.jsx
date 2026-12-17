@@ -1,5 +1,5 @@
 // C-02 상품 목록(카테고리), C-03 검색 결과 — 같은 화면이다. 명세: docs/api/product.md 「C-02 상품 목록·검색」
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { getCategories, getCollections, getProducts, usesProductMock } from '../../api/product.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
@@ -44,7 +44,7 @@ function ProductList() {
   const [searchParams] = useSearchParams()
   const { key: historyKey } = useLocation()
   const navigationType = useNavigationType()
-  const [panelOpen, setPanelOpen] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 64rem)').matches)
+  const [initialOpen] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 64rem)').matches)
   const [categories, setCategories] = useState(null)
   const [collections, setCollections] = useState(null)
   // 상품 목록 API 의 응답({ content, page }) 또는 오류를, 그것을 부른 조건(key)과 함께 둔다
@@ -79,7 +79,7 @@ function ProductList() {
   const result = loaded.key === requestKey ? loaded.data : null
   const error = loaded.key === requestKey ? loaded.error : null
   const layoutReady = Boolean(result) && categories !== null && (!inCollection || collections !== null)
-  useListScroll(historyKey, navigationType, layoutReady)
+  const panelRef = useListScroll(historyKey, navigationType, layoutReady)
 
   // 카테고리 칸(제목·하위 카테고리 고르기). 불러오지 못하면 칸만 비운다.
   useEffect(() => {
@@ -153,6 +153,7 @@ function ProductList() {
   const months = Array.from({ length: 6 }, (_, i) => addMonths(thisMonth, i))
   const domestic = (parent ?? selected)?.id === HOME_CATEGORY_ID.domestic && selected?.id !== HOME_CATEGORY_ID.activity
   const isFiltered = Boolean(theme || days || month || guaranteed || soon || origin || trip || departure || arrival || pax || seat)
+  const canReset = isFiltered || q || productType || categoryId !== undefined || sort || page > 1
 
   return (
     <div className={styles.container}>
@@ -167,10 +168,10 @@ function ProductList() {
 
       <div className={styles.resultsLayout}>
       <aside className={styles.filterPanel} aria-label="검색 조건">
-        <details className={styles.filterDisclosure} open={panelOpen} onToggle={(event) => setPanelOpen(event.currentTarget.open)}>
+        <details ref={panelRef} className={styles.filterDisclosure} open={initialOpen}>
           <summary>검색 조건</summary>
           <div className={styles.filterContent}>
-          <Link to={resetLink} className={styles.reset}>조건 초기화</Link>
+          {canReset && <Link to={resetLink} className={styles.reset}>조건 초기화</Link>}
       <CategoryChips
         categories={categories ?? []}
         parent={parent}
@@ -180,12 +181,15 @@ function ProductList() {
 
       <div className={styles.filters}>
         {categoryId !== undefined && <Link to={filterLink({ categoryId: undefined })}>지역 조건 지우기</Link>}
+        {trip && <Link to={filterLink({ trip: undefined })}>{trip === 'round' ? '왕복' : '편도'} 조건 지우기</Link>}
         <FilterRow label={domestic ? '여행 형태' : '상품 유형'}>
           <Chip to={filterLink({ productType: undefined, theme: undefined })} active={!productType && !theme}>전체</Chip>
           {Object.entries(PRODUCT_TYPE_LABEL).filter(([type]) => !domestic || type !== 'ACTIVITY').map(([type, label]) => (
             <Chip key={type} to={filterLink({ productType: type, theme: undefined })} active={productType === type && !theme}>{domestic && type === 'FREE' ? '자유여행(에어카텔·KTX 등)' : label}</Chip>
           ))}
-          {domestic && <Chip to={filterLink({ productType: undefined, theme: '1' })} active={theme}>테마여행</Chip>}
+          {(domestic || theme) && <Chip to={filterLink({ productType: undefined, theme: theme ? undefined : '1' })} active={theme}>
+            {theme ? '테마여행 해제 ×' : '테마여행'}
+          </Chip>}
         </FilterRow>
         <FilterRow label="여행 기간">
           <Chip to={filterLink({ days: undefined })} active={!days}>
@@ -197,11 +201,11 @@ function ProductList() {
             </Chip>
           ))}
         </FilterRow>
-        <FilterRow label={arrival ? "여행 일정" : "출발월"}>
+        <FilterRow label={departure || arrival ? '여행 일정' : '출발월'}>
           <Chip to={filterLink({ month: undefined, date: undefined, departure: undefined, returnDate: undefined, arrival: undefined })} active={!month && !departure && !arrival}>
             전체
           </Chip>
-          {departure && <Chip to={filterLink({ date: departure, departure: undefined })} active>{formatShortDate(departure)}</Chip>}
+          {departure && <Chip to={filterLink({ date: undefined, departure: undefined })} active>출발 {formatShortDate(departure)} ×</Chip>}
           {arrival && <Chip to={filterLink({ returnDate: undefined, arrival: undefined })} active>귀환 {formatShortDate(arrival)} ×</Chip>}
           {months.map((m, i) => (
             <Chip key={m} to={filterLink({ month: m, date: undefined, departure: undefined, returnDate: undefined, arrival: undefined })} active={month === m && !departure && !arrival}>
@@ -260,14 +264,14 @@ function ProductList() {
         <div className={styles.empty}>
           <p className={styles.emptyTitle}>조건에 맞는 상품이 없습니다.</p>
           <p className={styles.emptyHint}>
-            {isFiltered ? '조건을 줄이거나 다른 날짜를 골라 보세요.' : '다른 검색어나 카테고리로 찾아보세요.'}
+            {isFiltered ? '조건을 줄이거나 다른 달을 골라 보세요.' : '다른 검색어나 카테고리로 찾아보세요.'}
           </p>
           {(isFiltered || q || productType || categoryId !== undefined || inCollection) && (
             <Link
-              to={resetLink}
+              to={isFiltered ? linkWith('/products', new URLSearchParams(), { categoryId, collectionId, q, productType }) : '/products'}
               className={styles.emptyButton}
             >
-              조건 초기화
+              {isFiltered ? '조건 지우기' : '전체 상품 보기'}
             </Link>
           )}
         </div>
@@ -292,29 +296,31 @@ function ProductList() {
   )
 }
 
-// 목록 데이터가 렌더링된 뒤 방문 기록별 스크롤 위치를 복원한다.
+// 좁은 화면은 검색 조건을 펼치면 카드가 밀리므로, 펼침 상태부터 되살린 뒤 스크롤한다.
 function useListScroll(key, navigationType, ready) {
+  const panelRef = useRef(null)
   useLayoutEffect(() => {
     if (!ready) return undefined
-    const storageKey = `ieum:products-scroll:${key}`
-    if (navigationType === 'POP') {
-      try {
-        const y = Number(sessionStorage.getItem(storageKey))
-        if (y > 0) window.scrollTo(0, y)
-      } catch {
-        // 설정에 따라 세션 저장소를 쓸 수 없다.
-      }
-    }
+    const panel = panelRef.current
+    // 주소를 직접 열면 라우터 키가 늘 'default'다. 새로고침해도 유지되는 브라우저 방문 기록 키를 쓴다.
+    const storageKey = `ieum:products-scroll:${key === 'default' ? window.navigation?.currentEntry?.key ?? performance.timeOrigin : key}`
+    let saved
+    try {
+      if (navigationType === 'POP') saved = JSON.parse(sessionStorage.getItem(storageKey))
+    } catch { /* 세션 저장소를 쓸 수 없으면 기본 위치에서 시작한다. */ }
+    if (typeof saved?.open === 'boolean') panel.open = saved.open
+    window.scrollTo(0, saved?.y ?? 0)
     function save() {
       try {
-        sessionStorage.setItem(storageKey, String(window.scrollY))
-      } catch {
-        // 목록 조건은 URL에서 읽는다.
-      }
+        sessionStorage.setItem(storageKey, JSON.stringify({ open: panel.open, y: window.scrollY }))
+      } catch { /* 저장이 막혀도 목록 조건은 URL에서 읽는다. */ }
     }
-    window.addEventListener('scroll', save, { passive: true })
-    return () => window.removeEventListener('scroll', save)
+    const controller = new AbortController()
+    window.addEventListener('scroll', save, { passive: true, signal: controller.signal })
+    panel.addEventListener('toggle', save, { signal: controller.signal })
+    return () => controller.abort()
   }, [key, navigationType, ready])
+  return panelRef
 }
 
 /** 카테고리 나무에서 고른 카테고리(selected)와 그 상위 카테고리(parent)를 찾는다 */

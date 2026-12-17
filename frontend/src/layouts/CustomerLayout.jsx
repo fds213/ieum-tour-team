@@ -1,6 +1,6 @@
 // C-50 머리글·메뉴, C-51 바닥글 — 고객 화면 공통.
 import { useEffect, useRef, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
+import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { getSiteSettings } from '../api/content.js'
 import { getCategories, getCollections } from '../api/product.js'
 import { SearchIcon } from '../components/Icons.jsx'
@@ -30,7 +30,6 @@ function CustomerLayout() {
   const [collections, setCollections] = useState([])
   const [settings, setSettings] = useState(null)
   const { pathname } = useLocation()
-  const navigationType = useNavigationType()
   const pageRef = useRef(null)
   const headerRef = useRef(null)
 
@@ -57,9 +56,10 @@ function CustomerLayout() {
     return () => observer.disconnect()
   }, [])
 
+  // 목록은 로딩 뒤 직접 복원한다. 같은 상세에서 날짜만 바꾸면 그대로 둔다.
   useEffect(() => {
-    if (pathname !== '/products' || navigationType !== 'POP') window.scrollTo(0, 0)
-  }, [pathname, navigationType])
+    if (pathname !== '/products') window.scrollTo(0, 0)
+  }, [pathname])
 
   const domesticCategory = categories?.find(({ id }) => id === HOME_CATEGORY_ID.domestic)
   const activityCategory = findHomeActivity(categories, domesticCategory)

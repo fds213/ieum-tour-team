@@ -13,7 +13,7 @@ import styles from './Home.module.css'
 
 const PARTY = [['adult', '성인'], ['child', '아동'], ['infant', '유아']]
 const SEATS = [['', '전체 좌석'], ['economy', '일반석'], ['premium', '프리미엄 일반석'], ['business', '비즈니스석']]
-const DEPART_FROM = ['서울·수도권', '인천공항', '김포공항', '김해공항', '부산', '제주', '현지 집결']
+const DEPART_FROM = ['서울·수도권', '인천공항', '김포공항', '김해공항', '부산', '제주', '현지 집결'].map((name) => ({ name }))
 
 // 메인의 여행 사진과 검색 조건을 표시한다.
 function HomeHero({ categories, activityCategory }) {
@@ -21,8 +21,8 @@ function HomeHero({ categories, activityCategory }) {
   const mock = usesProductMock()
   const [categoryId, setCategoryId] = useState(null)
   const [trip, setTrip] = useState('round')
-  const [from, setFrom] = useState('')
-  const [destination, setDestination] = useState('')
+  const [from, setFrom] = useState(null)
+  const [destination, setDestination] = useState(null)
   const [departure, setDeparture] = useState('')
   const [arrival, setArrival] = useState('')
   const [party, setParty] = useState({ adult: 1, child: 0, infant: 0, seat: '' })
@@ -32,26 +32,26 @@ function HomeHero({ categories, activityCategory }) {
   const roots = categories?.filter(({ id }) => id !== activityCategory?.id) ?? []
   const domestic = roots.find(({ id }) => id === HOME_CATEGORY_ID.domestic)
   const selected = activity ? activityCategory : roots.find(({ id }) => id === categoryId)
-  const regions = selected?.children.filter(({ id }) => id !== activityCategory?.id) ?? []
-  const destinations = [...new Set((categoryId === null ? roots.flatMap(({ children }) => children) : regions)
-    .filter(({ id }) => id !== activityCategory?.id).map(({ name }) => name))]
+  const regions = categoryId === null ? roots.flatMap(({ children }) => children) : selected?.children ?? []
+  const destinations = regions.filter(({ id }) => id !== activityCategory?.id)
   const canSearch = categoryId === null || Boolean(selected)
   const count = party.adult + party.child + party.infant
-  const hasCabin = !activity && from !== '현지 집결'
+  const hasCabin = !activity && from?.name !== '현지 집결'
 
   // 지금 API가 해석할 수 있는 조건만 주소에 넣는다.
   function submit(event) {
     event.preventDefault()
     if (!canSearch) return
-    const category = regions.find((item) => item.name === destination.trim())
+    // 장소를 맞바꾼 뒤에도 현재 여행 종류에 속하는 목록 선택만 지역 번호로 보낸다.
+    const category = destinations.find(({ id }) => id === destination?.id)
     navigate(linkWith('/products', new URLSearchParams(), {
       categoryId: category?.id ?? categoryId,
-      q: category ? undefined : destination.trim(),
+      q: category ? undefined : destination?.name,
       date: departure,
       returnDate: !activity && trip === 'round' ? arrival : undefined,
       ...(mock ? {
         trip: activity ? undefined : trip,
-        origin: from,
+        origin: from?.name,
         pax: count > 1 ? count : undefined,
         seat: hasCabin ? party.seat : '',
       } : {}),
@@ -61,8 +61,8 @@ function HomeHero({ categories, activityCategory }) {
   // 여행 종류를 바꾸면 이전 종류의 도착지 조건을 지운다.
   function changeGroup(value) {
     setCategoryId(value)
-    setDestination('')
-    if (value === activityCategory?.id) { setFrom(''); setArrival('') }
+    setDestination(null)
+    if (value === activityCategory?.id) { setFrom(null); setArrival('') }
   }
 
   function openPicker(event, type) {
@@ -104,14 +104,14 @@ function HomeHero({ categories, activityCategory }) {
           <div className={`${styles.fields} ${mock ? '' : styles.liveFields} ${!activity && trip === 'round' ? styles.roundFields : ''}`}>
             <div className={styles.routeFields}>
               <button type="button" className={styles.field} aria-haspopup="dialog" disabled={activity} onClick={(event) => openPicker(event, 'origin')}>
-                <FieldIcon type="place" /><span>출발지</span><strong>{activity ? '현지 집결' : from || '어디서든'}</strong>
+                <FieldIcon type="place" /><span>출발지</span><strong>{activity ? '현지 집결' : from?.name || '어디서든'}</strong>
               </button>
               <button type="button" className={styles.swap} aria-label="출발지와 도착지 바꾸기" title="출발지와 도착지 바꾸기"
                 disabled={activity || (!from && !destination)} onClick={() => { setFrom(destination); setDestination(from) }}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4" /></svg>
               </button>
               <button type="button" className={styles.field} aria-haspopup="dialog" onClick={(event) => openPicker(event, 'destination')}>
-                <FieldIcon type="place" /><span>도착지</span><strong>{destination || '어디든지'}</strong>
+                <FieldIcon type="place" /><span>도착지</span><strong>{destination?.name || '어디든지'}</strong>
               </button>
             </div>
             <button type="button" className={styles.field} aria-haspopup="dialog" onClick={(event) => openPicker(event, 'departure')}>
@@ -167,20 +167,21 @@ function FieldIcon({ type }) {
 }
 
 function PlacePicker({ label, value, options, onDismiss, onSelect }) {
-  const [query, setQuery] = useState(value)
+  const [query, setQuery] = useState(value?.name ?? '')
   const keyword = query.trim()
-  const matches = options.filter((place) => place.toLowerCase().includes(keyword.toLowerCase()))
+  const matches = options.filter(({ name }) => name.toLowerCase().includes(keyword.toLowerCase()))
   return (
     <CustomerDialog title={`${label} 선택`} onDismiss={onDismiss}>
-      <form className={styles.placePicker} onSubmit={(event) => { event.preventDefault(); onSelect(keyword) }}>
+      <form className={styles.placePicker} onSubmit={(event) => { event.preventDefault(); onSelect({ name: keyword }) }}>
         <label className="sr-only" htmlFor="travel-place">{label} 검색</label>
         <input id="travel-place" data-initial-focus type="search" autoComplete="off" maxLength={100}
           placeholder={`${label} 이름을 입력하세요`} value={query} onChange={(event) => setQuery(event.target.value)} />
         <ul className={styles.places} aria-label={`${label} 목록`}>
-          {matches.map((place) => <li key={place}><button type="button" aria-pressed={value === place} onClick={() => onSelect(place)}>{place}</button></li>)}
+          {matches.map((place) => <li key={place.id ?? place.name}><button type="button"
+            aria-pressed={value?.id === place.id && value?.name === place.name} onClick={() => onSelect(place)}>{place.name}</button></li>)}
         </ul>
         <div className={styles.actions}>
-          <button type="button" onClick={() => onSelect('')}>{label} 미정</button>
+          <button type="button" onClick={() => onSelect(null)}>{label} 미정</button>
           <button type="submit" className={styles.primary} disabled={!keyword}>입력한 장소 선택</button>
         </div>
       </form>
