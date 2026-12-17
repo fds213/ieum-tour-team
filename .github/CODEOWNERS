@@ -57,6 +57,13 @@
 /frontend/src/mocks/member.js             @fds213 @ksw1748
 /frontend/src/pages/admin/member/         @fds213 @ksw1748
 
+# 카드결제 테스트 연동(#506) — 예약 담당 둘을 유지하고 카드 전용 파일에만 연동 담당을 더한다.
+# 기존 예약 파일을 함께 고칠 때도 빠진 리뷰어는 AGENTS.md 「수정 범위」에 따라 직접 요청한다.
+/backend/src/*/java/com/ieumtour/reservation/**/*CardPayment*.java       @wishufeelthesame @jbjsw0716 @fds213
+/backend/src/*/java/com/ieumtour/reservation/**/*CardCancellation*.java  @wishufeelthesame @jbjsw0716 @fds213
+/frontend/src/pages/**/reservation/**/*CardPayment*                     @wishufeelthesame @jbjsw0716 @fds213
+/frontend/src/pages/**/reservation/**/*CardCancellation*                @wishufeelthesame @jbjsw0716 @fds213
+
 # DB 담당
 /db/                      @jbjsw0716 @fds213 @kddong991121
 /docs/erd.md              @jbjsw0716 @fds213 @kddong991121
