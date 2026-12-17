@@ -100,6 +100,19 @@ public class ReservationStatusHistory {
         this.createdAt = now;
     }
 
+    /** 첫 입금 기한 경과로 취소한 이력에는 관리자 번호를 두지 않는다. */
+    public static ReservationStatusHistory unpaidRelease(Reservation reservation, Instant now) {
+        var history = new ReservationStatusHistory();
+        history.reservation = reservation;
+        history.field = Field.STATUS;
+        history.fromValue = ReservationStatus.REQUESTED.name();
+        history.toValue = ReservationStatus.CANCELLED.name();
+        history.reason = "첫 입금 기한 경과";
+        history.changedByType = Actor.SYSTEM;
+        history.createdAt = now;
+        return history;
+    }
+
     /** 고객 신청의 첫 상태 이력을 신청 시각으로 남긴다. */
     public ReservationStatusHistory(Reservation reservation) {
         this.reservation = reservation;
