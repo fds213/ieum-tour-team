@@ -56,7 +56,10 @@ function CustomerLayout() {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  // 목록은 로딩 뒤 직접 복원한다. 같은 상세에서 날짜만 바꾸면 그대로 둔다.
+  useEffect(() => {
+    if (pathname !== '/products') window.scrollTo(0, 0)
+  }, [pathname])
 
   const domesticCategory = categories?.find(({ id }) => id === HOME_CATEGORY_ID.domestic)
   const activityCategory = findHomeActivity(categories, domesticCategory)
@@ -92,6 +95,7 @@ function SiteHeader({ settings, headerRef, categories, collections, previewUpcom
         <div className={styles.utility}>
           <button type="button" ref={opener} className={styles.headerSearch} aria-haspopup="dialog" onClick={() => setOpen(true)}><SearchIcon size={17} />통합 검색</button>
           <SupportMenu />
+          <Link to="/login">로그인</Link>
         </div>
       </div>
       {open && <SiteSearch initial={params.get('q') ?? ''} onDismiss={dismiss} />}

@@ -10,7 +10,7 @@ import {
   normalizeReservationNo,
 } from '../utils/validation.js'
 import { termsMock } from './content.js'
-import { meMock } from './member.js'
+import { memberMeMock, meMock } from './member.js'
 import { mockRefundCompletedAt } from './refundState.js'
 import { adminDeparturesMock, adminProductEditMock, adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
 
@@ -304,12 +304,13 @@ function newReservationNo(today) {
 }
 
 /** 신청 내용으로 저장할 예약을 만든다. 금액·기한은 서버가 계산한다(명세 1.5) */
-function buildReservation(reservationNo, departure, cancelPolicyHtml, request, now) {
+function buildReservation(reservationNo, departure, cancelPolicyHtml, request, now, memberReservation = false) {
   const pax = countPax(request.travelers)
   const estimate = estimateAmount(departure.prices, pax, departure)
   const priceOf = (ageType) => departure.prices.find((p) => p.ageType === ageType).price
   return {
     reservationNo,
+    memberReservation,
     status: 'REQUESTED',
     paymentStatus: 'UNPAID',
     paymentPlan: request.paymentPlan,
@@ -366,8 +367,22 @@ function invalidInput(fieldErrors) {
   return new ApiError(400, 'INVALID_INPUT', '입력한 내용을 확인해 주세요.', fieldErrors)
 }
 
+/** 현재 가짜 회원 세션. 로그인해 있지 않으면 null */
+function currentMemberMock() {
+  try {
+    return memberMeMock()
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null
+    throw error
+  }
+}
+
 /** POST /api/reservations — 예약 신청. 돌려주는 값: ReservationCreated { reservationNo, accessToken, accessExpiresAt } */
-export function createReservationMock(body, now = new Date()) {
+export function createReservationMock(body, now = new Date(), { memberReservation = false } = {}) {
+  const member = currentMemberMock()
+  if (memberReservation && !member) {
+    throw new ApiError(401, 'UNAUTHORIZED', '로그인이 필요합니다.')
+  }
   const input = typeof body === 'object' && body !== null ? body : {}
   const departureId = input.departureId
   if (typeof departureId !== 'number' || !Number.isInteger(departureId)) {
@@ -412,7 +427,14 @@ export function createReservationMock(body, now = new Date()) {
 
   const s = mockStore()
   const { product } = findDeparture(departureId, now)
-  const reservation = buildReservation(newReservationNo(today), departure, product.cancelPolicyHtml, input, now)
+  const reservation = buildReservation(
+    newReservationNo(today),
+    departure,
+    product.cancelPolicyHtml,
+    input,
+    now,
+    Boolean(member),
+  )
   s.reservations.set(reservation.reservationNo, reservation)
   s.extraReserved.set(departure.id, (s.extraReserved.get(departure.id) ?? 0) + totalPax(pax)) // 좌석을 잡는다
   saveStore()
@@ -444,7 +466,7 @@ export function lookupReservationMock(body, now = new Date()) {
   }
 
   const reservation = s.reservations.get(reservationNo)
-  if (!reservation || reservation.bookerPhone !== normalizePhone(body.bookerPhone)) {
+  if (!reservation || reservation.memberReservation || reservation.bookerPhone !== normalizePhone(body.bookerPhone)) {
     // 예약번호가 없는 것과 휴대폰이 틀린 것을 구별하지 않는다(명세 C-12). 없는 번호도 횟수를 센다
     const count = (failure?.count ?? 0) + 1
     s.lookupFailures.set(
