@@ -1,7 +1,7 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 회원·소셜 연결과 예약·약관 동의의 회원 번호는 [24_member_tables.sql](../db/24_member_tables.sql)에서 더한다. 상품 옵션(3.25)은 [25_product_option_table.sql](../db/25_product_option_table.sql)에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 회원·소셜 연결과 예약·약관 동의의 회원 번호는 [24_member_tables.sql](../db/24_member_tables.sql)에서 더한다. 상품 옵션(3.25)은 [25_product_option_table.sql](../db/25_product_option_table.sql)에서 만든다. [27_card_payment_tables.sql](../db/27_card_payment_tables.sql)에서 예약에 결제 수단을 더하고 입금 제약을 바꾸며 카드 주문·취소 표(3.10.1·3.10.2)를 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
@@ -48,8 +48,10 @@
 | PRODUCT_COLLECTION_ITEM | MVP | 묶음에 넣은 상품 | C-01, C-02, A-16 |
 | RESERVATION | MVP | 예약 | C-10–C-14, A-25, A-30–A-34 · [reservation.md](api/reservation.md) |
 | RESERVATION_TRAVELER | MVP | 여행자 | C-10, C-13, A-23, A-25, A-31 |
-| PAYMENT | MVP | 입금 기록(예약금·잔금 각각 한 행) | C-13, A-32 |
+| PAYMENT | MVP | 입금 기록(예약금·잔금 각각 한 행) | C-11, C-13, A-31, A-32 |
 | REFUND | MVP | 환불 기록 | A-24, A-35 |
+| CARD_PAYMENT_ATTEMPT | MVP | 테스트 카드 주문과 승인 시도 | C-11, C-13, A-31 |
+| CARD_CANCELLATION | MVP | 환불 한 건에서 입금별로 취소할 금액과 결과 | A-24, A-35 |
 | RESERVATION_STATUS_HISTORY | MVP | 예약상태·결제상태가 바뀐 이력 | C-14, A-31 |
 | RESERVATION_MEMO | MVP | 예약별 관리자 메모 | A-31 |
 | TERMS | MVP | 약관 판 | C-10, C-20, C-41, A-42 · [content.md](api/content.md) |
@@ -101,6 +103,12 @@ erDiagram
     RESERVATION ||--|{ RESERVATION_TRAVELER : includes
     RESERVATION ||--o{ PAYMENT : "paid by"
     RESERVATION ||--o{ REFUND : "refunded by"
+    RESERVATION ||--o{ CARD_PAYMENT_ATTEMPT : orders
+    CARD_PAYMENT_ATTEMPT |o--o| PAYMENT : "approved as"
+    REFUND ||--o{ CARD_CANCELLATION : allocates
+    PAYMENT ||--o{ CARD_CANCELLATION : reverses
+    ADMIN_USER |o--o{ CARD_PAYMENT_ATTEMPT : "reconciled by"
+    ADMIN_USER |o--o{ CARD_CANCELLATION : "processed by"
     RESERVATION ||--o{ RESERVATION_STATUS_HISTORY : logs
     RESERVATION ||--o{ RESERVATION_MEMO : notes
     RESERVATION |o--o{ TERMS_AGREEMENT : "booking consent"
@@ -158,6 +166,7 @@ erDiagram
         bigint member_id FK "nullable, P2"
         string channel
         string payment_plan
+        string payment_method
         string booker_name
         string booker_phone
         string booker_email
@@ -193,6 +202,8 @@ erDiagram
         string depositor_name
         datetime paid_at
         bigint recorded_by FK
+        bigint card_payment_attempt_id FK,UK "nullable"
+        string pg_tid UK "nullable"
         datetime voided_at "nullable"
     }
     REFUND {
@@ -204,6 +215,28 @@ erDiagram
         money refund_amount
         string status
         datetime refunded_at
+    }
+    CARD_PAYMENT_ATTEMPT {
+        bigint id PK
+        bigint reservation_id FK
+        string order_id UK
+        string payment_type
+        money amount
+        string status
+        string payment_key UK "nullable"
+        uuid request_id UK "nullable"
+        datetime confirm_started_at "nullable"
+        bigint reconciled_by FK "nullable"
+    }
+    CARD_CANCELLATION {
+        bigint id PK
+        bigint refund_id FK
+        bigint payment_id FK
+        money amount
+        string status
+        uuid request_id UK
+        string transaction_key UK "nullable"
+        bigint processed_by FK "nullable"
     }
     TERMS {
         bigint id PK
@@ -402,6 +435,7 @@ erDiagram
 | member_id | FK → MEMBER | | 로그인한 채 신청한 회원. 기존 예약과 비회원 예약은 비운다 |
 | channel | 코드 | ✓ | 예약 경로 `WEB`(고객 신청) / `PHONE` / `EMAIL` / `KAKAO` / `NAVER` / `VISIT`. `WEB` 밖은 관리자 대리 등록(A-33). `NAVER`는 네이버 예약으로 받은 예약이다 |
 | payment_plan | 코드 | ✓ | `FULL`(전액) / `DEPOSIT`(예약금 먼저 + 잔금 나중). 고객이 고른다 |
+| payment_method | 코드 | ✓ | `BANK_TRANSFER`(무통장입금, 기존 예약과 기본값) / `CARD`(테스트 카드). 카드는 `WEB`이면서 `cash_receipt_requested`가 참이 아닐 때만 허용한다 |
 | booker_name | 문자열 | ✓ | 1–50자 |
 | booker_phone | 문자열 | ✓ | 숫자만 저장(`01`로 시작하는 10–11자리). 조회 확인에 쓴다 |
 | booker_email | 문자열 | ✓ | |
@@ -448,17 +482,20 @@ erDiagram
 |---|---|---|---|
 | reservation_id | FK | ✓ | |
 | payment_type | 코드 | ✓ | `DEPOSIT`(예약금) / `BALANCE`(잔금) / `FULL`(전액) / `EXTRA`(추가요금) |
-| method | 코드 | ✓ | MVP는 `BANK_TRANSFER`(무통장입금)만. P2(결제대행)에서 카드·실시간 계좌이체·간편결제를 더한다. 가상계좌는 하지 않는다 |
+| method | 코드 | ✓ | `BANK_TRANSFER`(무통장입금) / `CARD`(테스트 카드). 실제 카드 결제·실시간 계좌이체·간편결제는 P2로 미룬다. 가상계좌는 하지 않는다 |
 | amount | 금액 | ✓ | 0보다 크다 |
 | depositor_name | `text` | | 입금자명(예약자와 다를 수 있다). DB에 길이 제한을 두지 않는다 |
-| paid_at | 일시 | ✓ | 실제 입금 일시 |
+| paid_at | 일시 | ✓ | 무통장 입금 일시 또는 카드 승인 일시 |
 | request_id | UUID | | A-32 등록 재시도 키. 기존 행은 비워 둔다. 같은 예약에서 같은 키는 한 번만 사용하고 정정한 행에도 키를 남긴다 |
-| recorded_by | FK → ADMIN_USER | | 입금을 확인한 관리자. 결제대행 자동 기록(P2)이면 비운다 |
+| recorded_by | FK → ADMIN_USER | | 입금을 확인한 관리자. 카드 승인 시 서버가 기록하는 입금은 비운다 |
 | memo | `text` | | DB에 길이 제한을 두지 않는다 |
-| pg_tid | `text` | | 결제대행 거래번호(P2). DB에 길이 제한을 두지 않는다 |
+| pg_tid | `text` UK | | 카드 입금은 주문의 `payment_key`를 기록한다. 값이 있으면 유일하다. 서버는 무통장입금 때 이 칸을 비운다 |
+| card_payment_attempt_id | FK → CARD_PAYMENT_ATTEMPT, UK | | 카드 입금은 주문 한 건과 연결한다. 무통장입금은 비운다 |
 | voided_at, voided_by, void_reason | 일시, FK, `text` | | **정정**. 잘못 넣은 입금은 지우지 않고 이 칸을 채운다 |
 
 - [17_reservation_payment_table.sql](../db/17_reservation_payment_table.sql)에서 표를 만들고, [18_reservation_payment_request_id.sql](../db/18_reservation_payment_request_id.sql)에서 예약별 키 유일 제약 `UNIQUE (reservation_id, request_id)`를 더한다. 기존 키 없는 입금은 그대로 두며 A-32에서는 새 등록의 키를 필수로 받는다. 예약별 입금 이력은 `paid_at`·`id` 내림차순 색인을 사용한다.
+- [27_card_payment_tables.sql](../db/27_card_payment_tables.sql)에서 예약의 결제 수단과 카드 주문·취소 표를 더하고 입금 제약을 바꾼다. `(card_payment_attempt_id, reservation_id)`가 주문의 `(id, reservation_id)`를 참조하므로 다른 예약의 주문을 연결할 수 없다.
+- 카드 입금은 `pg_tid`와 `card_payment_attempt_id`가 필수다. 입금자명·확인 관리자·A-32 재시도 키·정정 세 칸은 비우고 `EXTRA`는 허용하지 않는다. 서버는 예약과 입금의 수단, 승인한 주문의 상태·종류·금액·결제 식별값을 대조한다([예약 API](api/reservation.md) 1.7).
 - 예약 한 건에 여러 행. 정정된 행(`voided_at`이 있는 행)은 합계·결제상태·고객 응답에서 뺀다.
 - `EXTRA`는 총액(`total_amount`)에 들지 않으므로 결제상태와 잔금 계산에서 뺀다(user-flow.md 4.2, reservation.md 1.5.1).
 
@@ -483,9 +520,53 @@ erDiagram
 - [20_reservation_refund_table.sql](../db/20_reservation_refund_table.sql)에서 표를 만든다. 예약 한 건에 환불을 여러 건 기록할 수 있다.
 - 환불액이 0원이면 행을 만들지 않는다. 따라서 받은 돈(`paid_total`)과 환불액(`refund_amount`)은 모두 0보다 크다.
 - `refund_amount = paid_total - cancel_fee`다. 받은 돈이 35,000원이고 수수료가 5,000원이면 환불액은 30,000원이다.
-- 대기(`PENDING`)일 때는 `refunded_at`·`processed_by`와 계좌 세 칸을 모두 비워 둔다. 완료(`DONE`)할 때는 `refunded_at`·`processed_by`를 반드시 채운다. 나중에 행은 남기고 개인정보만 파기할 수 있도록(5.3) 완료 후에도 계좌 세 칸은 비울 수 있다.
+- 대기(`PENDING`)일 때는 `refunded_at`·`processed_by`와 계좌 세 칸을 모두 비워 둔다. 완료(`DONE`)할 때는 `refunded_at`·`processed_by`를 반드시 채운다. 카드 환불은 계좌를 받지 않는다. 무통장입금도 나중에 행은 남기고 개인정보만 파기할 수 있도록(5.3) 완료 후에 계좌 세 칸을 비울 수 있다.
 - 여행사 사정(`AGENCY`)과 인원 미달(`MIN_PAX_NOT_MET`)일 때 수수료가 0원인지는 서버가 검사한다.
 - 예약별 환불 상태를 찾을 때는 `(reservation_id, status)` 색인을 쓴다. 대기 목록은 `(status, id)` 색인으로 생성 순으로, 완료 목록은 `(status, refunded_at desc, id desc)` 색인으로 완료 시각이 늦은 순으로 읽는다. 완료 시각이 같으면 `id`가 큰 행이 먼저다.
+
+#### 3.10.1 CARD_PAYMENT_ATTEMPT (MVP) — 테스트 카드 주문
+
+| 칸 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| reservation_id | FK → RESERVATION | ✓ | 결제할 예약 |
+| order_id | `varchar(64)` UK | ✓ | 서버가 무작위로 만드는 주문번호 |
+| payment_type | 코드 | ✓ | `DEPOSIT`(예약금) / `BALANCE`(잔금) / `FULL`(전액) |
+| amount | 금액 | ✓ | 주문을 준비할 때 다시 계산한 금액. 100원 이상 |
+| due_at | 일시 | ✓ | 주문을 준비할 때의 입금 기한 |
+| expires_at | 일시 | ✓ | 준비 후 10분이 되는 시각. 자동 해제 대상의 첫 결제는 이 시각과 첫 입금 기한 중 이른 쪽 |
+| status | 코드 | ✓ | `READY`(준비) / `CONFIRMING`(승인 중) / `CHECK_REQUIRED`(확인 필요) / `APPROVED`(승인 완료) / `FAILED`(실패) / `EXPIRED`(만료) |
+| payment_key | `varchar(200)` UK | | 승인 요청 전에 저장하는 업체 결제 식별값 |
+| request_id | UUID UK | | 승인 재시도 키. 입금으로 기록할 수 없는 승인을 취소할 때도 같은 키를 쓴다 |
+| confirm_started_at | 일시 | | 승인을 시작한 시각 |
+| approved_at | 일시 | | `APPROVED`일 때만 반드시 채운다 |
+| result_code | `varchar(100)` | | `FAILED`·`CHECK_REQUIRED`에서만 오류 코드를 남길 수 있다 |
+| reconcile_reason, reconciled_by, reconciled_at | `varchar(500)`, FK → ADMIN_USER, 일시 | | 마지막 재조회 사유·관리자·시각. 셋을 함께 채우거나 모두 비운다 |
+| unmatched_cancel_started_at | 일시 | | 입금으로 기록할 수 없는 승인의 취소를 시작한 시각. 값이 있으면 `APPROVED`가 될 수 없다 |
+
+- 준비·만료이면 `payment_key`·`request_id`·`confirm_started_at`을 모두 비우고 나머지 상태에서는 셋을 모두 채운다. 준비·만료 주문에는 재조회 기록과 불일치 취소 시작 시각도 남길 수 없다. 승인 완료만 입금으로 기록한다.
+- `(reservation_id, id)` 유일 제약은 입금에서 참조하는 키이며 예약별로 끝난 주문까지 찾을 때도 쓴다.
+- 준비·승인 중·확인 필요를 합쳐 예약당 한 건만 둔다(`reservation_id` 부분 유일 색인). 승인 중·확인 필요 주문을 자동으로 조회할 때는 `(status, confirm_started_at)` 부분 색인을 쓴다.
+
+#### 3.10.2 CARD_CANCELLATION (MVP) — 테스트 카드 취소
+
+| 칸 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| refund_id | FK → REFUND | ✓ | 취소할 금액을 배분한 환불 |
+| payment_id | FK → PAYMENT | ✓ | 취소할 카드 입금 |
+| amount | 금액 | ✓ | 해당 입금에서 취소할 금액. 0보다 크다 |
+| status | 코드 | ✓ | `PENDING`(대기) / `PROCESSING`(처리 중) / `CHECK_REQUIRED`(확인 필요) / `DONE`(완료) |
+| request_id | UUID UK | ✓ | 환불을 등록할 때 만든 취소 재시도 키 |
+| requested_at | 일시 | | 업체에 처음 취소를 요청한 시각. 재시도 기한 15일을 여기서부터 센다 |
+| started_at | 일시 | | 이번 처리를 시작한 시각. 5분 뒤 처리를 이어받을 때 갱신하고 늦게 온 응답을 가려낸다 |
+| transaction_key, canceled_at | `varchar(200)` UK, 일시 | | 업체 취소 거래번호와 취소 시각. `DONE`이면 둘 다 채우고 그 외에는 모두 비운다 |
+| result_code | `varchar(100)` | | `CHECK_REQUIRED`와 재처리 중(`PROCESSING`)에만 오류 코드를 남길 수 있다 |
+| processed_by | FK → ADMIN_USER | | 카드 취소를 처리한 관리자. 완료할 때 필수 |
+
+- 대기일 때는 처리 시작·최초 요청 시각과 처리자를 비운다. 그 밖의 상태에서는 처리 시작 시각이 필수다. 업체에 처음 조회할 때 실패하면 취소를 요청하기 전이므로 최초 요청 시각은 비어 있다.
+- `(refund_id, payment_id)`는 유일하다. 입금별 취소 기록은 `payment_id` 색인으로 찾는다. 서버는 예약을 잠근 뒤 같은 예약의 정정되지 않은 카드 입금인지, 다른 환불에 이미 배분했는지 확인한다. 건별 금액은 취소 가능한 잔액 이내이고 합계는 환불액과 같아야 한다.
+- 최근 승인부터 배분한다. 예를 들어 예약금 3만 원과 잔금 7만 원 중 9만 원을 환불하면 잔금 7만 원과 예약금 2만 원을 각각 한 행에 기록한다.
+- 주문과 취소에는 생성·수정 시각을 남기고 취소에는 등록·수정 관리자도 남긴다(0.2). 상태가 바뀌는 순서는 [예약 흐름](user-flow.md) 4.2.1, 재조회와 취소 절차는 [예약 API](api/reservation.md) A-31·A-35를 따른다.
+- 주문번호·업체 결제 식별값·카드 입금의 `pg_tid`·취소 거래번호와 오류 코드는 빈 문자열이나 공백 문자를 허용하지 않는다. 재조회 사유에는 공백 외의 글자가 하나 이상 있어야 한다.
 
 ### 3.11 RESERVATION_STATUS_HISTORY (MVP)
 
@@ -774,6 +855,7 @@ erDiagram
 - 개인정보는 예외다. 보관 기간이 지나면 **파기(가리기)**해야 할 수 있다. 행은 남기고 개인정보 칸만 지운다. 보관 기간 [미확정: requirements.md 7장 C2].
 
 ### 5.4 개인정보 보호
+- 카드 정보는 업체 결제창에서만 다룬다. 카드 환불에는 계좌를 받지 않는다. 결제 식별값과 취소 거래번호는 서버에서만 대조하며 응답·로그에 넣지 않는다. 업체 요청·응답 원문을 기록하지 않는다.
 - 회원은 이름·휴대폰, 소셜 제공자와 사용자 번호, 가입·연결·마지막 로그인 시각을 기록한다. 이메일은 저장하지 않는 안이다([회원 명세](api/member.md) 3.1).
 - 예약 때 받는 개인정보는 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌다. **여권번호 같은 고유식별정보는 받지 않는다.**
 - [제안] 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다. 다른 담당자에게 원문 인계가 필요하면 저장·열람 방식을 별도로 정한다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
