@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { env } from 'node:process'
 import { test } from 'node:test'
+import react from '@vitejs/plugin-react'
+import { createServer } from 'vite'
 import { deleteAdminFaq, reorderAdminFaqs } from '../src/api/content.js'
 import { adminFaqsMock, deleteAdminFaqMock, reorderAdminFaqsMock } from '../src/mocks/content.js'
 import { moveFaq, moveFaqCategory } from '../src/pages/admin/content/faqOrder.js'
@@ -70,4 +79,49 @@ test('가짜 서버도 이전 목록과 수정 시각을 검사하고 성공한 
   assert.equal(deleteAdminFaqMock(id, updatedAt), null)
   assert.deepEqual(adminFaqsMock(), initial.toReversed().filter((faq) => faq.id !== id))
   assert.throws(() => deleteAdminFaqMock(id, updatedAt), { code: 'FAQ_NOT_FOUND' })
+})
+
+const chromePath = env.CHROME_PATH || [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ...[env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA]
+    .filter(Boolean).map((dir) => join(dir, 'Google', 'Chrome', 'Application', 'chrome.exe')),
+  ...(env.PATH ?? '').split(delimiter).filter(Boolean)
+    .flatMap((dir) => ['chrome', 'google-chrome', 'chromium', 'chromium-browser'].map((name) => join(dir, name))),
+].find(existsSync)
+
+test('FAQ 순서 저장과 충돌 뒤 같은 서랍에서 초안과 처음 수정 시각을 저장한다', {
+  skip: !chromePath && 'Chrome 또는 Chromium 설치나 CHROME_PATH 지정이 필요합니다.',
+  timeout: 30_000,
+}, async (t) => {
+  const temp = resolve(tmpdir())
+  const profile = await mkdtemp(join(temp, 'ieum-faq-editor-'))
+  assert.equal(dirname(resolve(profile)), temp)
+  t.after(() => rm(profile, { recursive: true, force: true, maxRetries: 3 }))
+  const { promise: report, resolve: receive } = Promise.withResolvers()
+  const vite = await createServer({ configFile: false, cacheDir: join(profile, 'vite-cache'), plugins: [react(), {
+    name: 'faq-editor-test-result',
+    configureServer(server) {
+      server.middlewares.use('/__faq-test-result', async (request, response) => {
+        request.setEncoding('utf8')
+        let body = ''
+        for await (const chunk of request) body += chunk
+        response.end()
+        receive(JSON.parse(body))
+      })
+    },
+  }], server: { host: '127.0.0.1', port: 0, ws: false } })
+  t.after(() => vite.close())
+  await vite.listen(0)
+  const page = new URL('/test/fixtures/faq-order-editor.html', vite.resolvedUrls.local[0])
+  const browser = spawn(chromePath, ['--headless', ...(env.CI ? ['--no-sandbox'] : []),
+    `--user-data-dir=${profile}`, page.href], { stdio: 'ignore', windowsHide: true })
+  const closed = once(browser, 'close')
+  try {
+    const result = await Promise.race([report, closed.then(([code]) => { throw new Error(`브라우저가 종료됐습니다 (${code}).`) }),
+      once(t.signal, 'abort').then(() => { throw t.signal.reason })])
+    assert.deepEqual(result, { question: '작성 중이던 질문', updatedAt: '2026-12-14T10:00:00+09:00' })
+  } finally {
+    browser.kill()
+    await closed
+  }
 })

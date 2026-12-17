@@ -83,10 +83,9 @@ export function AdminFaqs() {
 
   /** 저장이 끝나면 서버가 돌려준 전체 순서로 목록과 메인 표시를 다시 그린다. */
   async function saveOrder(ordered) {
-    if (ordered === faqs || orderBusy.current || (editorRef.current && !editorRef.current.confirmLeave())) return
+    if (ordered === faqs || orderBusy.current || editorRef.current?.isBusy()) return
     // 처음 고른 분류도 순서를 바꾼 뒤 계속 보여 준다.
     if (requested !== category) setSearchParams({ category }, { replace: true })
-    setEditing(null)
     setMessage(null)
     orderBusy.current = true
     setOrdering(true)
@@ -98,7 +97,8 @@ export function AdminFaqs() {
     } catch (error) {
       if (!mounted.current) return
       if (error.code === 'FAQ_CHANGED') {
-        finish('그사이 다른 관리자가 질문이나 순서를 바꿨습니다. 최신 목록에서 다시 옮겨 주세요.', 'error')
+        setMessage({ text: '그사이 다른 관리자가 질문이나 순서를 바꿨습니다. 최신 목록에서 다시 옮겨 주세요.', tone: 'error' })
+        retry()
       } else {
         setMessage({ text: error.message, tone: 'error' })
       }
@@ -138,6 +138,7 @@ export function AdminFaqs() {
               ref={editorRef}
               faq={editing.faq}
               categories={categories}
+              ordering={ordering}
               onDismiss={dismiss}
               onRefresh={(items) => setResult({ faqs: items })}
               onSaved={() => finish('저장했습니다.')}
