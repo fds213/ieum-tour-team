@@ -142,3 +142,14 @@ test('가짜 신청서용 출발건(bookingDepartureMock)은 체험과 비체험
   assert.equal(bookingDepartureMock(activity.id, now).productType, 'ACTIVITY')
   assert.equal(bookingDepartureMock(packaged.id, now).productType, 'PACKAGE')
 })
+
+test('C-10 회원으로 연 신청서는 현재 로그인 계정 안내를 표시한다', () => {
+  const html = render(BookingForm, {
+    departure,
+    terms: [{ id: 1, title: '여행약관', version: 'v1', contentHtml: '<p>약관</p>', required: true, agreeAtBooking: true, appliesTo: 'ALL' }],
+    searchParams: new URLSearchParams('adult=1'),
+    initialMember: { signedIn: true, name: '홍길동' },
+  })
+  assert.match(html, /홍길동/)
+  assert.match(html, /내 예약/)
+})

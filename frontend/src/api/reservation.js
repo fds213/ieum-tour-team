@@ -15,8 +15,8 @@ import {
 } from '../mocks/reservation.js'
 import { api, isMocked, mockResponse, toQueryString } from './client.js'
 
-/** 서버가 거절했을 때 오는 오류(status·code·message·fieldErrors). 화면이 client.js 를 직접 가져오지 않게 여기서 내보낸다 */
-export { ApiError } from './client.js'
+/** 서버가 거절했을 때 오는 오류(status·code·message·fieldErrors)와 인증 오류 코드. 화면이 client.js 를 직접 가져오지 않게 여기서 내보낸다 */
+export { ApiError, UNAUTHORIZED } from './client.js'
 
 /*
  * 예약 영역 API (신청서용 출발건·예약 신청·비회원 조회·예약 상세·취소 요청). 명세: docs/api/reservation.md
@@ -63,6 +63,8 @@ export const REFUND_AMOUNT_CHANGED = 'REFUND_AMOUNT_CHANGED'
 
 /** 조회 확인(accessToken)을 보내는 요청 머리글 이름 (명세 1.2) */
 export const ACCESS_TOKEN_HEADER = 'X-Reservation-Token'
+/** 로그인한 회원이 연 예약 신청서임을 서버에 알리는 요청 머리글 이름 (이슈 #492) */
+export const MEMBER_RESERVATION_HEADER = 'X-Member-Reservation'
 
 // ── 고객 화면 ───────────────────────────────────────────────────
 
@@ -88,12 +90,19 @@ export function getBookingDeparture(id) {
  *   customerRequest(없으면 null), agreedTermIds([약관 id]),
  *   cashReceiptRequested(현금영수증 신청 여부, 참/거짓)
  * 응답(ReservationCreated): reservationNo, accessToken, accessExpiresAt
- * 오류: 400 INVALID_INPUT(fieldErrors — 칸 이름은 travelers[0].birthDate 모양), 404 DEPARTURE_NOT_FOUND,
- *   409 DEPARTURE_FULL · DEPARTURE_NOT_BOOKABLE · RESERVATION_PRICE_CHANGED
+ * 오류: 400 INVALID_INPUT(fieldErrors — 칸 이름은 travelers[0].birthDate 모양), 401 UNAUTHORIZED(회원 신청 세션 만료),
+ *   404 DEPARTURE_NOT_FOUND, 409 DEPARTURE_FULL · DEPARTURE_NOT_BOOKABLE · RESERVATION_PRICE_CHANGED
+ * memberReservation 이 참이면 회원이 연 신청서임을 머리글(X-Member-Reservation: true)로 알린다. 본문에는 회원 번호를 넣지 않는다.
  */
-export function createReservation(request) {
-  if (isMocked('reservations')) return mockResponse(() => createReservationMock(request))
-  return api.post('/api/reservations', request)
+export function createReservation(request, { memberReservation = false } = {}) {
+  if (isMocked('reservations')) {
+    return mockResponse(() => createReservationMock(request, undefined, { memberReservation }))
+  }
+  return api.post(
+    '/api/reservations',
+    request,
+    memberReservation ? { headers: { [MEMBER_RESERVATION_HEADER]: 'true' } } : undefined,
+  )
 }
 
 /**

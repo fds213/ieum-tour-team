@@ -11,6 +11,7 @@ import { totalPax } from '../../utils/estimate.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
 import { idParam, intParam, linkWith } from '../../utils/query.js'
 import { EMPTY_LOAD, loadFailed, loadSucceeded } from './bookingLoad.js'
+import { GUEST_SESSION, readMemberSession } from './memberSession.js'
 import styles from './Reservation.module.css'
 import formStyles from './ReservationForm.module.css'
 import { ReservationForm } from './ReservationForm.jsx'
@@ -22,21 +23,38 @@ import { ReservationForm } from './ReservationForm.jsx'
  */
 
 // 예약 신청서 화면. 출발건 번호가 바뀌면(주소를 바꾸면) key 로 새로 그려 이전 출발건이 남지 않게 한다.
-function ReservationNew() {
+function ReservationNew({ checkMemberSession = readMemberSession } = {}) {
   usePageTitle('예약 신청')
   const [searchParams] = useSearchParams()
   const departureId = idParam(searchParams.get('departureId'))
   if (departureId === undefined) return <DepartureNotFound />
-  return <NewReservationView key={departureId} departureId={departureId} />
+  return <NewReservationView key={departureId} departureId={departureId} checkMemberSession={checkMemberSession} />
 }
 
-// 출발건·약관을 불러와 신청서를 그린다
-function NewReservationView({ departureId }) {
+// 출발건·약관과 신청서를 열 때의 로그인 상태를 불러와 신청서를 그린다
+function NewReservationView({ departureId, checkMemberSession }) {
   const [searchParams] = useSearchParams()
   const [reload, setReload] = useState(0) // 가격·결제 방식·약관 판이 바뀌었을 때 출발건·약관을 다시 부른다(늘릴 때마다)
+  const [memberRetry, setMemberRetry] = useState(0) // 처음 열 때 로그인 확인이 실패해 다시 시도할 때만 늘린다
   // 마지막으로 받은 출발건·약관 또는 오류를, 그것을 부른 조건(key)과 함께 둔다(bookingLoad.js)
   const [loaded, setLoaded] = useState(EMPTY_LOAD)
+  // 신청서를 처음 열 때의 로그인 상태를 기억한다 — 가격·약관 재조회(reload)로는 덮어쓰지 않는다
+  const [memberLoaded, setMemberLoaded] = useState({ ready: false, session: GUEST_SESSION, error: null })
   const requestKey = `${departureId}|${reload}`
+
+  useEffect(() => {
+    let ignore = false
+    checkMemberSession()
+      .then((session) => {
+        if (!ignore) setMemberLoaded({ ready: true, session, error: null })
+      })
+      .catch((error) => {
+        if (!ignore) setMemberLoaded({ ready: false, session: GUEST_SESSION, error })
+      })
+    return () => {
+      ignore = true
+    }
+  }, [departureId, memberRetry, checkMemberSession])
 
   useEffect(() => {
     let ignore = false
@@ -58,9 +76,17 @@ function NewReservationView({ departureId }) {
   if (error?.code === DEPARTURE_NOT_FOUND) return <DepartureNotFound />
 
   let body
-  if (error) {
-    body = <ErrorMessage error={error} onRetry={() => setReload((n) => n + 1)} />
-  } else if (!departure) {
+  if (error || memberLoaded.error) {
+    body = (
+      <ErrorMessage
+        error={error ?? memberLoaded.error}
+        onRetry={() => {
+          if (error) setReload((n) => n + 1)
+          if (memberLoaded.error) setMemberRetry((n) => n + 1)
+        }}
+      />
+    )
+  } else if (!departure || !memberLoaded.ready) {
     body = <Loading />
   } else {
     body = (
@@ -68,6 +94,8 @@ function NewReservationView({ departureId }) {
         departure={departure}
         terms={terms}
         searchParams={searchParams}
+        initialMember={memberLoaded.session}
+        checkMemberSession={checkMemberSession}
         onReload={() => setReload((n) => n + 1)}
         reloading={loaded.key !== requestKey}
         reloadError={reloadError}
@@ -86,7 +114,7 @@ function NewReservationView({ departureId }) {
 }
 
 // 출발건과 주소의 인원을 맞춰 보고, 신청할 수 있으면 신청서를 그린다
-function BookingForm({ departure, terms, searchParams, onReload, reloading, reloadError }) {
+function BookingForm({ departure, terms, searchParams, initialMember = GUEST_SESSION, checkMemberSession = readMemberSession, onReload, reloading, reloadError }) {
   const backHref = linkWith(`/products/${departure.productId}`, new URLSearchParams(), {
     month: departure.departureDate.slice(0, 7),
     date: departure.departureDate,
@@ -127,6 +155,8 @@ function BookingForm({ departure, terms, searchParams, onReload, reloading, relo
       pax={pax}
       terms={bookingTerms}
       backHref={backHref}
+      initialMember={initialMember}
+      checkMemberSession={checkMemberSession}
       onReload={onReload}
       reloading={reloading}
       reloadError={reloadError}

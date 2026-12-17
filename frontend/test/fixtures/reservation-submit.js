@@ -9,6 +9,8 @@ const params = new URLSearchParams(window.location.search)
 const testCase = params.get('case')
 const submitted = []
 const bodies = []
+const requestHeaders = []
+let failWith401 = false
 const limitMessage = '한 번에 최대 99명까지 신청할 수 있습니다. 인원을 줄여 주세요.'
 const serverTravelerMessage = '시험 여행자 목록 오류'
 
@@ -42,11 +44,18 @@ window.fetch = async (path, options) => {
     })
   }
   if (path === '/api/terms') return Response.json({ success: true, data: terms })
+  if (path === '/api/me') {
+    return Response.json({ success: false, error: { code: 'UNAUTHORIZED', message: '로그인이 필요합니다.' } }, { status: 401 })
+  }
   if (path === '/api/reservations' && options.method === 'POST') {
     const parsed = JSON.parse(options.body)
     bodies.push(parsed)
+    requestHeaders.push({ ...(options.headers ?? {}) })
     submitted.push(parsed.paymentPlan)
-    if (testCase === 'verification-consent') {
+    if (failWith401) {
+      return Response.json({ success: false, error: { code: 'UNAUTHORIZED', message: '로그인이 필요합니다.' } }, { status: 401 })
+    }
+    if (testCase === 'verification-consent' || testCase === 'member-apply') {
       return Response.json({
         success: true,
         data: {
@@ -230,6 +239,79 @@ async function runVerificationAndConsent() {
   }
 }
 
-const runner = testCase === 'verification-consent' ? runVerificationAndConsent : run
+// 회원 신청 헤더 유/무, 계정 변경 차단, 401 재로그인 안내(자동 재신청 없음)를 브라우저에서 확인한다
+async function runMemberApply() {
+  document.cookie = 'XSRF-TOKEN=test'
+  const app = createRoot(root)
+  let currentSession = { signedIn: false, name: null }
+  const checkMemberSession = async () => currentSession
+  const open = (key) => app.render(createElement(
+    MemoryRouter,
+    { key, initialEntries: ['/reservations/new?departureId=301&adult=1'] },
+    createElement(ReservationNew, { checkMemberSession }),
+  ))
+  const fillForm = () => {
+    enter('field-bookerName', '홍길동')
+    enter('field-bookerPhone', '01012345678')
+    enter('field-bookerEmail', 'member@example.test')
+    enter('field-travelers[0].name', '홍길동')
+    enter('field-travelers[0].phone', '01012345678')
+    enter('field-travelers[0].birthDate', '19900101')
+    document.getElementById('field-travelers[0].gender').click()
+    document.getElementById('field-phoneVerification').click()
+    document.getElementById('field-agreedTermIds').click()
+  }
+
+  // 1) 비회원 신청: X-Member-Reservation 헤더 없이 전송
+  open('guest')
+  await until(() => document.getElementById('field-bookerName'), '비회원 신청서가 열리지 않았습니다.')
+  fillForm()
+  root.querySelector('form').requestSubmit()
+  await until(() => bodies.length === 1, '비회원 신청 요청이 전송되지 않았습니다.')
+  const guestHeaderAbsent = !Object.hasOwn(requestHeaders[0], 'X-Member-Reservation')
+  const guestHasNoMemberId = !Object.hasOwn(bodies[0], 'memberId')
+
+  // 2) 회원 신청: X-Member-Reservation: true 헤더 전송, 본문에 회원 번호 없음
+  currentSession = { signedIn: true, name: '홍길동' }
+  open('member')
+  await until(() => root.textContent.includes('홍길동 님 계정으로 예약을 신청합니다.'), '회원 신청 안내가 열리지 않았습니다.')
+  fillForm()
+  root.querySelector('form').requestSubmit()
+  await until(() => bodies.length === 2, '회원 신청 요청이 전송되지 않았습니다.')
+  const memberHeaderSent = requestHeaders[1]['X-Member-Reservation'] === 'true'
+  const memberHasNoMemberId = !Object.hasOwn(bodies[1], 'memberId')
+
+  // 3) 계정 변경 차단: 홍길동으로 열고 제출 직전 김영희로 변경 → POST 없이 차단 안내
+  open('changed')
+  await until(() => document.getElementById('field-bookerName'), '계정 변경 확인용 신청서가 열리지 않았습니다.')
+  fillForm()
+  currentSession = { signedIn: true, name: '김영희' }
+  root.querySelector('form').requestSubmit()
+  await until(() => root.textContent.includes('김영희 님'), '계정 변경 차단 안내가 나타나지 않았습니다.')
+  const blockedOnAccountChange = bodies.length === 2 && Boolean(root.querySelector('a[href="/login"]'))
+
+  // 4) 401 응답 시 다시 로그인 안내, 자동 재신청 없음
+  currentSession = { signedIn: true, name: '홍길동' }
+  failWith401 = true
+  open('unauthorized')
+  await until(() => document.getElementById('field-bookerName') && !root.textContent.includes('김영희 님'),
+    '401 확인용 신청서가 열리지 않았습니다.')
+  fillForm()
+  root.querySelector('form').requestSubmit()
+  await until(() => root.textContent.includes('다시 로그인하기'), '401 재로그인 안내가 나타나지 않았습니다.')
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  const reloginShown = root.textContent.includes('자동으로 다시 신청되지 않으니')
+    && Boolean(root.querySelector('a[href="/login"]'))
+    && document.getElementById('field-bookerName')?.value === '홍길동'
+  const noAutoRetryOn401 = bodies.length === 3 && requestHeaders[2]['X-Member-Reservation'] === 'true'
+
+  return { guestHeaderAbsent, guestHasNoMemberId, memberHeaderSent, memberHasNoMemberId, blockedOnAccountChange, reloginShown, noAutoRetryOn401 }
+}
+
+const runner = testCase === 'verification-consent'
+  ? runVerificationAndConsent
+  : testCase === 'member-apply'
+    ? runMemberApply
+    : run
 const result = await runner().catch((error) => ({ error: error.stack }))
 await sendResult('/__reservation-test-result', { method: 'POST', body: JSON.stringify(result) })

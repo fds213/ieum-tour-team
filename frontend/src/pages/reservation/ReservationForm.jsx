@@ -6,6 +6,7 @@ import {
   ApiError,
   createReservation,
   DEPARTURE_NOT_FOUND,
+  UNAUTHORIZED,
 } from '../../api/reservation.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { Field, Notice, TextArea, TextInput } from '../../components/FormField.jsx'
@@ -18,6 +19,13 @@ import { isValidEmail, isValidPhone, normalizeBirthDate } from '../../utils/vali
 import { bookingFailureActions } from './bookingLoad.js'
 import { BIRTH_DATE_DIGITS, formatBirthDateInput, formatPhoneInput, PHONE_DIGITS, PHONE_MESSAGE, reformatInput } from './inputFormat.js'
 import { DepartureSummary } from './DepartureSummary.jsx'
+import {
+  GUEST_SESSION,
+  MEMBER_CHECK_FAILED_MESSAGE,
+  MEMBER_RELOGIN_MESSAGE,
+  memberSessionChangedMessage,
+  readMemberSession,
+} from './memberSession.js'
 import { fullPaymentOnlyReason } from './paymentPlan.js'
 import { paxSummary } from './paxSummary.js'
 import { saveAccess } from './reservationAccess.js'
@@ -55,7 +63,7 @@ const RENDERED_FIELDS = [
  * reloading: 출발건·약관을 다시 불러오는 중이다(그동안 신청 단추를 잠근다)
  * reloadError: 다시 불러오기가 실패했다(ApiError). 입력은 두고, 다시 불러올 때까지 신청 단추를 잠근다 — 옛 금액·약관으로 보내지 않게
  */
-function ReservationForm({ departure, pax, terms, backHref, onReload, reloading, reloadError }) {
+function ReservationForm({ departure, pax, terms, backHref, initialMember = GUEST_SESSION, checkMemberSession = readMemberSession, onReload, reloading, reloadError }) {
   const navigate = useNavigate()
   const mounted = useMountedRef()
   const submitting = useRef(false)
@@ -205,9 +213,34 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
 
     submitting.current = true
     setPending(true)
+    // 제출 직전 로그인 상태를 다시 확인해 신청서를 열 때와 다르면 제출을 막는다(이슈 #492)
+    let currentMember
+    try {
+      currentMember = await checkMemberSession()
+    } catch (error) {
+      if (!mounted.current) return
+      setFailure({
+        status: error instanceof ApiError ? error.status : 0,
+        code: error instanceof ApiError ? error.code : 'MEMBER_CHECK_FAILED',
+        message: MEMBER_CHECK_FAILED_MESSAGE,
+        fieldErrors: [],
+      })
+      submitting.current = false
+      setPending(false)
+      return
+    }
+    if (!mounted.current) return
+    const changedMessage = memberSessionChangedMessage(initialMember, currentMember)
+    if (changedMessage) {
+      setFailure({ status: 0, code: 'MEMBER_SESSION_CHANGED', message: changedMessage, fieldErrors: [] })
+      submitting.current = false
+      setPending(false)
+      return
+    }
+
     let created
     try {
-      created = await createReservation(request)
+      created = await createReservation(request, { memberReservation: initialMember.signedIn })
     } catch (error) {
       if (!mounted.current) return // 기다리는 사이 다른 화면으로 옮겼다
       const result = toFailure(error)
@@ -236,6 +269,8 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
   const strayErrors = Object.entries(errors)
     .filter(([key]) => !isRenderedField(key, travelers.length))
   const { chooseDeparture, reloadPrice, reloadPlan, reloadTerms } = bookingFailureActions(failure)
+  const accountChanged = failure?.code === 'MEMBER_SESSION_CHANGED'
+  const reloginRequired = failure?.status === 401 || failure?.code === UNAUTHORIZED
   const planErrorId = err('paymentPlan') ? 'field-paymentPlan-error' : undefined
   // 다시 불러오다 실패해 아직 옛 금액·약관이다(다시 시도하는 중이면 불러오는 중으로 본다)
   const reloadFailed = Boolean(reloadError) && !reloading
@@ -243,6 +278,12 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
   return (
     <form onSubmit={onSubmit} noValidate className={styles.form}>
       <div className={styles.main}>
+        {initialMember.signedIn && (
+          <Notice tone="info">
+            <strong>{initialMember.name}</strong> 님 계정으로 예약을 신청합니다. 신청한 예약은 로그인 후 내 예약에서
+            확인할 수 있습니다.
+          </Notice>
+        )}
         <Section title="선택한 여행">
           <DepartureSummary departure={departure} />
           <div className={styles.paxRow}>
@@ -690,6 +731,28 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
                         : '최신 약관을 다시 불러왔습니다. 내용을 확인하고 다시 동의해 주세요.'}
                   </p>
                 )}
+                {reloginRequired && (
+                  <>
+                    <p className={styles.failureLine}>{MEMBER_RELOGIN_MESSAGE}</p>
+                    <Link to="/login" className={styles.failureLink}>
+                      다시 로그인하기
+                    </Link>
+                  </>
+                )}
+                {accountChanged && (
+                  <div className={styles.failureActions}>
+                    <Link to="/login" className={styles.failureLink}>
+                      계정 확인·로그인
+                    </Link>
+                    <button
+                      type="button"
+                      className={styles.failureLinkButton}
+                      onClick={() => window.location.reload()}
+                    >
+                      신청서 새로고침
+                    </button>
+                  </div>
+                )}
               </Notice>
             </div>
           )}
@@ -729,10 +792,10 @@ function ReservationForm({ departure, pax, terms, backHref, onReload, reloading,
 /** 서버가 거절한 이유. ApiError 가 아니면(화면 코드의 잘못) 일반 문장으로 */
 function toFailure(error) {
   if (error instanceof ApiError) {
-    return { code: error.code, message: error.message, fieldErrors: error.fieldErrors ?? [] }
+    return { status: error.status, code: error.code, message: error.message, fieldErrors: error.fieldErrors ?? [] }
   }
   console.error(error) // 오류 객체만 찍는다 — 입력한 이름·연락처는 찍지 않는다
-  return { code: 'UNKNOWN', message: '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.', fieldErrors: [] }
+  return { status: 0, code: 'UNKNOWN', message: '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.', fieldErrors: [] }
 }
 
 /** 신청서에 입력 칸이 있는 서버 오류의 칸 이름인지 (없으면 알림에 보인다) */
