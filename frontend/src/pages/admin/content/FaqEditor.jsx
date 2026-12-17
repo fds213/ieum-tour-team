@@ -1,6 +1,6 @@
 // A-41 관리자 FAQ 등록·수정 서랍
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { createAdminFaq, getAdminFaqs, updateAdminFaq } from '../../../api/content.js'
+import { createAdminFaq, deleteAdminFaq, getAdminFaqs, updateAdminFaq } from '../../../api/content.js'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { RichTextEditor } from '../../../components/RichTextEditor.jsx'
 import { useMountedRef } from '../../../utils/mounted.js'
@@ -30,16 +30,19 @@ function validate({ category, question, answerHtml }) {
 }
 
 /** 목록의 질문을 바탕으로 열고, 수정할 때는 조회 시각을 함께 보낸다. */
-export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved, onMissing }) {
+export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved, onDeleted, onMissing }) {
   const [original, setOriginal] = useState(faq)
   const [draft, setDraft] = useState(() => editableFields(faq))
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
   const [conflict, setConflict] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [working, setWorking] = useState(null)
   const [drawer, setDrawer] = useState(null)
   const busy = useRef(false)
   const pendingFocus = useRef(null)
+  const deleteButton = useRef(null)
+  const cancelButton = useRef(null)
   const mounted = useMountedRef()
   const isNew = original.id === undefined
   const dirty = Object.keys(FIELD_IDS).some((field) => original[field] !== draft[field])
@@ -54,6 +57,10 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
     pendingFocus.current = null
     if (errors[field]) drawer.querySelector(`#${FIELD_IDS[field]}`)?.focus()
   }, [drawer, errors, working])
+
+  useEffect(() => {
+    if (confirmingDelete) cancelButton.current?.focus()
+  }, [confirmingDelete])
 
   /** 목록의 다른 조작이나 닫기가 현재 입력을 버리기 전에 확인한다. */
   function confirmLeave() {
@@ -80,7 +87,7 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
   /** 폼의 입력과 기존 수정 시각을 서버에 보낸다. */
   async function save(event) {
     event.preventDefault()
-    if (!drawer || busy.current) return
+    if (!drawer || busy.current || confirmingDelete) return
     setMessage('')
     const fields = { ...draft, category: draft.category.trim(), question: draft.question.trim() }
     const invalid = validate(fields)
@@ -108,6 +115,33 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
         showErrors(Object.fromEntries(knownFields.map(({ field, reason }) => [field, reason])))
         if (fields.length === 0 || knownFields.length !== fields.length) setMessage(error.message)
       }
+    } finally {
+      busy.current = false
+      if (mounted.current) setWorking(null)
+    }
+  }
+
+  function cancelDelete() {
+    setConfirmingDelete(false)
+    deleteButton.current?.focus()
+  }
+
+  /** 읽었던 판만 삭제하고, 충돌이면 최신 내용을 확인하게 한다. */
+  async function remove() {
+    if (isNew || !confirmingDelete || conflict || busy.current) return
+    setMessage('')
+    setErrors({})
+    setConfirmingDelete(false)
+    busy.current = true
+    setWorking('delete')
+    try {
+      await deleteAdminFaq(original.id, original.updatedAt)
+      if (mounted.current) onDeleted()
+    } catch (error) {
+      if (!mounted.current) return
+      if (error.code === 'FAQ_NOT_FOUND') onMissing('이미 지워진 질문입니다.')
+      else if (error.code === 'FAQ_CHANGED') setConflict(true)
+      else setMessage(error.message)
     } finally {
       busy.current = false
       if (mounted.current) setWorking(null)
@@ -150,7 +184,8 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) {
           event.preventDefault()
-          dismiss()
+          if (confirmingDelete) cancelDelete()
+          else dismiss()
         }
       }}
     >
@@ -217,8 +252,23 @@ export function FaqEditor({ ref, faq, categories, onDismiss, onRefresh, onSaved,
           </>
         )}
         {message && <Notice>{message}</Notice>}
+        {confirmingDelete && (
+          <div className={styles.deleteConfirmation} role="group" aria-labelledby="faq-delete-message">
+            <p id="faq-delete-message">이 질문을 지울까요? 되살릴 수 없습니다. 고객에게서만 감추려면 노출을 끄세요.</p>
+            <div className={styles.moveControls}>
+              <button ref={cancelButton} type="button" className={styles.secondary} onClick={cancelDelete}>그만두기</button>
+              <button type="button" className={styles.danger} onClick={remove}>지우기</button>
+            </div>
+          </div>
+        )}
         <footer className={styles.footer}>
-          <button type="submit" className={styles.primary} disabled={!drawer || Boolean(working)}>
+          {!isNew && (
+            <button ref={deleteButton} type="button" className={styles.danger} aria-expanded={confirmingDelete}
+              disabled={Boolean(working) || conflict} onClick={() => setConfirmingDelete(true)}>
+              {working === 'delete' ? '삭제 중…' : '삭제'}
+            </button>
+          )}
+          <button type="submit" className={styles.primary} disabled={!drawer || Boolean(working) || confirmingDelete}>
             {working === 'save' ? '저장 중…' : '저장'}
           </button>
         </footer>

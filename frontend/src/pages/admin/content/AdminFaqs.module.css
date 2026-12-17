@@ -63,7 +63,7 @@
   background: var(--brand-50);
 }
 
-.primary, .secondary, .edit {
+.primary, .secondary, .edit, .danger {
   min-height: 2.5rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid transparent;
@@ -78,8 +78,17 @@
 .primary:hover:enabled { background: var(--brand-900); }
 .secondary, .edit { background: #fff; border-color: var(--gray-300); color: var(--gray-800); }
 .secondary:hover:enabled, .edit:hover { background: var(--gray-50); }
-.primary:disabled, .secondary:disabled { opacity: 0.55; cursor: default; }
+.danger { color: var(--accent-700); background: #fff; border-color: var(--accent-500); }
+.danger:hover:enabled { background: var(--accent-50); }
+.primary:disabled, .secondary:disabled, .edit:disabled, .danger:disabled { opacity: 0.55; cursor: default; }
 .edit { min-height: 2rem; padding-block: 0.25rem; }
+
+.moveControls { display: inline-flex; align-items: center; gap: 0.375rem; }
+.dragHandle { font-size: 1.2rem; color: var(--gray-600); user-select: none; }
+.dragHandle[draggable='true'] { cursor: grab; }
+.dragHandle[draggable='true']:active { cursor: grabbing; }
+.dropTarget { background: var(--brand-50); }
+.progress { margin: 0; font-size: 0.875rem; color: var(--gray-700); }
 
 .tableBox, .empty {
   border: 1px solid var(--gray-200);
@@ -152,7 +161,9 @@
 .checkField label { margin: 0; }
 .checkField input { accent-color: var(--brand-700); }
 .checkField p { flex-basis: 100%; }
-.footer { display: flex; justify-content: flex-end; padding-top: 1rem; border-top: 1px solid var(--gray-200); }
+.deleteConfirmation { display: grid; gap: 0.75rem; padding: 0.75rem; border-radius: 0.5rem; background: var(--accent-50); }
+.deleteConfirmation p { margin: 0; font-size: 0.875rem; color: var(--accent-700); }
+.footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 1rem; border-top: 1px solid var(--gray-200); }
 
 @media (max-width: 72rem) {
   .withEditor {

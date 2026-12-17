@@ -326,6 +326,7 @@ function plainParagraph(html) {
 // ── FAQ (GET /api/faqs) ────────────────────────────────────────────
 
 const FAQ_STORAGE_KEY = 'ieum-mock-admin-faqs'
+const FAQ_LAST_ID_KEY = 'ieum-mock-admin-faq-last-id'
 
 /** 처음 열 때 쓸 공개 질문 예시다. */
 function samplePublicFaqs() {
@@ -413,9 +414,10 @@ export function faqsMock() {
 export function createAdminFaqMock(fields) {
   const values = mockFaqFields(fields)
   const faqs = adminFaqsMock()
-  const id = Math.max(0, ...faqs.map((faq) => faq.id)) + 1
+  const id = Math.max(Number(window.localStorage.getItem(FAQ_LAST_ID_KEY)) || 0, ...faqs.map((faq) => faq.id)) + 1
   const updatedAt = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString()
   const faq = { ...values, id, updatedAt }
+  window.localStorage.setItem(FAQ_LAST_ID_KEY, String(id))
   window.localStorage.setItem(FAQ_STORAGE_KEY, JSON.stringify([...faqs, faq]))
   return faq
 }
@@ -424,12 +426,8 @@ export function createAdminFaqMock(fields) {
 export function updateAdminFaqMock(id, fields) {
   const values = mockFaqFields(fields)
   const faqs = adminFaqsMock()
-  const index = faqs.findIndex((faq) => faq.id === Number(id))
-  if (index < 0) throw new ApiError(404, 'FAQ_NOT_FOUND', '그사이 다른 관리자가 지운 질문입니다.')
+  const index = findFaqVersion(faqs, id, fields.updatedAt)
   const current = faqs[index]
-  if (Date.parse(fields.updatedAt) !== Date.parse(current.updatedAt)) {
-    throw new ApiError(409, 'FAQ_CHANGED', '그사이 다른 관리자가 이 질문을 고쳤습니다.')
-  }
   const now = Math.floor(Date.now() / 1000) * 1000
   const updatedAt = new Date(Math.max(now, Date.parse(current.updatedAt) + 1000)).toISOString()
   const faq = { ...values, id: current.id, updatedAt }
@@ -440,6 +438,48 @@ export function updateAdminFaqMock(id, fields) {
   }
   window.localStorage.setItem(FAQ_STORAGE_KEY, JSON.stringify(faqs))
   return faq
+}
+
+/** 읽었던 전체 목록의 순서와 분류가 같은지 확인한 뒤 순서만 바꾼다. */
+export function reorderAdminFaqsMock({ faqIds, before }) {
+  const previousIds = new Set(before.map(({ id }) => id))
+  if (faqIds.length === 0 || faqIds.length !== before.length || previousIds.size !== before.length
+      || new Set(faqIds).size !== faqIds.length || faqIds.some((id) => !previousIds.has(id))) {
+    throw new ApiError(400, 'INVALID_INPUT', '질문 순서를 확인해 주세요.')
+  }
+  const faqs = adminFaqsMock()
+  if (faqs.length !== before.length || faqs.some(({ id, category }, index) => (
+    id !== before[index].id || category !== before[index].category
+  ))) {
+    throw new ApiError(409, 'FAQ_CHANGED', '그사이 다른 관리자가 질문이나 순서를 바꿨습니다.')
+  }
+  const byId = new Map(faqs.map((faq) => [faq.id, faq]))
+  const ordered = faqIds.map((id) => byId.get(id))
+  window.localStorage.setItem(FAQ_STORAGE_KEY, JSON.stringify(ordered))
+  return ordered
+}
+
+/** 현재 수정 시각이 다르면 삭제하지 않는다. */
+export function deleteAdminFaqMock(id, updatedAt) {
+  if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0 || !Number.isFinite(Date.parse(updatedAt))) {
+    throw new ApiError(400, 'INVALID_INPUT', '질문 번호와 수정 시각을 확인해 주세요.')
+  }
+  const faqs = adminFaqsMock()
+  const index = findFaqVersion(faqs, id, updatedAt)
+  const lastId = Number(window.localStorage.getItem(FAQ_LAST_ID_KEY)) || 0
+  window.localStorage.setItem(FAQ_LAST_ID_KEY, String(Math.max(lastId, faqs[index].id)))
+  faqs.splice(index, 1)
+  window.localStorage.setItem(FAQ_STORAGE_KEY, JSON.stringify(faqs))
+  return null
+}
+
+function findFaqVersion(faqs, id, updatedAt) {
+  const index = faqs.findIndex((faq) => faq.id === Number(id))
+  if (index < 0) throw new ApiError(404, 'FAQ_NOT_FOUND', '그사이 다른 관리자가 지운 질문입니다.')
+  if (Date.parse(updatedAt) !== Date.parse(faqs[index].updatedAt)) {
+    throw new ApiError(409, 'FAQ_CHANGED', '그사이 다른 관리자가 이 질문을 고쳤습니다.')
+  }
+  return index
 }
 
 /** 가짜 데이터에서도 분류·질문·답과 노출 여부를 검사한다. */
