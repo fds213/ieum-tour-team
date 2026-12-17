@@ -11,6 +11,7 @@ import { AdminPasswordChange } from './pages/admin/member/AdminPasswordChange.js
 import { memberRoutes } from './pages/admin/member/routes.jsx'
 import { productRoutes } from './pages/admin/product/routes.jsx'
 import { reservationRoutes } from './pages/admin/reservation/routes.jsx'
+import { ActivityNotice } from './pages/content/ActivityNotice.jsx'
 import { Company } from './pages/content/Company.jsx'
 import { Faq } from './pages/content/Faq.jsx'
 import { NoticeDetail } from './pages/content/NoticeDetail.jsx'
@@ -67,6 +68,7 @@ function App() {
           <Route path="/signup/social" element={<MemberEntry key="social" pending />} />
           <Route path="/company" element={<Company />} />
           <Route path="/terms" element={<Terms />} />
+          <Route path="/activity-notice" element={<ActivityNotice />} />
           <Route path="/reservations/new" element={<ReservationNew />} />
           <Route path="/reservations/lookup" element={<ReservationLookup />} />
           <Route path="/reservations/:reservationNo" element={<ReservationDetail />} />

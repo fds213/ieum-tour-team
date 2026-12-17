@@ -167,3 +167,26 @@
 .emptyButton:hover {
   background: var(--brand-700);
 }
+
+.resultsLayout { display: grid; gap: 1.25rem; margin-top: 1.25rem; min-width: 0; }
+.filterPanel { min-width: 0; }
+.filterDisclosure { border: 1px solid var(--brand-100); border-radius: .75rem; background: white; }
+.filterDisclosure summary { cursor: pointer; padding: .7rem 1rem; font-weight: 750; }
+.filterContent { padding: 0 1rem 1rem; }
+.reset { display: inline-block; color: var(--brand-700); text-decoration: underline; font-size: .85rem; }
+.filterPanel .categoryChips { margin-top: .6rem; }
+.filterPanel .filters { margin-top: .6rem; padding: 0; background: transparent; }
+.filterPanel .filterRow { flex-direction: column; align-items: flex-start; gap: .35rem; padding-top: .65rem; border-top: 1px solid var(--brand-100); }
+.filterPanel .filterLabel { width: auto; }
+.results { min-width: 0; }
+.results .toolbar { margin-top: 0; }
+@media (min-width: 64rem) {
+  .resultsLayout { grid-template-columns: minmax(0, 1fr) minmax(16rem, 19rem); align-items: start; }
+  .filterPanel { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--customer-header-height, 4.5rem) + .75rem); }
+  .filterContent { max-height: calc(100dvh - var(--customer-header-height, 4.5rem) - 4.1rem); overflow-y: auto; }
+  .results { grid-row: 1; grid-column: 1; }
+  .results .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 64rem) and (max-width: 71rem) {
+  .results .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -56,8 +56,18 @@
   aspect-ratio: 4 / 3;
 }
 .thumb {
-  display: none;
   aspect-ratio: 4 / 3;
+}
+@media (width < 40rem) {
+  .galleryWithThumbs {
+    grid-template-columns: repeat(var(--thumbs), minmax(0, 1fr));
+  }
+  .galleryWithThumbs .mainImage {
+    grid-column: 1 / -1;
+  }
+  .thumb {
+    aspect-ratio: 3 / 1;
+  }
 }
 @media (min-width: 40rem) {
   .galleryWithThumbs {
@@ -346,3 +356,11 @@
 .bookingBarButton:hover {
   background: var(--brand-700);
 }
+
+.detailHeading { margin-bottom: .85rem; }
+.gallery { margin-bottom: 1.3rem; }
+@media (min-width: 40rem) {
+  .galleryWithThumbs { aspect-ratio: 2.4; grid-template-rows: repeat(var(--thumbs), minmax(0, 1fr)); }
+  .gallery:not(.galleryWithThumbs) .mainImage { max-height: 31rem; }
+}
+.layout .summary { margin-top: 0; }
