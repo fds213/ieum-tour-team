@@ -132,8 +132,9 @@ class MemberLocalSchemaTest {
     void rejectsInvalidCredentials() throws Exception {
         beforeMigration(false);
         migrate();
-        for (String invalid : List.of("A@example.invalid", " a@example.invalid", "한@example.invalid",
-                "K@example.invalid", "", "no-at", "@example.invalid", "a@")) {
+        for (String invalid : List.of("A@example.invalid", "a@Example.invalid", " a@example.invalid",
+                "a@example.invalid ", "a@example.invalid\n", "한@example.invalid", "\u212A@example.invalid",
+                "", "no-at", "@example.invalid", "a@")) {
             assertRejected("23514", () -> insert(invalid, HASH));
         }
         String email = "test@example.invalid";
@@ -141,6 +142,7 @@ class MemberLocalSchemaTest {
         assertRejected("23514", () -> insert(null, HASH));
         assertRejected("23514", () -> insert(email, "해시가 아닌 시험용 원문"));
         assertRejected("23514", () -> insert(email, HASH.substring(0, 59)));
+        assertRejected("23514", () -> insert(email, HASH + "a"));
         assertRejected("23514", () -> insert(email, HASH.replace("$04$", "$03$")));
         assertRejected("23514", () -> insert(email, HASH.replace("$04$", "$32$")));
     }
@@ -151,8 +153,10 @@ class MemberLocalSchemaTest {
         beforeMigration(false);
         migrate();
         assertThat(insert("local@example.invalid", HASH)).isOne();
+        assertThat(sql.executeUpdate("update member set failed_login_count = failed_login_count + 1")).isOne();
+        assertThat(count("select count(*) from member where failed_login_count = 1")).isOne();
         assertThat(sql.executeUpdate("""
-                update member set locked_until = now() + interval '10 minutes',
+                update member set failed_login_count = 0, locked_until = now() + interval '10 minutes',
                     session_version = session_version + 1
                 """)).isOne();
         assertThat(count("""
