@@ -8,7 +8,7 @@
 | [`POST /api/admin/logout`](#a-01-로그아웃--post-apiadminlogout) | 관리자 화면 머리 | 서버 |
 | [`GET /api/admin/me`](#a-01-내-정보--get-apiadminme) | 관리자 화면 전체 | 서버 |
 | [`PUT /api/admin/me/password`](#a-01-비밀번호-바꾸기--put-apiadminmepassword) | A-01(비밀번호 바꾸기) | 서버 |
-| [`GET /api/admin/dashboard`](#a-02-대시보드--get-apiadmindashboard) | A-02 | 명세 |
+| [`GET /api/admin/dashboard`](#a-02-대시보드--get-apiadmindashboard) | A-02 | 서버 |
 | [`GET /api/admin/admin-users`](#a-47-관리자-계정-목록--get-apiadminadmin-users) | A-47 | 서버 |
 | [`POST /api/admin/admin-users`](#a-47-계정-추가--post-apiadminadmin-users) | A-47 | 서버 |
 | [`POST /api/admin/admin-users/{id}/password-reset`](#a-47-비밀번호-초기화--post-apiadminadmin-usersidpassword-reset) | A-47 | 서버 |
@@ -284,7 +284,7 @@ username=admin&password=...
 | 화면 | [A-02](../ui/admin.md#a-02-대시보드) |
 |---|---|
 | 권한 | 로그인한 관리자만 (`/api/admin/**`, 1.2) |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 서버가 요청마다 기준 시각 `asOf`를 한 번 정한다. [집계 기준](https://github.com/fds213/ieum-tour-team/issues/255#issuecomment-7572387129)에 따라 `AdminDashboardService.readDashboard(Instant asOf)`가 예약·상품·출발건에서 필요한 값만 읽는다. 오늘은 이 시각의 한국 날짜(`Asia/Seoul`)다.
