@@ -55,6 +55,11 @@ public class ReservationApplyService {
     /** 신청 결과. Controller가 커밋 뒤 이 id로 조회 토큰을 발급하고, 예약번호를 응답에 담는다 */
     public record Applied(long reservationId, String reservationNo) { }
 
+    /** 예약자 휴대폰 본인인증 결과를 확인한다(C-10). 외부 호출이 될 자리이므로 신청 트랜잭션과 좌석 점유 전에 부른다. */
+    public void verifyBookerPhone(String bookerPhone) {
+        // shortcut: 항상 통과, 인증 업체 확정 시 실제 확인으로 교체
+    }
+
     /** 고객 예약 신청(C-10): 출발건 잠금 뒤 상품 재확인부터 첫 상태 이력까지 한 트랜잭션으로 처리한다 */
     @Transactional
     public Applied apply(ReservationCreateRequest request) {
