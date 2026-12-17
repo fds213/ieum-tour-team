@@ -25,6 +25,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.List;
@@ -90,10 +91,12 @@ public class ReservationApplyService {
         reservationRepository.refreshProduct(product);
         checkProductOnSale(product);
 
-        // 출발건 잠금을 얻은 뒤 접수 시각 하나를 확정해 마감 재확인·번호 날짜·첫 입금 기한 기준일·결제 방식 판정·requestedAt에 같이 쓴다.
+        // 출발건 잠금 뒤 접수 시각 하나로 신청 마감·예약번호·첫 입금 시한과 결제 방식을 정한다.
         Instant requestedAt = Instant.now(clock);
         LocalDate today = requestedAt.atZone(KoreaTime.ZONE).toLocalDate();
         checkBeforeDeadline(departure, requestedAt, today);
+        // DB에 저장할 때 반올림으로 신청 시각과 첫 입금 기한의 초가 어긋나지 않게 한다.
+        requestedAt = requestedAt.truncatedTo(ChronoUnit.MICROS);
         int unpaidReleaseDays = siteSettingService.getUnpaidReleaseDays();
 
         // 성인이 포함됐는지 확인하고, 여행자 연령을 출발건 가격표와 대조한다.
@@ -130,7 +133,7 @@ public class ReservationApplyService {
                 throw BusinessException.invalidField("paymentPlan", "이 인원은 전액 결제만 할 수 있습니다.");
             }
             // 잔금 기한이 첫 입금 기한보다 늦지 않으면 예약금 방식을 고를 수 없다
-            if (!ReservationPaymentRule.canPayByDeposit(today, departure.getDepartureDate(),
+            if (!ReservationPaymentRule.canPayByDeposit(requestedAt, departure.getDepartureDate(),
                     product.getBalanceDueDays(), unpaidReleaseDays)) {
                 throw BusinessException.invalidField("paymentPlan", "이 출발일은 전액 결제만 할 수 있습니다.");
             }
@@ -145,9 +148,9 @@ public class ReservationApplyService {
 
         // 4. 입금 기한을 정하고 예약·여행자를 저장한다
         LocalDate departureDate = departure.getDepartureDate();
-        Instant depositDueAt = endOfDay(ReservationPaymentRule.depositDueDate(today, departureDate, unpaidReleaseDays));
+        Instant depositDueAt = ReservationPaymentRule.depositDueAt(requestedAt, departureDate, unpaidReleaseDays);
         Instant balanceDueAt = request.paymentPlan() == PaymentPlan.DEPOSIT
-                ? endOfDay(ReservationPaymentRule.balanceDueDate(departureDate, product.getBalanceDueDays()))
+                ? ReservationPaymentRule.balanceDueAt(departureDate, product.getBalanceDueDays())
                 : null;
 
         // 여행자마다 계산에 쓴 1인 가격을 붙인다(가격 스냅샷)
@@ -197,10 +200,5 @@ public class ReservationApplyService {
             no.append(NO_CHARS.charAt(RANDOM.nextInt(NO_CHARS.length())));
         }
         return no.toString();
-    }
-
-    /** 그 날짜의 23:59:59(한국 시각)를 돌려준다 — 입금 기한(reservation.md 1.5) */
-    private static Instant endOfDay(LocalDate date) {
-        return date.atTime(23, 59, 59).atZone(KoreaTime.ZONE).toInstant();
     }
 }

@@ -7,8 +7,10 @@ import styles from './Reservation.module.css'
  * 지금 낼 돈(nextPayment — 서버가 계산한다), 기한, 입금 계좌. 낼 돈이 없으면(null) 아무것도 그리지 않는다.
  * bankAccount 는 사이트 설정(GET /api/site-settings)의 { bankName, accountNo, accountHolder } 또는 null(불러오지 못했거나 비어 있음).
  */
-function PaymentGuide({ nextPayment, bankAccount, depositorName, heading: Heading = 'h2' }) {
+function PaymentGuide({ nextPayment, requestedAt, bankAccount, depositorName, heading: Heading = 'h2' }) {
   if (!nextPayment) return null
+  const show48Hours = nextPayment.amount > 0 && nextPayment.paymentType !== 'BALANCE'
+    && Date.parse(nextPayment.dueAt) - Date.parse(requestedAt) === 48 * 60 * 60 * 1000
   return (
     <section aria-labelledby="payment-guide-title" className={styles.payment}>
       <Heading id="payment-guide-title" className={styles.paymentTitle}>
@@ -16,7 +18,8 @@ function PaymentGuide({ nextPayment, bankAccount, depositorName, heading: Headin
       </Heading>
       <p className={`${styles.paymentAmount} num`}>{formatPrice(nextPayment.amount)}</p>
       <p className={styles.paymentDue}>
-        <strong>{formatDateTime(nextPayment.dueAt)}</strong>까지 입금해 주세요.
+        {show48Hours && '신청 뒤 48시간 이내 입금해 주세요. 마감은 '}
+        <strong>{formatDateTime(nextPayment.dueAt)}</strong>{show48Hours ? '입니다.' : '까지 입금해 주세요.'}
       </p>
       <dl className={styles.paymentFacts}>
         {bankAccount ? (

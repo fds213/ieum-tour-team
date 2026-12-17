@@ -9,7 +9,7 @@ import {
   normalizePhone,
   normalizeReservationNo,
 } from '../utils/validation.js'
-import { termsMock } from './content.js'
+import { adminSiteSettingsMock, termsMock } from './content.js'
 import { memberMeMock, meMock } from './member.js'
 import { mockRefundCompletedAt } from './refundState.js'
 import { adminDeparturesMock, adminProductEditMock, adminProductListMock, departuresMock, departureWithProductMock } from './product.js'
@@ -101,23 +101,14 @@ export function resetReservationMock() {
 
 // ── 날짜 규칙 (명세 1.5) ────────────────────────────────────────
 
-/** 미입금 자리 해제 기간(일). 운영 설정(A-49)에서 정한다 [가정: 기본 2일] */
-const UNPAID_RELEASE_DAYS = 2
-
-/**
- * 첫 입금 기한의 날짜 = 신청한 날 + 해제 기간. 단 출발 전날을 넘지 않고, 신청한 날보다 앞서지도 않는다
- * [가정: 출발이 코앞인 신청의 기한이 여행 시작 뒤가 되지 않게]
- */
-export function depositDueDateOf(requestedDate, departureDate) {
-  const byRelease = addDays(requestedDate, UNPAID_RELEASE_DAYS)
-  const byDeparture = addDays(departureDate, -1)
-  const due = byRelease < byDeparture ? byRelease : byDeparture
-  return due < requestedDate ? requestedDate : due
-}
-
-/** 첫 입금 기한(그날 23:59:59, 한국 시간) */
-function depositDueAtOf(requestedDate, departureDate) {
-  return endOfKoreaDay(depositDueDateOf(requestedDate, departureDate))
+/** 첫 입금은 기본 48시간, 출발 전날까지. 0일 설정이거나 당일 출발이면 신청한 날까지다. */
+function depositDueAtOf(requestedAt, departureDate) {
+  const { unpaidReleaseDays } = adminSiteSettingsMock()
+  const today = requestedAt.slice(0, 10)
+  if (unpaidReleaseDays === 0 || departureDate <= today) return endOfKoreaDay(today)
+  const due = koreaIso(Date.parse(requestedAt) + unpaidReleaseDays * 86_400_000)
+  const limit = endOfKoreaDay(addDays(departureDate, -1))
+  return due < limit ? due : limit
 }
 
 /** 잔금 기한 = 출발일 − balanceDueDays, 그날 23:59:59 (한국 시간) */
@@ -126,9 +117,9 @@ function balanceDueAtOf(departureDate, balanceDueDays) {
 }
 
 /** 지금 고를 수 있는 결제 방식. 잔금 기한이 첫 입금 기한보다 늦어야 예약금 방식을 고를 수 있다 */
-export function paymentPlansOf(departureDate, balanceDueDays, today) {
-  const balanceDueDate = addDays(departureDate, -balanceDueDays)
-  return balanceDueDate > depositDueDateOf(today, departureDate) ? ['FULL', 'DEPOSIT'] : ['FULL']
+export function paymentPlansOf(departureDate, balanceDueDays, requestedAt) {
+  return balanceDueAtOf(departureDate, balanceDueDays) > depositDueAtOf(requestedAt, departureDate)
+    ? ['FULL', 'DEPOSIT'] : ['FULL']
 }
 
 // ── 신청서용 출발건 ─────────────────────────────────────────────
@@ -164,7 +155,7 @@ export function bookingDepartureMock(id, now = new Date()) {
     depositAmount: product.depositAmount,
     depositRate: product.depositRate,
     balanceDueDays: product.balanceDueDays,
-    paymentPlans: paymentPlansOf(departure.departureDate, product.balanceDueDays, koreaToday(now)),
+    paymentPlans: paymentPlansOf(departure.departureDate, product.balanceDueDays, koreaIso(now)),
     paymentLimitAmount: product.regionType === 'DOMESTIC' ? DOMESTIC_FULL_PAYMENT_LIMIT : null,
     singleRoomOption: null,
   }
@@ -336,7 +327,7 @@ function buildReservation(reservationNo, departure, cancelPolicyHtml, request, n
     paxInfant: pax.INFANT,
     totalAmount: estimate.totalAmount,
     depositAmount: estimate.depositAmount,
-    depositDueAt: depositDueAtOf(koreaToday(now), departure.departureDate),
+    depositDueAt: depositDueAtOf(koreaIso(now), departure.departureDate),
     balanceDueAt:
       request.paymentPlan === 'DEPOSIT' ? balanceDueAtOf(departure.departureDate, departure.balanceDueDays) : null,
     payments: [],
@@ -762,7 +753,7 @@ function adminSamples(now) {
       paxInfant,
       confirmedAt: ['CONFIRMED', 'COMPLETED', 'CANCEL_REQUESTED'].includes(status) ? after(30) : null,
       paymentPlan: partial ? 'DEPOSIT' : 'FULL', payments: [],
-      depositDueAt: depositDueAtOf(requestedAt.slice(0, 10), departureDate),
+      depositDueAt: depositDueAtOf(requestedAt, departureDate),
       balanceDueAt: partial ? balanceDueAtOf(departureDate, 1) : null,
       cashReceiptRequested: id % 2 === 0, customerRequest: id === 2 ? '창가 자리 부탁드립니다.\n아이가 동행합니다.' : null,
       options: id === 1 ? [{ name: '1인실 추가', qty: 1, price: 80000, amount: 80000 }] : [],
