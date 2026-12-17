@@ -104,6 +104,11 @@ public class ReservationService {
             Reservation reservation, ReservationStatus fromStatus, ReservationStatus target, String reason, long adminId) {
         ReservationStatusPolicy.requireDirectCancelOrReject(reservation.getStatus(), fromStatus, target);
         changeStatusWithHistory(reservation, target, reason, adminId);
+        releaseSeats(reservation);
+    }
+
+    /** 직접 취소·거절과 미입금 자동 해제는 같은 수의 좌석을 돌려준다. */
+    void releaseSeats(Reservation reservation) {
         departureSeatService.releaseSeats(reservation.getDeparture().getId(), occupiedSeats(
                 reservation.getPaxAdult(), reservation.getPaxChild(), reservation.getPaxInfant()));
     }
