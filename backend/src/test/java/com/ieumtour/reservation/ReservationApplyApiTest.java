@@ -276,15 +276,15 @@ class ReservationApplyApiTest {
 
     @ParameterizedTest
     @CsvSource({
-            ", 2027-01-10, 2026-12-03",
-            "0, 2027-01-10, 2026-12-01",
-            "7, 2027-01-10, 2026-12-08",
-            "30, 2027-01-10, 2026-12-31",
-            "7, 2026-12-03, 2026-12-02",
-            "7, 2026-12-01, 2026-12-01"
+            ", 2027-01-10, 2026-12-03T12:00:00+09:00",
+            "0, 2027-01-10, 2026-12-01T23:59:59+09:00",
+            "7, 2027-01-10, 2026-12-08T12:00:00+09:00",
+            "30, 2027-01-10, 2026-12-31T12:00:00+09:00",
+            "7, 2026-12-03, 2026-12-02T23:59:59+09:00",
+            "7, 2026-12-01, 2026-12-01T23:59:59+09:00"
     })
-    @DisplayName("첫 입금 기한을 설정 일수와 출발일에 맞춰 한국 시간 23:59:59로 저장한다")
-    void storesDepositDueAt(Integer releaseDays, LocalDate departureDate, LocalDate expectedDate) throws Exception {
+    @DisplayName("신청 시각부터 기본 48시간을 주고 0일 설정과 출발 전날·당일 상한을 적용한다")
+    void storesDepositDueAt(Integer releaseDays, LocalDate departureDate, OffsetDateTime expected) throws Exception {
         if (releaseDays != null) {
             jdbc.update("insert into site_setting (setting_key, setting_value) values (?, ?)",
                     "unpaid_release_days", releaseDays.toString());
@@ -301,7 +301,7 @@ class ReservationApplyApiTest {
 
         OffsetDateTime depositDueAt = jdbc.queryForObject(
                 "select deposit_due_at from reservation where departure_id = 4001", OffsetDateTime.class);
-        assertThat(depositDueAt).isEqualTo(OffsetDateTime.parse(expectedDate + "T23:59:59+09:00"));
+        assertThat(depositDueAt).isEqualTo(expected);
     }
 
     @Test
@@ -462,7 +462,7 @@ class ReservationApplyApiTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0, 200", "4, 200", "5, 400", "7, 400"})
+    @CsvSource({"0, 200", "4, 200", "5, 200", "6, 400", "7, 400"})
     @DisplayName("금액이 맞아도 첫 입금 기한이 잔금 기한과 같거나 늦으면 예약금 방식을 거절한다")
     void checksDepositPlanAgainstConfiguredDeadline(String releaseDays, int expectedStatus) throws Exception {
         jdbc.update("insert into site_setting (setting_key, setting_value) values (?, ?)",

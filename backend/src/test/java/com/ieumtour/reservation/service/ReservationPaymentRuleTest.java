@@ -1,66 +1,48 @@
 package com.ieumtour.reservation.service;
 
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ReservationPaymentRuleTest {
 
-    private static final int RELEASE_DAYS = 2;
     private static final LocalDate DEPARTURE = LocalDate.of(2026, 12, 24);
 
-    @Test
-    @DisplayName("첫 입금 기한은 신청일에 해제 기간을 더한 날이다")
-    void depositDueDateByRelease() {
-        assertThat(ReservationPaymentRule.depositDueDate(LocalDate.of(2026, 12, 1), DEPARTURE, RELEASE_DAYS))
-                .isEqualTo(LocalDate.of(2026, 12, 3));
+    @ParameterizedTest
+    @CsvSource({
+            "01T15:01:02.987, 2, 03T15:01:02",
+            "01T00:00:00,     0, 01T23:59:59",
+            "22T15:00:00,     2, 23T23:59:59",
+            "24T06:00:00,     2, 24T23:59:59"
+    })
+    @DisplayName("첫 입금은 기본 48시간 안에 받되 출발 전날 상한과 0일·당일 출발 예외를 지킨다")
+    void depositDeadline(String requested, int days, String expected) {
+        assertThat(ReservationPaymentRule.depositDueAt(koreaTime(requested), DEPARTURE, days))
+                .isEqualTo(koreaTime(expected));
     }
 
-    @Test
-    @DisplayName("출발이 가까우면 첫 입금 기한은 출발 전날을 넘지 않는다")
-    void depositDueDateNotAfterDayBeforeDeparture() {
-        assertThat(ReservationPaymentRule.depositDueDate(LocalDate.of(2026, 12, 22), DEPARTURE, RELEASE_DAYS))
-                .isEqualTo(LocalDate.of(2026, 12, 23));
+    @ParameterizedTest
+    @CsvSource({
+            "01T15:00:00, 7,  17T23:59:59, true",
+            "10T23:59:58, 12, 12T23:59:59, true",
+            "10T23:59:59, 12, 12T23:59:59, false",
+            "10T23:59:59, 11, 13T23:59:59, true",
+            "22T15:00:00, 7,  17T23:59:59, false"
+    })
+    @DisplayName("잔금 기한이 첫 마감보다 1초라도 늦어야 나눠 낼 수 있다")
+    void canPayByDeposit(String requested, int days, String balance, boolean available) {
+        assertThat(ReservationPaymentRule.balanceDueAt(DEPARTURE, days)).isEqualTo(koreaTime(balance));
+        assertThat(ReservationPaymentRule.canPayByDeposit(koreaTime(requested), DEPARTURE, days, 2))
+                .isEqualTo(available);
     }
 
-    @Test
-    @DisplayName("출발 당일 신청이면 첫 입금 기한은 신청일보다 앞서지 않는다")
-    void depositDueDateNotBeforeRequestedDate() {
-        assertThat(ReservationPaymentRule.depositDueDate(DEPARTURE, DEPARTURE, RELEASE_DAYS))
-                .isEqualTo(DEPARTURE);
-    }
-
-    @Test
-    @DisplayName("잔금 기한은 출발일에서 balanceDueDays를 뺀 날이다")
-    void balanceDueDate() {
-        assertThat(ReservationPaymentRule.balanceDueDate(DEPARTURE, 7)).isEqualTo(LocalDate.of(2026, 12, 17));
-    }
-
-    @Test
-    @DisplayName("잔금 기한이 첫 입금 기한보다 늦으면 예약금 방식을 고를 수 있다")
-    void canPayByDeposit() {
-        // 첫 입금 기한 12-03, 잔금 기한 12-17
-        assertThat(ReservationPaymentRule.canPayByDeposit(LocalDate.of(2026, 12, 1), DEPARTURE, 7, RELEASE_DAYS))
-                .isTrue();
-    }
-
-    @Test
-    @DisplayName("잔금 기한이 첫 입금 기한과 같은 날이면 예약금 방식을 고를 수 없고, 하루 늦으면 고를 수 있다")
-    void canPayByDepositBoundary() {
-        LocalDate today = LocalDate.of(2026, 12, 10); // 첫 입금 기한 12-12
-
-        assertThat(ReservationPaymentRule.canPayByDeposit(today, DEPARTURE, 12, RELEASE_DAYS)).isFalse(); // 잔금 12-12
-        assertThat(ReservationPaymentRule.canPayByDeposit(today, DEPARTURE, 11, RELEASE_DAYS)).isTrue(); // 잔금 12-13
-    }
-
-    @Test
-    @DisplayName("출발 직전 신청은 잔금 기한이 이미 지나 예약금 방식을 고를 수 없다")
-    void cannotPayByDepositRightBeforeDeparture() {
-        // 첫 입금 기한 12-23, 잔금 기한 12-17
-        assertThat(ReservationPaymentRule.canPayByDeposit(LocalDate.of(2026, 12, 22), DEPARTURE, 7, RELEASE_DAYS))
-                .isFalse();
+    /** 2026년 12월 한국 시각을 마감 비교에 쓸 시점으로 바꾼다. */
+    private Instant koreaTime(String dayAndTime) {
+        return OffsetDateTime.parse("2026-12-" + dayAndTime + "+09:00").toInstant();
     }
 }

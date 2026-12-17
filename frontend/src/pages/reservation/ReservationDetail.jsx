@@ -63,6 +63,7 @@ function DetailView({ reservation, bankAccount }) {
           </p>
           <StatusNotice reservation={reservation} />
           <PaymentGuide
+            requestedAt={reservation.requestedAt}
             heading="h3"
             nextPayment={reservation.nextPayment}
             bankAccount={bankAccount}

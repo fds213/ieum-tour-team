@@ -181,7 +181,7 @@
 - 저장 버튼은 위 표의 편집 가능한 필드 전체를 `PUT`으로 한 번에 보낸다. 편집 가능한 필드가 하나라도 누락되면 `400 INVALID_INPUT`을 반환한다. 서버는 요청 전체가 검증을 통과했을 때 한 트랜잭션에서 저장한다.
 - [가정] `infantOccupiesSeat`는 읽기 전용이다. 값을 변경하면 [ERD 5.2](../erd.md#52-예약인원과-초과-예약-막기)에 따라 출발일이 지나지 않은 출발건의 예약 인원을 다시 계산해야 한다. 저장 요청에 이 필드가 포함되면 `400 INVALID_INPUT`을 반환한다.
 - `domesticFullPaymentLimitAmount`는 브라우저가 정확히 표현할 수 있는 0~9,007,199,254,740,991원의 JSON 정수 또는 `null`이다. 범위 밖의 값·소수·문자열은 `400 INVALID_INPUT`과 해당 칸 오류를 돌려준다.
-- `unpaidReleaseDays`는 0일부터 30일까지의 JSON 정수다. 0일이면 첫 입금 기한은 한국 시간으로 신청 당일 23:59:59다. 범위를 벗어나면 `400 INVALID_INPUT`을 반환한다. 신청서용 출발건 조회와 예약 신청은 `SiteSettingService.getUnpaidReleaseDays()`로 이 값을 읽는다. 이 메서드는 저장한 일수를 `int`로 반환하며 값이 없으면 2를 반환한다.
+- `unpaidReleaseDays`는 0일부터 30일까지의 JSON 정수다. 1일은 신청 시각부터 24시간이며 기본 2일은 48시간이다. 0일은 신청 당일 23:59:59다. 출발 전날 상한과 당일 출발 예외는 [예약 명세](reservation.md) 1.5를 따른다. 범위를 벗어나면 `400 INVALID_INPUT`을 반환한다. 신청서용 출발건 조회와 예약 신청은 `SiteSettingService.getUnpaidReleaseDays()`로 이 값을 읽는다. 이 메서드는 저장한 일수를 `int`로 반환하며 값이 없으면 2를 반환한다.
 - `companyName`은 공백만으로 저장할 수 없다. 입금 계좌는 세 칸을 모두 채우거나 `bankAccount`를 `null`로 보낸다. 관련 링크와 SNS의 항목 순서는 요청 배열 순서를 유지한다.
 - `lunchHours`는 24시 표기 `HH:mm~HH:mm` 또는 `null`로 보낸다. 비우면 점심시간 설정을 해제하고, 형식이 틀리면 `400 INVALID_INPUT`의 `lunchHours` 칸 오류를 반환한다.
 - `logoUrl`, `kakaoChannelUrl`, `relatedLinks[].url`, `snsLinks[].url`에 입력한 주소는 호스트가 있는 `http` 또는 `https` 절대 URL이어야 한다. 포트 번호는 생략하거나 0부터 65535까지 숫자로 쓴다. `:-1`처럼 부호가 붙거나 사용자 이름·비밀번호가 들어간 주소는 거절한다. `snsLinks[].type`은 `INSTAGRAM`·`FACEBOOK`·`THREADS`·`YOUTUBE`·`BLOG` 중 하나여야 한다. 형식이나 코드가 잘못되면 `400 INVALID_INPUT`을 반환한다.

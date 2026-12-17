@@ -75,6 +75,7 @@ function CompleteView({ reservation, bankAccount }) {
       </section>
 
       <PaymentGuide
+        requestedAt={reservation.requestedAt}
         nextPayment={reservation.nextPayment}
         bankAccount={bankAccount}
         depositorName={reservation.bookerName}

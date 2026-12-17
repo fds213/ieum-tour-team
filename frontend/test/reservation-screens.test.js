@@ -18,7 +18,7 @@ const { BookingForm } = await vite.ssrLoadModule('/src/pages/reservation/Reserva
 const { CompleteView } = await vite.ssrLoadModule('/src/pages/reservation/ReservationComplete.jsx')
 const { DetailView } = await vite.ssrLoadModule('/src/pages/reservation/ReservationDetail.jsx')
 const { ReservationLookup } = await vite.ssrLoadModule('/src/pages/reservation/ReservationLookup.jsx')
-const { bookingDepartureMock } = await vite.ssrLoadModule('/src/mocks/reservation.js')
+const { bookingDepartureMock, paymentPlansOf } = await vite.ssrLoadModule('/src/mocks/reservation.js')
 const { departuresMock } = await vite.ssrLoadModule('/src/mocks/product.js')
 
 const departure = {
@@ -75,6 +75,27 @@ test('C-10 출발건의 남은 자리가 신청 인원보다 적으면 신청서
   })
   assert.match(html, /남은 자리\(1석\)보다 많은 인원/)
   assert.doesNotMatch(html, /예약 신청하기/)
+})
+
+test('신청서의 예약금 선택은 잔금 기한이 같은 날에 1초라도 늦으면 가능하다', () => {
+  assert.deepEqual(paymentPlansOf('2026-12-24', 7, '2026-12-15T23:59:58+09:00'), ['FULL', 'DEPOSIT'])
+  assert.deepEqual(paymentPlansOf('2026-12-24', 7, '2026-12-15T23:59:59+09:00'), ['FULL'])
+})
+
+test('C-11과 C-13은 실제 첫 입금 기한이 48시간일 때만 48시간 안내를 한다', () => {
+  for (const view of [CompleteView, DetailView]) {
+    const html = (paymentType, dueAt, amount = 1000) => render(view, {
+      reservation: { ...reservation, nextPayment: { paymentType, amount, dueAt } },
+    })
+    const due = '2026-12-17T12:00:00+09:00'
+    assert.match(html('FULL', due), /신청 뒤 48시간 이내 입금/)
+    assert.match(html('DEPOSIT', due), /신청 뒤 48시간 이내 입금/)
+    const capped = html('FULL', '2026-12-16T23:59:59+09:00')
+    assert.match(capped, /2026\.12\.16 \(수\) 23:59/)
+    assert.doesNotMatch(capped, /48시간/)
+    assert.doesNotMatch(html('BALANCE', due), /48시간/)
+    assert.doesNotMatch(html('FULL', due, 0), /48시간/)
+  }
 })
 
 test('C-11 신청 내용에 연령별 인원을 표시한다', () => {

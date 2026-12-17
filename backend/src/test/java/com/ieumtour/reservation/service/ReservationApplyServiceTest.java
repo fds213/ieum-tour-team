@@ -69,7 +69,7 @@ class ReservationApplyServiceTest {
                 .containsEntry("status", "REQUESTED")
                 .containsEntry("payment_status", "UNPAID")
                 .containsEntry("channel", "WEB");
-        assertThat(toKorea(row.get("deposit_due_at"))).isEqualTo("2026-12-03T23:59:59+09:00");
+        assertThat(toKorea(row.get("deposit_due_at"))).isEqualTo("2026-12-03T12:00:00+09:00");
         assertThat(toKorea(row.get("balance_due_at"))).isEqualTo("2026-12-06T23:59:59+09:00");
         assertThat(reservedPax(4001L)).isEqualTo(5 + 3);
         assertThat(jdbc.queryForList("select terms_id from terms_agreement where reservation_id = ?",
@@ -257,9 +257,8 @@ class ReservationApplyServiceTest {
     }
 
     // DB의 timestamptz를 한국 시각 문자열로 바꾼다.
-    private static String toKorea(Object value) {
-        OffsetDateTime time = ((java.sql.Timestamp) value).toInstant().atOffset(ZoneOffset.ofHours(9));
-        return time.toString();
+    private static OffsetDateTime toKorea(Object value) {
+        return ((java.sql.Timestamp) value).toInstant().atOffset(ZoneOffset.ofHours(9));
     }
 
     // 성인 2명과 아동 1명.

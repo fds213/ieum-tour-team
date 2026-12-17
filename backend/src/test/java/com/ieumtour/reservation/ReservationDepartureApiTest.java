@@ -57,7 +57,7 @@ class ReservationDepartureApiTest {
     }
 
     @Test
-    @DisplayName("설정 변경으로 첫 입금 기한이 잔금 기한과 같아지면 예약금 선택지를 뺀다")
+    @DisplayName("같은 날 낮에 첫 입금이 마감되면 나눠 낼 수 있고 잔금보다 늦어지면 전액만 받는다")
     void changesPaymentPlansWhenConfiguredDeadlinesCoincide() throws Exception {
         jdbc.update("update travel_product set balance_due_days = 7 where id = 101");
         jdbc.update("insert into site_setting (setting_key, setting_value) values (?, ?)", "unpaid_release_days", "0");
@@ -67,7 +67,11 @@ class ReservationDepartureApiTest {
                 .andExpect(jsonPath("$.data.paymentPlans").value(contains("FULL", "DEPOSIT")));
 
         jdbc.update("update site_setting set setting_value = ? where setting_key = ?", "2", "unpaid_release_days");
+        mvc.perform(get("/api/departures/{id}", 1011))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentPlans").value(contains("FULL", "DEPOSIT")));
 
+        jdbc.update("update site_setting set setting_value = ? where setting_key = ?", "3", "unpaid_release_days");
         mvc.perform(get("/api/departures/{id}", 1011))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.paymentPlans").value(contains("FULL")))
