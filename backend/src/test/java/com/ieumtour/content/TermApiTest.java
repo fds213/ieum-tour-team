@@ -55,24 +55,9 @@ class TermApiTest {
     }
 
     @Test
-    @Sql("/content/fixtures.sql")
+    @Sql({"/content/fixtures.sql", "/content/signup-terms.sql"})
     @DisplayName("가입용과 예약용 개인정보 동의의 최신 판을 따로 읽고 가입용은 예약·목록에 표시하지 않는다")
     void listsSignupPrivacyConsentSeparately() throws Exception {
-        // 별도 DB 작업이 반영되기 전에도 조회를 시험할 수 있게 이 트랜잭션에서만 종류 제약을 해제한다.
-        jdbcTemplate.execute("alter table terms drop constraint if exists terms_type_valid");
-        jdbcTemplate.update("""
-                insert into terms (terms_type, title, version, content_html, effective_at)
-                values
-                    ('SIGNUP_PRIVACY_CONSENT', '가입용 개인정보 동의', '시험 이전 판',
-                     '<p>이전 동의</p>', '2026-11-01 00:00:00+09'),
-                    ('SIGNUP_PRIVACY_CONSENT', '가입용 개인정보 동의', '시험 첫 시행 판',
-                     '<p>첫 동의</p>', '2026-12-01 12:00:00+09'),
-                    ('SIGNUP_PRIVACY_CONSENT', '가입용 개인정보 동의', '시험 같은 시각의 최신 판',
-                     '<p>가입에 사용하는 동의</p>', '2026-12-01 12:00:00+09'),
-                    ('SIGNUP_PRIVACY_CONSENT', '가입용 개인정보 동의', '시험 미래 판',
-                     '<p>미래 동의</p>', '2026-12-02 00:00:00+09')
-                """);
-
         mockMvc.perform(get("/api/terms"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(8))
