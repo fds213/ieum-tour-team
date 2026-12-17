@@ -26,6 +26,10 @@ final class MemberPasswordRule {
         if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
             return Optional.of("너무 깁니다. 영문은 72자, 한글은 24자까지 쓸 수 있습니다.");
         }
+        // NUL이 섞이면 BCrypt에서 더 짧은 비밀번호와 일치할 수 있다.
+        if (password.indexOf('\0') >= 0) {
+            return Optional.of("비밀번호에 NUL 문자는 쓸 수 없습니다.");
+        }
         String lower = password.toLowerCase(Locale.ROOT);
         if (lower.replaceAll("(?U)\\s+", "").equals(normalizedEmail)) {
             return Optional.of("이메일과 다른 비밀번호를 입력해 주세요.");
