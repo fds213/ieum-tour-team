@@ -109,6 +109,12 @@ public class Reservation extends BaseTimeEntity {
     @Column(name = "updated_by")
     private Long updatedBy;
 
+    /** 미입금 해제 조건을 확인한 예약을 시스템이 취소한다. */
+    public void cancelUnpaid() {
+        status = ReservationStatus.CANCELLED;
+        updatedBy = null;
+    }
+
     /** 직접 취소·거절이나 여행완료·되돌리기로 예약상태를 바꾼다. 전이가 허용되는지는 호출하는 서비스가 먼저 확인한다. */
     public void changeStatus(ReservationStatus status, long adminId) {
         this.status = status;
