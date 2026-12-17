@@ -118,7 +118,7 @@ class ReservationApplyBoundaryTest {
         Map<String, Object> row = jdbc.queryForMap("""
                 select deposit_due_at, requested_at from reservation where id = ?
                 """, applied.reservationId());
-        assertThat(toKorea(row.get("deposit_due_at"))).isEqualTo("2026-12-04T23:59:59+09:00");
+        assertThat(toKorea(row.get("deposit_due_at"))).isEqualTo("2026-12-04T00:00:01+09:00");
         assertThat(toKorea(row.get("requested_at"))).isEqualTo("2026-12-02T00:00:01+09:00");
         Instant historyCreatedAt = ((Timestamp) jdbc.queryForObject(
                 "select created_at from reservation_status_history where reservation_id = ?",
@@ -127,12 +127,23 @@ class ReservationApplyBoundaryTest {
     }
 
     @Test
+    @DisplayName("자정 1나노초 전 신청도 저장할 때 다음 날로 넘어가지 않고 초 단위로 48시간을 준다")
+    void keepsRequestAndDeadlineInTheSameSecond() {
+        clock.set(BEFORE_MIDNIGHT_KST.plusNanos(999_999_999));
+        Applied applied = applyService.apply(depositRequest());
+        Map<String, Object> row = jdbc.queryForMap(
+                "select requested_at, deposit_due_at from reservation where id = ?", applied.reservationId());
+        assertThat(toKorea(row.get("requested_at"))).isEqualTo("2026-12-01T23:59:59.999999+09:00");
+        assertThat(toKorea(row.get("deposit_due_at"))).isEqualTo("2026-12-03T23:59:59+09:00");
+    }
+
+    @Test
     @DisplayName("자정 직전에는 예약금 결제가 가능했지만 잠금 뒤 자정을 넘겨 잔금 기한과 겹치면 paymentPlan 오류로 거절한다")
     void checksPaymentPlanWithPostLockDateAcrossMidnight() throws Exception {
-        // 출발일 12-06, 잔금 기한 2일 전(12-04): 12-01 기준 첫 입금 기한 12-03(< 12-04, 가능), 12-02 기준 12-04(불가)
-        jdbc.update("update travel_product set balance_due_days = 2 where id = 401");
+        // 잔금은 12-03 23:59:59까지다. 잠금 직전 첫 입금 기한은 1초 이르고 잠금을 얻은 뒤에는 2초 늦다.
+        jdbc.update("update travel_product set balance_due_days = 3 where id = 401");
         jdbc.update("update travel_departure set departure_date = '2026-12-06', return_date = '2026-12-08' where id = 4001");
-        clock.set(BEFORE_MIDNIGHT_KST);
+        clock.set(BEFORE_MIDNIGHT_KST.minusSeconds(1));
 
         try (var executor = Executors.newSingleThreadExecutor(); Connection holder = dataSource.getConnection()) {
             holder.setAutoCommit(false);

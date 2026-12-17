@@ -7,7 +7,6 @@ import com.ieumtour.product.service.DepartureService;
 import com.ieumtour.reservation.dto.ReservationBookingDeparture;
 import com.ieumtour.reservation.entity.PaymentPlan;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.OptionalLong;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +24,7 @@ public class ReservationDepartureService {
     public ReservationBookingDeparture getBookingDeparture(long id) {
         BookingDeparture departure = departureService.getBookingDeparture(id);
         boolean depositAvailable = ReservationPaymentRule.canPayByDeposit(
-                LocalDate.now(clock), departure.departureDate(), departure.balanceDueDays(),
+                clock.instant(), departure.departureDate(), departure.balanceDueDays(),
                 siteSettingService.getUnpaidReleaseDays());
         List<PaymentPlan> paymentPlans = depositAvailable
                 ? List.of(PaymentPlan.FULL, PaymentPlan.DEPOSIT)
