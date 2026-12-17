@@ -1,5 +1,5 @@
 // C-23 내 예약 목록과 회원 세션으로 여는 C-13 예약 상세
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, Navigate, useLocation, useNavigationType, useParams, useSearchParams } from 'react-router-dom'
 import { getMemberReservation, getMemberReservations, memberPreview } from '../../api/member.js'
@@ -47,10 +47,15 @@ function MemberDetailRequest({ page, reservationNo }) {
   return <ReservationRequest page={page} reservationNo={reservationNo} settings={settings} />
 }
 
-// 다른 탭에서 로그인 상태가 바뀔 수 있다. 숨긴 화면은 비우고 돌아오면 새로 조회한다.
+// 다른 창에서 계정이 바뀔 수 있어 세션을 다시 확인하기 전에 이전 예약부터 지운다.
 function ReservationRequest({ page, reservationNo, denied, settings }) {
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
+  const pendingDenied = useRef(denied)
+  // 거절 안내를 실제로 표시한 뒤에만 다음 조회에서 지운다.
+  useLayoutEffect(() => {
+    if (result?.denied) pendingDenied.current = false
+  }, [result])
   useEffect(() => {
     let sequence = 0
     let frame
@@ -58,14 +63,12 @@ function ReservationRequest({ page, reservationNo, denied, settings }) {
     function refresh(event) {
       const request = ++sequence
       cancelAnimationFrame(frame)
-      if (document.hidden || event?.type === 'pagehide') {
-        if (event) flushSync(() => setResult(null))
-        return
-      }
+      if (event) flushSync(() => setResult(null))
+      if (document.hidden || event?.type === 'pagehide') return
       frame = requestAnimationFrame(async () => {
         try {
           const data = await (reservationNo ? getMemberReservation(reservationNo) : getMemberReservations(page - 1))
-          if (request === sequence) setResult({ data, denied: denied && !event && !attempt })
+          if (request === sequence) setResult({ data, denied: pendingDenied.current })
         } catch (error) {
           if (request === sequence) setResult({ error })
         }
@@ -88,7 +91,7 @@ function ReservationRequest({ page, reservationNo, denied, settings }) {
       window.removeEventListener('pageshow', restore)
       window.removeEventListener('focus', refresh)
     }
-  }, [page, reservationNo, attempt, denied])
+  }, [page, reservationNo, attempt])
 
   if (!result) return <Loading />
   return <ReservationResult {...result} page={page} reservationNo={reservationNo} settings={settings}

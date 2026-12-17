@@ -29,7 +29,7 @@ test('회원 조회에는 쪽 번호 또는 예약번호만 보내고 조회 확
 
 // 취소 기능을 켜는 체험 모드에서도 회원 조회 권한으로는 취소할 수 없다.
 const vite = await createServer({
-  configFile: false, mode: 'mock', plugins: [react()],
+  configFile: false, mode: 'mock', cacheDir: 'node_modules/.vite-member-reservations', plugins: [react()],
   server: { middlewareMode: true, ws: false }, appType: 'custom',
 })
 after(() => vite.close())
@@ -42,32 +42,30 @@ function render(props) {
   return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ReservationResult, props)))
 }
 
-// 가짜 회원은 가입을 마치고 같은 제공자로 다시 로그인한다.
-function signIn(provider) {
+// 가짜 회원으로 로그인한 뒤 첫 쪽을 읽는다.
+function signInAndList(provider) {
   if (memberLoginMock(provider) === '/signup/social') {
     signupMock(signupPendingMock().signupId)
     memberLoginMock(provider)
   }
+  return memberReservationsMock(0)
 }
 
 test('체험용 예시도 로그인 전과 로그아웃 후에는 잠기고, 다른 회원의 예약과 없는 예약은 같은 오류다', () => {
   memberLogoutMock()
   assert.throws(() => memberReservationsMock(0), { status: 401 })
-  signIn('GOOGLE')
-  const { reservationNo } = memberReservationsMock(0).content[0]
+  const { reservationNo } = signInAndList('GOOGLE').content[0]
   memberLogoutMock()
   assert.throws(() => memberReservationMock(reservationNo), { status: 401 })
-  signIn('KAKAO')
+  signInAndList('KAKAO')
   for (const number of [reservationNo, 'IE-261201-ZZZZZZ']) {
     assert.throws(() => memberReservationMock(number), { status: 403, code: 'RESERVATION_ACCESS_DENIED' })
   }
-  signIn('NAVER')
-  assert.match(render({ data: memberReservationsMock(0) }), /이 계정으로 신청한 예약이 없습니다/)
+  assert.match(render({ data: signInAndList('NAVER') }), /이 계정으로 신청한 예약이 없습니다/)
 })
 
 test('둘째 쪽에서 건수·신청 시각·출발일·금액·두 상태를 보이고 회원 상세와 앞뒤 쪽을 연결한다', () => {
-  signIn('KAKAO')
-  const item = memberReservationsMock(0).content[0]
+  const item = signInAndList('KAKAO').content[0]
   const data = {
     content: [{ ...item, status: 'CANCELLED' }, { ...item, reservationNo: 'IE-261201-ZZZZZZ', status: 'REJECTED' }],
     page: { number: 1, totalElements: 6, totalPages: 3, size: 2 },
@@ -80,8 +78,7 @@ test('둘째 쪽에서 건수·신청 시각·출발일·금액·두 상태를 �
 })
 
 test('회원 상세에 가린 연락처와 여행자를 보이고 취소 가능한 상태여도 취소 단추를 숨긴다', () => {
-  signIn('KAKAO')
-  const { reservationNo } = memberReservationsMock(0).content[0]
+  const { reservationNo } = signInAndList('KAKAO').content[0]
   const data = memberReservationMock(reservationNo)
   assert.equal(cancelRequestEnabled, true)
   assert.equal(data.cancelable, true)
@@ -93,8 +90,7 @@ test('회원 상세에 가린 연락처와 여행자를 보이고 취소 가능�
 })
 
 test('입금 안내는 사이트 설정을 기다렸다가 계좌를 함께 보인다', () => {
-  signIn('KAKAO')
-  const { reservationNo } = memberReservationsMock(0).content[0]
+  const { reservationNo } = signInAndList('KAKAO').content[0]
   const data = memberReservationMock(reservationNo)
   data.nextPayment = { paymentType: 'FULL', amount: data.totalAmount, dueAt: '2026-12-03T18:00:00+09:00' }
   const settings = { bankAccount: { bankName: '예시 은행', accountNo: '000-00', accountHolder: '예시 여행' } }
@@ -110,8 +106,7 @@ test('남의 상세를 거절하면 로그인이나 비회원 조회로 보내�
   assert.equal(deniedReservationRedirect({ status: 403, code: 'FORBIDDEN' }, 2, 'IE-261201-ZZZZZZ'), null)
   const html = render({ reservationNo: 'IE-261201-ZZZZZZ', page: 2, error })
   assert.doesNotMatch(html, /href=|로그인|다시 시도/)
-  signIn('NAVER')
-  const data = memberReservationsMock(0)
+  const data = signInAndList('NAVER')
   assert.match(render({ data, denied: true }), /이 계정으로 확인할 수 없는 예약입니다/)
   assert.doesNotMatch(render({ data }), /이 계정으로 확인할 수 없는 예약입니다/)
 })
