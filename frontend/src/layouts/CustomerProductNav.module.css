@@ -1,0 +1,99 @@
+.item { display: flex; align-items: stretch; }
+
+.trigger {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .26rem;
+  min-height: 2.75rem;
+  padding: 0 .15rem;
+  border: 0;
+  background: transparent;
+  color: var(--brand-900);
+  font-size: .91rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.trigger::after {
+  position: absolute;
+  inset: auto .15rem max(.3rem, calc(50% - 1.05rem));
+  height: 2px;
+  background: var(--accent-500);
+  content: '';
+  opacity: 0;
+}
+
+.trigger[aria-expanded=true]::after { opacity: 1; }
+.trigger svg { color: var(--brand-500); }
+.trigger[aria-expanded=true] svg { transform: rotate(180deg); color: var(--accent-600); }
+.trigger:focus-visible { outline-offset: -2px; }
+
+.panel {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  inset-inline: 0;
+  width: min(64rem, calc(100% - 3rem));
+  max-height: calc(100dvh - var(--customer-header-height, 4.5rem) - 1rem);
+  overflow: auto;
+  white-space: normal;
+  margin-inline: auto;
+  border: 1px solid var(--brand-100);
+  border-radius: 0 0 .8rem .8rem;
+  background: #fff;
+  box-shadow: 0 1rem 2.5rem #0d1e3618;
+  color: var(--brand-900);
+}
+
+.panelInner { padding: clamp(1.1rem, 3vw, 2.25rem); }
+.panel[data-menu=domestic] { max-width: 48rem; }
+.panel:is([data-menu=tours], [data-menu=events]) { max-width: 35rem; }
+.inlandLabel { width: fit-content; margin-bottom: .3rem; padding: .23rem .55rem; border-radius: .25rem; background: var(--brand-50); color: var(--brand-600); font-size: .8rem; font-weight: 750; }
+.groupTitle { margin-bottom: .4rem; color: var(--brand-600); font-size: .8rem; font-weight: 720; }
+.overseas { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr); gap: clamp(1rem, 4vw, 2.8rem); }
+.destinations { min-width: 0; padding-inline-start: clamp(1rem, 4vw, 2.8rem); border-inline-start: 1px solid var(--brand-100); }
+.domestic { display: grid; gap: .9rem; }
+.formChoices { display: grid; }
+
+.formChoices button {
+  display: grid;
+  gap: .15rem;
+  min-height: 3.1rem;
+  padding: .55rem .75rem;
+  border: 0;
+  border-inline-start: 2px solid transparent;
+  background: transparent;
+  text-align: start;
+  color: inherit;
+}
+
+.formChoices button > span { font-weight: 750; }
+.formChoices small { color: var(--brand-600); font-size: .76rem; line-height: 1.45; }
+.formChoices button[aria-pressed=true] { border-inline-start-color: var(--accent-500); background: var(--accent-50); }
+.formChoices button:focus-visible, .panel a:focus-visible { outline-offset: -2px; }
+
+.linkColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(.8rem, 4vw, 2.5rem); }
+.linkList { max-width: 25rem; }
+.panel li { min-width: 0; }
+.panel li :is(a, button), .allLink { display: flex; justify-content: space-between; align-items: center; gap: .5rem; min-height: 2.65rem; color: var(--brand-800); overflow-wrap: anywhere; }
+.panel li :is(a, button) { width: 100%; padding-block: .45rem; border-bottom: 1px solid var(--brand-100); font-size: .95rem; font-weight: 650; }
+.panel li button { padding-inline: 0; border: 0; border-bottom: 1px solid var(--brand-100); background: transparent; text-align: start; }
+.panel li button small { color: var(--brand-600); font-size: .72rem; white-space: nowrap; }
+.panel a svg { flex: none; color: var(--brand-500); }
+.panel a:hover { color: var(--accent-700); }
+.allLink { justify-content: flex-start; width: fit-content; margin-top: .4rem; font-size: .86rem; font-weight: 750; }
+.allLink svg { color: var(--accent-600); }
+
+@media (max-width: 42rem) {
+  .trigger { min-height: 2.55rem; font-size: clamp(.69rem, 2.15vw, .82rem); }
+  .trigger svg { width: .65rem; }
+  .panel { width: calc(100% - 1rem); }
+  .overseas { grid-template-columns: minmax(0, 1fr); gap: .95rem; }
+  .destinations { padding-inline-start: 0; padding-top: .85rem; border-inline-start: 0; border-top: 1px solid var(--brand-100); }
+  .formChoices { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .2rem; }
+  .formChoices button { align-content: start; padding: .45rem .35rem; border-inline-start: 0; border-bottom: 2px solid transparent; font-size: .82rem; }
+  .formChoices button[aria-pressed=true] { border-bottom-color: var(--accent-500); }
+  .formChoices small { font-size: .68rem; }
+  .panel li a { font-size: .88rem; }
+}

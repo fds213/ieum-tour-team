@@ -58,6 +58,9 @@
 .copyright { margin-top: .4rem; font-size: .7rem; color: var(--brand-600); }
 @media (min-width: 69rem) and (max-width: 86rem) { .inner { width: calc(100% - 9.4rem); } }
 @media (max-width: 68.99rem) { .homeFooter { padding-bottom: 3.8rem; } }
+@media (min-width: 60.01rem) {
+  .productNav { align-self: stretch; align-items: stretch; }
+}
 @media (max-width: 60rem) {
   .mainBar { display: grid; grid-template-columns: 1fr auto auto; gap: 0 .9rem; min-height: 0; padding-top: .4rem; }
   /* 로고 옆 빈 곳을 눌러 메뉴를 닫을 때 첫 화면으로 이동하지 않게 한다. */
