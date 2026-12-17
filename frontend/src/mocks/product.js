@@ -1439,6 +1439,36 @@ export function saveAdminItinerariesMock(id, request) {
   return adminItinerariesMock(id)
 }
 
+/** A-15 관리자 상품 옵션 조회. 숨긴 옵션도 읽고, 미설정이면 null이다. */
+export function adminSingleRoomOptionMock(id) {
+  if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) {
+    throw new ApiError(400, 'INVALID_INPUT', '상품 번호는 1 이상이어야 합니다.', [{ field: 'id', reason: '상품 번호는 1 이상이어야 합니다.' }])
+  }
+  const option = findProductForEdit(id).adminSingleRoomOption
+  return option ? { ...option } : null
+}
+
+/** A-15 옵션을 모의 상품과 함께 저장하며 숨김과 재노출에도 번호를 유지한다. */
+export function saveAdminSingleRoomOptionMock(id, request) {
+  const current = adminSingleRoomOptionMock(id)
+  const product = editableProduct(id)
+  const name = typeof request?.name === 'string' ? request.name.trim() : ''
+  const price = request?.price
+  const visible = request?.visible
+  const errors = []
+  if (!name || [...name].length > 50) errors.push({ field: 'name', reason: '1인실 옵션 이름은 1~50자로 입력해 주세요.' })
+  if (!Number.isSafeInteger(price) || price < 0) errors.push({ field: 'price', reason: '0원 이상의 정수를 입력해 주세요.' })
+  if (typeof visible !== 'boolean') errors.push({ field: 'visible', reason: '고객 화면 노출 여부를 선택해 주세요.' })
+  if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
+
+  // 모의 상품마다 한 옵션만 있어 처음 저장할 때 상품 번호를 옵션 번호로 쓴다.
+  const option = { optionId: current?.optionId ?? product.id, name, price, visible }
+  product.adminSingleRoomOption = option
+  product.updatedAt = koreaIso()
+  storeAndRespond(product)
+  return { ...option }
+}
+
 function persistMockProducts(products) {
   try {
     sessionStorage.setItem(PRODUCT_STORE_KEY, JSON.stringify({

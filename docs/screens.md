@@ -120,7 +120,7 @@
 | A-12 | 상품 등록/수정 — 상세내용 | 리치텍스트: 소개·핵심포인트·포함/불포함·유의사항·취소규정. 「사이트에서 보기」(C-04) | ADMIN | `GET /api/admin/products/{id}` · `PUT /api/admin/products/{id}/detail` · TRAVEL_PRODUCT | MVP |
 | A-13 | 상품 등록/수정 — 이미지 | 대표/상세 업로드, 순서 변경. 「사이트에서 보기」(C-04) | ADMIN | [제안] `GET`·`POST`·`PUT /api/admin/products/{id}/images`, `DELETE /api/admin/products/{id}/images/{imageId}` · PRODUCT_IMAGE | MVP |
 | A-14 | 상품 등록/수정 — 일정 | 일차 추가/삭제/순서, 숙소·식사. 「사이트에서 보기」(C-04) | ADMIN | `GET·PUT /api/admin/products/{id}/itineraries` · PRODUCT_ITINERARY | MVP |
-| A-15 | 상품 옵션 | 1인실 추가 등 | ADMIN | PRODUCT_OPTION | [조건부] (1인실은 MVP — 꼭) |
+| A-15 | 상품 옵션 | 1인실 추가요금·고객 화면 노출 설정 | ADMIN | `GET`·`PUT /api/admin/products/{id}/single-room-option` · PRODUCT_OPTION | MVP (1인실). 나머지 상품 옵션은 [조건부] |
 | A-16 | 카테고리 관리 | 2단계, 순서·노출. 국내여행 아래는 지역(화성·제주·서울·강원도·남부)과 체험 — requirements.md 4.3 | ADMIN | `/api/admin/categories` · CATEGORY | MVP — 묶음 관리는 시간 되면 |
 
 - A-11~A-15는 한 화면의 탭으로 구성.
