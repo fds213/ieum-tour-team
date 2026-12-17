@@ -1,4 +1,5 @@
 import {
+  memberLoginMock, signupPendingMock, signupMock, memberMeMock, memberLogoutMock,
   adminUsersMock,
   changeAdminUserStatusMock,
   changePasswordMock,
@@ -12,7 +13,7 @@ import {
 import { api, ApiError, isMocked, mockResponse, startNewAdminSession, UNAUTHORIZED } from './client.js'
 
 /*
- * 관리자 계정 영역 API. 명세: docs/api/member.md — 칸을 바꾸려면 명세부터 고친다.
+ * 회원 가입·로그인(C-20·C-21·C-25)과 관리자 계정 영역 API. 명세: docs/api/member.md — 칸을 바꾸려면 명세부터 고친다.
  * - A-01 로그인·로그아웃·내 정보·비밀번호 바꾸기. 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig,
  *   내 정보·비밀번호 바꾸기는 member/controller/AdminMeController.
  * - A-47 관리자 계정 관리(목록·추가·비밀번호 초기화·사용 중지/다시 사용). 서버 코드: member/controller/AdminUserController.
@@ -120,4 +121,44 @@ export async function resetAdminUserPassword(id) {
 export async function changeAdminUserStatus(id, status) {
   if (isMocked('admin/admin-users')) return mockResponse(() => changeAdminUserStatusMock(id, status))
   return api.patch(`/api/admin/admin-users/${id}/status`, { status })
+}
+
+// 회원 가입·내 정보가 준비될 때까지 소셜 로그인과 로그아웃도 같은 가짜 세션만 쓴다.
+export const memberPreview = isMocked('members') || isMocked('me')
+
+/** 로그인 시작과 가입 뒤 재로그인에 같은 세 주소만 쓴다. */
+export function memberLoginPath(provider) {
+  if (!['KAKAO', 'GOOGLE', 'NAVER'].includes(provider)) throw new Error('지원하지 않는 로그인입니다.')
+  if (memberPreview) return memberLoginMock(provider)
+  return '/oauth2/authorization/' + provider.toLowerCase()
+}
+
+/** 가입 양식을 열 때의 제공자와 대기 번호만 받는다. */
+export function getSignupPending() {
+  if (memberPreview) return mockResponse(signupPendingMock)
+  return api.get('/api/members/signup-pending')
+}
+
+/** 회원 번호나 소셜 계정 정보는 보내지 않는다. */
+export function signupMember({ signupId, name, phone, agreedTermIds }) {
+  if (memberPreview) return mockResponse(() => signupMock(signupId))
+  return api.post('/api/members', { signupId, name, phone, agreedTermIds })
+}
+
+/** 로그인한 회원의 이름을 확인한다. */
+export function getMemberMe() {
+  if (memberPreview) return mockResponse(memberMeMock)
+  return api.get('/api/me')
+}
+
+/** 회원 로그인이나 가입 대기를 끝낸다. */
+export async function logoutMember() {
+  if (memberPreview) return mockResponse(memberLogoutMock)
+  try {
+    return await api.post('/api/members/logout')
+  } catch (error) {
+    // 가입 대기나 회원 세션이 이미 끝났으면 다시 로그아웃할 필요가 없다.
+    if (error.status === 401 && error.code === UNAUTHORIZED) return null
+    throw error
+  }
 }

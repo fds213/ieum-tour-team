@@ -3,12 +3,17 @@
 set -eu
 cd "$(dirname "$0")"
 
-# 가짜 서버가 전달받은 주소를 돌려준다. 서버에서 온 429는 본문으로 구별한다.
+# 가짜 서버가 받은 주소와 머리글을 돌려준다. 444로 응답 없이 연결을 닫아 프록시 오류도 만든다.
 id=$(docker run -d --network none --add-host backend-prod:127.0.0.1 \
     -v "$PWD/../nginx.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable-alpine sh -ec '
     cat >/etc/nginx/conf.d/backend.conf <<\CONF
 server {
     listen 127.0.0.1:8080;
+    access_log off;
+    location ~ ^/(oauth2|login/oauth2|files)/ {
+        if ($arg_disconnect) { return 444; }
+        return 200 "$request_uri|$http_host|$http_x_forwarded_host|$http_x_forwarded_proto|$http_x_forwarded_for|$http_x_forwarded_port";
+    }
     location / {
         if ($arg_limited) { return 429 "backend"; }
         return 200 "$http_x_forwarded_for|$http_x_forwarded_port";
@@ -65,4 +70,27 @@ assert json.loads(body) == {
 assert request("GET", lookup, 22)[0] == 200
 assert request("POST", "/api/reservations", 23)[0] == 200
 print("조회 POST 제한, 전달 머리글, 서버 429, 다른 요청 통과 확인")
+
+callback = "/login/oauth2/code/google?code=sampleCode76&state=sampleState76"
+for path in ["/oauth2/authorization/google", callback, "/files/example"]:
+    client.request("GET", path, headers={"Host": "localhost:8081", "X-Forwarded-Proto": "https",
+                      "X-Forwarded-For": "192.0.2.1", "X-Forwarded-Port": "443"})
+    response = client.getresponse()
+    assert response.status == 200 and response.read().decode() == path + "|localhost:8081|localhost:8081|http|127.0.0.1|8081"
+    if path == callback:
+        assert response.headers["Referrer-Policy"] == "no-referrer"
+status, _, headers = request("GET", callback + "&disconnect=1", 1)
+assert status == 502 and headers["Referrer-Policy"] == "no-referrer"
+client.request("GET", "/login/complete", headers={"Referer": "http://localhost:8081" + callback})
+response = client.getresponse()
+assert response.status == 200 and b"<html" in response.read()
 PY
+logs=$(docker logs "$id" 2>&1)
+echo "$logs" | grep -q '/files/example'
+echo "$logs" | grep -q '/login/complete'
+echo "$logs" | grep -q '"OAuth callback" 502'
+if echo "$logs" | grep -Eq 'sampleCode76|sampleState76'; then
+    echo "콜백 값이 nginx 기록에 남았습니다." >&2
+    exit 1
+fi
+echo "소셜 로그인·파일·화면 경로, 콜백 성공·오류와 다음 요청 기록 확인"
