@@ -529,13 +529,15 @@ erDiagram
 
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| terms_type | `varchar(30)` | ✓ | `SERVICE` / `OVERSEAS_TRAVEL` / `DOMESTIC_TRAVEL` / `DISPUTE_RESOLUTION` / `PRIVACY_POLICY` / `PRIVACY_CONSENT` / `MARKETING`을 검사 제약으로 제한한다 |
+| terms_type | `varchar(30)` | ✓ | `SERVICE` / `OVERSEAS_TRAVEL` / `DOMESTIC_TRAVEL` / `DISPUTE_RESOLUTION` / `PRIVACY_POLICY` / `PRIVACY_CONSENT` / `MARKETING` / `SIGNUP_PRIVACY_CONSENT`만 허용한다 |
 | title | `varchar(200)` | ✓ | 화면 제목 |
 | version | `varchar(50)` | ✓ | "2026-11-01 판". `(terms_type, version)`은 중복할 수 없다 |
 | content_html | HTML | ✓ | 본문 |
 | effective_at | 일시 | ✓ | 시행 시각 |
 
 - [04_content_tables.sql](../db/04_content_tables.sql)에서 만든다. 공통 등록·수정 시각은 `NOT NULL DEFAULT now()`이고, 작성자·수정자는 `ADMIN_USER.id`를 가리킨다. 예시·시험 데이터는 작성자·수정자를 비울 수 있다.
+- [26_signup_terms_type.sql](../db/26_signup_terms_type.sql)에서 `terms_type_valid`에 가입용 개인정보 동의(`SIGNUP_PRIVACY_CONSENT`)를 추가한다. 예약용(`PRIVACY_CONSENT`)과 시행 판을 따로 고른다. 소셜 가입과 자체 가입은 [같은 가입용 판](api/member.md#33-회원-가입-c-20--post-apimembers)을 쓴다.
+- 제약을 바꿔도 가입용 판은 생기지 않는다. 예시 없이 만든 DB에는 [약관 등록 방법](architecture.md#62-db와-예시-데이터)에 따라 확인한 문구로 판을 등록한다. 가입을 열기 전에 `GET /api/terms`에서 `SERVICE`와 `SIGNUP_PRIVACY_CONSENT`가 모두 시행 중인지 확인한다.
 - 시행 중인 판은 종류별로 `effective_at`이 현재 시각 이하인 판 중 가장 늦은 것이다. 같은 종류에 시행 시각이 같은 판이 여러 개면 `id`가 큰 판을 우선한다 [가정]. 조회용 색인은 `(terms_type, effective_at DESC, id DESC)`다. 옛 판은 지우지 않는다(동의 기록이 가리킨다).
 - **종류별 성질(필수인지, 신청서에서 받는지, 어느 상품에 적용하는지, 약관 화면에 싣는지)은 표에 두지 않고 코드(enum)에 둔다.** 관리자가 바꾸지 않는 값이다. 값은 content.md 「C-10, C-41 약관」 표. 그래서 `is_required` 칸을 두지 않는다.
 
@@ -823,7 +825,8 @@ erDiagram
 - 은행 세 키가 모두 있을 때만 `bankAccount`를 보내고, 하나라도 비면 `null`이다.
 - 머리글(C-50, #465)의 숙박·패스 메뉴 설정은 관리자 화면(A-49)에서 편집하지 않는다. 개발용 예시에는 두 키가 없어 고객 조회 API가 두 값 모두 `false`로 보낸다.
 - 그 밖의 값이 비면 API는 `null`(목록은 `[]`)을 보낸다.
-- `04_content_values_sample.sql`은 로컬 개발용 가짜 약관 7종과 입금 계좌를 포함한 설정을 넣는다. 시험 데이터는 `backend/src/test/resources/content/fixtures.sql`을 따로 쓴다.
+- 로컬 개발 DB에는 `04_content_values_sample.sql`로 약관 7종과 입금 계좌를 포함한 설정을 넣는다. [26_signup_terms_values_sample.sql](../db/26_signup_terms_values_sample.sql)로 가입용 판을 더하면 총 8종이다. 이미 가입용 판이 있으면 예시를 넣지 않는다.
+- 시험은 `backend/src/test/resources/content/fixtures.sql`을 쓰고 가입용 판이 필요하면 같은 폴더의 `signup-terms.sql`도 쓴다.
 
 ### 5.8 시티투어
 - 시티투어는 기존 시티투어 예약 사이트를 그대로 쓴다. 우리 사이트에는 머리글 메뉴(`city_tour_url`)만 두고 상품·예약 표에 넣지 않는다. 시티투어 사이트는 따로 운영한다.

@@ -101,7 +101,7 @@ class DbScriptsTest {
                                                      'travel_departure'::regclass, 'departure_price'::regclass)
                                 """))
                         .isEqualTo(12);
-                assertThat(count(statement, "select count(distinct terms_type) from terms")).isEqualTo(7);
+                assertThat(count(statement, "select count(distinct terms_type) from terms")).isEqualTo(8);
                 // 15: 보이는 FAQ 셋·숨긴 FAQ 하나, 월이 있는 연혁 둘·없는 연혁 하나
                 assertThat(count(statement, "select count(*) from faq where visible")).isEqualTo(3);
                 assertThat(count(statement, "select count(*) from faq where not visible")).isEqualTo(1);
@@ -134,7 +134,7 @@ class DbScriptsTest {
                                 values ('SERVICE', '이용약관', '새 시험 판', '<p>시험용</p>', now())
                                 returning id
                                 """))
-                        .isGreaterThan(7);
+                        .isGreaterThan(8);
             }
         }
     }
@@ -415,6 +415,57 @@ class DbScriptsTest {
                 assertThat(statement.executeUpdate(
                         "insert into company_history (year, month, content, display_order) values (2026, null, '내용', 1), (2026, 12, '내용', 2)"))
                         .isEqualTo(2);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("26번을 적용해도 예약 동의와 약관 원문이 유지되고 가입 필수 두 판에 회원 번호로 동의할 수 있다")
+    void signupTermsKeepReservationAgreements() throws Exception {
+        Path dbDir = Path.of("..", "db");
+        try (PostgreSQLContainer db = new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE))) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement();
+                    var scripts = Files.list(dbDir)) {
+                for (Path file : scripts.sorted().toList()) {
+                    String name = file.getFileName().toString();
+                    if (name.endsWith(".sql") && name.compareTo("26_") < 0) {
+                        statement.execute(Files.readString(file));
+                    }
+                }
+                statement.execute("""
+                        create temporary table old_terms as table terms;
+                        create temporary table old_agreements as table terms_agreement;
+                        """);
+                assertThat(count(statement, """
+                        select count(*) from old_agreements a join old_terms t on t.id = a.terms_id
+                        where a.reservation_id is not null and a.member_id is null and t.terms_type = 'PRIVACY_CONSENT'
+                        """)).isPositive();
+
+                statement.execute(Files.readString(dbDir.resolve("26_signup_terms_type.sql")));
+                assertThat(count(statement, "select count(*) from terms where terms_type = 'SIGNUP_PRIVACY_CONSENT'"))
+                        .isZero();
+                String sample = Files.readString(dbDir.resolve("26_signup_terms_values_sample.sql"));
+                statement.execute(sample);
+                statement.execute(sample);
+                assertThat(count(statement, "select count(*) from (table old_terms except table terms) missing")).isZero();
+                assertThat(count(statement, "select count(*) from (table old_agreements except table terms_agreement) missing"))
+                        .isZero();
+                assertThat(count(statement, "select count(*) from terms_agreement"))
+                        .isEqualTo(count(statement, "select count(*) from old_agreements"));
+
+                long member = count(statement, "insert into member (name, phone) values ('예시회원', '01000000000') returning id");
+                assertThat(statement.executeUpdate("""
+                        insert into terms_agreement (member_id, terms_id, agreed_at)
+                        select %d, id, now() from terms
+                        where terms_type in ('SERVICE', 'SIGNUP_PRIVACY_CONSENT') and effective_at <= now()
+                        """.formatted(member))).isEqualTo(2);
+                assertThat(count(statement, """
+                        select count(distinct t.terms_type) from terms_agreement a join terms t on t.id = a.terms_id
+                        where a.member_id = %d and a.reservation_id is null
+                          and t.terms_type in ('SERVICE', 'SIGNUP_PRIVACY_CONSENT')
+                        """.formatted(member))).isEqualTo(2);
             }
         }
     }
