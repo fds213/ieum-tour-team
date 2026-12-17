@@ -62,14 +62,12 @@ function CustomerLayout() {
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 
   const domesticCategory = categories?.find(({ id }) => id === HOME_CATEGORY_ID.domestic)
-  const overseasCategory = categories?.find(({ id }) => id === HOME_CATEGORY_ID.overseas)
   const activityCategory = findHomeActivity(categories, domesticCategory)
 
   return (
     <div ref={pageRef} className={styles.page}>
       <a href="#main-content" className={styles.skipLink}>본문 바로가기</a>
-      <SiteHeader settings={settings} headerRef={headerRef} domesticCategory={domesticCategory}
-        overseasCategory={overseasCategory} activityCategory={activityCategory} collections={collections} />
+      <SiteHeader settings={settings} headerRef={headerRef} categories={categories} collections={collections} />
       <main id="main-content" tabIndex={-1} className={styles.main}>
         <PageErrorBoundary resetKey={pathname}><Outlet context={{ categories, categoryError, settings, domesticCategory, activityCategory }} /></PageErrorBoundary>
       </main>
@@ -79,7 +77,7 @@ function CustomerLayout() {
 }
 
 // 상품 메뉴와 고객 메뉴, 상품 검색 단추를 배치한다.
-function SiteHeader({ settings, headerRef, domesticCategory, overseasCategory, activityCategory, collections, previewUpcoming }) {
+function SiteHeader({ settings, headerRef, categories, collections, previewUpcoming }) {
   const [open, setOpen] = useState(false)
   const opener = useRef(null)
   const [params] = useSearchParams()
@@ -91,8 +89,7 @@ function SiteHeader({ settings, headerRef, domesticCategory, overseasCategory, a
     <header ref={headerRef} className={styles.header}>
       <div className={`${styles.inner} ${styles.mainBar}`}>
         <Logo name={settings?.companyName ?? '이음여행'} imageUrl={settings?.logoUrl} />
-        <CustomerProductNav className={styles.productNav} domesticCategory={domesticCategory}
-          overseasCategory={overseasCategory} activityCategory={activityCategory}
+        <CustomerProductNav className={styles.productNav} categories={categories}
           cityTourUrl={settings?.cityTourUrl} collections={collections} lodgingEnabled={settings?.lodgingMenuEnabled}
           passEnabled={settings?.passMenuEnabled} previewUpcoming={previewUpcoming} />
         <nav aria-label="고객 메뉴" className={styles.utility}>

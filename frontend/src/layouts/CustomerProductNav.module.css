@@ -37,6 +37,7 @@
   width: min(64rem, calc(100% - 3rem));
   max-height: calc(100dvh - var(--customer-header-height, 4.5rem) - 1rem);
   overflow: auto;
+  white-space: normal;
   margin-inline: auto;
   border: 1px solid var(--brand-100);
   border-radius: 0 0 .8rem .8rem;

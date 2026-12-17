@@ -6,13 +6,18 @@ import { ChevronIcon, ExternalIcon } from '../components/Icons.jsx'
 import { linkWith } from '../utils/query.js'
 import styles from './CustomerProductNav.module.css'
 
-const JEJU_CATEGORY_ID = 12
 const TRAVEL_FORMS = [
   { id: 'PACKAGE', title: '패키지' },
   { id: 'FREE', title: '자유여행', detail: '에어텔 등' },
   { id: 'THEME', title: '테마여행', detail: '골프·허니문' },
 ]
 const THEMES = ['골프', '허니문']
+
+// 공개 API에 역할 코드가 없어 문서의 카테고리 이름과 계층에서 일치하는 항목 하나를 찾는다.
+function findCategory(categories, ...names) {
+  const matches = categories?.filter(({ name }) => names.includes(name.replace(/\s+/g, '')))
+  return matches?.length === 1 ? matches[0] : undefined
+}
 
 function productUrl(params) {
   return linkWith('/products', new URLSearchParams(), params)
@@ -77,8 +82,8 @@ function OverseasPanel({ category, onSelect }) {
 
 function DomesticPanel({ category, activityId, onSelect, lodging }) {
   const regions = (category.children ?? []).filter(({ id }) => id !== activityId)
-  const jeju = regions.find(({ id }) => id === JEJU_CATEGORY_ID)
-  const otherRegions = regions.filter(({ id }) => id !== JEJU_CATEGORY_ID)
+  const jeju = findCategory(regions, '제주', '제주도')
+  const otherRegions = regions.filter(({ id }) => id !== jeju?.id)
 
   return (
     <div className={styles.domestic}>
@@ -97,7 +102,7 @@ function DomesticPanel({ category, activityId, onSelect, lodging }) {
   )
 }
 
-function CustomerProductNav({ className, overseasCategory, domesticCategory, activityCategory, cityTourUrl, collections = [], lodgingEnabled, passEnabled, previewUpcoming = import.meta.env.DEV }) {
+function CustomerProductNav({ className, categories, cityTourUrl, collections = [], lodgingEnabled, passEnabled, previewUpcoming = import.meta.env.DEV }) {
   const { key: locationKey } = useLocation()
   const navRef = useRef(null)
   const triggerRefs = useRef({})
@@ -111,6 +116,10 @@ function CustomerProductNav({ className, overseasCategory, domesticCategory, act
     if (!previewUpcoming) return null
     return { label, onClick: (event) => { setUpcoming({ label, trigger: event.currentTarget }) } }
   }
+  const domesticCategory = findCategory(categories, '국내여행')
+  const overseasCategory = findCategory(categories, '해외여행')
+  const activityCategory = findCategory(domesticCategory?.children, '체험')
+    ?? findCategory(categories, '체험')
   const lodging = pendingItem('숙박·펜션', lodgingEnabled, { categoryId: domesticCategory?.id, q: '숙박' })
   const pass = pendingItem('입장권·패스', passEnabled, { q: '패스' })
   const tours = []

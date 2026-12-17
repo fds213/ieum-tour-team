@@ -19,9 +19,12 @@ const { CustomerLayout, SiteHeader } = await vite.ssrLoadModule('/src/layouts/Cu
 const collections = [{ id: 9, name: '추천 상품' }, { id: 3, name: '가성비 상품' }]
 const headerProps = {
   collections,
-  overseasCategory: { id: 2, name: '해외여행', children: [{ id: 21, name: '일본' }] },
-  domesticCategory: { id: 1, name: '국내여행', children: [{ id: 12, name: '제주' }, { id: 13, name: '서울' }, { id: 16, name: '체험' }] },
-  activityCategory: { id: 16, name: '체험' },
+  categories: [
+    { id: 1, name: '해외여행', children: [{ id: 21, name: '일본' }] },
+    { id: 2, name: '국내여행', children: [
+      { id: 3, name: '화성' }, { id: 12, name: '서울' }, { id: 7, name: '제주도' }, { id: 8, name: '체험' },
+    ] },
+  ],
   settings: { cityTourUrl: 'https://example.com/city-tour' },
 }
 
@@ -70,12 +73,15 @@ test('여행지는 서버 ID로 연결되고, 체험은 투어에서만 찾을 �
   const html = productMenu(headerProps)
   assert.match(html, /href="\/products\?categoryId=21&amp;productType=PACKAGE"/)
   const domestic = html.match(/<section\b[^>]*data-menu="domestic"[^>]*>.*?<\/section>/s)?.[0]
-  assert.doesNotMatch(domestic, /categoryId=16/)
+  assert.match(domestic, /categoryId=7[^>]*>제주도.*?내륙·섬.*?categoryId=3[^>]*>화성/s)
+  assert.doesNotMatch(domestic, /categoryId=8(?!\d)/)
   const tours = html.match(/<section\b[^>]*data-menu="tours"[^>]*>.*?<\/section>/s)?.[0]
-  assert.match(tours, /categoryId=16/)
+  assert.match(tours, /categoryId=8[^>]*>원데이클래스·체험/)
+  assert.doesNotMatch(tours, /categoryId=3(?!\d)/)
   assert.match(tours, /target="_blank" rel="noopener noreferrer"/)
-  assert.deepEqual(menuLabels(productMenu({ ...headerProps, overseasCategory: { id: 2, name: '해외 이름 변경', children: [{ id: 98, name: '새 지역' }] } })), ['해외여행', '국내여행', '투어·티켓', '기획전·이벤트'])
-  assert.match(productMenu({ ...headerProps, overseasCategory: { id: 2, children: [{ id: 98, name: '새 지역' }] } }), /categoryId=98/)
+
+  const categories = [{ id: 1, name: '국내여행', children: [{ id: 3, name: '화성' }] }]
+  assert.doesNotMatch(productMenu({ ...headerProps, categories }), /원데이클래스·체험/)
 })
 
 test('카테고리·묶음 조회를 기다리는 동안에도 헤더 검색은 쓸 수 있다', () => {
