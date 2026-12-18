@@ -129,23 +129,24 @@ class AdminProductOptionApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"-1", "0.5", "9223372036854775808", "null"})
-    @DisplayName("음수와 소수, bigint 초과, 누락 금액에 price 칸 오류를 돌려준다")
+    @ValueSource(strings = {"-1", "0.5", "100000001", "9223372036854775808", "null"})
+    @DisplayName("음수와 소수, 1억 원 초과, 누락 금액에 price 칸 오류를 돌려준다")
     void rejectsInvalidPrice(String price) throws Exception {
         save(201, """
                 {"name":"1인실 추가","price":%s,"visible":true}
                 """.formatted(price))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("price"));
     }
 
     @Test
-    @DisplayName("bigint 경계값의 요금은 반올림 없이 저장된다")
+    @DisplayName("1인실 요금 상한인 1억 원은 반올림 없이 저장된다")
     void retainsExactPrice() throws Exception {
         save(201, """
-                {"name":"1인실 추가","price":9223372036854775807,"visible":true}
+                {"name":"1인실 추가","price":100000000,"visible":true}
                 """).andExpect(status().isOk());
-        assertThat(optionService.findSingleRoomOption(201).orElseThrow().price()).isEqualTo(Long.MAX_VALUE);
+        assertThat(optionService.findSingleRoomOption(201).orElseThrow().price()).isEqualTo(100_000_000L);
     }
 
     @Test
