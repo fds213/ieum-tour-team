@@ -1,6 +1,7 @@
 // A-15 관리자 상품 수정 — 1인실 옵션
 import { useEffect, useState } from 'react'
 import { getAdminSingleRoomOption, saveAdminSingleRoomOption } from '../../../api/product.js'
+import { isSingleRoomOptionPrice } from '../../../api/productOption.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
 import { Loading } from '../../../components/Loading.jsx'
@@ -52,8 +53,8 @@ function AdminProductOptionForm({ productId, onBack, onSaved, locked, onStatusCo
     const request = { name: form.name.trim(), price: Number(form.price), visible: form.visible }
     const errors = {}
     if (!request.name) errors.name = '1인실 옵션 이름을 입력해 주세요.'
-    if (!/^\d+$/.test(form.price) || !Number.isSafeInteger(request.price)) {
-      errors.price = '추가요금을 0원 이상의 정수로 입력해 주세요. 최대 입력값은 9,007,199,254,740,991원입니다.'
+    if (!/^\d+$/.test(form.price) || !isSingleRoomOptionPrice(request.price)) {
+      errors.price = '추가요금을 0원 이상 1억 원 이하의 정수로 입력해 주세요.'
     }
     setFieldErrors(errors)
     setMessage('')
@@ -94,7 +95,7 @@ function AdminProductOptionForm({ productId, onBack, onSaved, locked, onStatusCo
             value={form.name} error={fieldErrors.name} onChange={(event) => changeField('name', event.target.value)} />
         </Field>
         <Field id="product-option-price" label="추가요금(원)" required error={fieldErrors.price}
-          hint="한 사람이 전체 일정 동안 1인실을 쓰는 추가요금입니다. 무료 옵션은 0원을 입력하세요.">
+          hint="한 사람이 전체 일정 동안 1인실을 쓰는 추가요금입니다. 무료 옵션은 0원이며 1억 원까지 입력할 수 있습니다.">
           <TextInput id="product-option-price" required inputMode="numeric" disabled={locked || saving}
             value={form.price} error={fieldErrors.price} onChange={(event) => changeField('price', event.target.value)} />
         </Field>

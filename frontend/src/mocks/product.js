@@ -1,6 +1,7 @@
 import { samePhotos } from '../api/productImageSnapshot.js'
 import { ApiError } from '../api/client.js'
 import { PRODUCT_STATUS_MOVES } from '../api/productStatus.js'
+import { isSingleRoomOptionPrice } from '../api/productOption.js'
 import { addDays, dayOfWeek, isDate, koreaIso, koreaToday } from '../utils/dates.js'
 import { noticeListMock } from './content.js'
 import { homeMockProducts, sampleProductImage, HOME_MOCK_CATEGORIES } from './homepageProducts.js'
@@ -1461,7 +1462,7 @@ export function saveAdminSingleRoomOptionMock(id, request) {
   const visible = request?.visible
   const errors = []
   if (!name || [...name].length > 50) errors.push({ field: 'name', reason: '1인실 옵션 이름은 1~50자로 입력해 주세요.' })
-  if (!Number.isSafeInteger(price) || price < 0) errors.push({ field: 'price', reason: '0원 이상의 정수를 입력해 주세요.' })
+  if (!isSingleRoomOptionPrice(price)) errors.push({ field: 'price', reason: '추가요금을 0원 이상 1억 원 이하의 정수로 입력해 주세요.' })
   if (typeof visible !== 'boolean') errors.push({ field: 'visible', reason: '고객 화면 노출 여부를 선택해 주세요.' })
   if (errors.length) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', errors)
 
