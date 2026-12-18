@@ -1,4 +1,5 @@
 import {
+  adminDashboardMock,
   memberLoginMock, signupPendingMock, signupMock, memberMeMock, memberLogoutMock,
   adminUsersMock,
   changeAdminUserStatusMock,
@@ -10,12 +11,14 @@ import {
   meMock,
   resetAdminUserPasswordMock,
 } from '../mocks/member.js'
+import { adminReservationDetailMock, adminReservationListMock } from '../mocks/reservation.js'
 import { api, ApiError, isMocked, mockResponse, startNewAdminSession, UNAUTHORIZED } from './client.js'
 
 /*
  * 회원 가입·로그인(C-20·C-21·C-25)과 관리자 계정 영역 API. 명세: docs/api/member.md — 칸을 바꾸려면 명세부터 고친다.
  * - A-01 로그인·로그아웃·내 정보·비밀번호 바꾸기. 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig,
  *   내 정보·비밀번호 바꾸기는 member/controller/AdminMeController.
+ * - A-02 대시보드. 서버 코드: member/controller/AdminDashboardController.
  * - A-47 관리자 계정 관리(목록·추가·비밀번호 초기화·사용 중지/다시 사용). 서버 코드: member/controller/AdminUserController.
  *
  * 로그인 확인과 화면 이동(401 → 로그인 화면, 403 ADMIN_PASSWORD_CHANGE_REQUIRED → 비밀번호 바꾸기 화면)은
@@ -81,6 +84,15 @@ export async function changeMyPassword({ currentPassword, newPassword }) {
 /** 로그인 화면에 보일 시험용 계정. 가짜 데이터로 돌 때만 있고, 실제 서버면 null */
 export function getLoginDemo() {
   return isMocked('admin/login') ? loginDemoMock() : null
+}
+
+/** A-02 대시보드. 기준 시각과 여섯 건수, 미처리 신청·출발 임박 목록을 함께 받는다. */
+export function getAdminDashboard() {
+  if (isMocked('admin/dashboard')) {
+    // 예약 가짜 데이터가 이쪽의 로그인 정보를 쓰므로 서로 불러오지 않게 조회 함수를 건넨다.
+    return mockResponse(() => adminDashboardMock(adminReservationListMock, adminReservationDetailMock))
+  }
+  return api.get('/api/admin/dashboard')
 }
 
 /**
