@@ -47,7 +47,15 @@ EOF
 docker info >/dev/null 2>&1 || fail "도커가 꺼져 있습니다. Docker Desktop을 켜고 잠시 기다린 뒤 다시 실행하세요."
 
 echo "[1/3] DB를 켭니다. 준비될 때까지 기다립니다..."
-docker compose up -d --wait || fail "DB가 켜지지 않았습니다. 이 폴더에서 docker compose logs db 로 이유를 보세요."
+docker compose up -d --wait db || fail "DB가 켜지지 않았습니다. 이 폴더에서 docker compose logs db 로 이유를 보세요."
+./db-refresh.sh --from-start
+case $? in
+  0|2) ;; # DB가 맞거나 그대로 두기로 했다.
+  *)
+    read -r -p "엔터를 누르면 끝납니다."
+    exit 1
+    ;;
+esac
 
 echo "[2/3] 서버를 켭니다..."
 probe "$SERVER_URL" "$SERVER_MARK"
