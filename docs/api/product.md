@@ -334,11 +334,12 @@
 | 상태 | 서버 |
 
 **하는 일·업무 규칙**
-- 보이는 상품 하나의 내용·이미지·일정과 예약금 규칙을 돌려준다. 출발건은 달마다 [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures)로 따로 부른다.
+- 보이는 상품 하나의 내용·이미지·일정과 예약금 규칙, 공개 1인실 옵션(`singleRoomOption`)을 돌려준다. 출발건은 달마다 [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures)로 따로 부른다.
+- **1인실**: 해당 상품에 노출 중인 옵션이 있을 때만 `SingleRoomOption`의 번호·이름·단가를 준다. 설정하지 않았거나 노출을 끈 옵션이면 `singleRoomOption: null`이다. 무료 옵션은 객체의 `price`가 `0`이다. A-15에서 저장한 값과 같은 번호를 쓴다([#141](https://github.com/fds213/ieum-tour-team/issues/141)). C-10 신청 연동이 완료된 뒤 고객 화면의 1인실 선택을 공개한다.
 - 화면의 탭: 상품정보(`highlightsHtml`·`detailHtml`) / 일정(`itineraries`) / 포함·불포함 / 유의사항 / 취소규정. 후기 탭은 P2.
 - **예약금**은 상품마다 정액 또는 비율이다 [가정]. 표의 칸은 [erd.md](../erd.md) 3.2.
-  - `FIXED`: 1인 예약금 `depositAmount`. 한 사람의 예약금은 그 사람의 가격을 넘지 않는다(유아 가격이 예약금보다 싸면 유아 가격).
-  - `RATE`: 총액의 `depositRate`%. 원 단위 아래는 버린다.
+  - `FIXED`: 1인 예약금 `depositAmount`. 한 사람의 예약금은 그 사람의 가격을 넘지 않는다(유아 가격이 예약금보다 싸면 유아 가격). 1인실 추가요금은 정액 예약금에 포함하지 않는다.
+  - `RATE`: 1인실 추가요금을 포함한 총액의 `depositRate`%. 원 단위 아래는 버린다.
   - 화면의 "예상 금액"은 이 규칙으로 계산한 값이다. 실제 금액은 예약 신청(C-10) 때 서버가 다시 계산한다. 전액·예약금 중 무엇으로 낼지는 C-10에서 고른다.
 
 **요청**
@@ -384,6 +385,10 @@
 | `itineraries[].mealLunch` | 문자열? | 점심 |
 | `itineraries[].mealDinner` | 문자열? | 저녁 |
 | `departureMonths` | 목록(달) | 예약할 수 있는 출발건이 있는 달, 이른 순. 출발일 달력이 처음 열 달과 달 이동에 쓴다 |
+| `singleRoomOption` | 객체? | `SingleRoomOption`. 미설정·숨김이면 `null` |
+| `singleRoomOption.optionId` | 정수 | 상품 옵션 ID. C-10 신청 요청의 `options[].optionId`로 전달한다 |
+| `singleRoomOption.name` | 문자열 | 화면 표시용 옵션 이름 |
+| `singleRoomOption.price` | 금액 | 1인·전체 일정 추가요금(0원 이상 100,000,000원 이하의 정수, 무료면 0원) |
 
 ```json
 {
@@ -422,7 +427,8 @@
       "mealDinner": "흑돼지 구이"
     }
   ],
-  "departureMonths": ["2026-12", "2027-01", "2027-02"]
+  "departureMonths": ["2026-12", "2027-01", "2027-02"],
+  "singleRoomOption": { "optionId": 12, "name": "1인실 추가", "price": 50000 }
 }
 ```
 
@@ -446,9 +452,9 @@
 - **출발건 목록**: 날짜를 고르면 그날의 출발건을, 고르지 않으면 그 달 전체를 보인다. 줄마다 출발·귀국일, 시작 시각, 항공, 출발지, 「예약 N명 (최소출발 M명)」, 상태 배지(모객중·출발확정·마감)와 성인 가격. 남은 자리 수는 보이지 않는다(#407).
 - **예약 인원**(`bookedTravelers`): 홈페이지로 신청한(`channel = WEB`) 예약 가운데 예약접수·예약확정·취소요청·여행완료 예약의 여행자 수(성인·아동·유아 모두)다. 취소완료·예약불가는 세지 않는다. 좌석 수(`reserved_pax`, 유아 좌석 설정을 따른다)와 따로 센다. 최소 인원이 차도 상태 배지는 담당자가 바꾼 상태를 따른다(#407).
 - **인원 선택**: 출발건을 고르면 연령별 인원을 고른다. `prices`에 있는 연령만 고를 수 있다. 성인 1명 이상 [가정], 합계는 `remainingPax` 이하(`null`이면 인원 제한 없음). 유아도 자리를 차지하는지는 사이트 설정(A-49 `infant_occupies_seat`)이고 기본은 차지한다 [가정: [erd.md](../erd.md) 5.2].
-- **예상 금액**: 총액 = 연령별 1인 가격 × 인원의 합. 예약금은 [상세](#c-04-상품-상세--get-apiproductsid)의 예약금 규칙.
+- **예상 금액**: 총액 = 연령별 1인 가격 × 인원의 합 + 1인실 추가요금(선택 시 `singleRoomOption.price × optionQty`). 선택 수량은 성인+아동 인원 이하다. 예약금은 [상세](#c-04-상품-상세--get-apiproductsid)의 예약금 규칙.
 - C-04의 예상 총액이 100,000,000,000원 이하이면 금액 조건을 통과한다. 1원이라도 넘으면 인원을 줄이라는 안내와 비활성 「예약 신청하기」 버튼을 표시한다. 1인실 추가 요금을 포함한 최종 예약 총액은 [예약 API 1.5](reservation.md#15-결제-방식과-금액)의 상한을 적용한다.
-- **예약하기**: 고른 출발건 `id`와 인원을 예약 신청서(C-10)로 넘긴다. 주소는 `/reservations/new?departureId=&adult=&child=&infant=`다. 신청서는 출발건을 [`GET /api/departures/{id}`](reservation.md#c-10-신청서용-출발건--get-apideparturesid)로 불러온다.
+- **예약하기**: 고른 출발건 `id`와 인원을 예약 신청서(C-10)로 넘긴다. 주소는 `/reservations/new?departureId=&adult=&child=&infant=`다. 1인실을 1명 이상 선택한 경우 `optionId`·`optionQty`도 넘긴다(무료 옵션 포함). 신청서는 출발건을 [`GET /api/departures/{id}`](reservation.md#c-10-신청서용-출발건--get-apideparturesid)로 불러온다.
 
 **요청**
 
