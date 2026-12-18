@@ -3,7 +3,7 @@
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
 > - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 회원·소셜 연결과 예약·약관 동의의 회원 번호는 [24_member_tables.sql](../db/24_member_tables.sql)에서 더한다. 상품 옵션(3.25)은 [25_product_option_table.sql](../db/25_product_option_table.sql)에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
-> - [26_signup_terms_type.sql](../db/26_signup_terms_type.sql)에서 가입용 개인정보 동의(3.15)를 약관 종류에 더한다. [28_member_local_account.sql](../db/28_member_local_account.sql)에서 회원 표(3.22)에 자체 가입과 로그인 잠금, 세션 확인에 필요한 칸과 제약을 더한다.
+> - [26_signup_terms_type.sql](../db/26_signup_terms_type.sql)에서 가입용 개인정보 동의(3.15)를 약관 종류에 더한다. [28_member_local_account.sql](../db/28_member_local_account.sql)에서 회원 표(3.22)에 자체 가입과 로그인 잠금, 세션 확인에 필요한 칸과 제약을 더한다. [29_reservation_option.sql](../db/29_reservation_option.sql)에서 예약 옵션(3.26)을 만든다.
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
 
@@ -61,7 +61,7 @@
 | SITE_SETTING | MVP | 사이트 설정(키-값) | C-50, C-51, C-40, A-49, A-51 · content.md |
 | ADMIN_USER | MVP | 관리자 계정 | A-01, A-47 |
 | PRODUCT_OPTION | MVP | 상품 추가요금 — 이번에는 1인실(`SINGLE_ROOM`)만 | A-15, C-04, C-10 |
-| RESERVATION_OPTION | [조건부] (1인실은 MVP) | 예약이 고른 추가요금 | C-10, C-13, A-31 |
+| RESERVATION_OPTION | MVP | 예약이 고른 추가요금 — 이번에는 1인실만 | C-10, C-13, C-23, A-25, A-31 |
 | MEMBER | P2 | 고객 계정 | C-20, C-21, C-22, C-23, C-25 · [member.md](api/member.md) |
 | MEMBER_SOCIAL_ACCOUNT | P2 | 소셜 로그인 연결(카카오·네이버·구글) | C-25 |
 | POINT_HISTORY | P2 | 포인트 적립·사용 | C-27 |
@@ -104,6 +104,8 @@ erDiagram
     RESERVATION ||--o{ REFUND : "refunded by"
     RESERVATION ||--o{ RESERVATION_STATUS_HISTORY : logs
     RESERVATION ||--o{ RESERVATION_MEMO : notes
+    RESERVATION ||--o{ RESERVATION_OPTION : "may add"
+    PRODUCT_OPTION ||--o{ RESERVATION_OPTION : chosen
     RESERVATION |o--o{ TERMS_AGREEMENT : "booking consent"
     TERMS ||--o{ TERMS_AGREEMENT : "version agreed"
     ADMIN_USER |o--o{ RESERVATION_STATUS_HISTORY : "changed by"
@@ -239,6 +241,14 @@ erDiagram
         bigint price
         boolean visible
     }
+    RESERVATION_OPTION {
+        bigint id PK
+        bigint reservation_id FK
+        bigint option_id FK
+        string name "snapshot"
+        int qty
+        money price "snapshot"
+    }
     PRODUCT_DRAFT {
         bigint id PK
         bigint category_id FK "nullable, set null"
@@ -266,8 +276,6 @@ erDiagram
     RESERVATION ||--o| REVIEW : "completed trip"
     MEMBER |o--o{ INQUIRY : asks
     TRAVEL_DEPARTURE ||--o{ WAITLIST : "waits for"
-    RESERVATION ||--o{ RESERVATION_OPTION : "may add"
-    PRODUCT_OPTION ||--o{ RESERVATION_OPTION : chosen
     TRAVEL_PRODUCT ||--o{ TRAVEL_PRODUCT_TRANSLATION : "translated as"
 ```
 
@@ -667,7 +675,6 @@ erDiagram
 
 | 표 | 단계 | 핵심 칸 | 설명 |
 |---|---|---|---|
-| RESERVATION_OPTION | [조건부] | reservation_id, option_id, qty, price(스냅샷) | `total_amount`에 더한다 |
 | POINT_HISTORY | P2 | member_id, change_type(`EARN`·`USE`·`EXPIRE`·`CANCEL`), amount(±), reservation_id, reason, expires_at, created_at | 남은 포인트 = `amount`의 합. 포인트를 만들 때 `MEMBER.point_balance`를 캐시로 추가하는 안이다. 적립·사용 방법·기한, 1포인트 = 1원인지 [미확정: C-27] |
 | REVIEW | P2 | member_id, product_id, reservation_id, rating(1–5), content, visible | 여행완료(`COMPLETED`) 예약의 회원만 쓴다 |
 | INQUIRY | P2 | type(`QUOTE`), member_id(비울 수 있음), name, phone, email, pax, preferred_date(글), budget(글), content, answer, status | 단체 견적 문의(C-34). 1:1 문의는 카카오톡 채널로 받아 표를 두지 않는다(C-32, A-43 보류) |
@@ -729,6 +736,24 @@ erDiagram
 - 요금 단위는 1인·전체 일정으로 정해 두어 단위 칸(`price_unit`)을 두지 않는다. 다른 단위가 필요한 옵션을 만들 때 새 번호의 스크립트로 더한다.
 - 판매를 멈추면 행을 지우지 않고 `visible`을 끈다. 다시 켜도 같은 행이라 옵션 번호가 그대로다. 예약이 고른 옵션(RESERVATION_OPTION)이 이 행을 가리키므로 운영 데이터(5.3)처럼 지우지 않는다.
 
+### 3.26 RESERVATION_OPTION (MVP) — 예약 옵션
+
+예약할 때 고객이 고른 상품 옵션의 스냅샷이다. 이번에는 1인실만 둔다(#141·#527). 신청(C-10)에서 저장하고, 예약 상세(C-13·C-23·A-31)와 명단(A-25)에서 읽는다.
+
+| 칸 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| reservation_id | FK → RESERVATION | ✓ | 예약은 지우지 않으므로 삭제 규칙이 없다(기본 `NO ACTION`) |
+| option_id | FK → PRODUCT_OPTION | ✓ | 참조 중인 상품 옵션 삭제를 막는다(기본 `NO ACTION`) |
+| name | 문자열(50) | ✓ | 신청 시점의 옵션 이름 스냅샷. 공백만으로 된 이름은 허용하지 않는다 |
+| qty | 정수 | ✓ | 사용 인원 수(`1–99`, 예약 한 건당 여행자 수 상한 #417·#536). 성인+아동 합계 이하는 서비스에서 검사한다 |
+| price | 금액 | ✓ | 신청 시점의 1인·전체 일정 단가 스냅샷(`0–100,000,000`원, #141·#536). 0원 무료 옵션도 선택하면 저장한다 |
+
+- [29_reservation_option.sql](../db/29_reservation_option.sql)에서 만든다. 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`도 둔다(고객 웹 신청은 `created_by`·`updated_by`를 비운다).
+- `(reservation_id, option_id)`는 중복할 수 없다 — 같은 예약에 같은 옵션을 두 번 넣지 않는다. 첫 칸이 `reservation_id`라 예약별로 읽는 색인을 겸한다.
+- `option_id`에는 상품 옵션별 참조 확인·조회용 색인(`reservation_option_option_id_idx`)을 둔다.
+- `amount`(`price × qty`)는 조회할 때 계산하므로 별도 칸으로 저장하지 않는다.
+- 신청 뒤 `PRODUCT_OPTION`의 이름·단가·노출이 바뀌거나 예약이 취소·환불돼도 저장한 스냅샷 행은 수정·삭제하지 않고 보존한다.
+
 ## 4. 다국어 — 번역 표 (P2)
 
 다국어(영어·중국어·일본어)는 **원문 표마다 번역 표를 하나씩** 둔다.
@@ -762,7 +787,7 @@ erDiagram
 ## 5. 설계 규칙
 
 ### 5.1 가격 스냅샷과 금액
-- 출발건 가격은 바뀔 수 있다. 예약은 **신청한 순간의 가격을 `RESERVATION_TRAVELER.price`와 `RESERVATION.total_amount`에 복사**해 둔다. 뒤에 DEPARTURE_PRICE를 고쳐도 이미 받은 예약의 금액은 바뀌지 않는다.
+- 출발건 가격과 상품 옵션은 바뀔 수 있다. 예약은 **신청한 순간의 가격과 옵션을 `RESERVATION_TRAVELER.price`·`RESERVATION_OPTION`(`name`·`qty`·`price`)·`RESERVATION.total_amount`에 복사**해 둔다. 뒤에 `DEPARTURE_PRICE`나 `PRODUCT_OPTION`을 고쳐도 이미 받은 예약의 금액과 상세는 바뀌지 않는다.
 - 금액은 서버가 계산한다. 화면이 본 총액과 서버 계산이 다르면 예약을 만들지 않는다(`409 RESERVATION_PRICE_CHANGED`, reservation.md C-10).
 - 관리자가 금액을 고치면(A-34) `amount_adjusted_reason`에 사유를 남긴다.
 
