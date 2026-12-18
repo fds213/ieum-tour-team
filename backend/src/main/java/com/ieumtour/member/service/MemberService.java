@@ -7,6 +7,7 @@ import com.ieumtour.member.entity.MemberSocialAccount.Provider;
 import com.ieumtour.member.repository.MemberRepository;
 import java.io.Serializable;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class MemberService {
-    public record LoginMember(long id, Instant loggedInAt) implements Serializable {}
+    public record LoginMember(long id, Instant loggedInAt) implements Serializable {
+        /** 로그인한 지 12시간이 지나면 회원 전용 요청과 예약 신청을 받지 않는다. */
+        public boolean validAt(Instant now) {
+            return now.isBefore(loggedInAt.plus(Duration.ofHours(12)));
+        }
+    }
     public record MemberMe(String name, String accountKey) {}
 
     private final MemberRepository members;

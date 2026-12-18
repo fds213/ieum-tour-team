@@ -298,7 +298,7 @@ function invalidInput(field, reason) {
   return new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [{ field, reason }])
 }
 
-// C-20·C-21·C-25 시험용. 입력한 개인정보는 보관하지 않고 새로고침하면 처음부터 시작한다.
+// C-20·C-21·C-25·C-23·C-13 시험용. 입력한 개인정보는 보관하지 않고 새로고침하면 처음부터 시작한다.
 const registered = new Set()
 let pending
 let signedIn = null
@@ -344,4 +344,36 @@ export function memberLogoutMock() {
   pending = null
   signedIn = null
   return null
+}
+
+/** C-23 체험용 예시. 같은 이름이어도 로그인한 제공자별로 구분한다. */
+export function memberReservationsMock(page) {
+  memberMeMock()
+  const item = {
+    reservationNo: signedIn === 'KAKAO' ? 'IE-261201-ABC234' : 'IE-261201-DEF567',
+    productName: '제부도 바닷길과 서해 낙조 1박 2일', departureDate: '2026-12-20', requestedAt: '2026-12-01T10:30:00+09:00',
+    status: 'CONFIRMED', paymentStatus: 'PAID', totalAmount: 89000,
+  }
+  const count = signedIn === 'NAVER' ? 0 : 1
+  return {
+    content: count && page === 0 ? [item] : [],
+    page: { number: page, size: 20, totalElements: count, totalPages: count },
+  }
+}
+
+/** 예시 목록에 있는 예약만 상세로 연다. */
+export function memberReservationMock(number) {
+  const [item] = memberReservationsMock(0).content
+  if (!item || item.reservationNo !== number) {
+    throw new ApiError(403, 'RESERVATION_ACCESS_DENIED', '예약을 확인할 수 없습니다.')
+  }
+  const { productName, departureDate, ...summary } = item
+  return {
+    ...summary, cancelable: true, confirmedAt: item.requestedAt, paymentPlan: 'FULL', paidAmount: item.totalAmount,
+    payments: [{ paymentType: 'FULL', amount: item.totalAmount, paidAt: item.requestedAt }],
+    departure: { id: 1, productId: 1, productName, nights: 1, days: 2, departureDate, returnDate: '2026-12-21' },
+    paxAdult: 1, paxChild: 0, paxInfant: 0, bookerName: '예시 회원',
+    bookerPhone: '010-****-0000', bookerEmail: 'ex***@example.com',
+    travelers: [{ name: '예시 회원', ageType: 'ADULT', birthDate: '1990-01-01', gender: 'FEMALE', price: item.totalAmount }],
+  }
 }

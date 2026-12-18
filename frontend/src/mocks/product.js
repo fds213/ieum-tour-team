@@ -700,6 +700,8 @@ function makeDeparture(product, date, startTime, slot, now) {
   const plan = product.plan
   const h = hash(`${product.id}:${date}:${slot}`)
   const reservedPax = h % (plan.maxPax + 1)
+  // 유아 가격이 있는 상품에는 좌석을 쓰지 않는 가짜 여행자도 일부 넣는다.
+  const infantsWithoutSeats = plan.prices.some((p) => p.ageType === 'INFANT') ? Math.floor(reservedPax / 5) : 0
   const status = Math.floor(h / 256) % 11 === 0 ? 'CLOSED' : reservedPax * 2 >= plan.maxPax ? 'GUARANTEED' : 'OPEN'
   const remainingPax = Math.max(plan.maxPax - reservedPax, 0)
   const bookingDeadline =
@@ -723,6 +725,8 @@ function makeDeparture(product, date, startTime, slot, now) {
     flightInfo: plan.flightInfo,
     status,
     remainingPax,
+    bookedTravelers: reservedPax + infantsWithoutSeats,
+    minPax: product.defaultMinPax,
     bookable,
     bookingDeadline,
     // 천 원 단위로 반올림
@@ -1699,10 +1703,34 @@ export function adminDepartureReservationsMock(id, { page = 0, size = 20 } = {})
 /** 요청 키 → { fingerprint, ids }. 같은 키의 재시도는 처음 id 를, 내용이 다르면 409 */
 const BULK_REQUESTS = new Map()
 
+const BULK_AGE_ORDER = ['ADULT', 'CHILD', 'INFANT']
+
+/** 객체 칸을 이름순으로 다시 늘어놓는다(목록 순서는 그대로) */
+function sortKeys(value) {
+  if (Array.isArray(value)) return value.map(sortKeys)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortKeys(value[key])]))
+  }
+  return value
+}
+
+/** A-22 요청 지문. 서버처럼 칸 순서·가격 순서·마감일시의 시간대 표기가 달라도 같은 제출이면 같은 값이다 */
+function bulkFingerprint(productId, openNow, departures) {
+  return JSON.stringify(sortKeys({
+    productId: Number(productId),
+    openNow: Boolean(openNow),
+    departures: (departures ?? []).map((d) => ({
+      ...d,
+      bookingDeadline: d.bookingDeadline == null ? null : new Date(d.bookingDeadline).getTime(),
+      prices: [...(d.prices ?? [])].sort((a, b) => BULK_AGE_ORDER.indexOf(a.ageType) - BULK_AGE_ORDER.indexOf(b.ageType)),
+    })),
+  }))
+}
+
 /** POST /api/admin/departures/bulk — 줄을 모두 검사한 뒤 한꺼번에 만든다(하나라도 틀리면 아무것도 안 만든다) */
 export function createAdminDeparturesBulkMock({ requestId, productId, openNow, departures }) {
-  // shortcut: 지문은 JSON 문자열 비교 — 서버는 정리한 요청의 SHA-256. 칸 순서가 같은 화면에서만 맞다
-  const fingerprint = JSON.stringify({ productId, openNow: Boolean(openNow), departures })
+  // shortcut: 마감일시를 비운 줄은 서버처럼 기본값을 채우지 않고 null로 견준다. 비운 줄과 기본값을 적은 줄을 같은 제출로 봐야 할 때 고친다
+  const fingerprint = bulkFingerprint(productId, openNow, departures)
   const done = BULK_REQUESTS.get(requestId)
   if (done) {
     if (done.fingerprint !== fingerprint) {

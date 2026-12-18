@@ -39,7 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, MovableClockConfig.class, MemberLoginApiTest.Providers.class})
-// 이 클래스 전용 시험 DB에서만 가입용 종류 제약을 풀고 실제 필수 약관 판을 넣는다.
+// 이 클래스 전용 시험 DB에 가입용 판을 포함한 필수 약관을 넣는다.
 @Sql(scripts = {"/member/fixtures.sql", "/content/fixtures.sql", "/content/signup-terms.sql"},
         executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 @DirtiesContext

@@ -6,6 +6,7 @@ import static com.ieumtour.reservation.entity.ReservationStatus.REQUESTED;
 import static com.ieumtour.reservation.service.ReservationErrorCode.RESERVATION_ACCESS_DENIED;
 
 import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.reservation.dto.MemberReservationItem;
 import com.ieumtour.reservation.dto.ReservationDetail;
 import com.ieumtour.reservation.dto.ReservationDetail.NextPayment;
 import com.ieumtour.reservation.dto.ReservationDetail.PaymentSummary;
@@ -18,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,15 +35,45 @@ public class ReservationDetailService {
     /** 토큰을 확인한 뒤 입금 정정과 겹쳐도 결제상태와 입금 내역을 같은 시점으로 읽는다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReservationDetail getDetail(String reservationNo, String token) {
-        String number = reservationNo.strip();
-        if (token == null || token.isBlank() || !number.matches("[A-Za-z0-9-]+")) {
+        if (token == null || token.isBlank()) {
             throw new BusinessException(RESERVATION_ACCESS_DENIED);
         }
-        Long id = reservationRepository.findIdByReservationNo(number.toUpperCase(Locale.ROOT));
+        Long id = reservationRepository.findIdByReservationNo(normalize(reservationNo));
         if (id == null || !accessStore.verify(token, id)) {
             throw new BusinessException(RESERVATION_ACCESS_DENIED);
         }
+        return detail(id);
+    }
 
+    /** 내 예약 건수와 해당 쪽을 같은 시점에 읽는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<MemberReservationItem> getMemberReservations(long memberId, Pageable pageable) {
+        return reservationRepository.findMemberReservations(memberId, pageable)
+                .map(row -> new MemberReservationItem(row.reservationNo(), row.productName(), row.departureDate(),
+                        toApi(row.requestedAt()), row.status(), row.paymentStatus(), row.totalAmount()));
+    }
+
+    /** 본인의 예약인지 먼저 확인하고, 다른 회원·비회원·없는 번호에는 같은 오류를 준다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ReservationDetail getMemberDetail(long memberId, String reservationNo) {
+        Long id = reservationRepository.findMemberReservationId(memberId, normalize(reservationNo));
+        if (id == null) {
+            throw new BusinessException(RESERVATION_ACCESS_DENIED);
+        }
+        return detail(id);
+    }
+
+    /** 두 상세 경로에 같은 예약번호 규칙을 적용한다. */
+    private static String normalize(String reservationNo) {
+        String number = reservationNo.strip();
+        if (!number.matches("[A-Za-z0-9-]+")) {
+            throw new BusinessException(RESERVATION_ACCESS_DENIED);
+        }
+        return number.toUpperCase(Locale.ROOT);
+    }
+
+    /** 권한 확인이 끝난 예약만 읽고, 회원·비회원의 연락처를 똑같이 가린다. */
+    private ReservationDetail detail(long id) {
         Reservation reservation = reservationRepository.findDetail(id);
         if (reservation == null) {
             throw new BusinessException(RESERVATION_ACCESS_DENIED);

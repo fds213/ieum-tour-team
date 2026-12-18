@@ -1,10 +1,11 @@
 // C-04 상품 상세 — 인원 선택과 예상 금액(총액·예약금), 「예약 신청하기」. 명세: docs/api/product.md 「C-04 출발일」 인원 선택·예상 금액
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AGE_TYPES, canAddPax, canRemovePax, estimateAmount, MAX_TOTAL_AMOUNT } from '../../utils/estimate.js'
+import { AGE_TYPES, canAddPax, canRemovePax, estimateAmount, MAX_TOTAL_AMOUNT, totalPax } from '../../utils/estimate.js'
 import { formatPrice, formatPriceOrFree } from '../../utils/format.js'
 import { AGE_TYPE_LABEL } from '../../utils/labels.js'
 import styles from './PaxEstimate.module.css'
+import { formatDepartureBookingCount } from './departureBookingCount.js'
 
 /**
  * 고른 출발건의 연령별 인원(＋/－)과 예상 금액. 고른 출발건이 바뀌면 부모(DepartureCalendar)가 key 를 바꿔 처음부터 다시 그린다.
@@ -29,6 +30,8 @@ function PaxEstimate({ departure, depositRule, balanceDueDays }) {
 function PaxEstimateForm({ departure, depositRule, balanceDueDays, pax, onPaxChange }) {
   const estimate = estimateAmount(departure.prices, pax, depositRule)
   const overLimit = estimate.totalAmount > MAX_TOTAL_AMOUNT
+  const bookingCount = formatDepartureBookingCount(departure)
+  const atCapacity = departure.remainingPax != null && totalPax(pax) >= departure.remainingPax
 
   // 예약 신청서(C-10)로 넘기는 주소 — 명세 「C-04 출발일」 예약하기
   const reserveHref = `/reservations/new?departureId=${departure.id}&adult=${pax.ADULT}&child=${pax.CHILD}&infant=${pax.INFANT}`
@@ -71,12 +74,8 @@ function PaxEstimateForm({ departure, depositRule, balanceDueDays, pax, onPaxCha
           )
         })}
       </ul>
-      <p className={styles.seatNote}>
-        {/* 남은 자리가 null이면 최대 인원을 비운 출발건(인원 제한 없음, #110) */}
-        {departure.remainingPax == null
-          ? '인원 제한이 없는 출발일입니다.'
-          : `남은 자리 ${departure.remainingPax}석 — 인원 합계는 남은 자리까지 고를 수 있습니다.`}
-      </p>
+      {bookingCount && <p className={styles.seatNote}>{bookingCount}</p>}
+      {atCapacity && <p className={styles.seatNote} role="status">이 출발편은 인원을 더 선택할 수 없습니다.</p>}
 
       <dl className={styles.estimate}>
         <div>
