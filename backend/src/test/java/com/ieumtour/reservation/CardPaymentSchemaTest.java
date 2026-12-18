@@ -77,14 +77,12 @@ class CardPaymentSchemaTest {
     @Test
     @DisplayName("기존 예약·무통장 입금·환불이 보존되고 웹에서 현금영수증을 신청하지 않은 예약만 카드를 고른다")
     void existingRowsAndMethod() throws SQLException {
-        try (var rows = sql.executeQuery("select *, 'BANK_TRANSFER'::varchar from old_reservations except table reservation")) {
-            assertThat(rows.next()).isFalse();
-        }
-        try (var rows = sql.executeQuery("select *, null::bigint from old_payments except table payment")) {
-            assertThat(rows.next()).isFalse();
-        }
-        try (var rows = sql.executeQuery("table old_refunds except table refund")) {
-            assertThat(rows.next()).isFalse();
+        for (String query : new String[]{"select *, 'BANK_TRANSFER'::varchar from old_reservations except table reservation",
+                "select *, null::bigint from old_payments except table payment",
+                "table old_refunds except table refund"}) {
+            try (var rows = sql.executeQuery(query)) {
+                assertThat(rows.next()).as(query).isFalse();
+            }
         }
         assertThat(sql.executeUpdate("""
                 insert into payment (reservation_id, payment_type, method, amount, paid_at, request_id)
@@ -121,7 +119,7 @@ class CardPaymentSchemaTest {
     }
 
     @Test
-    @DisplayName("예약마다 미완료 주문은 하나이고 만료·실패 뒤에는 새 주문을 받는다")
+    @DisplayName("미완료 주문은 예약당 하나다. 취소 시작 시각은 첫 요청보다 빠를 수 없고 만료·실패 뒤 새 주문을 받는다")
     void openAttempt() throws SQLException {
         sql.executeUpdate("update reservation set payment_method = 'CARD' where id in (1, 2)");
         String prepare = """
@@ -132,38 +130,42 @@ class CardPaymentSchemaTest {
         sql.executeUpdate(ready);
         reject("23505", ready);
         sql.executeUpdate("update card_payment_attempt set status = 'EXPIRED'");
-        for (String field : new String[]{"request_id = gen_random_uuid()", "payment_key = 'key'", "confirm_started_at = now()",
-                "unmatched_cancel_started_at = now()", "reconcile_reason = '확인', reconciled_by = 9001, reconciled_at = now()"}) {
+        sql.executeUpdate(ready);
+        String reconcile = "reconcile_reason = '확인', reconciled_by = 9001, reconciled_at = now()";
+        String cancel = "unmatched_cancel_started_at = now(), unmatched_cancel_requested_at = now()";
+        for (String field : new String[]{"request_id = gen_random_uuid()", "payment_key = 'key'",
+                "confirm_started_at = now()", "unmatched_cancel_started_at = now()", reconcile}) {
+            reject("23514", "update card_payment_attempt set " + field + " where status = 'READY'");
             reject("23514", "update card_payment_attempt set " + field + " where status = 'EXPIRED'");
         }
-        sql.executeUpdate(ready);
-        String change = "update card_payment_attempt set %s where status = 'READY'";
-        for (String field : new String[]{"amount = 99", "payment_type = 'EXTRA'",
-                "status = 'CONFIRMING'", "payment_key = 'key'", "request_id = gen_random_uuid()",
-                "confirm_started_at = now()", "approved_at = now()", "order_id = ' '", "unmatched_cancel_started_at = now()",
-                "order_id = ' first'", "result_code = 'NO_RESPONSE'"}) {
+        String change = "update card_payment_attempt set %s where reservation_id = 1 and status <> 'EXPIRED'";
+        for (String field : new String[]{"amount = 99", "payment_type = 'EXTRA'", "status = 'CONFIRMING'",
+                "approved_at = now()", "order_id = ' '", "order_id = ' first'", "result_code = 'NO_RESPONSE'"}) {
             reject("23514", change.formatted(field));
         }
         reject("23503", change.formatted("reservation_id = -1"));
         sql.executeUpdate(change.formatted("status = 'CONFIRMING', payment_key = 'key', request_id = gen_random_uuid(),"
                 + " confirm_started_at = now()"));
         // 승인 요청 칸을 채워 두어 상태 코드 제약만 검사한다.
-        reject("23514", "update card_payment_attempt set status = 'UNKNOWN' where status = 'CONFIRMING'");
-        reject("23514", "update card_payment_attempt set status = 'EXPIRED' where status = 'CONFIRMING'");
+        reject("23514", change.formatted("status = 'UNKNOWN'"));
+        reject("23514", change.formatted("status = 'EXPIRED'"));
+        reject("23514", change.formatted(reconcile + ", " + cancel));
         reject("23505", ready);
         assertThat(sql.executeUpdate(prepare.formatted(2))).isOne();
-        sql.executeUpdate("update card_payment_attempt set status = 'CHECK_REQUIRED', result_code = 'NO_RESPONSE'"
-                + " where status = 'CONFIRMING'");
-        reject("23514", "update card_payment_attempt set result_code = ' ' where status = 'CHECK_REQUIRED'");
+        sql.executeUpdate(change.formatted("status = 'CHECK_REQUIRED', result_code = 'RESULT_MISMATCH'"));
+        reject("23514", change.formatted("result_code = ' '"));
         reject("23505", ready);
-        assertThat(sql.executeUpdate("""
-                update card_payment_attempt set unmatched_cancel_started_at = now()
-                where status = 'CHECK_REQUIRED'
-                """)).isOne();
-        reject("23514", "update card_payment_attempt set status = 'APPROVED', approved_at = now(), result_code = null"
-                + " where status = 'CHECK_REQUIRED'");
-        sql.executeUpdate("update card_payment_attempt set status = 'FAILED' where status = 'CHECK_REQUIRED'");
-        reject("23514", "update card_payment_attempt set approved_at = now() where status = 'FAILED'");
+        reject("23514", change.formatted(cancel));
+        sql.executeUpdate(change.formatted(reconcile));
+        reject("23514", change.formatted("unmatched_cancel_started_at = now()"));
+        reject("23514", change.formatted("unmatched_cancel_requested_at = now()"));
+        assertThat(sql.executeUpdate(change.formatted(cancel))).isOne();
+        String restart = "unmatched_cancel_started_at = unmatched_cancel_requested_at ";
+        reject("23514", change.formatted(restart + "- interval '1 second'"));
+        assertThat(sql.executeUpdate(change.formatted(restart + "+ interval '5 minutes'"))).isOne();
+        reject("23514", change.formatted("status = 'APPROVED', approved_at = now(), result_code = null"));
+        sql.executeUpdate(change.formatted("status = 'FAILED'"));
+        reject("23514", change.formatted("approved_at = now()"));
         assertThat(sql.executeUpdate(ready)).isOne();
     }
 
@@ -246,27 +248,22 @@ class CardPaymentSchemaTest {
                     transaction_key = 'txn-' || payment_id, canceled_at = now()
                 """)).isEqualTo(2);
         reject("23505", change.formatted("transaction_key = 'txn-22'"));
-        reject("23514", change.formatted("transaction_key = 'txn-22' || chr(10)"));
-        reject("23514", change.formatted("result_code = 'NO_RESPONSE'"));
-        reject("23514", change.formatted("transaction_key = ' '"));
-        reject("23514", change.formatted("transaction_key = null"));
-        reject("23514", change.formatted("canceled_at = null"));
-        reject("23514", change.formatted("processed_by = null"));
+        for (String field : new String[]{"transaction_key = 'txn-22' || chr(10)", "transaction_key = ' '",
+                "transaction_key = null", "result_code = 'NO_RESPONSE'", "canceled_at = null", "processed_by = null"}) {
+            reject("23514", change.formatted(field));
+        }
         reject("23503", change.formatted("processed_by = -1"));
     }
 
     // 예약 1의 예약금과 잔금 승인을 준비한다. 예약 2는 다른 예약 연결을 검사할 때 쓴다.
     private void approvedOrders() throws SQLException {
         sql.executeUpdate("update reservation set payment_method = 'CARD', cash_receipt_requested = false where id in (1, 2)");
-        sql.executeUpdate("""
+        assertThat(sql.executeUpdate("""
                 insert into card_payment_attempt (id, reservation_id, order_id, payment_type, amount, due_at, expires_at,
                     status, payment_key, request_id, confirm_started_at, approved_at)
-                values (11, 1, 'first', 'DEPOSIT', 30000, now(), now(), 'APPROVED', 'key-1', gen_random_uuid(), now(), now())
-                """);
-        assertThat(sql.executeUpdate("""
-                insert into card_payment_attempt (id, reservation_id, order_id, payment_type, amount, due_at, expires_at, status)
-                values (12, 1, 'second', 'BALANCE', 70000, now(), now() + interval '10 minutes', 'READY')
-                """)).isOne();
+                values (11, 1, 'first', 'DEPOSIT', 30000, now(), now(), 'APPROVED', 'key-1', gen_random_uuid(), now(), now()),
+                       (12, 1, 'second', 'BALANCE', 70000, now(), now() + interval '10 minutes', 'READY', null, null, null, null)
+                """)).isEqualTo(2);
         sql.executeUpdate("""
                 update card_payment_attempt set status = 'APPROVED', payment_key = 'key-2', request_id = gen_random_uuid(),
                     confirm_started_at = now(), approved_at = now() where id = 12

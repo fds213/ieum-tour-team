@@ -28,6 +28,7 @@ create table card_payment_attempt (
     reconciled_by   bigint       references admin_user (id),
     reconciled_at   timestamptz,
     unmatched_cancel_started_at timestamptz,
+    unmatched_cancel_requested_at timestamptz,
     created_at      timestamptz  not null default now(),
     updated_at      timestamptz  not null default now(),
     -- 입금에서 참조할 키로 예약별 주문 이력도 찾는다.
@@ -35,7 +36,7 @@ create table card_payment_attempt (
     constraint card_attempt_confirmation check (
         (status in ('READY', 'EXPIRED')
             and payment_key is null and request_id is null and confirm_started_at is null
-            and unmatched_cancel_started_at is null and reconciled_at is null)
+            and reconciled_at is null)
         or (status not in ('READY', 'EXPIRED')
             and payment_key is not null and request_id is not null and confirm_started_at is not null)
     ),
@@ -47,7 +48,10 @@ create table card_payment_attempt (
         num_nonnulls(reconcile_reason, reconciled_by, reconciled_at) in (0, 3)
     ),
     constraint card_attempt_unmatched_cancel check (
-        unmatched_cancel_started_at is null or status <> 'APPROVED'
+        (unmatched_cancel_started_at is null and unmatched_cancel_requested_at is null)
+        or (status in ('CHECK_REQUIRED', 'FAILED') and reconciled_at is not null
+            and unmatched_cancel_started_at is not null and unmatched_cancel_requested_at is not null
+            and unmatched_cancel_requested_at <= unmatched_cancel_started_at)
     )
 );
 
