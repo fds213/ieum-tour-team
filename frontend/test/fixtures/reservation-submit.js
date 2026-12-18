@@ -1,6 +1,8 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
+import { ApiError } from '../../src/api/client.js'
+import { readMemberSession } from '../../src/pages/reservation/memberSession.js'
 import { ReservationNew } from '../../src/pages/reservation/ReservationNew.jsx'
 
 const root = document.getElementById('root')
@@ -239,12 +241,15 @@ async function runVerificationAndConsent() {
   }
 }
 
-// 회원 신청 헤더 유/무, 계정 변경 차단, 401 재로그인 안내(자동 재신청 없음)를 브라우저에서 확인한다
+// 회원 신청 헤더 유/무, accountKey 기반 동명 계정·회원↔비회원·형식 오류·재확인 실패 차단, 401 재로그인 안내를 브라우저에서 확인한다
 async function runMemberApply() {
   document.cookie = 'XSRF-TOKEN=test'
   const app = createRoot(root)
-  let currentSession = { signedIn: false, name: null }
-  const checkMemberSession = async () => currentSession
+  const guestMe = async () => { throw new ApiError(401, 'UNAUTHORIZED', '로그인이 필요합니다.') }
+  let fetchMemberMe = guestMe
+  const checkMemberSession = () => readMemberSession(fetchMemberMe)
+  const hasAccountKeyLeak = (body, headers) => Object.hasOwn(body, 'accountKey')
+    || Object.keys(headers).some((key) => key.toLowerCase().includes('account'))
   const open = (key, props = {}) => app.render(createElement(
     MemoryRouter,
     { key, initialEntries: ['/reservations/new?departureId=301&adult=1'] },
@@ -274,10 +279,10 @@ async function runMemberApply() {
   root.querySelector('form').requestSubmit()
   await until(() => bodies.length === 1, '비회원 신청 요청이 전송되지 않았습니다.')
   const guestHeaderAbsent = !Object.hasOwn(requestHeaders[0], 'X-Member-Reservation')
-  const guestHasNoMemberId = !Object.hasOwn(bodies[0], 'memberId')
+  const guestHasNoMemberId = !Object.hasOwn(bodies[0], 'memberId') && !hasAccountKeyLeak(bodies[0], requestHeaders[0])
 
   // 2) 회원만 체험용 + 실제 예약 API 조합: 체험 계정 안내 및 제출 차단(요청 0건 추가)
-  currentSession = { signedIn: true, name: '홍길동' }
+  fetchMemberMe = async () => ({ name: '홍길동', accountKey: '7' })
   open('preview-blocked')
   await until(() => root.textContent.includes('체험용 회원 계정으로는 실제 예약을 신청할 수 없습니다'),
     '체험 회원 신청 차단 안내가 나타나지 않았습니다.')
@@ -288,7 +293,7 @@ async function runMemberApply() {
     && root.querySelector('button[type="submit"]')?.disabled === true
     && !document.getElementById('field-phoneVerification')
 
-  // 3) 회원 신청(실제 회원 API): 본인인증 단추 없이 X-Member-Reservation: true 전송
+  // 3) 회원 신청("7" → "7", 실제 회원 API): 본인인증 단추 없이 X-Member-Reservation: true 전송, accountKey 미포함
   open('member', { memberBookingBlocked: false })
   await until(() => root.textContent.includes('홍길동 님 계정으로 예약을 신청합니다.'), '회원 신청 안내가 열리지 않았습니다.')
   const memberHasNoVerification = !document.getElementById('field-phoneVerification')
@@ -296,22 +301,88 @@ async function runMemberApply() {
   root.querySelector('form').requestSubmit()
   await until(() => bodies.length === 2, '회원 신청 요청이 전송되지 않았습니다.')
   const memberHeaderSent = requestHeaders[1]['X-Member-Reservation'] === 'true'
-  const memberHasNoMemberId = !Object.hasOwn(bodies[1], 'memberId')
+  const memberHasNoMemberId = !Object.hasOwn(bodies[1], 'memberId') && !hasAccountKeyLeak(bodies[1], requestHeaders[1])
 
-  // 4) 계정 변경 차단: 홍길동으로 열고 제출 직전 김영희로 변경 → POST 없이 차단 안내
-  open('changed', { memberBookingBlocked: false })
-  await until(() => document.getElementById('field-bookerName'), '계정 변경 확인용 신청서가 열리지 않았습니다.')
+  // 4) 동명 다른 계정 변경 차단: "7"(홍길동)으로 열고 제출 직전 "8"(홍길동)으로 변경 → POST 0건 + 계정 확인 안내
+  fetchMemberMe = async () => ({ name: '홍길동', accountKey: '7' })
+  open('same-name-changed', { memberBookingBlocked: false })
+  await until(() => document.getElementById('field-bookerName'), '동명 계정 변경 확인용 신청서가 열리지 않았습니다.')
   fillForm(false)
-  currentSession = { signedIn: true, name: '김영희' }
+  fetchMemberMe = async () => ({ name: '홍길동', accountKey: '8' })
+  root.querySelector('form').requestSubmit()
+  await until(() => root.textContent.includes('이름이 같은 다른 계정일 수 있으니 현재 계정을 확인하고'),
+    '동명 다른 계정 차단 안내가 나타나지 않았습니다.')
+  const blockedOnSameNameAccountChange = bodies.length === 2 && Boolean(root.querySelector('a[href="/login"]'))
+
+  // 5) 다른 이름 계정 변경 차단: "7"(홍길동) → "8"(김영희) → POST 0건 + 안내
+  fetchMemberMe = async () => ({ name: '홍길동', accountKey: '7' })
+  open('changed', { memberBookingBlocked: false })
+  await until(() => document.getElementById('field-bookerName') && !root.textContent.includes('이름이 같은 다른 계정'),
+    '계정 변경 확인용 신청서가 열리지 않았습니다.')
+  fillForm(false)
+  fetchMemberMe = async () => ({ name: '김영희', accountKey: '8' })
   root.querySelector('form').requestSubmit()
   await until(() => root.textContent.includes('김영희 님'), '계정 변경 차단 안내가 나타나지 않았습니다.')
   const blockedOnAccountChange = bodies.length === 2 && Boolean(root.querySelector('a[href="/login"]'))
 
-  // 5) 401 응답 시 다시 로그인 안내, 자동 재신청 없음
-  currentSession = { signedIn: true, name: '홍길동' }
+  // 6) 회원 → 비회원 변경 차단: "7"로 열고 제출 직전 401 → POST 0건
+  fetchMemberMe = async () => ({ name: '홍길동', accountKey: '7' })
+  open('member-to-guest', { memberBookingBlocked: false })
+  await until(() => document.getElementById('field-bookerName') && !root.textContent.includes('김영희 님'),
+    '회원→비회원 확인용 신청서가 열리지 않았습니다.')
+  fillForm(false)
+  fetchMemberMe = guestMe
+  root.querySelector('form').requestSubmit()
+  await until(() => root.textContent.includes('로그아웃되었거나 로그인 세션이 끝났습니다.'),
+    '회원→비회원 차단 안내가 나타나지 않았습니다.')
+  const blockedOnMemberToGuest = bodies.length === 2
+
+  // 7) 비회원 → 회원 변경 차단: 401로 열고 제출 직전 "7" → POST 0건
+  fetchMemberMe = guestMe
+  open('guest-to-member', { memberBookingBlocked: false })
+  await until(() => document.getElementById('field-phoneVerification'), '비회원→회원 확인용 신청서가 열리지 않았습니다.')
+  fillForm(true)
+  fetchMemberMe = async () => ({ name: '홍길동', accountKey: '7' })
+  root.querySelector('form').requestSubmit()
+  await until(() => root.textContent.includes('홍길동 님으로 로그인 상태가 바뀌었습니다.'),
+    '비회원→회원 차단 안내가 나타나지 않았습니다.')
+  const blockedOnGuestToMember = bodies.length === 2
+
+  // 8) 처음 열 때 accountKey 없음: 비회원으로 처리하지 않고 오류 안내로 멈춤(폼 없음, POST 0건)
+  fetchMemberMe = async () => ({ name: '홍길동' })
+  open('open-missing-key', { memberBookingBlocked: false })
+  await until(() => root.textContent.includes('로그인한 계정 정보를 확인하지 못했습니다.'),
+    '초기 accountKey 누락 차단 안내가 나타나지 않았습니다.')
+  const blockedOnOpenMissingKey = !root.querySelector('form') && bodies.length === 2
+
+  // 9) 제출 직전 accountKey 형식 오류: "7"로 열고 제출 직전 "7a" → POST 0건
+  fetchMemberMe = async () => ({ name: '홍길동', accountKey: '7' })
+  open('recheck-invalid-key', { memberBookingBlocked: false })
+  await until(() => document.getElementById('field-bookerName'), '형식 오류 확인용 신청서가 열리지 않았습니다.')
+  fillForm(false)
+  fetchMemberMe = async () => ({ name: '홍길동', accountKey: '7a' })
+  root.querySelector('form').requestSubmit()
+  await until(() => root.textContent.includes('로그인한 계정 정보를 확인하지 못했습니다.'),
+    '재확인 accountKey 형식 오류 안내가 나타나지 않았습니다.')
+  const blockedOnInvalidAccountKey = bodies.length === 2 && Boolean(root.querySelector('a[href="/login"]'))
+
+  // 10) 제출 직전 재확인 실패(500): "7"로 열고 재확인 500 → POST 0건
+  fetchMemberMe = async () => ({ name: '홍길동', accountKey: '7' })
+  open('recheck-failed', { memberBookingBlocked: false })
+  await until(() => document.getElementById('field-bookerName') && !root.textContent.includes('로그인한 계정 정보를 확인하지 못했습니다.'),
+    '재확인 실패 확인용 신청서가 열리지 않았습니다.')
+  fillForm(false)
+  fetchMemberMe = async () => { throw new ApiError(500, 'SERVER_ERROR', '서버 오류') }
+  root.querySelector('form').requestSubmit()
+  await until(() => root.textContent.includes('로그인 상태를 확인하지 못했습니다.'),
+    '재확인 실패 안내가 나타나지 않았습니다.')
+  const blockedOnRecheckFailure = bodies.length === 2 && Boolean(root.querySelector('a[href="/login"]'))
+
+  // 11) 401 응답 시 다시 로그인 안내, 자동 재신청 없음
+  fetchMemberMe = async () => ({ name: '홍길동', accountKey: '7' })
   failWith401 = true
   open('unauthorized', { memberBookingBlocked: false })
-  await until(() => document.getElementById('field-bookerName') && !root.textContent.includes('김영희 님'),
+  await until(() => document.getElementById('field-bookerName') && !root.textContent.includes('로그인 상태를 확인하지 못했습니다.'),
     '401 확인용 신청서가 열리지 않았습니다.')
   fillForm(false)
   root.querySelector('form').requestSubmit()
@@ -320,11 +391,16 @@ async function runMemberApply() {
   const reloginShown = root.textContent.includes('자동으로 다시 신청되지 않으니')
     && Boolean(root.querySelector('a[href="/login"]'))
     && document.getElementById('field-bookerName')?.value === '홍길동'
-  const noAutoRetryOn401 = bodies.length === 3 && requestHeaders[2]['X-Member-Reservation'] === 'true'
+  const noAutoRetryOn401 = bodies.length === 3
+    && requestHeaders[2]['X-Member-Reservation'] === 'true'
+    && !hasAccountKeyLeak(bodies[2], requestHeaders[2])
 
   return {
     guestBlockedBeforeVerification, guestHeaderAbsent, guestHasNoMemberId, previewMemberBlocked,
-    memberHasNoVerification, memberHeaderSent, memberHasNoMemberId, blockedOnAccountChange, reloginShown, noAutoRetryOn401,
+    memberHasNoVerification, memberHeaderSent, memberHasNoMemberId,
+    blockedOnSameNameAccountChange, blockedOnAccountChange, blockedOnMemberToGuest, blockedOnGuestToMember,
+    blockedOnOpenMissingKey, blockedOnInvalidAccountKey, blockedOnRecheckFailure,
+    reloginShown, noAutoRetryOn401,
   }
 }
 

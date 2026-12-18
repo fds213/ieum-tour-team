@@ -23,6 +23,8 @@ import { BIRTH_DATE_DIGITS, formatBirthDateInput, formatPhoneInput, PHONE_DIGITS
 import { DepartureSummary } from './DepartureSummary.jsx'
 import {
   GUEST_SESSION,
+  MEMBER_ACCOUNT_KEY_INVALID,
+  MEMBER_CHECK_FAILED,
   MEMBER_CHECK_FAILED_MESSAGE,
   MEMBER_RELOGIN_MESSAGE,
   memberSessionChangedMessage,
@@ -223,10 +225,11 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
       currentMember = await checkMemberSession()
     } catch (error) {
       if (!mounted.current) return
+      const invalidKey = error instanceof ApiError && error.code === MEMBER_ACCOUNT_KEY_INVALID
       setFailure({
-        status: error instanceof ApiError ? error.status : 0,
-        code: error instanceof ApiError ? error.code : 'MEMBER_CHECK_FAILED',
-        message: MEMBER_CHECK_FAILED_MESSAGE,
+        status: !invalidKey && error instanceof ApiError ? error.status : 0,
+        code: invalidKey ? MEMBER_ACCOUNT_KEY_INVALID : MEMBER_CHECK_FAILED,
+        message: invalidKey ? error.message : MEMBER_CHECK_FAILED_MESSAGE,
         fieldErrors: [],
       })
       submitting.current = false
@@ -277,6 +280,8 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
     .filter(([key]) => !isRenderedField(key, travelers.length))
   const { chooseDeparture, reloadPrice, reloadPlan, reloadTerms } = bookingFailureActions(failure)
   const accountChanged = failure?.code === 'MEMBER_SESSION_CHANGED'
+    || failure?.code === MEMBER_ACCOUNT_KEY_INVALID
+    || failure?.code === MEMBER_CHECK_FAILED
   const reloginRequired = failure?.status === 401 || failure?.code === UNAUTHORIZED
   const planErrorId = err('paymentPlan') ? 'field-paymentPlan-error' : undefined
   // 다시 불러오다 실패해 아직 옛 금액·약관이다(다시 시도하는 중이면 불러오는 중으로 본다)
@@ -292,8 +297,8 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
           </Notice>
         ) : (
           <Notice tone="info">
-            <strong>{initialMember.name}</strong> 님 계정으로 예약을 신청합니다. 신청한 예약은 로그인 후 내 예약에서
-            확인할 수 있습니다.
+            {initialMember.name ? <><strong>{initialMember.name}</strong> 님 계정으로</> : '로그인한 회원 계정으로'} 예약을
+            신청합니다. 신청한 예약은 로그인 후 내 예약에서 확인할 수 있습니다.
           </Notice>
         ))}
         <Section title="선택한 여행">
