@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ieumtour.common.config.SecurityConfig;
 import com.ieumtour.member.controller.MemberController;
+import com.ieumtour.reservation.controller.ReservationCardPaymentController;
 import com.ieumtour.support.MovableClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import jakarta.servlet.http.Cookie;
@@ -42,7 +43,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * 매핑된 주소 목록을 읽어 모두 부른다 — 새 컨트롤러를 더하면 저절로 시험에 들어간다. 보안 설정은 적어 둔 주소 밖을 누구나 부를 수
  * 있게 두므로({@code anyRequest().permitAll()}), 관리자 컨트롤러(이름이 {@code Admin}으로 시작 — AGENTS.md 「폴더·이름」)의 주소나
  * 쓰기 주소를 {@code /api/admin} 밖에 잘못 만들면 이 시험이 알린다 — 로그인 없이 누구나 부르는 쓰기({@code PUBLIC_WRITE_ENDPOINTS}에
- * 방식·주소까지 적은 것)와 가입 대기 전용 회원 가입만 밖에 둔다. 주소를 비틀어 부르는 시험은 실제 Tomcat이 주소를 고치는 것까지
+ * 방식·주소까지 적은 것)와 가입 대기 전용 회원 가입, 본인 확인을 거치는 카드 주문만 밖에 둔다. 주소를 비틀어 부르는 시험은 실제 Tomcat이 주소를 고치는 것까지
  * 봐야 해서 내장 서버 HTTP 시험({@code AdminAuthHttpTest})에 있다.
  *
  * <p>{@code @Import}는 시계를 쓰지 않아도 다른 관리자 로그인 시험과 같게 둔다 — 같은 시험 문맥을 다시 써서 서버를 한 번 더 띄우지 않는다.
@@ -106,11 +107,15 @@ class AdminApiGuardTest {
     }
 
     @Test
-    @DisplayName("공개 쓰기와 가입 대기 전용 POST /api/members 외의 쓰기는 모두 /api/admin/** 아래다")
+    @DisplayName("공개 쓰기와 가입 대기 전용 가입, 예약 본인의 카드 주문 외의 쓰기는 모두 /api/admin/** 아래다")
     void writeEndpointsAreUnderAdmin() {
         List<Endpoint> unlisted = endpoints().stream()
                 .filter(e -> e.isWrite() && !e.isAdminPath())
                 .filter(e -> !PUBLIC_WRITE_ENDPOINTS.contains(e.route()))
+                // 두 주문 경로의 본인 확인과 CSRF는 ReservationCardOrderTest가 검사한다.
+                .filter(e -> !(e.controller() == ReservationCardPaymentController.class && Set.of(
+                        "POST /api/reservations/{reservationNo}/card-payments",
+                        "POST /api/me/reservations/{reservationNo}/card-payments").contains(e.route())))
                 // 가입 대기와 CSRF 검사는 MemberLoginApiTest에서 확인한다.
                 .filter(e -> !(e.controller() == MemberController.class && e.route().equals("POST /api/members")))
                 .toList();

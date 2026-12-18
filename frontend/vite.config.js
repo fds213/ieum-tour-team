@@ -16,7 +16,18 @@ export default defineConfig({
     // 화면이 부르는 /api/…(과 올린 그림 /files/…)를 서버(Spring Boot, 8080)로 넘긴다. 브라우저가 보기에는 화면과 서버가 같은 주소라서
     // 세션 쿠키·CSRF 쿠키가 그대로 오가고, 서버에 CORS 설정을 두지 않아도 된다(SecurityConfig 주석).
     proxy: {
-      '/api': apiProxyTarget,
+      '/api': {
+        target: apiProxyTarget, changeOrigin: true,
+        // 연결 오류에 예약·주문 식별값을 남기지 않는다. 전송하는 주소는 바꾸지 않는다.
+        configure(proxy) {
+          proxy.on('error', (_, req) => {
+            const path = req.url.split('?')[0]
+            if (path.includes('%') || /\/card-(payments|cancellations)(\/|$)/.test(path)) {
+              req.url = '/api'
+            }
+          })
+        },
+      },
       '/files': apiProxyTarget,
       // 소셜 로그인 복귀 주소를 만들 때 브라우저가 보낸 Host(포트 포함)를 쓴다.
       '/oauth2': { target: apiProxyTarget, changeOrigin: false },
