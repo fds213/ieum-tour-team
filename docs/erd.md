@@ -3,6 +3,7 @@
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
 > - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 회원·소셜 연결과 예약·약관 동의의 회원 번호는 [24_member_tables.sql](../db/24_member_tables.sql)에서 더한다. 상품 옵션(3.25)은 [25_product_option_table.sql](../db/25_product_option_table.sql)에서 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
+> - [26_signup_terms_type.sql](../db/26_signup_terms_type.sql)에서 가입용 개인정보 동의(3.15)를 약관 종류에 더한다. [28_member_local_account.sql](../db/28_member_local_account.sql)에서 회원 표(3.22)에 자체 가입과 로그인 잠금, 세션 확인에 필요한 칸과 제약을 더한다.
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
 
@@ -61,7 +62,7 @@
 | ADMIN_USER | MVP | 관리자 계정 | A-01, A-47 |
 | PRODUCT_OPTION | MVP | 상품 추가요금 — 이번에는 1인실(`SINGLE_ROOM`)만 | A-15, C-04, C-10 |
 | RESERVATION_OPTION | [조건부] (1인실은 MVP) | 예약이 고른 추가요금 | C-10, C-13, A-31 |
-| MEMBER | P2 | 고객 계정 | C-20, C-21, C-23, C-25 · [member.md](api/member.md) |
+| MEMBER | P2 | 고객 계정 | C-20, C-21, C-22, C-23, C-25 · [member.md](api/member.md) |
 | MEMBER_SOCIAL_ACCOUNT | P2 | 소셜 로그인 연결(카카오·네이버·구글) | C-25 |
 | POINT_HISTORY | P2 | 포인트 적립·사용 | C-27 |
 | REVIEW | P2 | 여행후기 | C-33, A-44 |
@@ -630,7 +631,7 @@ erDiagram
 
 ### 3.22 조건부·P2 표
 
-#### MEMBER — 회원 (C-20·C-21·C-23)
+#### MEMBER — 회원 (C-20·C-21·C-22·C-23)
 
 [24_member_tables.sql](../db/24_member_tables.sql)에서 관리자 계정과 별도로 만든다. 로그인·가입 절차는 [회원 명세](api/member.md) 3장에 있다.
 
@@ -638,12 +639,18 @@ erDiagram
 |---|---|---|---|
 | name | 문자열(50) | ✓ | 공백만으로 된 이름은 허용하지 않는다 |
 | phone | 문자열(11) | ✓ | `010`으로 시작하는 숫자 11자리. 휴대폰 중복 제한은 [미확정]이라 유일 제약을 두지 않는다 |
-| email | 문자열(254) | | [제안] 가입 때 저장하지 않는다. 로그인이나 회원 연결에 쓰지 않는다 |
+| email | 문자열(254) | | 자체 가입 회원의 아이디(UK). 소셜 회원은 비운다 |
+| password_hash | 문자열(100) | | 자체 가입 회원의 BCrypt 해시(60자). 소셜 회원은 비운다 |
+| failed_login_count | 정수 | ✓ | 로그인 비밀번호를 연속으로 틀린 횟수. 기본 0, 음수 금지. 비밀번호 재설정 요청은 세지 않는다 |
+| locked_until | 일시 | | 로그인 잠금이 풀리는 시각. 비어 있거나 이 시각이 지나면 잠겨 있지 않다 |
+| session_version | 정수 | ✓ | 회원 세션 판 번호. 기본 0, 음수 금지. 비밀번호를 재설정하면 1 올린다 |
 | status | 코드(20) | ✓ | `ACTIVE`(사용, 기본값)·`DISABLED`(사용 중지) |
 | last_login_at | 일시 | | 첫 로그인 전에는 비운다 |
 
 - `created_at`과 `updated_at`은 필수이고 기본값은 `now()`다. 선택한 마케팅 동의는 약관 동의 표에 남긴다.
-- 자체 가입과 포인트는 [미확정]이라 `login_id`·`password_hash`·`point_balance`를 두지 않는다.
+- [28_member_local_account.sql](../db/28_member_local_account.sql)에서 이메일과 해시를 함께 채우거나 함께 비우도록 한다. 같은 이메일은 한 번만 저장한다(`member_email_unique`).
+- 서버는 이메일 앞뒤 공백을 지우고 영문·숫자·기호인지 확인한 뒤 소문자로 바꿔 저장한다. 표에서는 인쇄 가능한 ASCII 문자 중 공백과 대문자를 제외하고 `@` 앞뒤에 글자가 있는지 검사한다. 이메일 주소 형식은 서버에서 확인한다([회원 명세](api/member.md) 3.6).
+- 포인트는 [미확정]이라 `point_balance`를 두지 않는다.
 
 #### MEMBER_SOCIAL_ACCOUNT — 소셜 로그인 연결 (C-25)
 
@@ -775,6 +782,8 @@ erDiagram
 
 ### 5.4 개인정보 보호
 - 회원은 이름·휴대폰, 소셜 제공자와 사용자 번호, 가입·연결·마지막 로그인 시각을 기록한다. 이메일은 저장하지 않는 안이다([회원 명세](api/member.md) 3.1).
+  - 위 설명은 소셜 가입에 해당한다. 두 가입 방식 모두 이름·휴대폰과 가입·마지막 로그인 시각을 기록한다. 소셜 회원만 제공자·사용자 번호·연결 시각을 기록하며 이메일은 저장하지 않는다.
+  - 자체 가입 회원만 이메일과 비밀번호 해시를 저장하고 로그인 실패 횟수와 잠금 시각을 갱신한다(3.22). 소셜 회원의 실패 횟수는 0이고 잠금 시각은 비어 있다.
 - 예약 때 받는 개인정보는 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌다. **여권번호 같은 고유식별정보는 받지 않는다.**
 - [제안] 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다. 다른 담당자에게 원문 인계가 필요하면 저장·열람 방식을 별도로 정한다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호·이메일은 검색해야 해서 암호화할지 [미확정].
 - 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록). 예외로 발권·현지 전달용 명단 파일(A-25)은 여행자·예약자 휴대폰 원문을 담는다 — 파일은 서버에 남기지 않는다([api/product.md](api/product.md#a-25-명단-파일-받기--get-apiadmindeparturesidrosterfile)).
