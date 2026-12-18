@@ -13,9 +13,9 @@ public record MemberLocalSignupRequest(
         @NotNull @Pattern(regexp = "010[0-9]{8}", message = "010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.") String phone,
         @NotEmpty List<JsonNode> agreedTermIds) {
 
-    /** 소셜 가입과 같이 이름의 앞뒤 공백과 휴대폰 구분 문자를 지운다. */
+    /** 이름 양끝에서 줄바꿈 없는 공백까지 지우고 휴대폰 구분 문자를 지운다. */
     public MemberLocalSignupRequest {
-        name = name == null ? null : name.strip();
+        name = name == null ? null : name.replaceAll("(?U)^\\s+|(?<!\\s)\\s+$", "");
         phone = phone == null ? null : phone.replaceAll("[\\s-]", "");
     }
 

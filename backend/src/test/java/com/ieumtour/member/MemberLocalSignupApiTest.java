@@ -237,6 +237,21 @@ class MemberLocalSignupApiTest {
     }
 
     @Test
+    @DisplayName("줄바꿈 없는 공백뿐인 이름은 해시 계산 전에 거절하고 이름 중간의 공백은 유지한다")
+    void nameSpaces() throws Exception {
+        var form = form(EMAIL, PASSWORD, required);
+        for (String space : List.of("\u00A0", "\u2007", "\u202F")) {
+            form.put("name", " " + space + " ");
+            invalid(form, "name");
+        }
+        verify(encoder, never()).encode(anyString());
+
+        form.put("name", "\u00A0 이\u2007음 \u202F");
+        signup(form).andExpect(status().isOk());
+        assertThat(db.queryForObject("select name from member", String.class)).isEqualTo("이\u2007음");
+    }
+
+    @Test
     @DisplayName("비밀번호 따옴표가 빠진 JSON도 400으로 거절하고 해석 오류에 입력값을 남기지 않는다")
     @ExtendWith(OutputCaptureExtension.class)
     void brokenJson(CapturedOutput output) throws Exception {
