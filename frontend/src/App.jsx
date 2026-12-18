@@ -19,6 +19,7 @@ import { NoticeList } from './pages/content/NoticeList.jsx'
 import { Support } from './pages/content/Support.jsx'
 import { Terms } from './pages/content/Terms.jsx'
 import { MemberEntry } from './pages/content/MemberEntry.jsx'
+import { MemberReservations } from './pages/member/MemberReservations.jsx'
 import { Home } from './pages/product/Home.jsx'
 import { ProductDetail } from './pages/product/ProductDetail.jsx'
 import { ProductList } from './pages/product/ProductList.jsx'
@@ -65,6 +66,7 @@ function App() {
           <Route path="/faq" element={<Faq />} />
           <Route path="/support" element={<Support />} />
           <Route path="/login/complete" element={<MemberEntry key="complete" complete />} />
+          <Route path="/me/reservations/:reservationNo?" element={<MemberReservations />} />
           <Route path="/signup/social" element={<MemberEntry key="social" pending />} />
           <Route path="/company" element={<Company />} />
           <Route path="/terms" element={<Terms />} />
