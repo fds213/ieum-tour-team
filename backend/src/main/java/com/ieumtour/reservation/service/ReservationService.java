@@ -41,11 +41,11 @@ public class ReservationService {
 
     /** 좌석 확보와 가격 계산 뒤 예약·여행자를 저장하고 약관 동의에 쓸 예약 키를 돌려준다. */
     public long saveReservation(ReservationSaveCommand command) {
-        return saveReservation(command, Instant.now(clock));
+        return saveReservation(command, Instant.now(clock), null);
     }
 
-    /** 좌석 확보와 가격 계산 뒤 예약·여행자를 지정한 접수 시각으로 저장하고 약관 동의에 쓸 예약 키를 돌려준다. */
-    public long saveReservation(ReservationSaveCommand command, Instant requestedAt) {
+    /** 접수 시각과 로그인한 회원 번호(비회원이면 null)를 예약에 함께 저장하고 약관 동의에 쓸 예약 키를 돌려준다. */
+    public long saveReservation(ReservationSaveCommand command, Instant requestedAt, Long memberId) {
         if (requestedAt == null) {
             throw new IllegalArgumentException("예약 접수 시각이 필요합니다.");
         }
@@ -56,7 +56,7 @@ public class ReservationService {
         if (departure == null) {
             throw new IllegalArgumentException("저장할 예약의 출발건이 없습니다.");
         }
-        Reservation reservation = new Reservation(command, departure, requestedAt);
+        Reservation reservation = new Reservation(command, departure, requestedAt, memberId);
         repository.save(reservation, command.travelers().stream()
                 .map(traveler -> new ReservationTraveler(reservation, traveler)).toList());
         return reservation.getId();
