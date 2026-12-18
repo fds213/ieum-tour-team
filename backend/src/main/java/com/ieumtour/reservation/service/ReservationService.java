@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +37,7 @@ public class ReservationService {
     private final DepartureSeatService departureSeatService;
     private final ReservationRefundService departureRefunds;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     /** 좌석 확보와 가격 계산 뒤 예약·여행자를 저장하고 약관 동의에 쓸 예약 키를 돌려준다. */
     public long saveReservation(ReservationSaveCommand command) {
@@ -160,6 +162,9 @@ public class ReservationService {
         reservation.changeStatus(target, adminId);
         repository.saveHistory(new ReservationStatusHistory(
                 reservation, previous, target, reason, adminId, Instant.now(clock)));
+        if (target == ReservationStatus.CANCELLED) {
+            events.publishEvent(ReservationAlimtalkMessage.cancelled(reservation));
+        }
     }
 
     /**

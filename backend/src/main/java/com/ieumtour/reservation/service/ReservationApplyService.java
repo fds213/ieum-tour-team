@@ -18,6 +18,7 @@ import com.ieumtour.reservation.dto.ReservationSaveCommand;
 import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.repository.ReservationRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,6 +51,7 @@ public class ReservationApplyService {
     private final TermService termService;
     private final SiteSettingService siteSettingService;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     private final ReservationRepository reservationRepository;
 
@@ -173,6 +175,9 @@ public class ReservationApplyService {
 
         // 6. 첫 상태 이력
         reservationService.saveInitialStatusHistory(reservationId);
+        long firstAmount = request.paymentPlan() == PaymentPlan.FULL ? price.totalAmount() : price.depositAmount();
+        events.publishEvent(new ReservationAlimtalkMessage(ReservationAlimtalkMessage.Type.REQUESTED,
+                request.bookerPhone(), reservationNo, firstAmount, depositDueAt));
         return new Applied(reservationId, reservationNo);
     }
     /** 상품이 판매 중이면서 공개 상태인지 확인한다. 아니면 DEPARTURE_NOT_FOUND로 거절한다. */
