@@ -45,14 +45,14 @@ function AdminProductOptionForm({ productId, onBack, onSaved, locked, onStatusCo
     setMessage('')
   }
 
-  /** 빈 요금과 0원을 구분하고 정수 원 단위가 정확히 전달될 때만 저장한다. */
+  /** 정리한 이름의 글자 수와 정수 원 단위 요금을 확인한 뒤 저장한다. */
   async function handleSave(event) {
     event.preventDefault()
     if (locked || saving) return
 
     const request = { name: form.name.trim(), price: Number(form.price), visible: form.visible }
     const errors = {}
-    if (!request.name) errors.name = '1인실 옵션 이름을 입력해 주세요.'
+    if (!request.name || [...request.name].length > 50) errors.name = '1인실 옵션 이름은 1~50자로 입력해 주세요.'
     if (!/^\d+$/.test(form.price) || !isSingleRoomOptionPrice(request.price)) {
       errors.price = '추가요금을 0원 이상 1억 원 이하의 정수로 입력해 주세요.'
     }
@@ -90,8 +90,8 @@ function AdminProductOptionForm({ productId, onBack, onSaved, locked, onStatusCo
     <form className={styles.form} onSubmit={handleSave} noValidate>
       {message && <Notice>{message}</Notice>}
       <div className={styles.fields}>
-        <Field id="product-option-name" label="옵션 이름" required error={fieldErrors.name}>
-          <TextInput id="product-option-name" required maxLength={50} disabled={locked || saving}
+        <Field id="product-option-name" label="옵션 이름" required error={fieldErrors.name} hint="앞뒤 공백을 제외하고 1~50자로 입력하세요.">
+          <TextInput id="product-option-name" required disabled={locked || saving}
             value={form.name} error={fieldErrors.name} onChange={(event) => changeField('name', event.target.value)} />
         </Field>
         <Field id="product-option-price" label="추가요금(원)" required error={fieldErrors.price}
