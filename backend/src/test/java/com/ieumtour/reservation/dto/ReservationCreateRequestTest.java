@@ -102,7 +102,7 @@ class ReservationCreateRequestTest {
     @DisplayName("예상 총액과 예약금이 0 이상의 정수면 통과한다")
     void integerExpectedAmountsPass(String amount) {
         ReservationCreateRequest request = new ReservationCreateRequest(
-                302L, PaymentPlan.DEPOSIT, new BigDecimal(amount), new BigDecimal(amount),
+                302L, PaymentPlan.DEPOSIT, null, new BigDecimal(amount), new BigDecimal(amount),
                 "김이음", "01012345678", "ieum@example.com",
                 List.of(validTraveler()), null, List.of(1L), false);
 
@@ -114,7 +114,7 @@ class ReservationCreateRequestTest {
     @DisplayName("예상 총액이 소수이거나 음수 소수면 expectedTotalAmount 칸 오류다")
     void rejectsDecimalExpectedTotalAmount(String amount) {
         ReservationCreateRequest request = new ReservationCreateRequest(
-                302L, PaymentPlan.FULL, new BigDecimal(amount), null,
+                302L, PaymentPlan.FULL, null, new BigDecimal(amount), null,
                 "김이음", "01012345678", "ieum@example.com",
                 List.of(validTraveler()), null, List.of(1L), false);
 
@@ -126,7 +126,7 @@ class ReservationCreateRequestTest {
     @DisplayName("예상 예약금이 소수이거나 음수 소수면 expectedDepositAmount 칸 오류다")
     void rejectsDecimalExpectedDepositAmount(String amount) {
         ReservationCreateRequest request = new ReservationCreateRequest(
-                302L, PaymentPlan.DEPOSIT, BigDecimal.valueOf(80_000L), new BigDecimal(amount),
+                302L, PaymentPlan.DEPOSIT, null, BigDecimal.valueOf(80_000L), new BigDecimal(amount),
                 "김이음", "01012345678", "ieum@example.com",
                 List.of(validTraveler()), null, List.of(1L), false);
 
@@ -137,7 +137,7 @@ class ReservationCreateRequestTest {
     @DisplayName("여행자가 없으면 travelers 칸 오류다")
     void emptyTravelers() {
         ReservationCreateRequest request = new ReservationCreateRequest(
-                302L, PaymentPlan.FULL, BigDecimal.valueOf(1_028_000L), null, "김이음", "01012345678", "ieum@example.com",
+                302L, PaymentPlan.FULL, null, BigDecimal.valueOf(1_028_000L), null, "김이음", "01012345678", "ieum@example.com",
                 List.of(), null, List.of(1L), false);
 
         assertThat(fields(request)).containsExactly("travelers");
@@ -147,7 +147,7 @@ class ReservationCreateRequestTest {
     @DisplayName("현금영수증 신청 여부가 없으면 cashReceiptRequested 칸 오류다")
     void missingCashReceiptRequested() {
         ReservationCreateRequest request = new ReservationCreateRequest(
-                302L, PaymentPlan.FULL, BigDecimal.valueOf(1_028_000L), null, "김이음", "01012345678", "ieum@example.com",
+                302L, PaymentPlan.FULL, null, BigDecimal.valueOf(1_028_000L), null, "김이음", "01012345678", "ieum@example.com",
                 List.of(validTraveler()), null, List.of(1L), null);
 
         assertThat(fields(request)).containsExactly("cashReceiptRequested");
@@ -156,7 +156,7 @@ class ReservationCreateRequestTest {
     // 예약자 휴대폰과 여행자 한 명 말고는 올바른 요청을 만든다.
     private static ReservationCreateRequest request(String bookerPhone, TravelerInput traveler) {
         return new ReservationCreateRequest(
-                302L, PaymentPlan.DEPOSIT, BigDecimal.valueOf(1_028_000L), BigDecimal.valueOf(250_000L),
+                302L, PaymentPlan.DEPOSIT, null, BigDecimal.valueOf(1_028_000L), BigDecimal.valueOf(250_000L),
                 "김이음", bookerPhone, "ieum@example.com",
                 List.of(traveler), "창가 쪽 자리를 부탁드립니다.", List.of(1L, 3L), true);
     }

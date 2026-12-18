@@ -54,7 +54,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** 예약 신청 API(C-10, POST /api/reservations)의 응답과 필수 약관 누락 시 롤백을 확인한다. 시계 2026-12-01 12:00. */
-@SpringBootTest
+@SpringBootTest(properties = {"CARD_PAYMENT_ENABLED=false", "TOSS_TEST_CLIENT_KEY=", "TOSS_TEST_SECRET_KEY="})
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
 @Sql(scripts = "/reservation/apply-fixtures.sql", executionPhase = BEFORE_TEST_METHOD)
@@ -258,7 +258,38 @@ class ReservationApplyApiTest {
                 Long.class, reservationNo);
         mockMvc.perform(get("/api/admin/reservations/{id}", reservationId))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentMethod").value("BANK_TRANSFER"))
                 .andExpect(jsonPath("$.data.cashReceiptRequested").value(requested));
+    }
+
+    @Test
+    @DisplayName("시험 키가 없으면 기존 카드 예약의 결제는 보류하고 무통장에는 카드 안내가 없다")
+    void missingKey() throws Exception {
+        var result = mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID)))
+                .andExpect(status().isOk()).andReturn();
+        var data = mapper.readTree(result.getResponse().getContentAsByteArray()).get("data");
+        String number = data.get("reservationNo").asString();
+        String token = data.get("accessToken").asString();
+        mockMvc.perform(get("/api/reservations/{no}", number).header("X-Reservation-Token", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentMethod").value("BANK_TRANSFER"))
+                .andExpect(jsonPath("$.data.cardPayment").value(org.hamcrest.Matchers.nullValue()));
+        jdbc.update("update reservation set payment_method = 'CARD' where reservation_no = ?", number);
+        mockMvc.perform(get("/api/reservations/{no}", number).header("X-Reservation-Token", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cardPayment.state").value("UNAVAILABLE"));
+    }
+
+    @Test
+    @DisplayName("카드 신청이 꺼져 있으면 신청서와 접수 모두 무통장만 허용한다")
+    void cardDisabled() throws Exception {
+        mockMvc.perform(get("/api/departures/4001")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentMethods").value(org.hamcrest.Matchers.contains("BANK_TRANSFER")));
+        var form = mapper.readTree(VALID).asObject().put("paymentMethod", "CARD");
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(form))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("paymentMethod"));
+        assertNoReservationOrSeatChange();
     }
 
     @ParameterizedTest

@@ -274,7 +274,7 @@ class ReservationApplyServiceTest {
     // 출발건·결제 방식·예상 금액·여행자 말고는 올바른 신청.
     private static ReservationCreateRequest request(long departureId, PaymentPlan plan, long expectedTotal,
                                                     Long expectedDeposit, List<TravelerInput> travelers) {
-        return new ReservationCreateRequest(departureId, plan, BigDecimal.valueOf(expectedTotal),
+        return new ReservationCreateRequest(departureId, plan, null, BigDecimal.valueOf(expectedTotal),
                 expectedDeposit == null ? null : BigDecimal.valueOf(expectedDeposit), "김이음", "01012345678",
                 "ieum@example.com", travelers, null, List.of(4101L, 4102L, 4103L), false);
     }

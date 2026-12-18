@@ -18,6 +18,7 @@ import com.ieumtour.product.service.ProductErrorCode;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
 import com.ieumtour.reservation.dto.ReservationPriceResult;
 import com.ieumtour.reservation.dto.ReservationSaveCommand;
+import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.repository.ReservationRepository;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +51,7 @@ public class ReservationApplyService {
 
     private final DepartureSeatService departureSeatService;
     private final ReservationPriceCalculator priceCalculator;
+    private final ReservationPaymentMethods methods;
     private final ReservationService reservationService;
     private final TermService termService;
     private final MemberService members;
@@ -162,6 +164,9 @@ public class ReservationApplyService {
             }
         }
 
+        PaymentMethod method = PaymentMethod.valueOf(request.paymentMethod());
+        methods.check(method, request.paymentPlan(), price, request.cashReceiptRequested());
+
         // 4. 입금 기한을 정하고 예약·여행자를 저장한다
         LocalDate departureDate = departure.getDepartureDate();
         Instant depositDueAt = ReservationPaymentRule.depositDueAt(requestedAt, departureDate, unpaidReleaseDays);
@@ -183,7 +188,7 @@ public class ReservationApplyService {
                 request.bookerName(), request.bookerPhone(), request.bookerEmail(),
                 price.totalAmount(), price.depositAmount(), depositDueAt, balanceDueAt,
                 request.customerRequest(), request.cashReceiptRequested(), travelers), requestedAt,
-                login == null ? null : login.id());
+                login == null ? null : login.id(), method);
 
         // 5. 예약 ID가 필요하므로 저장 직후 같은 트랜잭션에서 약관 동의를 확인하고 기록한다.
         termService.recordAgreements(reservationId, product.getRegionType(), request.agreedTermIds());
