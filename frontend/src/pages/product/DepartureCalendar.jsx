@@ -7,6 +7,7 @@ import { DEPARTURE_STATUS_LABEL } from '../../utils/labels.js'
 import { linkWith } from '../../utils/query.js'
 import styles from './DepartureCalendar.module.css'
 import { PaxEstimate } from './PaxEstimate.jsx'
+import { formatDepartureBookingCount } from './departureBookingCount.js'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
@@ -224,6 +225,10 @@ function MonthLink({ to, label, children }) {
 function DepartureRow({ departure, selected, to }) {
   const adult = departure.prices.find((p) => p.ageType === 'ADULT')
   const sameDay = departure.departureDate === departure.returnDate
+  const bookingCount = formatDepartureBookingCount(departure)
+  const availability = departure.bookable
+    ? departure.bookingDeadline && `${formatDateTime(departure.bookingDeadline)} 마감`
+    : '신청할 수 없는 출발일입니다'
   const content = (
     <>
       <div className={styles.rowTop}>
@@ -245,14 +250,9 @@ function DepartureRow({ departure, selected, to }) {
       )}
       <div className={styles.rowBottom}>
         <span>
-          {departure.bookable ? (
-            <>
-              남은 자리 <strong>{departure.remainingPax}</strong>석
-              {departure.bookingDeadline && ` · ${formatDateTime(departure.bookingDeadline)} 마감`}
-            </>
-          ) : (
-            '신청할 수 없는 출발일입니다'
-          )}
+          {bookingCount && <strong>{bookingCount}</strong>}
+          {bookingCount && availability && ' · '}
+          {availability}
         </span>
         {adult && <strong className="num">{formatPrice(adult.price)}</strong>}
       </div>
