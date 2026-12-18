@@ -13,12 +13,12 @@
 | [`POST /api/admin/admin-users`](#a-47-계정-추가--post-apiadminadmin-users) | A-47 | 서버 |
 | [`POST /api/admin/admin-users/{id}/password-reset`](#a-47-비밀번호-초기화--post-apiadminadmin-usersidpassword-reset) | A-47 | 서버 |
 | [`PATCH /api/admin/admin-users/{id}/status`](#a-47-사용-중지다시-사용--patch-apiadminadmin-usersidstatus) | A-47 | 서버 |
-| `GET /oauth2/authorization/{provider}` · `GET /login/oauth2/code/{provider}` | C-21, C-25 | 명세 |
-| `GET /api/members/signup-pending` · `POST /api/members` | C-20 소셜 가입 | 명세 |
+| `GET /oauth2/authorization/{provider}` · `GET /login/oauth2/code/{provider}` | C-21, C-25 | 서버 |
+| `GET /api/members/signup-pending` · `POST /api/members` | C-20 소셜 가입 | 서버 |
 | `POST /api/members/local` | C-20 자체 가입 | 명세 |
 | `POST /api/auth/login` | C-21 자체 로그인 | 명세 |
 | `POST /api/auth/password-reset` | C-22 자체 계정 비밀번호 재설정(가짜 계정만 쓰는 시험 환경) | 명세 |
-| `GET /api/me` · `POST /api/members/logout` | C-21, C-50 | 명세 |
+| `GET /api/me` · `POST /api/members/logout` | C-21, C-50 | 서버 |
 | `GET /api/me/reservations` · `GET /api/me/reservations/{reservationNo}` | C-23, C-13 | 명세 |
 
 - A-01(로그인·로그아웃·내 정보·비밀번호 바꾸기)은 서버에 있다(PR #54, 이슈 #52). 로그인은 관리자 계정 표(`ADMIN_USER`)를 읽어 1.3의 틀린 횟수 잠금과 실패 문장대로 하고, 로그아웃은 세션을 끝낸다. 관리자 API 요청마다 1.1의 절대 수명(로그인한 지 12시간)을 보고, 계정을 다시 읽어 1.4의 임시 비밀번호 차단과 1.5의 세션 끊기(사용 중지·판 번호가 바뀐 세션)를 한다. `.env`의 개발용 계정(`DEV_ADMIN_…`)은 없앴고, 로컬에서는 예시 데이터(`db/03_admin_sample.sql`)의 계정으로 로그인한다. A-47 계정 관리(목록·추가·비밀번호 초기화·사용 중지/다시 사용)도 서버에 있다(이슈 #53). A-47 화면(`/admin/admin-users`)과 화면의 API 함수(`src/api/member.js`)도 있다. 구조(트랜잭션·잠금·세션 끊기)와 그 이유는 이슈 #47에 있다.

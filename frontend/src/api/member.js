@@ -123,7 +123,7 @@ export async function changeAdminUserStatus(id, status) {
   return api.patch(`/api/admin/admin-users/${id}/status`, { status })
 }
 
-// 회원 가입·내 정보가 준비될 때까지 소셜 로그인과 로그아웃도 같은 가짜 세션만 쓴다.
+// 가입·내 정보 중 하나라도 가짜 데이터면 로그인부터 로그아웃까지 같은 가짜 세션을 쓴다.
 export const memberPreview = isMocked('members') || isMocked('me')
 
 /** 로그인 시작과 가입 뒤 재로그인에 같은 세 주소만 쓴다. */

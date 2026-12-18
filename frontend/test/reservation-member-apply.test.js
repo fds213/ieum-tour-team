@@ -89,12 +89,12 @@ test('createReservation은 회원 신청일 때만 X-Member-Reservation: true �
   assert.equal(isMemberReservationBlocked(false, false), false)
 
   await assert.rejects(
-    () => createReservation(request, { memberReservation: true }),
+    () => createReservation(request, { memberReservation: true, previewBlocked: true }),
     { code: MEMBER_RESERVATION_UNAVAILABLE },
   )
   assert.equal(calls.length, 0)
 
-  await createReservation(request, { memberReservation: true, previewBlocked: false })
+  await createReservation(request, { memberReservation: true })
   await createReservation(request, { memberReservation: false })
   await createReservation(request)
 

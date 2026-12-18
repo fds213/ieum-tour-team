@@ -20,7 +20,7 @@
    git clone https://github.com/fds213/ieum-tour-team.git
    ```
 
-3. 설정 파일을 만든다 — **처음 한 번만** 한다(다시 하면 채워 둔 값을 덮는다). `.env.example`을 `.env`로 복사하고 값을 채운다. `DB_PASSWORD`는 자기 PC에서만 쓰는 값이라 각자 정한다. 외부 서비스 키(소셜 로그인 등)는 지금 필요 없다 — 그 연동을 시작할 때 팀장이 개인 메시지로 보내고, 대화방·저장소에는 올리지 않는다.
+3. 설정 파일을 만든다 — **처음 한 번만** 한다(다시 하면 채워 둔 값을 덮는다). `.env.example`을 `.env`로 복사하고 값을 채운다. `DB_PASSWORD`는 자기 PC에서만 쓰는 값이라 각자 정한다. 소셜 로그인을 확인하려면 사용할 제공자의 키를 설정하고 아래 「실행」 표대로 서버를 Gradle로 켠다. Docker Compose로 켠 서버에는 소셜 키가 전달되지 않는다. 키는 팀장이 개인 메시지로 보내고, 대화방·저장소에는 올리지 않는다. 키 없이 화면만 볼 때는 패키지를 설치한 뒤 `frontend/`에서 `npm run dev:mock`을 쓴다.
    - 맥: `cp .env.example .env`
    - Windows PowerShell: `Copy-Item .env.example .env`
 4. 화면 패키지를 설치한다: `frontend/`에서 `npm install`
