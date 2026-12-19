@@ -36,6 +36,6 @@ public class MemberLocalAuthService {
         }
         var loggedInAt = clock.instant();
         member.recordLoginSuccess(loggedInAt);
-        return new Result(new LoginMember(member.getId(), loggedInAt), true);
+        return new Result(new LoginMember(member.getId(), loggedInAt, member.getSessionVersion()), true);
     }
 }

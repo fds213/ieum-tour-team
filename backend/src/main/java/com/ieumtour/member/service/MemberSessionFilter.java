@@ -51,7 +51,7 @@ public class MemberSessionFilter extends OncePerRequestFilter {
             var auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth != null && auth.getPrincipal() instanceof LoginMember login) {
                 if (login.validAt(clock.instant())) {
-                    members.active(login.id()).ifPresent(me -> request.setAttribute("memberMe", me));
+                    members.active(login).ifPresent(me -> request.setAttribute("memberMe", me));
                 }
                 if (request.getAttribute("memberMe") == null) {
                     AdminSessions.end(request);
