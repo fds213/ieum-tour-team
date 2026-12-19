@@ -4,6 +4,7 @@ import static com.ieumtour.support.AdminLogin.csrfCookie;
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.reset;
@@ -213,7 +214,7 @@ class ReservationApplyApiTest {
 
         InOrder inOrder = inOrder(applyService);
         inOrder.verify(applyService).verifyBookerPhone("01012345678");
-        inOrder.verify(applyService).apply(any());
+        inOrder.verify(applyService).apply(any(), isNull());
         assertThat(txActiveDuringVerify.get()).isFalse();
         assertThat(reservedPaxDuringVerify.get()).isEqualTo(5);
         assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class))

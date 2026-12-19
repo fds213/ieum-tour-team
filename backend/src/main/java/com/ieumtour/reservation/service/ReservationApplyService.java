@@ -1,9 +1,12 @@
 package com.ieumtour.reservation.service;
 
 import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.content.service.SiteSettingService;
 import com.ieumtour.content.service.TermService;
+import com.ieumtour.member.service.MemberService;
+import com.ieumtour.member.service.MemberService.LoginMember;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.product.entity.DepartureStatus;
@@ -18,6 +21,7 @@ import com.ieumtour.reservation.dto.ReservationSaveCommand;
 import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.repository.ReservationRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,8 +52,10 @@ public class ReservationApplyService {
     private final ReservationPriceCalculator priceCalculator;
     private final ReservationService reservationService;
     private final TermService termService;
+    private final MemberService members;
     private final SiteSettingService siteSettingService;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     private final ReservationRepository reservationRepository;
 
@@ -64,6 +70,12 @@ public class ReservationApplyService {
     /** 고객 예약 신청(C-10): 출발건 잠금 뒤 상품 재확인부터 첫 상태 이력까지 한 트랜잭션으로 처리한다 */
     @Transactional
     public Applied apply(ReservationCreateRequest request) {
+        return apply(request, null);
+    }
+
+    /** 고객 예약 신청(C-10)과 인증한 회원 연결을 좌석·동의·첫 상태 이력과 한 트랜잭션으로 처리한다. */
+    @Transactional
+    public Applied apply(ReservationCreateRequest request, LoginMember login) {
         // 오늘부터 보이는 출발건과 판매 중 상품만 좌석 잠금으로 넘긴다. 잠금 뒤 상품을 다시 읽어 최신 값으로 재확인한다.
         LocalDate preLockToday = Instant.now(clock).atZone(KoreaTime.ZONE).toLocalDate();
         Departure departure = reservationRepository.findDeparture(request.departureId());
@@ -93,6 +105,10 @@ public class ReservationApplyService {
 
         // 출발건 잠금 뒤 접수 시각 하나로 신청 마감·예약번호·첫 입금 시한과 결제 방식을 정한다.
         Instant requestedAt = Instant.now(clock);
+        // 출발건 잠금을 기다리던 중 만료·중지되면 좌석 확보까지 되돌린다.
+        if (login != null && (!login.validAt(requestedAt) || members.active(login.id()).isEmpty())) {
+            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+        }
         LocalDate today = requestedAt.atZone(KoreaTime.ZONE).toLocalDate();
         checkBeforeDeadline(departure, requestedAt, today);
         // DB에 저장할 때 반올림으로 신청 시각과 첫 입금 기한의 초가 어긋나지 않게 한다.
@@ -166,13 +182,17 @@ public class ReservationApplyService {
                 reservationNo, departure.getId(), request.paymentPlan(),
                 request.bookerName(), request.bookerPhone(), request.bookerEmail(),
                 price.totalAmount(), price.depositAmount(), depositDueAt, balanceDueAt,
-                request.customerRequest(), request.cashReceiptRequested(), travelers), requestedAt);
+                request.customerRequest(), request.cashReceiptRequested(), travelers), requestedAt,
+                login == null ? null : login.id());
 
         // 5. 예약 ID가 필요하므로 저장 직후 같은 트랜잭션에서 약관 동의를 확인하고 기록한다.
         termService.recordAgreements(reservationId, product.getRegionType(), request.agreedTermIds());
 
         // 6. 첫 상태 이력
         reservationService.saveInitialStatusHistory(reservationId);
+        long firstAmount = request.paymentPlan() == PaymentPlan.FULL ? price.totalAmount() : price.depositAmount();
+        events.publishEvent(new ReservationAlimtalkMessage(ReservationAlimtalkMessage.Type.REQUESTED,
+                request.bookerPhone(), reservationNo, firstAmount, depositDueAt));
         return new Applied(reservationId, reservationNo);
     }
     /** 상품이 판매 중이면서 공개 상태인지 확인한다. 아니면 DEPARTURE_NOT_FOUND로 거절한다. */

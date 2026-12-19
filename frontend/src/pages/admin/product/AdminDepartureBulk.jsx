@@ -60,7 +60,7 @@ function AdminDepartureBulk() {
 /** 공통 값 양식 + 미리 보기 + 등록 */
 function BulkEditor({ product }) {
   const navigate = useNavigate()
-  const [preview, setPreview] = useState(null) // { requestId, common, rows }
+  const [preview, setPreview] = useState(null) // { requestId, firstMonth, common, rows }
   const [message, setMessage] = useState(null) // { text, mismatch }
   const [rowErrors, setRowErrors] = useState({}) // 출발일 → 이유들
   const [busy, setBusy] = useState(false)
@@ -93,6 +93,7 @@ function BulkEditor({ product }) {
       const common = toCommon(form)
       setPreview({
         requestId: crypto.randomUUID(),
+        firstMonth: null, // 결과를 모른 채 끝난 첫 시도의 첫 줄 달. 줄을 바꿔 다시 보내도 409 안내가 그 달을 연다
         common,
         rows: dates.map((date) => ({
           departureDate: date,
@@ -118,6 +119,7 @@ function BulkEditor({ product }) {
     if (!preview || busy) return
     const sent = preview.rows.filter((r) => r.include)
     if (sent.length === 0) return
+    const firstMonth = preview.firstMonth ?? sent[0].departureDate.slice(0, 7)
     setBusy(true)
     setMessage(null)
     setRowErrors({})
@@ -138,10 +140,13 @@ function BulkEditor({ product }) {
         else others.push(reason)
       }
       setRowErrors(byRow)
+      // 4xx는 저장하지 않고 거절한 것이다. 응답이 끊기거나 5xx면 저장됐을 수 있어 그 달을 기억한다
+      const unknownResult = !(e.status >= 400 && e.status < 500)
+      if (unknownResult && !preview.firstMonth) setPreview((p) => ({ ...p, firstMonth }))
       setMessage({
         text: [e.message, ...others].join(' '),
         mismatch: e.code === 'DEPARTURE_BULK_REQUEST_MISMATCH',
-        month: sent[0].departureDate.slice(0, 7), // 409 안내 링크는 처음 보낸 첫 줄의 달을 연다
+        month: firstMonth, // 409 안내 링크는 결과를 모른 첫 시도의 첫 줄 달을 연다
       })
       setBusy(false)
     }

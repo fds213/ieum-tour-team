@@ -1267,6 +1267,39 @@
 | 404 | `PRODUCT_NOT_FOUND` | 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
 | 409 | `PRODUCT_INVALID_STATUS` [제안] | 보관 상품이다. 보관을 풀어야 저장할 수 있다. |
 
+### A-15 1인실 옵션 조회·저장
+
+관리자가 기본정보를 저장한 상품에서 `GET`·`PUT /api/admin/products/{id}/single-room-option`을 호출한다. `id`는 양의 정수 상품 ID다. 관리자 권한과 CSRF는 [API 공통 규칙](README.md)을 따른다.
+
+| 메서드 | 성공 응답 | 동작 |
+|---|---|---|
+| `GET` | `200` · `AdminSingleRoomOption` 또는 `data: null` | 숨긴 옵션과 보관 상품의 옵션도 조회한다. 상품은 있고 옵션을 설정한 적이 없으면 `null`을 돌려준다. |
+| `PUT` | `200` · `AdminSingleRoomOption` | 최초에는 옵션을 한 개 만들고 이후에는 같은 옵션 ID로 갱신한다. 숨겨도 행을 보존한다. |
+
+**`PUT` 요청 본문**
+
+| 칸 | 형식 | 검증 |
+|---|---|---|
+| `name` | 문자열 | 필수. 앞뒤 공백을 지운 뒤 1~50자 |
+| `price` | 금액 | 필수. 1명·전체 일정 기준으로 0원 이상 100,000,000원 이하의 원 단위 정수. 1원이라도 초과하면 `400 INVALID_INPUT`의 `price` 필드 오류를 돌려준다. 옵션을 포함한 예약 총액은 [예약 API 1.5](reservation.md#15-결제-방식과-금액)의 상한을 적용한다. |
+| `visible` | 참/거짓 | 필수. 첫 설정 화면과 DB의 기본값은 `true`다. 관리자가 노출을 끄면 `false`를 보낸다. |
+
+**성공 응답 `data` 예시**
+
+```json
+{ "optionId": 12, "name": "1인실 추가", "price": 50000, "visible": true }
+```
+
+| HTTP | 코드 | 언제 · 화면 동작 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 잘못된 상품 ID 또는 요청 값. 폼의 해당 칸에 오류를 표시한다. |
+| 404 | `PRODUCT_NOT_FOUND` | 상품이 없다. 상품 목록으로 돌아가도록 안내한다. |
+| 409 | `PRODUCT_INVALID_STATUS` | `PUT`으로 보관 상품을 수정하려고 했다. 입력을 유지하고 상품 상태를 확인하도록 안내한다. |
+
+저장 트랜잭션에서 먼저 상품 행을 잠그고 보관 상태와 옵션 유무를 확인한다. `PRODUCT_OPTION`의 `(product_id, option_type)` 고유 제약으로 상품당 `SINGLE_ROOM` 한 행을 보장한다. [DB 협의 #141](https://github.com/fds213/ieum-tour-team/issues/141)
+
+상품과 예약 영역은 공개 옵션을 읽을 때 `ProductOptionService.findSingleRoomOption(productId)`를 사용한다. C-04와 C-10에서 선택을 받는 연동은 후속 작업이다.
+
 ### A-10, A-16 카테고리 — `GET /api/admin/categories`
 
 | 화면 | A-10 (카테고리로 찾기), A-16 (카테고리 관리) |
