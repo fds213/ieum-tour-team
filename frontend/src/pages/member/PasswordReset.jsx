@@ -1,0 +1,90 @@
+// C-22 자체 계정 비밀번호 찾기
+import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { memberPreview, passwordResetEnabled, resetLocalPassword } from '../../api/member.js'
+import { isValidPhone, normalizePhone } from '../../utils/validation.js'
+import { passwordProblem } from './password.js'
+import styles from './Member.module.css'
+
+// 링크를 숨긴 환경에서는 주소로 들어와도 입력을 받지 않는다.
+export function PasswordReset() {
+  return (
+    <section className={styles.entry} aria-labelledby="reset-title">
+      <h1 id="reset-title">비밀번호 찾기</h1>
+      <img className={styles.logo} src="/brand/logo-horizontal.svg" alt="이음여행" />
+      {passwordResetEnabled ? <ResetForm /> : <p>지금은 쓸 수 없습니다.</p>}
+      <Link to="/login">로그인으로 돌아가기</Link>
+    </section>
+  )
+}
+
+// 가입할 때와 같은 시험용 인증을 새로 받는다.
+function ResetForm() {
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [verified, setVerified] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [done, setDone] = useState(false)
+  const submitting = useRef(false)
+  const problem = passwordProblem(newPassword)
+  const ready = email.trim() && isValidPhone(phone) && verified === phone && !problem
+
+  // 결과로 계정 유무나 번호 일치 여부를 알리지 않는다.
+  async function submit(event) {
+    event.preventDefault()
+    if (!ready || submitting.current) return
+    submitting.current = true
+    setSaving(true)
+    setErrors({})
+    try {
+      await resetLocalPassword({ email: email.trim(), phone: normalizePhone(phone), newPassword })
+      setNewPassword('')
+      setDone(true)
+    } catch (err) {
+      if (err.code === 'INVALID_INPUT') {
+        const fields = Object.fromEntries(err.fieldErrors.map(({ field, reason }) => [field, reason]))
+        setErrors({ ...fields, form: '입력한 내용을 다시 확인해 주세요.' })
+      } else {
+        setErrors({ form: '지금은 쓸 수 없습니다.' })
+      }
+      submitting.current = false
+      setSaving(false)
+    }
+  }
+
+  if (done) return <p role="status">새 비밀번호로 로그인해 보세요. 실패하면 비밀번호를 반복해서 입력하지 말고 10분 뒤에 다시 재설정해 주세요.</p>
+
+  return <>
+    <p className={styles.note}>
+      {memberPreview && '체험 화면입니다. '}
+      시험용 인증은 문자 발송이나 휴대폰 소유 확인을 하지 않습니다.
+      이메일과 번호를 알면 누구나 비밀번호를 바꿀 수 있습니다. 가짜 정보와 시험용 비밀번호만 입력해 주세요.
+    </p>
+    <form onSubmit={submit} method="post">
+      <fieldset disabled={saving}>
+        <legend>이메일로 가입한 계정</legend>
+        <label>이메일<input required name="email" inputMode="email" autoComplete="username"
+          value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        {errors.email && <p role="alert">{errors.email}</p>}
+        <label>가입할 때 쓴 휴대폰 번호<input type="tel" required autoComplete="tel-national" placeholder="010-0000-0000"
+          value={phone} onChange={(e) => { setPhone(e.target.value); setVerified('') }} /></label>
+        {errors.phone && <p role="alert">{errors.phone}</p>}
+        <small>010으로 시작하는 11자리 번호를 입력해 주세요.</small>
+        <button type="button" disabled={!isValidPhone(phone) || !!verified} onClick={() => setVerified(phone)}>
+          {verified ? '본인인증 완료 (시험용)' : '휴대폰 본인인증 (시험용)'}
+        </button>
+        {verified && <>
+          <label>새 비밀번호<input required type="password" name="newPassword" autoComplete="new-password"
+            aria-describedby="password-help" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></label>
+          <small id="password-help">15자 이상, 72바이트 이하로 입력해 주세요. 한글은 한 글자에 3바이트입니다.</small>
+          {newPassword && problem && <p role="status">{problem}</p>}
+          {errors.newPassword && <p role="alert">{errors.newPassword}</p>}
+        </>}
+        {errors.form && <p role="alert">{errors.form}</p>}
+        <button className={styles.submit} disabled={!ready || saving}>{saving ? '처리 중…' : '비밀번호 재설정'}</button>
+      </fieldset>
+    </form>
+  </>
+}

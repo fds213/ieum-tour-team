@@ -1,7 +1,7 @@
 // C-20 회원가입 · C-21 로그인과 로그아웃 · C-25 소셜 로그인
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { getMemberMe, getSignupPending, logoutMember, memberLoginPath, memberPreview } from '../../api/member.js'
+import { getMemberMe, getSignupPending, logoutMember, memberLoginPath, memberPreview, passwordResetEnabled } from '../../api/member.js'
 import { MEMBER_PROVIDER_LABEL } from '../../utils/labels.js'
 import { MemberSignup } from '../member/MemberSignup.jsx'
 import { LocalLogin } from '../member/LocalLogin.jsx'
@@ -106,6 +106,7 @@ export function MemberEntry({ signup, pending, complete }) {
           ? <MemberSignup saving={saving} setSaving={setSaving} onSuccess={finishLocal} />
           : <button className={styles.submit} type="button" onClick={() => setLocal(true)}>이메일로 가입</button>
           : <LocalLogin saving={saving} setSaving={setSaving} onSuccess={finishLocal} />}
+        {!signup && !saving && passwordResetEnabled && <Link to="/login/password-reset">비밀번호 찾기</Link>}
         <p className={styles.divider}>또는 소셜 계정으로 {signup ? '가입' : '로그인'}</p>
         <small>연락처가 같아도 계정마다 예약 내역이 따로 보입니다.</small>
         <div className={styles.providers}>

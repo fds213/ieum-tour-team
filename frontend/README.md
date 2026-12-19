@@ -14,6 +14,11 @@
 - 관리자 화면(`/admin`)은 로그인해야 열린다. 로그인하지 않았으면 로그인 화면(`/admin/login`)으로 가고, 로그인하면 가려던 화면으로 돌아온다. 실제 서버(`npm run dev`)에서 로그인할 관리자 계정은 맨 위 `README.md` 「실행」에 있다. `npm run dev:mock`에서는 처음부터 가짜 관리자로 로그인해 있고, 로그아웃한 뒤 로그인 화면에 보이는 시험용 계정으로 다시 들어간다.
 - 로그인 확인과 이동은 관리자 틀(`layouts/AdminLayout.jsx`·`layouts/adminAuth.js`)과 `api/client.js`가 한다. 관리자 API가 `401 UNAUTHORIZED`면 로그인 화면으로, `403 ADMIN_PASSWORD_CHANGE_REQUIRED`면 비밀번호 바꾸기 화면으로 간다(`docs/api/member.md` 1.6). 영역 화면은 로그인을 따로 확인하지 않는다.
 
+### 비밀번호 찾기(C-22)
+
+- 기본으로 꺼져 있다. 가짜 정보만 쓰는 체험 화면에서는 `VITE_TEST_PASSWORD_RESET_ENABLED=true npm run dev:mock`으로 켠다. 같은 탭에서 이메일로 가입하고 새로고침하지 않은 채 로그인 화면의 ‘비밀번호 찾기’를 누른다. 체험 계정은 메모리에만 남는다. 잠금과 시도 한도는 서버에서 시험한다.
+- 실제 API를 연결할 때는 [가짜 계정 전용 시험 서버](../docs/api/member.md#36-자체-가입로그인과-비밀번호-찾기)에서만 켠다. 서버는 `fake-accounts` 프로필과 `TEST_PASSWORD_RESET_ENABLED=true`가 모두 필요하다. 화면은 개발 서버를 시작하거나 빌드할 때 `VITE_TEST_PASSWORD_RESET_ENABLED=true`를 준다. 이 설정만으로 서버의 차단을 풀 수 없다.
+
 ## 폴더
 
 ```text

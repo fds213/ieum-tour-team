@@ -1,6 +1,6 @@
 import {
   memberLoginMock, signupPendingMock, signupMock, memberMeMock, memberLogoutMock,
-  signupLocalMock, loginLocalMock,
+  signupLocalMock, loginLocalMock, resetLocalPasswordMock,
   memberReservationsMock, memberReservationMock,
   adminUsersMock,
   changeAdminUserStatusMock,
@@ -150,7 +150,7 @@ export function signupMember({ signupId, name, phone, agreedTermIds }) {
 
 /** 자체 가입은 소셜 가입 대기 번호를 보내지 않는다. */
 export function signupLocal({ email, password, name, phone, agreedTermIds }) {
-  if (memberPreview) return mockResponse(() => signupLocalMock({ email, password, name }))
+  if (memberPreview) return mockResponse(() => signupLocalMock({ email, password, name, phone }))
   return api.post('/api/members/local', { email, password, name, phone, agreedTermIds })
 }
 
@@ -158,6 +158,16 @@ export function signupLocal({ email, password, name, phone, agreedTermIds }) {
 export function loginLocal({ email, password }) {
   if (memberPreview) return mockResponse(() => loginLocalMock({ email, password }))
   return api.post('/api/auth/login', { email, password })
+}
+
+// 화면 설정은 링크와 양식만 제어한다. 요청 허용 여부는 서버가 결정한다.
+export const passwordResetEnabled = import.meta.env?.VITE_TEST_PASSWORD_RESET_ENABLED === 'true'
+
+/** 시험용 재설정에는 가입 대기 번호나 예약 조회 정보를 보내지 않는다. */
+export function resetLocalPassword({ email, phone, newPassword }) {
+  const request = { email, phone, newPassword }
+  if (memberPreview) return mockResponse(() => resetLocalPasswordMock(request))
+  return api.post('/api/auth/password-reset', request)
 }
 
 /** 로그인한 회원의 이름을 확인한다. */
