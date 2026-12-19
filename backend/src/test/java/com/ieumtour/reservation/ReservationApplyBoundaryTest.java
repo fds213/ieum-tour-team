@@ -57,6 +57,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -66,7 +67,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, ReservationApplyBoundaryTest.ControllableClockConfig.class})
 @Sql(scripts = "/reservation/apply-fixtures.sql", executionPhase = BEFORE_TEST_METHOD)
-@Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql"}, executionPhase = AFTER_TEST_METHOD)
+@Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql"},
+        statements = "delete from member where id = 77003", executionPhase = AFTER_TEST_METHOD)
 class ReservationApplyBoundaryTest {
 
     private static final Instant BEFORE_MIDNIGHT_KST = Instant.parse("2026-12-01T14:59:59Z"); // 2026-12-01 23:59:59+09:00
@@ -93,6 +95,33 @@ class ReservationApplyBoundaryTest {
     @AfterEach
     void resetSpy() {
         reset(reservationRepository);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    @DisplayName("출발건 잠금 대기 중 사용 중지되거나 12시간이 지나면 세션을 끝내고 좌석을 되돌린다")
+    void disabledWhileWaiting(boolean disabled) throws Exception {
+        clock.set(BEFORE_MIDNIGHT_KST);
+        jdbc.update("insert into member (id, name, phone) values (77003, '회원 셋', '01000000000')");
+        var session = new MockHttpSession();
+        var form = withCsrf(mockMvc, post("/api/reservations").session(session)
+                .with(MemberReservationApiTest.member(77003, clock.instant().minusSeconds(43199)))
+                .contentType(MediaType.APPLICATION_JSON).content(apiRequest("1985-03-02")));
+        try (var executor = Executors.newSingleThreadExecutor(); Connection holder = dataSource.getConnection()) {
+            holder.setAutoCommit(false);
+            holder.createStatement().execute("select id from travel_departure where id = 4001 for update");
+            var task = executor.submit(() -> mockMvc.perform(form));
+            waitUntilRowLockQueued();
+            if (disabled) {
+                jdbc.update("update member set status = 'DISABLED' where id = 77003");
+            } else {
+                clock.set(AFTER_MIDNIGHT_KST);
+            }
+            holder.rollback();
+            task.get(10, TimeUnit.SECONDS).andExpect(status().isUnauthorized());
+            assertThat(session.isInvalid()).isTrue();
+            assertNothingSaved();
+        }
     }
 
     @Test

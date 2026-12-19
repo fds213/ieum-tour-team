@@ -47,3 +47,25 @@ test('같은 키·같은 내용은 처음 ids, 내용이 다르면 409', () => {
   assert.deepEqual(createAdminDeparturesBulkMock(structuredClone(request)), first)
   assert.throws(() => createAdminDeparturesBulkMock({ ...request, openNow: true }), { status: 409, code: 'DEPARTURE_BULK_REQUEST_MISMATCH' })
 })
+
+test('같은 키는 칸 순서·가격 순서·마감일시 시간대 표기가 달라도 같은 제출로 보고, 값이 다르면 409', () => {
+  const prices = [
+    { ageType: 'ADULT', price: 489000, listPrice: null, ageRuleText: null },
+    { ageType: 'CHILD', price: 389000, listPrice: null, ageRuleText: null },
+  ]
+  const request = bulk([row({ departureDate: '2099-05-01', returnDate: '2099-05-03', bookingDeadline: '2099-04-30T18:00:00+09:00', prices })])
+  const first = createAdminDeparturesBulkMock(request)
+
+  const [original] = request.departures
+  const reordered = Object.fromEntries(Object.entries(original).reverse())
+  const retry = {
+    openNow: request.openNow,
+    departures: [{ ...reordered, bookingDeadline: '2099-04-30T09:00:00Z', prices: [...prices].reverse() }],
+    productId: request.productId,
+    requestId: request.requestId,
+  }
+  assert.deepEqual(createAdminDeparturesBulkMock(retry), first)
+
+  const changed = { ...retry, departures: [{ ...retry.departures[0], bookingDeadline: '2099-04-30T10:00:00Z' }] }
+  assert.throws(() => createAdminDeparturesBulkMock(changed), { status: 409, code: 'DEPARTURE_BULK_REQUEST_MISMATCH' })
+})

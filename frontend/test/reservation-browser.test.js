@@ -61,13 +61,14 @@ const browserTestOptions = {
 }
 
 // 브라우저에서 화면을 열고 각 시험 페이지가 보낸 결과를 받는다.
-async function browserResult(t, fixture, mode) {
+async function browserResult(t, fixture, mode, alias) {
   const profile = await mkdtemp(join(tmpdir(), 'ieum-reservation-browser-'))
   t.after(() => rm(profile, { recursive: true, force: true, maxRetries: 3 }))
   const { promise: report, resolve } = Promise.withResolvers()
   const vite = await createServer({
     configFile: false,
     mode,
+    resolve: { alias },
     cacheDir: join(profile, 'vite-cache'),
     plugins: [react(), {
       name: 'reservation-browser-result',
@@ -102,6 +103,14 @@ async function browserResult(t, fixture, mode) {
   }
   assert.equal(result.error, undefined)
   return result
+}
+
+for (const [scenario, title] of [['retry', '거절 뒤 목록 재시도'], ['tab', '목록 응답 전 탭 전환'], ['detail', '회원 상세']]) {
+  test(`내 예약(${title}) — 거절 안내 여부와 초점 복귀 시 기존 정보 삭제`, browserTestOptions, async (t) => {
+    const alias = { '../../api/member.js': '/test/fixtures/member-requests.js' }
+    const result = await browserResult(t, `member-reservations.html?${scenario}`, 'mock', alias)
+    assert.deepEqual(result, { denied: scenario !== 'detail', cleared: true, repeated: false })
+  })
 }
 
 test('C-10 브라우저에서 인원 상한과 신청 오류를 안내하고 이중 제출을 차단한다', browserTestOptions, async (t) => {
