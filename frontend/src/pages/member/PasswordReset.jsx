@@ -68,10 +68,10 @@ function ResetForm() {
         <label>이메일<input required name="email" inputMode="email" autoComplete="username"
           value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         {errors.email && <p role="alert">{errors.email}</p>}
-        <label>가입할 때 쓴 휴대폰 번호<input type="tel" required autoComplete="tel-national" placeholder="010-0000-0000"
+        <label>가입할 때 쓴 휴대폰 번호<input type="tel" required autoComplete="tel-national" aria-describedby="phone-help" placeholder="010-0000-0000"
           value={phone} onChange={(e) => { setPhone(e.target.value); setVerified('') }} /></label>
         {errors.phone && <p role="alert">{errors.phone}</p>}
-        <small>010으로 시작하는 11자리 번호를 입력해 주세요.</small>
+        <small id="phone-help">010으로 시작하는 11자리 번호를 입력해 주세요.</small>
         <button type="button" disabled={!isValidPhone(phone) || !!verified} onClick={() => setVerified(phone)}>
           {verified ? '본인인증 완료 (시험용)' : '휴대폰 본인인증 (시험용)'}
         </button>

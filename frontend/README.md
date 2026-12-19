@@ -16,8 +16,8 @@
 
 ### 비밀번호 찾기(C-22)
 
-- 기본으로 꺼져 있다. 가짜 정보만 쓰는 체험 화면에서는 `VITE_TEST_PASSWORD_RESET_ENABLED=true npm run dev:mock`으로 켠다. 같은 탭에서 이메일로 가입하고 새로고침하지 않은 채 로그인 화면의 ‘비밀번호 찾기’를 누른다. 체험 계정은 메모리에만 남는다. 잠금과 시도 한도는 서버에서 시험한다.
-- 실제 API를 연결할 때는 [가짜 계정 전용 시험 서버](../docs/api/member.md#36-자체-가입로그인과-비밀번호-찾기)에서만 켠다. 서버는 `fake-accounts` 프로필과 `TEST_PASSWORD_RESET_ENABLED=true`가 모두 필요하다. 화면은 개발 서버를 시작하거나 빌드할 때 `VITE_TEST_PASSWORD_RESET_ENABLED=true`를 준다. 이 설정만으로 서버의 차단을 풀 수 없다.
+- 기본으로 꺼져 있다. 가짜 정보만 쓰는 체험 화면에서는 `frontend/.env.mock.local`에 `VITE_TEST_PASSWORD_RESET_ENABLED=true`를 적고 `npm run dev:mock`을 다시 실행한다. 같은 탭에서 이메일로 가입하고 새로고침하지 않은 채 로그인 화면의 ‘비밀번호 찾기’를 누른다. 체험 계정은 메모리에만 남는다. 잠금과 시도 한도는 서버에서 시험한다.
+- 실제 API를 연결할 때는 [가짜 계정 전용 시험 서버](../docs/api/member.md#36-자체-가입로그인과-비밀번호-찾기)에서만 켠다. 서버는 `fake-accounts` 프로필과 `TEST_PASSWORD_RESET_ENABLED=true`가 모두 필요하다. 로컬에서 `npm run dev`나 `npm run build`를 실행할 때는 `frontend/.env.local`에 `VITE_TEST_PASSWORD_RESET_ENABLED=true`를 적는다. 이 설정만으로 서버의 차단을 풀 수 없다. 확인 뒤 해당 줄을 지운다. 기본 Docker 빌드는 `.env.*` 파일을 포함하지 않는다.
 
 ## 폴더
 

@@ -8,7 +8,7 @@ const reset = { email: ' ONE@example.test ', phone: signup.phone, newPassword: '
 const preview = mock.module('../src/api/client.js', {
   exports: { ...client, isMocked: () => true, mockResponse: async (makeData) => makeData() },
 })
-const { signupLocal, loginLocal, getMemberMe, resetLocalPassword } = await import('../src/api/member.js?preview')
+const { signupLocal, loginLocal, getMemberMe, resetLocalPassword, passwordResetEnabled } = await import('../src/api/member.js?preview')
 preview.restore()
 
 test('체험 계정이 없거나 번호가 다르면 같은 응답을 주고 가입 비밀번호를 유지한다', async () => {
@@ -46,7 +46,8 @@ mock.module('../src/api/client.js', {
 })
 const server = await import('../src/api/member.js?server')
 
-test('기본은 숨김이고 재설정 요청은 공통 POST로 세 항목만 보낸다', () => {
+test('체험과 서버 모두 기본은 숨김이고 재설정 요청은 공통 POST로 세 항목만 보낸다', () => {
+  assert.equal(passwordResetEnabled, false)
   assert.equal(server.passwordResetEnabled, false)
   const mixed = { ...reset, signupId: 'social', password: signup.password, accountKey: '1' }
   assert.deepEqual(server.resetLocalPassword(mixed), ['/api/auth/password-reset', reset])

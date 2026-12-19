@@ -163,7 +163,7 @@ export function loginLocal({ email, password }) {
 // 화면 설정은 링크와 양식만 제어한다. 요청 허용 여부는 서버가 결정한다.
 export const passwordResetEnabled = import.meta.env?.VITE_TEST_PASSWORD_RESET_ENABLED === 'true'
 
-/** 시험용 재설정에는 가입 대기 번호나 예약 조회 정보를 보내지 않는다. */
+/** 자체 계정의 이메일, 휴대폰 번호, 새 비밀번호로 시험용 재설정을 요청한다. */
 export function resetLocalPassword({ email, phone, newPassword }) {
   const request = { email, phone, newPassword }
   if (memberPreview) return mockResponse(() => resetLocalPasswordMock(request))
