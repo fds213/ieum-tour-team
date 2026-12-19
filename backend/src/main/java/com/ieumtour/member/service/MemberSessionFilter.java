@@ -22,15 +22,23 @@ public class MemberSessionFilter extends OncePerRequestFilter {
             .matcher(HttpMethod.POST, "/api/reservations");
     private static final RequestMatcher SIGNUP = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/members");
+    private static final RequestMatcher RESET = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/auth/password-reset");
     private final MemberService members;
     private final MemberSessions sessions;
     private final Clock clock;
     private final AdminSessionFilter.ErrorWriter errors;
+    private final boolean resetEnabled;
 
     /** 회원 전용 API와 신청에서 만료·중지된 회원을 비회원으로 처리하지 않는다. */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        // 가짜 계정 전용 시험 환경이 아니면 CSRF 확인 직후, 본문을 읽기 전에 막는다.
+        if (!resetEnabled && RESET.matches(request)) {
+            errors.write(response, CommonErrorCode.FORBIDDEN);
+            return;
+        }
         // CSRF 검사 다음, 가입 양식 검사 전에 만료를 알려 화면이 로그인을 다시 시작하게 한다.
         if (SIGNUP.matches(request) && !sessions.waiting(request.getSession(false))) {
             errors.write(response, MemberErrorCode.MEMBER_SIGNUP_EXPIRED);
