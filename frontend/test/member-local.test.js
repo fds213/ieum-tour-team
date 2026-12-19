@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { mock, test } from 'node:test'
+import * as client from '../src/api/client.js'
+import { termsMock } from '../src/mocks/content.js'
+import {
+  loginLocalMock, memberLoginMock, memberLogoutMock, memberMeMock, signupLocalMock, signupPendingMock,
+} from '../src/mocks/member.js'
+import { passwordProblem } from '../src/pages/member/password.js'
+import { signupRequest, signupTerms } from '../src/pages/member/signup.js'
+
+const local = { email: ' A.b+1@example.test ', password: ' ' + '가'.repeat(15) + ' ' }
+const form = {
+  local, name: ' 예시 ', phone: '010-0000-0000', verified: '010-0000-0000',
+  terms: signupTerms(termsMock()), agreed: [1, 8],
+}
+
+test('새 비밀번호는 유니코드 글자 수 15와 UTF-8 72바이트를 모두 확인한다', () => {
+  assert.ok(passwordProblem('🌈'.repeat(14)))
+  assert.equal(passwordProblem('🌈'.repeat(15)), '')
+  assert.equal(passwordProblem('가'.repeat(24)), '')
+  assert.ok(passwordProblem('가'.repeat(24) + 'a'))
+})
+
+test('이메일 가입도 현재 약관 두 판과 인증한 번호가 있어야 하고 비밀번호를 자르지 않는다', () => {
+  assert.equal(signupRequest({ ...form, agreed: [1, 6] }), null)
+  assert.equal(signupRequest({ ...form, phone: '01000000001' }), null)
+  for (const password of ['가'.repeat(25), 'a'.repeat(14)]) {
+    assert.equal(signupRequest({ ...form, local: { ...local, password } }), null)
+  }
+  assert.deepEqual(signupRequest({ ...form, signupId: 'social' }), {
+    email: local.email.trim(), password: local.password, name: '예시', phone: '01000000000', agreedTermIds: [1, 8],
+  })
+})
+
+test('중복 가입은 거절하고 로그인 전과 로그아웃 후에는 이름을 보여 주지 않는다', () => {
+  const request = signupRequest(form)
+  const { id } = signupLocalMock(request)
+  const same = { ...request, email: request.email.toLowerCase() }
+  assert.throws(() => signupLocalMock(same), { code: 'MEMBER_ALREADY_REGISTERED' })
+  assert.throws(memberMeMock, { status: 401 })
+  for (const wrong of [{ ...same, password: same.password.trim() }, { ...same, email: 'ab+1@example.test' }]) {
+    assert.throws(() => loginLocalMock(wrong), { status: 401, code: 'LOGIN_FAILED' })
+  }
+  memberLoginMock('KAKAO')
+  assert.equal(loginLocalMock(same), null)
+  assert.throws(signupPendingMock, { code: 'MEMBER_SIGNUP_EXPIRED' })
+  assert.deepEqual(memberMeMock(), { name: request.name, accountKey: String(id) })
+  memberLogoutMock()
+  assert.throws(memberMeMock, { status: 401 })
+})
+
+mock.module('../src/api/client.js', {
+  exports: { ...client, isMocked: () => false, api: { post: (...args) => args } },
+})
+const { signupLocal, loginLocal } = await import('../src/api/member.js')
+
+test('공통 POST로 자체 가입과 로그인을 구분하고 각 요청에 허용한 칸만 보낸다', () => {
+  const request = signupRequest(form)
+  const mixed = { ...request, provider: 'NAVER', signupId: 'social', id: 7 }
+  assert.deepEqual(signupLocal(mixed), ['/api/members/local', request])
+  assert.deepEqual(loginLocal(mixed), ['/api/auth/login', { email: request.email, password: request.password }])
+})

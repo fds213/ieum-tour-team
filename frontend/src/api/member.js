@@ -1,5 +1,6 @@
 import {
   memberLoginMock, signupPendingMock, signupMock, memberMeMock, memberLogoutMock,
+  signupLocalMock, loginLocalMock,
   memberReservationsMock, memberReservationMock,
   adminUsersMock,
   changeAdminUserStatusMock,
@@ -145,6 +146,18 @@ export function getSignupPending() {
 export function signupMember({ signupId, name, phone, agreedTermIds }) {
   if (memberPreview) return mockResponse(() => signupMock(signupId))
   return api.post('/api/members', { signupId, name, phone, agreedTermIds })
+}
+
+/** 자체 가입은 소셜 가입 대기 번호를 보내지 않는다. */
+export function signupLocal({ email, password, name, phone, agreedTermIds }) {
+  if (memberPreview) return mockResponse(() => signupLocalMock({ email, password, name }))
+  return api.post('/api/members/local', { email, password, name, phone, agreedTermIds })
+}
+
+/** 자체 로그인 뒤의 이름은 내 정보에서 확인한다. */
+export function loginLocal({ email, password }) {
+  if (memberPreview) return mockResponse(() => loginLocalMock({ email, password }))
+  return api.post('/api/auth/login', { email, password })
 }
 
 /** 로그인한 회원의 이름을 확인한다. */

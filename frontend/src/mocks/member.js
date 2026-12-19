@@ -298,8 +298,9 @@ function invalidInput(field, reason) {
   return new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [{ field, reason }])
 }
 
-// C-20·C-21·C-25·C-23·C-13 시험용. 입력한 개인정보는 보관하지 않고 새로고침하면 처음부터 시작한다.
+// C-20·C-21·C-25·C-23·C-13 시험용. 가짜 계정은 메모리에만 두고 새로고침하면 지운다.
 const registered = new Set()
+const localAccounts = new Map()
 let pending
 let signedIn = null
 let sequence = 0
@@ -319,7 +320,7 @@ export function signupPendingMock() {
   return { provider: pending.provider, signupId: pending.signupId }
 }
 
-/** 예시 회원은 제공자마다 한 명씩, 가입한 순서대로 1번부터 번호를 쓴다. */
+/** 소셜 제공자와 자체 계정에 가입한 순서대로 1번부터 번호를 준다. */
 function memberId(provider) {
   return [...registered].indexOf(provider) + 1
 }
@@ -333,10 +334,34 @@ export function signupMock(signupId) {
   return { id: memberId(provider), provider }
 }
 
+/** 시험용 자체 계정을 만든다. 흔한 비밀번호와 로그인 잠금은 서버에서 시험한다. */
+export function signupLocalMock({ email, password, name }) {
+  const address = email.trim()
+  if (address.length > 254 || !/^[!-~]+$/.test(address) || !/^[^@.]+(?:\.[^@.]+)*@[^@.]+(?:\.[^@.]+)+$/.test(address)) {
+    throw invalidInput('email', '이메일 주소를 확인해 주세요.')
+  }
+  const key = address.toLowerCase()
+  if (localAccounts.has(key)) throw new ApiError(409, 'MEMBER_ALREADY_REGISTERED', '이미 가입한 이메일입니다.')
+  registered.add(key)
+  localAccounts.set(key, { name, password })
+  return { id: memberId(key) }
+}
+
+/** 가입 대기를 지우고 같은 탭에서 가입한 시험용 계정으로 로그인한다. */
+export function loginLocalMock({ email, password }) {
+  const key = email.trim().toLowerCase()
+  if (!localAccounts.has(key) || localAccounts.get(key).password !== password) {
+    throw new ApiError(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않습니다. 5번 틀리면 10분 동안 로그인할 수 없습니다.')
+  }
+  pending = null
+  signedIn = key
+  return null
+}
+
 /** 예시 회원은 이름이 같아도 가입할 때 받은 회원 번호로 구분한다. */
 export function memberMeMock() {
   if (!signedIn) throw new ApiError(401, 'UNAUTHORIZED', '로그인이 필요합니다.')
-  return { name: '예시 회원', accountKey: String(memberId(signedIn)) }
+  return { name: localAccounts.get(signedIn)?.name ?? '예시 회원', accountKey: String(memberId(signedIn)) }
 }
 
 /** 가입 대기와 로그인을 끝낸다. */

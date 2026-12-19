@@ -15,8 +15,8 @@
 | [`PATCH /api/admin/admin-users/{id}/status`](#a-47-사용-중지다시-사용--patch-apiadminadmin-usersidstatus) | A-47 | 서버 |
 | `GET /oauth2/authorization/{provider}` · `GET /login/oauth2/code/{provider}` | C-21, C-25 | 명세 |
 | `GET /api/members/signup-pending` · `POST /api/members` | C-20 소셜 가입 | 명세 |
-| `POST /api/members/local` | C-20 자체 가입 | 명세 |
-| `POST /api/auth/login` | C-21 자체 로그인 | 명세 |
+| `POST /api/members/local` | C-20 자체 가입 | 화면 · 회원 API 전환 전에는 가짜 데이터 |
+| `POST /api/auth/login` | C-21 자체 로그인 | 화면 · 회원 API 전환 전에는 가짜 데이터 |
 | `POST /api/auth/password-reset` | C-22 자체 계정 비밀번호 재설정(가짜 계정만 쓰는 시험 환경) | 명세 |
 | `GET /api/me` · `POST /api/members/logout` | C-21, C-50 | 명세 |
 | `GET /api/me/reservations` · `GET /api/me/reservations/{reservationNo}` | C-23, C-13 | 명세 |
