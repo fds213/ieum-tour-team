@@ -371,7 +371,7 @@ export function memberLogoutMock() {
   return null
 }
 
-/** C-23 체험용 예시. 같은 이름이어도 로그인한 제공자별로 구분한다. */
+/** C-23 체험용 예시. 자체 계정에는 소셜 계정의 예시 예약을 보여 주지 않는다. */
 export function memberReservationsMock(page) {
   memberMeMock()
   const item = {
@@ -379,7 +379,7 @@ export function memberReservationsMock(page) {
     productName: '제부도 바닷길과 서해 낙조 1박 2일', departureDate: '2026-12-20', requestedAt: '2026-12-01T10:30:00+09:00',
     status: 'CONFIRMED', paymentStatus: 'PAID', totalAmount: 89000,
   }
-  const count = signedIn === 'NAVER' ? 0 : 1
+  const count = signedIn === 'NAVER' || localAccounts.has(signedIn) ? 0 : 1
   return {
     content: count && page === 0 ? [item] : [],
     page: { number: page, size: 20, totalElements: count, totalPages: count },

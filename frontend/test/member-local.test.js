@@ -3,7 +3,8 @@ import { mock, test } from 'node:test'
 import * as client from '../src/api/client.js'
 import { termsMock } from '../src/mocks/content.js'
 import {
-  loginLocalMock, memberLoginMock, memberLogoutMock, memberMeMock, signupLocalMock, signupPendingMock,
+  loginLocalMock, memberLoginMock, memberLogoutMock, memberMeMock, memberReservationMock,
+  memberReservationsMock, signupLocalMock, signupPendingMock,
 } from '../src/mocks/member.js'
 import { passwordProblem } from '../src/pages/member/password.js'
 import { signupRequest, signupTerms } from '../src/pages/member/signup.js'
@@ -47,6 +48,20 @@ test('중복 가입은 거절하고 로그인 전과 로그아웃 후에는 이�
   assert.deepEqual(memberMeMock(), { name: request.name, accountKey: String(id) })
   memberLogoutMock()
   assert.throws(memberMeMock, { status: 401 })
+})
+
+test('같은 이름으로 가입한 두 자체 계정 모두 소셜 예시 예약의 목록과 상세가 보이지 않는다', () => {
+  const request = signupRequest(form)
+  const keys = new Set()
+  for (const email of ['one@example.test', 'two@example.test']) {
+    signupLocalMock({ ...request, email })
+    loginLocalMock({ email, password: request.password })
+    keys.add(memberMeMock().accountKey)
+    assert.deepEqual(memberReservationsMock(0).content, [])
+    assert.throws(() => memberReservationMock('IE-261201-DEF567'), { status: 403 })
+    memberLogoutMock()
+  }
+  assert.equal(keys.size, 2)
 })
 
 mock.module('../src/api/client.js', {

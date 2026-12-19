@@ -76,7 +76,7 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
     <button type="button" onClick={reload}>약관 다시 불러오기</button>
   </>
   return (
-    <form onSubmit={submit} method="post" autoComplete={local ? 'on' : 'off'}>
+    <form onSubmit={submit} method="post" autoComplete="off">
       <fieldset disabled={saving || leaving}>
         <legend>{local ? '이메일로 가입' : MEMBER_PROVIDER_LABEL[pending.provider] + ' 계정으로 가입'}</legend>
         {local && <>
@@ -94,10 +94,13 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
         <label>휴대폰 번호<input type="tel" required placeholder="010-0000-0000" value={phone}
           onChange={(e) => { setPhone(e.target.value); setVerified('') }} /></label>
         {errors.phone && <p role="alert">{errors.phone}</p>}
-        <small>010으로 시작하는 11자리 번호를 입력해 주세요. 실제 문자는 발송되지 않습니다.</small>
+        <small>010으로 시작하는 11자리 번호를 입력해 주세요. 시험용 인증은 문자를 보내지 않고 휴대폰 소유를 확인하지 않습니다.</small>
         <button type="button" disabled={!isValidPhone(phone) || !!verified} onClick={() => setVerified(phone)}>
           {verified ? '본인인증 완료 (시험용)' : '휴대폰 본인인증 (시험용)'}
         </button>
+        {local && <small>이메일은 계정 식별, 로그인, 비밀번호 찾기에 씁니다. 이메일 소유를 확인하지 않아
+          다른 사람이 먼저 가입할 수 있고, 이메일과 휴대폰 번호를 알면 비밀번호를 바꿀 수 있습니다.
+          가짜 정보만 입력해 주세요.</small>}
         {terms.map((term) => (
           <div className={styles.term} key={term.id}>
             <label><input type="checkbox" required={term.required} checked={agreed.includes(term.id)}
