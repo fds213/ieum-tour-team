@@ -153,7 +153,7 @@
 #### 1.7.2 신청할 때
 
 - 결제 방식(`FULL`·`DEPOSIT`)을 고른 뒤 수단을 고른다. 1.5의 국내 전액 기준과 예약금 조건은 수단과 관계없이 같다.
-- 카드로 낼 금액은 한 번에 [100원 이상](https://docs.tosspayments.com/guides/v2/get-started/payment-methods)이어야 한다. `FULL`은 총액, `DEPOSIT`은 예약금과 잔금(총액 − 예약금)을 각각 본다. 총액 0원은 카드로 신청할 수 없다.
+- 카드로 낼 금액은 한 번에 [100원 이상](https://docs.tosspayments.com/guides/v2/get-started/payment-methods)이어야 한다. `FULL`은 총액, `DEPOSIT`은 예약금과 잔금(총액 − 예약금)을 각각 본다. 총액·예약금은 1.5대로 1인실 추가 요금까지 셈한 값이다(정액 예약금에는 1인실 추가 요금이 들어가지 않아 잔금에 붙는다). 총액 0원은 카드로 신청할 수 없다.
 - 카드 예약은 현금영수증을 신청할 수 없다. 화면은 체크를 끄고 서버도 거절한다.
 - 신청과 좌석 확보를 먼저 마치고 결제는 그다음에 한다. 결제하지 않아도 예약이 바로 취소되지는 않는다. 첫 결제 마감은 무통장입금과 같은 `depositDueAt`이고(예외는 1.7.3), 자동 해제를 켜 두었으면 1.6의 조건에 모두 맞는 예약만 마감 뒤 처음 오는 평일 18시부터 취소하고 좌석을 돌려준다.
 
@@ -266,7 +266,7 @@
 | `depositRate` | 정수? | |
 | `balanceDueDays` | 정수 | 잔금은 출발 며칠 전까지 |
 | `paymentPlans` | 목록(코드 `FULL`·`DEPOSIT`) | 고를 수 있는 결제 방식. `FULL` 먼저 |
-| `paymentMethods` | 목록(코드 `BANK_TRANSFER`·`CARD`) | 고를 수 있는 결제 수단. `BANK_TRANSFER`는 언제나 있고 `CARD`는 1.7.1의 조건을 갖췄을 때만 있다. 100원 기준은 인원에 따라 달라 화면과 신청 API가 따로 본다 |
+| `paymentMethods` | 목록(코드 `BANK_TRANSFER`·`CARD`) | 고를 수 있는 결제 수단. `BANK_TRANSFER`는 언제나 있고 `CARD`는 1.7.1의 조건을 갖췄을 때만 있다. 100원 기준은 인원과 1인실 선택에 따라 달라 화면과 신청 API가 따로 본다 |
 | `paymentLimitAmount` | 금액? | 사이트 설정의 국내 전액 결제 기준 금액. 국내 상품의 예약 총액이 이 값 이하면 `FULL`만 된다. 미설정이거나 해외 상품이면 `null` |
 | `singleRoomOption` | 객체? | `SingleRoomOption`. 현재 선택 가능한 1인실 옵션. 설정하지 않았거나 노출을 끈(`visible=false`) 옵션이면 `null` |
 | `singleRoomOption.optionId` | 정수 | 신청 요청 `options[].optionId`에 보내는 상품 옵션 `id` |
