@@ -1,0 +1,50 @@
+/* C-23 내 예약 */
+.page {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 3rem) 1rem;
+  color: var(--brand-800);
+}
+.page > h1 { font-size: clamp(1.5rem, 4vw, 2rem); letter-spacing: -.03em; }
+.page > [role="alert"], .preview {
+  margin-top: 1rem;
+  padding: .8rem 1rem;
+  border-radius: .6rem;
+  background: var(--accent-50);
+  color: var(--accent-700);
+  font-size: .9rem;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  min-height: 2.75rem;
+  color: var(--brand-600);
+  font-size: .9rem;
+  font-weight: 700;
+}
+a.link:hover, .row:hover .link { text-decoration: underline; text-underline-offset: .2em; }
+.page > .link, .preview { margin-bottom: 1rem; }
+.summary, .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.summary { margin-block: 1rem .5rem; }
+.message { text-align: center; padding-block: 3rem; background: var(--brand-50); border-radius: .75rem; }
+.message .link { margin-top: .75rem; text-decoration: underline; text-underline-offset: .25rem; }
+.list { border-top: .125rem solid var(--brand-700); }
+.row { padding: 1.25rem 1rem; border-bottom: 1px solid var(--gray-200); }
+.row:hover, .row:focus-visible { background: var(--brand-50); }
+.trip, .order { display: grid; gap: .35rem; color: var(--gray-600); font-size: .9rem; }
+.trip strong, .order strong { color: var(--brand-900); font-size: 1.175rem; }
+.trip strong { margin-bottom: .25rem; }
+.number { color: var(--brand-600); font-size: .825rem; letter-spacing: .04em; }
+.order { justify-items: end; }
+.badges { display: flex; flex-wrap: wrap; gap: .4rem; }
+@media (max-width: 40rem) {
+  .row { padding-inline: .25rem; flex-direction: column; align-items: stretch; }
+  .order { grid-template-columns: 1fr auto; justify-items: start; align-items: center; }
+  .badges { grid-column: 1 / -1; }
+}
