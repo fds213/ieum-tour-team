@@ -28,6 +28,8 @@
 .trigger svg { color: var(--brand-500); }
 .trigger[aria-expanded=true] svg { transform: rotate(180deg); color: var(--accent-600); }
 .trigger:focus-visible { outline-offset: -2px; }
+.trigger:is(a):hover, .trigger[aria-expanded=true] { color: var(--accent-700); }
+.eventBadge { padding: .12rem .3rem; border-radius: .25rem; background: var(--accent-50); color: var(--accent-700); font-size: .58rem; line-height: 1.3; }
 
 .panel {
   position: absolute;
@@ -39,7 +41,7 @@
   overflow: auto;
   white-space: normal;
   margin-inline: auto;
-  border: 1px solid var(--brand-100);
+  border: 1px solid #e5e7eb;
   border-radius: 0 0 .8rem .8rem;
   background: #fff;
   box-shadow: 0 1rem 2.5rem #0d1e3618;
@@ -47,14 +49,14 @@
 }
 
 .panelInner { padding: clamp(1.1rem, 3vw, 2.25rem); }
-.panel[data-menu=domestic] { max-width: 48rem; }
-.panel:is([data-menu=tours], [data-menu=events]) { max-width: 35rem; }
-.inlandLabel { width: fit-content; margin-bottom: .3rem; padding: .23rem .55rem; border-radius: .25rem; background: var(--brand-50); color: var(--brand-600); font-size: .8rem; font-weight: 750; }
-.groupTitle { margin-bottom: .4rem; color: var(--brand-600); font-size: .8rem; font-weight: 720; }
-.overseas { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr); gap: clamp(1rem, 4vw, 2.8rem); }
-.destinations { min-width: 0; padding-inline-start: clamp(1rem, 4vw, 2.8rem); border-inline-start: 1px solid var(--brand-100); }
+.panel:is([data-menu=overseas], [data-menu=domestic]) { width: min(76.25rem, calc(100% - 3rem)); }
+.panel[data-menu=tours] { max-width: 35rem; }
+.groupTitle { margin-bottom: .4rem; font-size: 1rem; font-weight: 750; }
+.travelPanel { display: grid; grid-template-columns: minmax(9rem, 13.75rem) minmax(0, 1fr) minmax(0, 16.875rem); gap: clamp(1rem, 2.4vw, 1.65rem); }
+.travelPanel:not(:has(.recommendation)) { grid-template-columns: minmax(9rem, 13.75rem) minmax(0, 1fr); }
+.destinations { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 .domestic { display: grid; gap: .9rem; }
-.formChoices { display: grid; }
+.formChoices { display: grid; align-content: start; gap: .25rem; padding: .4rem; background: #f5f7fa; border-radius: .65rem; }
 
 .formChoices button {
   display: grid;
@@ -62,7 +64,7 @@
   min-height: 3.1rem;
   padding: .55rem .75rem;
   border: 0;
-  border-inline-start: 2px solid transparent;
+  border-radius: .45rem;
   background: transparent;
   text-align: start;
   color: inherit;
@@ -70,7 +72,8 @@
 
 .formChoices button > span { font-weight: 750; }
 .formChoices small { color: var(--brand-600); font-size: .76rem; line-height: 1.45; }
-.formChoices button[aria-pressed=true] { border-inline-start-color: var(--accent-500); background: var(--accent-50); }
+.formChoices button:hover { background: white; }
+.formChoices button[aria-pressed=true] { background: var(--accent-50); }
 .formChoices button:focus-visible, .panel a:focus-visible { outline-offset: -2px; }
 
 .linkColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(.8rem, 4vw, 2.5rem); }
@@ -84,16 +87,33 @@
 .panel a:hover { color: var(--accent-700); }
 .allLink { justify-content: flex-start; width: fit-content; margin-top: .4rem; font-size: .86rem; font-weight: 750; }
 .allLink svg { color: var(--accent-600); }
+.destinations .allLink { margin-top: auto; }
+.areaGrid { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .15rem .35rem; }
+.panel .areaGrid a { justify-content: flex-start; padding: .45rem .6rem; border: 0; border-radius: .35rem; }
+.panel .areaGrid a:is(:hover, :focus-visible) { background: #f5f7fa; }
+.recommendation { align-self: start; display: block; overflow: hidden; border-radius: .65rem; background: var(--accent-50); }
+.recommendationImage { display: flex; width: 100%; height: 7rem; object-fit: cover; }
+.recommendationCopy { display: grid; gap: .2rem; padding: .65rem .8rem; line-height: 1.4; }
+.recommendationCopy span { color: var(--accent-700); font-size: .75rem; font-weight: 750; }
+.recommendationCopy strong { font-size: .94rem; }
+.recommendationCopy p { color: var(--gray-700); font-size: .78rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+@media (min-width: 42.01rem) and (max-width: 62rem) {
+  .travelPanel { grid-template-columns: minmax(8rem, 10rem) minmax(0, 1fr) minmax(10rem, 13rem); }
+  .areaGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 @media (max-width: 42rem) {
   .trigger { min-height: 2.55rem; font-size: clamp(.69rem, 2.15vw, .82rem); }
   .trigger svg { width: .65rem; }
-  .panel { width: calc(100% - 1rem); }
-  .overseas { grid-template-columns: minmax(0, 1fr); gap: .95rem; }
-  .destinations { padding-inline-start: 0; padding-top: .85rem; border-inline-start: 0; border-top: 1px solid var(--brand-100); }
-  .formChoices { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .2rem; }
-  .formChoices button { align-content: start; padding: .45rem .35rem; border-inline-start: 0; border-bottom: 2px solid transparent; font-size: .82rem; }
-  .formChoices button[aria-pressed=true] { border-bottom-color: var(--accent-500); }
+  .panel, .panel:is([data-menu=overseas], [data-menu=domestic]) { width: calc(100% - 1rem); }
+  .travelPanel, .travelPanel:not(:has(.recommendation)) { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .formChoices { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .formChoices button { align-content: center; text-align: center; padding: .4rem .2rem; font-size: .8rem; }
   .formChoices small { font-size: .68rem; }
   .panel li a { font-size: .88rem; }
+  .recommendation { display: grid; grid-template-columns: 5.85rem minmax(0, 1fr); }
+  .recommendationImage { height: 100%; min-height: 4.6rem; }
+  .recommendationCopy { padding: .5rem .6rem; }
+  .recommendationCopy p { -webkit-line-clamp: 1; }
 }

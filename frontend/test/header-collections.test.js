@@ -16,9 +16,7 @@ after(() => vite.close())
 
 const { CustomerLayout, SiteHeader } = await vite.ssrLoadModule('/src/layouts/CustomerLayout.jsx')
 
-const collections = [{ id: 9, name: '추천 상품' }, { id: 3, name: '가성비 상품' }]
 const headerProps = {
-  collections,
   categories: [
     { id: 1, name: '해외여행', children: [{ id: 21, name: '일본' }] },
     { id: 2, name: '국내여행', children: [
@@ -41,40 +39,34 @@ function productMenu(props) {
 
 function menuLabels(menu) {
   const row = menu.replace(/<section\b.*?<\/section>/gs, '')
-  return Array.from(row.matchAll(/<button\b[^>]*>([^<]+)/g), ([, name]) => name.trim())
+  return Array.from(row.matchAll(/<(?:button|a)\b[^>]*>([^<]+)/g), ([, name]) => name.trim())
 }
 
 test('상품 메뉴는 해외여행, 국내여행, 투어·티켓, 기획전·이벤트 순서다', () => {
   assert.deepEqual(menuLabels(productMenu(headerProps)), ['해외여행', '국내여행', '투어·티켓', '기획전·이벤트'])
 })
 
-test('공개 묶음은 투어 옆의 접힌 기획전 패널에 받은 순서대로 들어간다', () => {
+test('투어 옆 기획전·이벤트는 EVENT 표시가 있는 단일 링크다', () => {
   const html = productMenu(headerProps)
-  const button = html.match(/<button\b[^>]*>기획전·이벤트/)
-  assert.match(button?.[0] ?? '', /aria-expanded="false"/)
-  const controls = button[0].match(/aria-controls="([^"]+)"/)?.[1]
-  const panel = html.match(/<section\b[^>]*data-menu="events"[^>]*>.*?<\/section>/s)?.[0]
-  assert.ok(panel)
-  assert.match(panel, /\bhidden\b/)
-  assert.equal(panel.match(/\bid="([^"]+)"/)?.[1], controls)
-  assert.deepEqual(Array.from(panel.matchAll(/href="([^"]+)"/g), ([, href]) => href), [
-    '/products?collectionId=9', '/products?collectionId=3',
-  ])
+  const link = html.match(/<a\b[^>]*href="\/promotions"[^>]*>기획전·이벤트.*?<\/a>/s)?.[0] ?? ''
+  assert.match(link, /EVENT/)
+  assert.doesNotMatch(link, /aria-expanded|aria-controls|<svg/)
+  assert.doesNotMatch(html, /data-menu="events"|collectionId=/)
 })
 
 test('기획전은 다른 공개 메뉴와 독립적이며 운영 미정 항목은 노출하지 않는다', () => {
-  assert.deepEqual(menuLabels(productMenu({ collections })), ['해외여행', '기획전·이벤트'])
-  const menu = productMenu({ ...headerProps, collections: [] })
-  assert.deepEqual(menuLabels(menu), ['해외여행', '국내여행', '투어·티켓'])
-  assert.doesNotMatch(menu, /기획전|collectionId=|입장권|숙박·펜션/)
+  assert.deepEqual(menuLabels(productMenu({})), ['해외여행', '기획전·이벤트'])
+  const menu = productMenu(headerProps)
+  assert.doesNotMatch(menu, /collectionId=|입장권|숙박·펜션/)
 })
 
 test('여행지는 서버 ID로 연결되고, 국내여행과 투어에서 체험을 찾을 수 있다', () => {
   const html = productMenu(headerProps)
   assert.match(html, /href="\/products\?categoryId=21&amp;productType=PACKAGE"/)
   const domestic = html.match(/<section\b[^>]*data-menu="domestic"[^>]*>.*?<\/section>/s)?.[0]
-  assert.match(domestic, /categoryId=7[^>]*>제주도.*?내륙·섬.*?categoryId=3[^>]*>화성/s)
-  assert.match(domestic, /categoryId=8[^>]*>체험/)
+  assert.match(domestic, /<button[^>]*aria-pressed="false"[^>]*><span>제주<\/span>/)
+  assert.match(domestic, /<button[^>]*aria-pressed="false"[^>]*><span>체험<\/span>/)
+  assert.match(domestic, /aria-pressed="true"[^>]*><span>내륙·섬.*?categoryId=3[^>]*>화성/s)
   const tours = html.match(/<section\b[^>]*data-menu="tours"[^>]*>.*?<\/section>/s)?.[0]
   assert.match(tours, /categoryId=8[^>]*>원데이클래스·체험/)
   assert.doesNotMatch(tours, /categoryId=3(?!\d)/)
