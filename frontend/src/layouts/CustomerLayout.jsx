@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { getSiteSettings } from '../api/content.js'
-import { getCategories, getCollections } from '../api/product.js'
+import { getMemberMe } from '../api/member.js'
+import { getCategories } from '../api/product.js'
 import { SearchIcon } from '../components/Icons.jsx'
 import { Logo } from '../components/Logo.jsx'
 import { PageErrorBoundary } from '../components/PageErrorBoundary.jsx'
@@ -10,6 +11,7 @@ import { PhoneText } from '../components/PhoneText.jsx'
 import { SNS_LABEL, TERMS_TYPE_FOOTER_LABEL } from '../utils/labels.js'
 import { SiteSearch } from './SiteSearch.jsx'
 import { findHomeActivity, HOME_CATEGORY_ID } from '../pages/product/homeCategories.js'
+import { memberReservationLink } from '../pages/member/reservationLinks.js'
 import { CustomerProductNav } from './CustomerProductNav.jsx'
 import styles from './CustomerLayout.module.css'
 
@@ -27,7 +29,6 @@ const FOOTER_LINKS = [
 function CustomerLayout() {
   const [categories, setCategories] = useState(null)
   const [categoryError, setCategoryError] = useState(null)
-  const [collections, setCollections] = useState([])
   const [settings, setSettings] = useState(null)
   const { pathname } = useLocation()
   const pageRef = useRef(null)
@@ -39,7 +40,6 @@ function CustomerLayout() {
       (data) => { if (active) setCategories(data) },
       (error) => { if (active) setCategoryError(error) },
     )
-    getCollections().then((data) => { if (active) setCollections(data) }).catch(() => {})
     getSiteSettings().then((data) => { if (active) setSettings(data) }).catch(() => {})
     return () => { active = false }
   }, [])
@@ -67,7 +67,7 @@ function CustomerLayout() {
   return (
     <div ref={pageRef} className={styles.page}>
       <a href="#main-content" className={styles.skipLink}>본문 바로가기</a>
-      <SiteHeader settings={settings} headerRef={headerRef} categories={categories} collections={collections} />
+      <SiteHeader settings={settings} headerRef={headerRef} categories={categories} />
       <main id="main-content" tabIndex={-1} className={styles.main}>
         <PageErrorBoundary resetKey={pathname}><Outlet context={{ categories, categoryError, settings, domesticCategory, activityCategory }} /></PageErrorBoundary>
       </main>
@@ -77,8 +77,9 @@ function CustomerLayout() {
 }
 
 // 상품 메뉴와 고객 메뉴, 통합 검색 단추를 배치한다.
-function SiteHeader({ settings, headerRef, categories, collections, previewUpcoming }) {
+function SiteHeader({ settings, headerRef, categories, previewUpcoming }) {
   const [open, setOpen] = useState(false)
+  const signedIn = useHeaderMember()
   const opener = useRef(null)
   const [params] = useSearchParams()
   function dismiss() {
@@ -90,17 +91,50 @@ function SiteHeader({ settings, headerRef, categories, collections, previewUpcom
       <div className={`${styles.inner} ${styles.mainBar}`}>
         <Logo name={settings?.companyName ?? '이음여행'} imageUrl={settings?.logoUrl} />
         <CustomerProductNav className={styles.productNav} categories={categories}
-          cityTourUrl={settings?.cityTourUrl} collections={collections} lodgingEnabled={settings?.lodgingMenuEnabled}
+          cityTourUrl={settings?.cityTourUrl} lodgingEnabled={settings?.lodgingMenuEnabled}
           passEnabled={settings?.passMenuEnabled} previewUpcoming={previewUpcoming} />
         <div className={styles.utility}>
           <button type="button" ref={opener} className={styles.headerSearch} aria-haspopup="dialog" onClick={() => setOpen(true)}><SearchIcon size={17} />통합 검색</button>
           <SupportMenu />
-          <Link to="/login">로그인</Link>
+          <Link className={styles.accountLink} to={signedIn ? memberReservationLink() : '/login'}>
+            {signedIn ? '마이페이지' : '로그인'}
+          </Link>
         </div>
       </div>
       {open && <SiteSearch initial={params.get('q') ?? ''} onDismiss={dismiss} />}
     </header>
   )
+}
+
+// 회원 이동과 탭 복귀 시 현재 세션을 확인한다. 목록의 쿼리 변경은 세션 조회를 반복하지 않는다.
+function useHeaderMember() {
+  const { pathname, key } = useLocation()
+  const entryKey = /^\/(login|signup)(\/|$)/.test(pathname) ? key : pathname
+  const [signedIn, setSignedIn] = useState(false)
+
+  useEffect(() => {
+    let request = 0
+    function refresh() {
+      if (document.hidden) return
+      const current = ++request
+      getMemberMe().then(
+        (member) => { if (request === current) setSignedIn(Boolean(member?.name?.trim())) },
+        () => { if (request === current) setSignedIn(false) },
+      )
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    window.addEventListener('pageshow', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      request++
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('pageshow', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [entryKey])
+
+  return signedIn
 }
 
 const SUPPORT_LINKS = [
