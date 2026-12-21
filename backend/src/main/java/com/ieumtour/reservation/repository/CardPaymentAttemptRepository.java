@@ -1,6 +1,8 @@
 package com.ieumtour.reservation.repository;
 
 import com.ieumtour.reservation.entity.CardPaymentAttempt;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
@@ -13,4 +15,15 @@ public interface CardPaymentAttemptRepository extends Repository<CardPaymentAtte
     /** 예약 상세에서 아직 끝나지 않은 주문 한 건만 확인한다. */
     @Query(OPEN)
     CardPaymentAttempt findOpen(long reservationId);
+
+    /** 예약을 먼저 잠근 뒤에만 주문을 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(OPEN)
+    CardPaymentAttempt lockOpen(long reservationId);
+
+    /** 바뀐 주문을 DB에 반영한다. */
+    CardPaymentAttempt save(CardPaymentAttempt attempt);
+
+    /** 새 주문을 넣기 전에 준비 상태를 해제한다. */
+    void flush();
 }
