@@ -5,13 +5,26 @@ import jakarta.validation.constraints.*;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.util.StdConverter;
 
 public record MemberLocalSignupRequest(
-        String email, JsonNode password,
+        @JsonDeserialize(converter = StringInput.class) String email,
+        JsonNode password,
+        @JsonDeserialize(converter = StringInput.class)
         @NotBlank @Size(max = 50)
         @Pattern(regexp = "[^\\p{Cc}\\p{Zl}\\p{Zp}\\p{Cs}]*", message = "이름에 줄바꿈 같은 제어 문자는 쓸 수 없습니다.") String name,
+        @JsonDeserialize(converter = StringInput.class)
         @NotNull @Pattern(regexp = "010[0-9]{8}", message = "010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.") String phone,
         @NotEmpty List<JsonNode> agreedTermIds) {
+
+    public static class StringInput extends StdConverter<JsonNode, String> {
+        /** 문자열이 아니면 값을 비워 각 칸의 필수 입력 검사에서 거절한다. */
+        @Override
+        public String convert(JsonNode value) {
+            return value.isString() ? value.stringValue() : null;
+        }
+    }
 
     /** 이름 양끝에서 줄바꿈 없는 공백까지 지우고 휴대폰 구분 문자를 지운다. */
     public MemberLocalSignupRequest {

@@ -15,8 +15,12 @@ import com.ieumtour.support.TestcontainersConfig;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -233,6 +237,23 @@ class MemberLocalSignupApiTest {
     @DisplayName("17자라도 중간에 NUL이 있으면 400과 password 칸 오류를 주고 저장하지 않는다")
     void nulPassword() throws Exception {
         invalid(form(EMAIL, "abcdefgh\0abcdefgh", required), "password");
+        verify(encoder, never()).encode(anyString());
+    }
+
+    /** 한 칸씩 JSON 문자열이 아닌 값으로 바꾼다. */
+    static Stream<Arguments> nonStringInputs() {
+        return Stream.of("name", "email", "phone", "password").flatMap(field ->
+                Stream.of(123456789123456L, true, false, List.of("예시"), Map.of("key", "예시"), null)
+                        .map(value -> Arguments.of(field, value)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonStringInputs")
+    @DisplayName("문자열 칸에 숫자·참거짓·배열·객체·null을 보내면 해당 칸 오류를 주고 회원과 동의를 저장하지 않는다")
+    void nonStringInput(String field, Object value) throws Exception {
+        var form = form(EMAIL, PASSWORD, required);
+        form.put(field, value);
+        invalid(form, field);
         verify(encoder, never()).encode(anyString());
     }
 
