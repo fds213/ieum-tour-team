@@ -18,7 +18,7 @@ import { api, ApiError, isMocked, mockResponse, startNewAdminSession, UNAUTHORIZ
 import { isReservationNo, normalizeReservationNo } from '../utils/validation.js'
 
 /*
- * 회원 가입·로그인·내 예약(C-20·C-21·C-25·C-23·C-13)과 관리자 계정 영역 API. 명세: docs/api/member.md
+ * 회원 가입·로그인·비밀번호 찾기·내 예약(C-20·C-21·C-25·C-22·C-23·C-13)과 관리자 계정 영역 API. 명세: docs/api/member.md
  * - A-01 로그인·로그아웃·내 정보·비밀번호 바꾸기. 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig,
  *   내 정보·비밀번호 바꾸기는 member/controller/AdminMeController.
  * - A-02 대시보드. 서버 코드: member/controller/AdminDashboardController.
@@ -138,7 +138,7 @@ export async function changeAdminUserStatus(id, status) {
   return api.patch(`/api/admin/admin-users/${id}/status`, { status })
 }
 
-// 회원 가입·내 정보가 준비될 때까지 소셜 로그인과 로그아웃도 같은 가짜 세션만 쓴다.
+// 가입·내 정보 중 하나라도 가짜 데이터면 로그인부터 로그아웃까지 같은 가짜 세션을 쓴다.
 export const memberPreview = isMocked('members') || isMocked('me')
 
 /** 로그인 시작과 가입 뒤 재로그인에 같은 세 주소만 쓴다. */
@@ -182,7 +182,7 @@ export function resetLocalPassword({ email, phone, newPassword }) {
   return api.post('/api/auth/password-reset', request)
 }
 
-/** 로그인한 회원의 이름을 확인한다. */
+/** 로그인한 회원의 이름과 신청서에서 계정을 구분할 accountKey를 확인한다. */
 export function getMemberMe() {
   if (memberPreview) return mockResponse(memberMeMock)
   return api.get('/api/me')
