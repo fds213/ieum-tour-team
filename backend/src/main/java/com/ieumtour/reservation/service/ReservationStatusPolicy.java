@@ -29,11 +29,16 @@ public final class ReservationStatusPolicy {
     }
 
     /** 확보 좌석 수를 저장하기 전(#450)에는 유아가 있으면 잠금 뒤에도 신청 당시 좌석 수를 알 수 없다. */
-    static boolean canReleaseUnpaid(Reservation reservation, OffsetDateTime now, boolean hasPayment) {
+    static boolean unpaidReleaseTarget(Reservation reservation, boolean hasPayment) {
         long firstAmount = reservation.getPaymentPlan() == PaymentPlan.FULL
                 ? reservation.getTotalAmount() : reservation.getDepositAmount();
         return reservation.getStatus() == REQUESTED && reservation.getPaymentStatus() == PaymentStatus.UNPAID
-                && reservation.getPaxInfant() == 0 && firstAmount > 0 && !hasPayment
+                && reservation.getPaxInfant() == 0 && firstAmount > 0 && !hasPayment;
+    }
+
+    /** 자동 해제만 검사 시각과 출발일을 함께 따진다. */
+    static boolean canReleaseUnpaid(Reservation reservation, OffsetDateTime now, boolean hasPayment) {
+        return unpaidReleaseTarget(reservation, hasPayment)
                 && dueBefore(now).filter(reservation.getDepositDueAt()::isBefore).isPresent()
                 && !reservation.getDeparture().getDepartureDate().isBefore(now.toLocalDate());
     }

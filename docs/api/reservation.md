@@ -23,7 +23,7 @@
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
 | [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 명세(#506) |
 
-카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 이 문서의 다른 곳에 적은 카드 관련 칸과 오류도 아직 명세이며, 구현 PR이 들어올 때 상태를 바꾼다. 실제 돈은 오가지 않는다.
+카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 신청서의 결제 수단 목록과 신청할 때의 저장·입력 오류(C-10), 예약 상세의 `paymentMethod`·`cardPayment`(C-11·C-13), 관리자 상세의 `paymentMethod`(A-31)는 서버까지 만들었고, 새 카드 신청은 서버에서 막는다(1.7.1). 결제 준비·승인·결과·재조회·카드 취소를 비롯한 다른 카드 관련 칸과 오류는 아직 명세이며, 구현 PR이 들어올 때 상태를 바꾼다. 실제 돈은 오가지 않는다.
 
 약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 회원의 내 예약 목록·상세(`GET /api/me/reservations`, `GET /api/me/reservations/{reservationNo}`)는 [member.md](member.md#35-내-예약-c-10c-23c-13) 3.5에, 관리자 API는 3장에 적는다. 로그인한 회원의 예약 연결(C-10)과 비회원 조회(C-12)의 회원 예약 제외는 #495부터 적용한다.
 
@@ -145,9 +145,9 @@
 
 #### 1.7.1 켜는 조건과 시험용 키
 
-- 새 카드 신청은 기본으로 꺼 둔다. 서버 설정 `CARD_PAYMENT_ENABLED=true` [제안: 이름]와 시험용 키 한 쌍이 모두 준비됐을 때만 받는다. [회원 예약 연결 #492](https://github.com/fds213/ieum-tour-team/issues/492)를 마치고 이 문서의 서버·화면 보호 장치가 모두 들어온 뒤에 켠다.
+- 지금은 `CARD_PAYMENT_ENABLED=true`와 시험용 키 한 쌍을 설정해도 신청서에는 무통장입금만 보낸다. 다른 조건을 만족해도 `CARD`로 신청하면 `400 INVALID_INPUT`으로 거절한다. [회원 예약 연결 #492](https://github.com/fds213/ieum-tour-team/issues/492), 승인·취소 처리, 관리자 수동 입금·환불의 결제 수단 검사와 화면 보호 장치를 모두 갖춘 뒤에만 카드 신청을 허용한다.
 - 키는 `.env`의 `TOSS_TEST_CLIENT_KEY`(`test_ck`로 시작)와 `TOSS_TEST_SECRET_KEY`(`test_sk`로 시작)다. 결제창과 맞는 [API 개별 연동 키](https://docs.tosspayments.com/reference/using-api/api-keys)만 받는다. 하나라도 없거나 시작 글자가 다르면 업체에 요청하지 않는다. `.env.example`에는 이름과 빈칸만 둔다. 화면에는 클라이언트 키만 보낸다.
-- 새 카드 신청을 꺼도 이미 신청한 카드 예약은 계속 결제·조회·취소할 수 있다. 진행 중인 카드 건이 있는 동안에는 다른 시험 상점의 키로 바꾸지 않는다. 키에 문제가 생기면 새 결제와 취소를 멈추고 담당자에게 알린다. 가짜 승인으로 대신하지 않는다.
+- 신규 신청을 막아도 기존 카드 예약의 결제 가능 여부는 따로 판단한다. 시험용 키나 통신 설정 때문에 `CardPaymentGateway.isAvailable()`이 거짓이면 새 결제를 시작하지 않는다. 승인·취소까지 연결한 뒤에는 진행 중인 카드 건이 있는 동안 다른 시험 상점의 키로 바꾸지 않는다. 키나 통신 설정에 문제가 생기면 결제와 취소를 멈추고 담당자에게 알린다. 가짜 승인으로 대신하지 않는다.
 - 서버는 인터페이스 `CardPaymentGateway`로만 업체를 부른다. 시험 코드는 이것을 가짜 구현으로 바꾼다. 업체 요청은 모두 DB 트랜잭션 밖에서 하고 응답은 60초까지 기다린다 [제안].
 
 #### 1.7.2 신청할 때
@@ -348,7 +348,7 @@
     - **단가 범위·총액 상한·스냅샷 저장**: 조회한 옵션의 단가(`price`)는 0원 이상 100,000,000원 이하의 원 단위 정수다(A-15 저장 시 검사, 무료 옵션 0원 허용). 저장 단계에서 막히는 값이므로 신청 시점에 DB에서 0~100,000,000원 범위를 벗어난 단가가 조회되면 데이터 오염으로 보고 `500 INTERNAL_ERROR`로 거절한다(잡은 좌석도 함께 되돌린다). 옵션 금액(`price × qty`)을 더한 예약 총액(`totalAmount`)은 100,000,000,000원 이하여야 하며, 초과하거나 정수 계산 범위를 넘으면 `400 INVALID_INPUT`(`fieldErrors`: `travelers`)이다. 검증을 통과하면 같은 트랜잭션에서 `RESERVATION_OPTION`에 신청 시점의 `option_id`·`name`(1~50자)·`qty`·`price`를 스냅샷으로 저장한다(0원 무료 옵션도 선택했으면 저장).
     - **`fieldErrors` 칸 이름**: 항목 형식 오류(`optionId` 누락·0 이하, `qty` 누락·1 미만·비정수)는 `options[0].optionId`·`options[0].qty`를 쓰고, 목록 개수 초과·`null` 항목과 수량 초과(성인+아동 수 초과)·숨김·미존재·타 상품 등 서비스 검증 실패는 모두 `options`로 통일한다.
   - `paymentPlan`은 그 출발건의 `paymentPlans`에 있는 것이고, `DEPOSIT`이면 예약금이 총액보다 작아야 한다. 국내 상품이고 총액이 기준 금액 이하면 `DEPOSIT`은 받지 않는다(1.5).
-  - `paymentMethod`가 `CARD`이면 그 출발건의 `paymentMethods`에 있고 1.7.2의 금액 기준을 지켜야 한다. 어긋나면 `paymentMethod`에, `cashReceiptRequested`가 `true`이면 `cashReceiptRequested`에 `fieldErrors`를 담아 `400 INVALID_INPUT`이다. 예약과 좌석은 남기지 않는다.
+  - 출발건의 `paymentMethods`에 없는 `CARD`를 보내면 `paymentMethod` 오류다. 카드 신청을 허용한 뒤에는 현금영수증을 신청하면 `cashReceiptRequested` 오류이고, 1.7.2의 금액 기준을 어기면 `paymentMethod` 오류다. 모두 `400 INVALID_INPUT`의 `fieldErrors`에 담고 예약과 좌석 점유는 남기지 않는다.
   - 예약자 휴대폰 본인인증: 비회원 예약자는 신청할 때 휴대폰 본인인증(PASS 앱·문자)을 한다. 아이핀은 두지 않는다. 예약 조회(C-12)는 예약번호와 휴대폰번호로만 확인하고 본인인증은 하지 않는다. 회원(P2)은 가입할 때 한 번 인증하고 예약 때 다시 하지 않는다. 인증 업체가 정해질 때까지 인증 자리와 가짜 구현만 둔다 — 가짜 구현은 항상 통과시키고 실제 인증은 하지 않는다. 인증 업체, 요청에 넣을 인증 결과 칸, 인증 API는 [미확정].
   - 서버가 계산한 총액(1인실 추가 요금 포함)은 100,000,000,000원 이하다(1.5 금액 상한). 넘거나 정수 계산 범위를 넘으면 `travelers`에 `fieldErrors`.
   - `expectedTotalAmount`는 0 이상의 정수. `expectedDepositAmount`는 `DEPOSIT`이면 필수이고 0 이상의 정수.
@@ -584,7 +584,7 @@
 | `CHECK_REQUIRED` | 확인이 필요한 주문이 있다. 다시 결제할 수 없다 |
 | `NONE` | 낼 돈이 없다(`nextPayment`가 `null`) |
 | `CLOSED` | 1.7.3의 기한이 지났거나 낼 금액이 100원 미만이라 카드로 받지 않는다 |
-| `UNAVAILABLE` | 시험용 키에 문제가 있어 결제를 멈췄다 |
+| `UNAVAILABLE` | 시험용 키나 통신 설정 때문에 업체에 요청할 수 없다 |
 | `PAYABLE` | 지금 결제할 수 있다 |
 
 ```json
@@ -637,7 +637,7 @@
 }
 ```
 
-예시의 날짜는 모두 신청일 2026-11-24 기준이다: 출발 12-24, 잔금 기한 = 출발일 − 14일 = 12-10, 첫 입금 기한은 11월 24일 10:00:12에서 48시간 뒤인 11월 26일 10:00:12다. 위 예시는 1인실을 고르지 않아 `"options": []`인 경우다. 1인실을 고르면 `"options": [{ "name": "1인실 추가", "qty": 1, "price": 50000, "amount": 50000 }]`처럼 내려간다(`optionId`는 미노출). 같은 예약을 비회원이 카드로 신청했다면 `"paymentMethod": "CARD"`, `"cardPayment": { "payBy": "RESERVATION_TOKEN", "state": "PAYABLE" }`이다.
+예시의 날짜는 모두 신청일 2026-11-24 기준이다: 출발 12-24, 잔금 기한 = 출발일 − 14일 = 12-10, 첫 입금 기한은 11월 24일 10:00:12에서 48시간 뒤인 11월 26일 10:00:12다. 위 예시는 1인실을 고르지 않아 `"options": []`인 경우다. 1인실을 고르면 `"options": [{ "name": "1인실 추가", "qty": 1, "price": 50000, "amount": 50000 }]`처럼 내려간다(`optionId`는 미노출). 카드 신청을 허용한 뒤 비회원이 현금영수증 없이 카드로 신청하고 지금 결제할 수 있다면 `"paymentMethod": "CARD"`, `"cardPayment": { "payBy": "RESERVATION_TOKEN", "state": "PAYABLE" }`이다.
 
 **오류** (화면이 따로 처리하는 것만)
 
@@ -685,7 +685,7 @@
 | 409 | `CARD_PAYMENT_IN_PROGRESS` | 승인 중이거나 확인이 필요한 주문이 있는데 새로 준비하려 한다 · 결제 단추를 숨기고 확인 중이라고 안내한다 |
 | 409 | `CARD_PAYMENT_EXPIRED` | 만료됐거나 닫힌 주문으로 승인을 요청했다. 이 주문으로는 돈이 나가지 않았다 · 상세를 다시 읽고 같은 건을 아직 낼 수 있을 때만 다시 결제하게 한다 |
 | 409 | `CARD_PAYMENT_CONFLICT` | 같은 주문에 금액이나 `paymentKey`가 다르거나, 다른 주문에 쓴 `paymentKey`다 · 승인하지 않고 상세를 다시 읽는다 |
-| 409 | `CARD_PAYMENT_UNAVAILABLE` | 시험용 키에 문제가 있어 결제를 멈췄다 · 잠시 뒤 다시 하거나 담당자에게 문의하게 한다 |
+| 409 | `CARD_PAYMENT_UNAVAILABLE` | 시험용 키나 통신 설정 때문에 업체에 요청할 수 없다 · 잠시 뒤 다시 하거나 담당자에게 문의하게 한다 |
 
 ### C-13 카드 결제 승인 — `POST …/card-payments/{orderId}/confirm`
 

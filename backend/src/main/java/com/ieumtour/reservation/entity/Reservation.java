@@ -53,6 +53,10 @@ public class Reservation extends BaseTimeEntity {
     @Column(name = "payment_plan", nullable = false, length = 10)
     private PaymentPlan paymentPlan;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_method", nullable = false, length = 20, updatable = false)
+    private PaymentMethod paymentMethod;
+
     @Column(name = "booker_name", nullable = false, length = 50)
     private String bookerName;
 
@@ -137,13 +141,15 @@ public class Reservation extends BaseTimeEntity {
     }
 
     /** 서버에서 검증한 웹 신청과 가격 스냅샷으로 처음 저장할 예약을 만든다. */
-    public Reservation(ReservationSaveCommand command, Departure departure, Instant requestedAt, Long memberId) {
+    public Reservation(ReservationSaveCommand command, Departure departure, Instant requestedAt, Long memberId,
+                       PaymentMethod paymentMethod) {
         this.memberId = memberId;
         this.reservationNo = command.reservationNo();
         this.departure = departure;
         this.product = departure.getProduct();
         this.channel = ReservationChannel.WEB;
         this.paymentPlan = command.paymentPlan();
+        this.paymentMethod = paymentMethod;
         this.bookerName = command.bookerName();
         this.bookerPhone = command.bookerPhone();
         this.bookerEmail = command.bookerEmail();

@@ -59,7 +59,8 @@ public class AdminReservationDetailService {
 
         return new AdminReservationDetailResponse(id, reservation.getReservationNo(), reservation.getChannel(),
                 KoreaTime.toApi(reservation.getRequestedAt()), KoreaTime.toApi(reservation.getConfirmedAt()),
-                reservation.getStatus(), reservation.getPaymentStatus(), reservation.getPaymentPlan(), departureDetail,
+                reservation.getStatus(), reservation.getPaymentStatus(), reservation.getPaymentPlan(),
+                reservation.getPaymentMethod(), departureDetail,
                 details.infantOccupiesSeat(), reservation.getPaxAdult(), reservation.getPaxChild(),
                 reservation.getPaxInfant(), details.findTravelers(id), reservation.getBookerName(),
                 reservation.getBookerPhone(), reservation.getBookerEmail(), reservation.getCustomerRequest(),

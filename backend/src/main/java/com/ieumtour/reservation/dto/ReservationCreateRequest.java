@@ -2,6 +2,7 @@ package com.ieumtour.reservation.dto;
 
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.product.entity.AgeType;
+import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.entity.ReservationTraveler;
 import jakarta.validation.Valid;
@@ -16,6 +17,7 @@ import tools.jackson.databind.JsonNode;
 public record ReservationCreateRequest(
         @NotNull @Positive Long departureId,
         @NotNull PaymentPlan paymentPlan,
+        @Pattern(regexp = "BANK_TRANSFER|CARD", message = "결제 수단을 다시 선택해 주세요.") String paymentMethod,
         @NotNull @DecimalMin("0") @DecimalMax("9223372036854775807")
         @Digits(integer = 19, fraction = 0, message = "원 단위 정수로 입력해 주세요.") BigDecimal expectedTotalAmount,
         @DecimalMin("0") @DecimalMax("9223372036854775807")
@@ -30,8 +32,11 @@ public record ReservationCreateRequest(
         @NotNull Boolean cashReceiptRequested,
         JsonNode options
         ) {
-    /** 휴대폰의 하이픈·빈칸을 지운다. 검사·저장은 숫자만으로 한다(reservation.md 1.3) */
+    /** 결제 수단이 빠진 기존 신청은 무통장으로 받고 휴대폰은 숫자만 남긴다. */
     public ReservationCreateRequest {
+        if (paymentMethod == null) {
+            paymentMethod = PaymentMethod.BANK_TRANSFER.name();
+        }
         bookerPhone = bookerPhone == null ? null : bookerPhone.replaceAll("[\\s-]", "");
     }
     /** 좌석 확보 전에 입력 형식과 성인·아동 기준 수량을 검사한다. */

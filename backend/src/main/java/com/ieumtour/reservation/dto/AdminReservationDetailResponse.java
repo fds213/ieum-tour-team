@@ -3,6 +3,7 @@ package com.ieumtour.reservation.dto;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.entity.DepartureStatus;
 import com.ieumtour.reservation.entity.Payment;
+import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.entity.PaymentStatus;
 import com.ieumtour.reservation.entity.ReservationChannel;
@@ -17,7 +18,7 @@ import java.util.List;
 public record AdminReservationDetailResponse(
         long id, String reservationNo, ReservationChannel channel, OffsetDateTime requestedAt,
         OffsetDateTime confirmedAt, ReservationStatus status, PaymentStatus paymentStatus, PaymentPlan paymentPlan,
-        Departure departure, boolean infantOccupiesSeat, int paxAdult, int paxChild, int paxInfant,
+        PaymentMethod paymentMethod, Departure departure, boolean infantOccupiesSeat, int paxAdult, int paxChild, int paxInfant,
         List<Traveler> travelers, String bookerName, String bookerPhone, String bookerEmail, String customerRequest,
         Boolean cashReceiptRequested, long totalAmount, long depositAmount, OffsetDateTime depositDueAt,
         OffsetDateTime balanceDueAt, List<ReservationOptionResponse> options, long paidAmount, long balanceAmount, List<PaymentItem> payments,

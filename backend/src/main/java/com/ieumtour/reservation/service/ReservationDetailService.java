@@ -33,6 +33,7 @@ public class ReservationDetailService {
 
     private final ReservationRepository reservationRepository;
     private final ReservationAccessStore accessStore;
+    private final ReservationCardPolicy cards;
 
     /** 토큰을 확인한 뒤 입금 정정과 겹쳐도 결제상태와 입금 내역을 같은 시점으로 읽는다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -100,22 +101,24 @@ public class ReservationDetailService {
             }
         }
 
+        NextPayment next = nextPayment(reservation, regularAmount);
         return new ReservationDetail(
                 reservation.getReservationNo(), reservation.getStatus(), reservation.getPaymentStatus(),
-                reservation.getPaymentPlan(), toApi(reservation.getRequestedAt()), toApi(reservation.getConfirmedAt()),
+                reservation.getPaymentPlan(), reservation.getPaymentMethod(),
+                toApi(reservation.getRequestedAt()), toApi(reservation.getConfirmedAt()),
                 toApi(reservation.getCancelRequestedAt()), reservation.getCancelReason(), cancelable, departureDetail,
                 reservation.getPaxAdult(), reservation.getPaxChild(), reservation.getPaxInfant(),
                 reservation.getTotalAmount(), reservation.getDepositAmount(), paidAmount,
                 toApi(reservation.getDepositDueAt()), toApi(reservation.getBalanceDueAt()),
-                nextPayment(reservation, cancelable, regularAmount), payments, reservation.getBookerName(),
+                next, cards.guide(reservation, next), payments, reservation.getBookerName(),
                 maskPhone(reservation.getBookerPhone()), maskEmail(reservation.getBookerEmail()),
                 reservation.getCustomerRequest(), reservationRepository.findDetailTravelers(id), options.findDetailOptions(id),
                 product.getCancelPolicyHtml());
     }
 
     /** 첫 입금은 신청 때 정한 금액으로, 잔금은 추가요금을 제외한 입금액으로 안내한다. */
-    private static NextPayment nextPayment(Reservation reservation, boolean active, long regularAmount) {
-        if (!active) {
+    static NextPayment nextPayment(Reservation reservation, long regularAmount) {
+        if (reservation.getStatus() != REQUESTED && reservation.getStatus() != CONFIRMED) {
             return null;
         }
         if (reservation.getPaymentStatus() == PaymentStatus.DEPOSIT_PAID) {

@@ -375,7 +375,7 @@ class ReservationApplyBoundaryTest {
     /** 출발건 4001에 성인 1명 예약금 방식 신청. */
     private static ReservationCreateRequest depositRequest() {
         return new ReservationCreateRequest(
-                4001L, PaymentPlan.DEPOSIT, BigDecimal.valueOf(500_000L), BigDecimal.valueOf(100_000L),
+                4001L, PaymentPlan.DEPOSIT, null, BigDecimal.valueOf(500_000L), BigDecimal.valueOf(100_000L),
                 "김이음", "01012345678", "ieum@example.com",
                 List.of(new TravelerInput(AgeType.ADULT, "김이음", LocalDate.of(1985, 3, 2),
                         Gender.FEMALE, "01012345678", "ieum@example.com")),

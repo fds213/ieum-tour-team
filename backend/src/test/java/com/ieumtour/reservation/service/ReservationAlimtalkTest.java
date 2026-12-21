@@ -336,7 +336,7 @@ class ReservationAlimtalkTest {
     private Applied apply(PaymentPlan plan, long total) {
         var traveler = new ReservationCreateRequest.TravelerInput(AgeType.ADULT, "시험여행자",
                 LocalDate.of(1990, 1, 1), Gender.FEMALE, "01055554444", null);
-        return applications.apply(new ReservationCreateRequest(4001L, plan, BigDecimal.valueOf(total),
+        return applications.apply(new ReservationCreateRequest(4001L, plan, null, BigDecimal.valueOf(total),
                 plan == DEPOSIT ? BigDecimal.valueOf(100_000) : null, "시험예약자", PHONE, "test@example.com",
                 List.of(traveler), null, List.of(4101L, 4102L, 4103L), false, null));
     }
