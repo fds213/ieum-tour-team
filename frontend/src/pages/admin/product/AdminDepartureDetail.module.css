@@ -96,6 +96,10 @@
   word-break: keep-all;
 }
 
+.resultNotice {
+  margin-bottom: 1rem;
+}
+
 .summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(17.5rem, 100%), 1fr));

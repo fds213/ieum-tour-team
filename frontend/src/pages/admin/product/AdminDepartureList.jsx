@@ -112,7 +112,7 @@ function AdminDepartureList() {
         )}
       </div>
 
-      <div className={styles.searchForm}>
+      <div className={`${styles.searchForm} ${styles.departureFilters}`}>
         <label className={styles.field}>
           <span>상품</span>
           <select
@@ -196,14 +196,14 @@ function AdminDepartureList() {
               )}
               {departures.map((d) => (
                 <tr key={d.id} className={styles.clickable} onClick={(event) => openDetail(event, d.id)}>
-                  <td className="num">
+                  <td className={`${styles.departureInfo} num`}>
                     <Link to={`${PATH}/${d.id}`}>{formatDate(d.departureDate)}</Link>
                     {d.startTime && <span className={styles.sub}>{d.startTime.slice(0, 5)} 시작</span>}
                     {d.departureCode && <span className={styles.sub}>{d.departureCode}</span>}
                   </td>
                   <td className="num">{formatDate(d.returnDate)}</td>
                   <td>{d.flightInfo ?? <span className={styles.sub}>—</span>}</td>
-                  <td>
+                  <td className={styles.departureInfo}>
                     {ADMIN_DEPARTURE_STATUS_LABEL[d.status]}
                     {autoCloseReason(d) && <span className={styles.sub}>예약마감 · {autoCloseReason(d)}</span>}
                   </td>
