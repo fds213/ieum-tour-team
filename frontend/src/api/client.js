@@ -44,7 +44,7 @@ export class ApiError extends Error {
  * 서로의 데이터를 쓰는 묶음은 담당자끼리 시점을 맞춰 함께 전환한다.
  * 가짜 데이터(src/mocks/)는 지우지 않는다 — 서버 없이 화면을 볼 때(npm run dev:mock) 쓴다.
  */
-const MOCK_API_GROUPS = ['members', 'me']
+const MOCK_API_GROUPS = []
 
 /**
  * 이 API 묶음을 가짜 데이터로 돌릴지. group 은 묶음 이름이다(위 MOCK_API_GROUPS 의 설명).

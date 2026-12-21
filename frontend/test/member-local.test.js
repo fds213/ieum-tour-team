@@ -65,7 +65,7 @@ test('같은 이름으로 가입한 두 자체 계정 모두 소셜 예시 예�
 })
 
 mock.module('../src/api/client.js', {
-  exports: { ...client, isMocked: () => false, api: { post: (...args) => args } },
+  exports: { ...client, api: { post: (...args) => args } },
 })
 const { signupLocal, loginLocal } = await import('../src/api/member.js')
 

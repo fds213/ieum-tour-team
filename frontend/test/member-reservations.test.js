@@ -12,7 +12,7 @@ import {
 
 const get = mock.fn((...args) => args)
 mock.module('../src/api/client.js', {
-  exports: { ...client, isMocked: () => false, api: { get } },
+  exports: { ...client, api: { get } },
 })
 const { getMemberReservations, getMemberReservation } = await import('../src/api/member.js')
 

@@ -42,7 +42,7 @@ test('가입 때 받은 번호와 정리한 이메일로 대조한다', async ()
 })
 
 mock.module('../src/api/client.js', {
-  exports: { ...client, isMocked: () => false, api: { post: (...args) => args } },
+  exports: { ...client, api: { post: (...args) => args } },
 })
 const server = await import('../src/api/member.js?server')
 

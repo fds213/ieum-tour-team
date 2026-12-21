@@ -86,7 +86,11 @@ export function MemberEntry({ signup, pending, complete }) {
       <h1 id="member-title">{session?.name ? '로그인 완료' : pending || signup ? '회원가입' : '로그인'}</h1>
       <img className={styles.logo} src="/brand/logo-horizontal.svg" alt="이음여행" />
       {memberPreview && <p className={styles.note}>체험 화면입니다. 예시 정보만 입력해 주세요. 실제 가입이나 로그인은 되지 않습니다.</p>}
-      {!memberPreview && !session?.name && <p className={styles.note}>시험용 서비스입니다. 가짜 정보와 시험용 비밀번호만 입력해 주세요.</p>}
+      {!memberPreview && session && !session.name && !complete && (
+        <p className={styles.note}>{pending
+          ? '이름과 휴대폰 번호는 예시 정보만 입력해 주세요.'
+          : '시험용 서비스입니다. 가짜 정보와 시험용 비밀번호만 입력해 주세요.'}</p>
+      )}
       {failed && <p role="alert">소셜 로그인에 실패했습니다. 다시 시도해 주세요.</p>}
       {error && <p role="alert">{error}</p>}
       {!session && (error ? <Link to="/login" reloadDocument>다시 로그인</Link> : <p role="status">확인 중입니다.</p>)}
