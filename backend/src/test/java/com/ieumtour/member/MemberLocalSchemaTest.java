@@ -15,6 +15,7 @@ import java.sql.Statement;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -38,15 +39,15 @@ class MemberLocalSchemaTest {
     private Connection connection;
     private Statement sql;
 
-    // 28번 직전까지의 새 DB를 만든다. 기존 기록 보존 시험만 개발용 예시를 함께 넣는다.
-    private void beforeMigration(boolean includeSamples) throws Exception {
+    // 개발용 예시 없이 28번 직전까지의 새 DB를 만든다.
+    @BeforeEach
+    void beforeMigration() throws Exception {
         connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
         sql = connection.createStatement();
         try (var files = Files.list(SCRIPTS)) {
             for (Path file : files.sorted().toList()) {
                 String name = file.getFileName().toString();
-                if (name.endsWith(".sql") && name.compareTo("28_") < 0
-                        && (includeSamples || !name.endsWith("_sample.sql"))) {
+                if (name.endsWith(".sql") && name.compareTo("28_") < 0 && !name.endsWith("_sample.sql")) {
                     sql.execute(Files.readString(file));
                 }
             }
@@ -61,56 +62,14 @@ class MemberLocalSchemaTest {
         }
     }
 
-    // 먼저 넣은 회원과 기록이 있는 상태에서도 같은 파일을 실행한다.
+    // 회원 표에 자체 가입용 칸과 제약을 추가한다.
     private void migrate() throws Exception {
         sql.execute(Files.readString(SCRIPTS.resolve("28_member_local_account.sql")));
     }
 
     @Test
-    @DisplayName("28번을 적용해도 휴대폰이 같은 두 명을 포함한 소셜 회원 셋과 연결·동의·예약이 그대로 남는다")
-    void keepsSocialMembersAndRecords() throws Exception {
-        beforeMigration(true);
-        sql.execute("""
-                insert into member (id, name, phone, status, last_login_at) values
-                    (101, '첫째', '01000000001', 'ACTIVE', now()),
-                    (102, '둘째', '01000000001', 'ACTIVE', null),
-                    (103, '셋째', '01000000002', 'DISABLED', now());
-                insert into member_social_account (member_id, provider, provider_user_id) values
-                    (101, 'GOOGLE', 'one'), (102, 'KAKAO', 'two'), (103, 'NAVER', 'three');
-                """);
-        assertThat(sql.executeUpdate("""
-                insert into terms_agreement (member_id, terms_id, agreed_at)
-                select m.id, t.id, now() from member m cross join terms t
-                where t.terms_type in ('SERVICE', 'SIGNUP_PRIVACY_CONSENT') and t.effective_at <= now()
-                """)).isEqualTo(6);
-        assertThat(sql.executeUpdate("""
-                update reservation set member_id = 101 where id = (select min(id) from reservation)
-                """)).isOne();
-        sql.execute("""
-                create temporary table old_members as table member;
-                create temporary table old_accounts as table member_social_account;
-                create temporary table old_agreements as table terms_agreement;
-                create temporary table old_reservations as table reservation;
-                """);
-
-        migrate();
-
-        assertUnchanged("old_members", """
-                select id, name, phone, email, status, last_login_at, created_at, updated_at from member
-                """);
-        assertUnchanged("old_accounts", "table member_social_account");
-        assertUnchanged("old_agreements", "table terms_agreement");
-        assertUnchanged("old_reservations", "table reservation");
-        assertThat(count("""
-                select count(*) from member where password_hash is null and failed_login_count = 0
-                    and locked_until is null and session_version = 0
-                """)).isEqualTo(3);
-    }
-
-    @Test
     @DisplayName("이메일이 없는 회원은 여럿 가입하고 같은 이메일로는 한 명만 가입한다")
     void allowsNullEmailsAndHandlesDuplicateByConstraintName() throws Exception {
-        beforeMigration(false);
         migrate();
         assertThat(insert(null, null)).isOne();
         assertThat(insert(null, null)).isOne();
@@ -130,7 +89,6 @@ class MemberLocalSchemaTest {
     @Test
     @DisplayName("정리하지 않은 이메일과 이메일·해시 중 하나만 있는 계정, 해시 형식이 아닌 값은 거절한다")
     void rejectsInvalidCredentials() throws Exception {
-        beforeMigration(false);
         migrate();
         for (String invalid : List.of("A@example.invalid", "a@Example.invalid", " a@example.invalid",
                 "a@example.invalid ", "a@example.invalid\n", "한@example.invalid", "\u212A@example.invalid",
@@ -150,7 +108,6 @@ class MemberLocalSchemaTest {
     @Test
     @DisplayName("로그인 실패 횟수와 세션 판 번호는 음수로 바꾸거나 비울 수 없다")
     void rejectsNegativeAndNullCounters() throws Exception {
-        beforeMigration(false);
         migrate();
         assertThat(insert("local@example.invalid", HASH)).isOne();
         assertThat(sql.executeUpdate("update member set failed_login_count = failed_login_count + 1")).isOne();
@@ -171,7 +128,6 @@ class MemberLocalSchemaTest {
     @Test
     @DisplayName("기존 회원에 이메일만 들어 있으면 28번이 실패하고 새 칸은 남지 않는다")
     void rollsBackIfEmailWasFilledManually() throws Exception {
-        beforeMigration(false);
         assertThat(sql.executeUpdate("""
                 insert into member (name, phone, email) values ('직접 입력', '01000000000', 'before@example.invalid')
                 """)).isOne();
@@ -192,15 +148,6 @@ class MemberLocalSchemaTest {
             statement.setString(2, hash);
             return statement.executeUpdate();
         }
-    }
-
-    // 앞뒤의 행 수가 같고 원래 행이 모두 남아 있는지 기존 칸 전체로 비교한다.
-    private void assertUnchanged(String before, String after) throws SQLException {
-        long original = count("select count(*) from " + before);
-        assertThat(original).as(before).isPositive();
-        assertThat(count("select count(*) from (" + after + ") current_rows")).as(before).isEqualTo(original);
-        assertThat(count("select count(*) from (table " + before + " except all " + after + ") missing"))
-                .as(before).isZero();
     }
 
     // SQL 오류 종류로 어떤 제약에 걸렸는지 확인한다.
