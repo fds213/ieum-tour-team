@@ -135,8 +135,15 @@
 .campaign { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: clamp(11.25rem, 22vw, 15.625rem); overflow: hidden; border-radius: .8rem; background: var(--accent-50); }
 .campaigns:has(.campaign:nth-child(2)) .campaign { height: clamp(9.25rem, 15vw, 12rem); }
 .campaign[data-tone="1"] { background: #f5f7fa; }
-.campaign > div:first-child { display: grid; align-content: center; gap: .28rem; padding: 1rem clamp(1rem, 4vw, 3rem); overflow-wrap: anywhere; }
-.campaign strong { font-size: clamp(1rem, 2vw, 1.35rem); }
+.campaign > div:first-child { display: grid; align-content: center; gap: .28rem; padding: .65rem clamp(1rem, 7%, 3rem); overflow-wrap: anywhere; }
+.campaign strong {
+  font-size: clamp(1rem, 2vw, 1.35rem);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
 .campaign span { font-size: .78rem; color: var(--brand-700); }
 .campaign span:last-child { display: flex; align-items: center; gap: .2rem; }
 .campaignImage { height: 100%; min-height: 0; }
