@@ -170,7 +170,7 @@ class ReservationDepartureCancelTest {
                 LocalDate.of(1990, 1, 1), Gender.FEMALE, "01000000000", null);
         var request = new ReservationCreateRequest(4001L, PaymentPlan.FULL, null, BigDecimal.valueOf(500_000L), null,
                 "시험 예약자", "01000000000", "test@example.test", List.of(traveler), null,
-                List.of(4101L, 4102L, 4103L), false);
+                List.of(4101L, 4102L, 4103L), false, null);
         applications.apply(request);
         var read = new CompletableFuture<DepartureStatus>();
         try (var executor = Executors.newSingleThreadExecutor()) {

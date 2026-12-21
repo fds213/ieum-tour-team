@@ -1,5 +1,6 @@
 package com.ieumtour.reservation.dto;
 
+import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.PaymentPlan;
@@ -10,6 +11,7 @@ import java.math.BigDecimal;
 
 import java.time.LocalDate;
 import java.util.List;
+import tools.jackson.databind.JsonNode;
 
 /** 예약 신청 요청(C-10 POST /api/reservations). 칸 하나로 알 수 있는 것만 검사하고, 칸끼리 견주는 것은 서비스가 본다. 예상 금액은 소수를 받지 않으려고 BigDecimal로 받아 검사한다. */
 public record ReservationCreateRequest(
@@ -27,7 +29,8 @@ public record ReservationCreateRequest(
         List<@NotNull @Valid TravelerInput> travelers,
         @Size(max = 500) String customerRequest,
         @NotNull List<@NotNull @Positive Long> agreedTermIds,
-        @NotNull Boolean cashReceiptRequested
+        @NotNull Boolean cashReceiptRequested,
+        JsonNode options
         ) {
     /** 결제 수단이 빠진 기존 신청은 무통장으로 받고 휴대폰은 숫자만 남긴다. */
     public ReservationCreateRequest {
@@ -36,6 +39,32 @@ public record ReservationCreateRequest(
         }
         bookerPhone = bookerPhone == null ? null : bookerPhone.replaceAll("[\\s-]", "");
     }
+    /** 좌석 확보 전에 입력 형식과 성인·아동 기준 수량을 검사한다. */
+    public ReservationOptionInput selectedOption(int eligiblePax) {
+        if (options == null || options.isNull() || (options.isArray() && options.isEmpty())) {
+            return null;
+        }
+        if (!options.isArray() || options.size() != 1 || options.get(0).isNull()) {
+            throw BusinessException.invalidField("options", "1인실 옵션은 한 종류만 선택할 수 있습니다.");
+        }
+
+        JsonNode option = options.get(0);
+        JsonNode id = option.path("optionId");
+        if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() < 1) {
+            throw BusinessException.invalidField("options[0].optionId", "옵션 번호는 양의 정수여야 합니다.");
+        }
+        JsonNode qty = option.path("qty");
+        if (!qty.isIntegralNumber() || qty.bigIntegerValue().signum() < 1) {
+            throw BusinessException.invalidField("options[0].qty", "옵션 수량은 양의 정수여야 합니다.");
+        }
+        if (!qty.canConvertToInt() || qty.intValue() > Math.min(eligiblePax, 99)) {
+            throw BusinessException.invalidField("options", "1인실 수량은 성인과 아동의 합계 이하여야 합니다.");
+        }
+        return new ReservationOptionInput(id.longValue(), qty.intValue());
+    }
+
+    public record ReservationOptionInput(long optionId, int qty) {}
+
     /** 여행자 한 명의 입력 */
     public record TravelerInput(
             @NotNull AgeType ageType,

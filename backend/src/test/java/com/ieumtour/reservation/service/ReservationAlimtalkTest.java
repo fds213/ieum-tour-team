@@ -338,7 +338,7 @@ class ReservationAlimtalkTest {
                 LocalDate.of(1990, 1, 1), Gender.FEMALE, "01055554444", null);
         return applications.apply(new ReservationCreateRequest(4001L, plan, null, BigDecimal.valueOf(total),
                 plan == DEPOSIT ? BigDecimal.valueOf(100_000) : null, "시험예약자", PHONE, "test@example.com",
-                List.of(traveler), null, List.of(4101L, 4102L, 4103L), false));
+                List.of(traveler), null, List.of(4101L, 4102L, 4103L), false, null));
     }
 
     /** 관리자가 입금 전에 확정한다. */

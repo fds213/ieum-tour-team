@@ -7,6 +7,7 @@ import com.ieumtour.content.service.SiteSettingService;
 import com.ieumtour.content.service.TermService;
 import com.ieumtour.member.service.MemberService;
 import com.ieumtour.member.service.MemberService.LoginMember;
+import com.ieumtour.product.dto.SingleRoomOption;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.entity.Departure;
 import com.ieumtour.product.entity.DepartureStatus;
@@ -15,11 +16,15 @@ import com.ieumtour.product.entity.ProductStatus;
 import com.ieumtour.product.entity.RegionType;
 import com.ieumtour.product.service.DepartureSeatService;
 import com.ieumtour.product.service.ProductErrorCode;
+import com.ieumtour.product.service.ProductOptionService;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
+import com.ieumtour.reservation.dto.ReservationCreateRequest.ReservationOptionInput;
 import com.ieumtour.reservation.dto.ReservationPriceResult;
 import com.ieumtour.reservation.dto.ReservationSaveCommand;
 import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.PaymentPlan;
+import com.ieumtour.reservation.entity.ReservationOption;
+import com.ieumtour.reservation.repository.ReservationOptionRepository;
 import com.ieumtour.reservation.repository.ReservationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -60,6 +65,8 @@ public class ReservationApplyService {
     private final ApplicationEventPublisher events;
 
     private final ReservationRepository reservationRepository;
+    private final ReservationOptionRepository options;
+    private final ProductOptionService productOptions;
 
     /** 신청 결과. Controller가 커밋 뒤 이 id로 조회 토큰을 발급하고, 예약번호를 응답에 담는다 */
     public record Applied(long reservationId, String reservationNo) { }
@@ -99,6 +106,7 @@ public class ReservationApplyService {
                 case INFANT -> infants++;
             }
         }
+        ReservationOptionInput selection = request.selectedOption(adults + children);
         departureSeatService.occupySeats(departure.getId(), reservationService.occupiedSeats(adults, children, infants));
 
         // 출발건 잠금을 얻은 뒤 상품을 다시 읽어 공개·판매상태와 예약금 규칙을 최신 값으로 맞춘다(#396).
@@ -108,7 +116,7 @@ public class ReservationApplyService {
         // 출발건 잠금 뒤 접수 시각 하나로 신청 마감·예약번호·첫 입금 시한과 결제 방식을 정한다.
         Instant requestedAt = Instant.now(clock);
         // 출발건 잠금을 기다리던 중 만료·중지되면 좌석 확보까지 되돌린다.
-        if (login != null && (!login.validAt(requestedAt) || members.active(login.id()).isEmpty())) {
+        if (login != null && (!login.validAt(requestedAt) || members.active(login).isEmpty())) {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
         }
         LocalDate today = requestedAt.atZone(KoreaTime.ZONE).toLocalDate();
@@ -132,8 +140,11 @@ public class ReservationApplyService {
         for (AgeType ageType : ageTypes) {
             paxCounts.merge(ageType, 1, Integer::sum);
         }
+        SingleRoomOption option = selection == null ? null : findSelectedOption(product.getId(), selection);
+        long optionAmount = option == null ? 0 : option.price() * selection.qty();
         ReservationPriceResult price = priceCalculator.calculate(
-                unitPrices, paxCounts, product.getDepositType(), product.getDepositAmount(), product.getDepositRate());
+                unitPrices, paxCounts, product.getDepositType(), product.getDepositAmount(),
+                product.getDepositRate(), optionAmount);
 
         // 화면이 본 총액과 다르면 409 RESERVATION_PRICE_CHANGED
         priceCalculator.verifyExpectedTotal(price.totalAmount(), request.expectedTotalAmount().longValueExact());
@@ -189,6 +200,9 @@ public class ReservationApplyService {
                 price.totalAmount(), price.depositAmount(), depositDueAt, balanceDueAt,
                 request.customerRequest(), request.cashReceiptRequested(), travelers), requestedAt,
                 login == null ? null : login.id(), method);
+        if (option != null) {
+            options.save(new ReservationOption(reservationId, option.optionId(), option.name(), selection.qty(), option.price()));
+        }
 
         // 5. 예약 ID가 필요하므로 저장 직후 같은 트랜잭션에서 약관 동의를 확인하고 기록한다.
         termService.recordAgreements(reservationId, product.getRegionType(), request.agreedTermIds());
@@ -200,6 +214,17 @@ public class ReservationApplyService {
                 request.bookerPhone(), reservationNo, firstAmount, depositDueAt));
         return new Applied(reservationId, reservationNo);
     }
+    /** 잠긴 출발건에 연결된 상품의 공개 옵션을 읽고 신청 당시 단가를 검증한다. */
+    private SingleRoomOption findSelectedOption(long productId, ReservationOptionInput selection) {
+        SingleRoomOption option = productOptions.findSingleRoomOption(productId)
+                .filter(candidate -> candidate.optionId() == selection.optionId())
+                .orElseThrow(() -> BusinessException.invalidField("options", "현재 선택할 수 없는 1인실 옵션입니다."));
+        if (option.price() < 0 || option.price() > 100_000_000L) {
+            throw new IllegalStateException("예약에 적용할 1인실 옵션 단가가 범위를 벗어났습니다.");
+        }
+        return option;
+    }
+
     /** 상품이 판매 중이면서 공개 상태인지 확인한다. 아니면 DEPARTURE_NOT_FOUND로 거절한다. */
     private void checkProductOnSale(Product product) {
         if (product.getStatus() != ProductStatus.ON_SALE || !product.isVisible()) {

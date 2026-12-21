@@ -186,7 +186,7 @@ class MemberLoginApiTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"kakao", "naver", "google"})
-    @DisplayName("가입 뒤 같은 제공자로 다시 로그인해야 내 이름만 확인할 수 있다")
+    @DisplayName("가입 뒤 같은 제공자로 다시 로그인해야 내 이름과 회원 번호 문자열만 확인할 수 있다")
     void roundTrip(String provider) throws Exception {
         var session = new MockHttpSession();
         String code = provider.toUpperCase(Locale.ROOT);
@@ -208,13 +208,49 @@ class MemberLoginApiTest {
         mvc.perform(get("/api/me").session(session)).andExpect(status().isUnauthorized());
         social(session, provider.equals("naver") ? "kakao" : "naver", "/signup/social");
         social(session, provider, "/login/complete");
-        var me = mvc.perform(get("/api/me").session(session).param("memberId", "123"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.name").value("가입예시")).andReturn();
-        assertThat(mapper.readTree(me.getResponse().getContentAsByteArray()).get("data").size()).isOne();
+        checkMe(session, data.get("id").asLong());
         assertThat(db.queryForObject("select phone from member where last_login_at is not null and email is null",
                 String.class)).isEqualTo("01012345678");
         mvc.perform(withCsrf(mvc, post("/api/members/logout").session(session)))
                 .andExpect(status().isOk()).andExpect(cookie().maxAge("JSESSIONID", 0));
+    }
+
+    @Test
+    @DisplayName("이름과 휴대폰번호가 같은 두 회원의 구분값은 다르고 같은 회원이 다시 로그인하면 같다")
+    void accountKey() throws Exception {
+        long kakao = signupMember("kakao");
+        long naver = signupMember("naver");
+        assertThat(naver).isNotEqualTo(kakao);
+
+        var session = new MockHttpSession();
+        social(session, "kakao", "/login/complete");
+        checkMe(session, kakao);
+        social(session, "naver", "/login/complete");
+        checkMe(session, naver);
+
+        var again = new MockHttpSession();
+        social(again, "kakao", "/login/complete");
+        checkMe(again, kakao);
+    }
+
+    /** 이름과 휴대폰번호가 같은 예시 회원을 가입시키고 가입 응답의 회원 번호를 읽는다. */
+    long signupMember(String provider) throws Exception {
+        var session = new MockHttpSession();
+        social(session, provider, "/signup/social");
+        var joined = signup(session, pending(session, provider.toUpperCase(Locale.ROOT)), terms())
+                .andExpect(status().isOk()).andReturn();
+        return mapper.readTree(joined.getResponse().getContentAsByteArray()).get("data").get("id").asLong();
+    }
+
+    /** 요청에 다른 번호를 넣어도 세션으로 확인한 회원의 이름과 구분값만 돌려준다. */
+    void checkMe(MockHttpSession session, long id) throws Exception {
+        var me = mvc.perform(get("/api/me").session(session).param("memberId", "123").param("accountKey", "456"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$.data.name").value("가입예시"))
+                .andExpect(jsonPath("$.data.accountKey").isString())
+                .andExpect(jsonPath("$.data.accountKey").value(Long.toString(id))).andReturn();
+        assertThat(mapper.readTree(me.getResponse().getContentAsByteArray()).get("data").size()).isEqualTo(2);
     }
 
     @Test
