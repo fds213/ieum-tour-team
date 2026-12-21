@@ -46,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ul>
  *   <li>관리자 API({@code /api/admin/**})는 ADMIN, 내 정보({@code /api/me/**})는 MEMBER 권한으로 구분한다.
- *   <li>회원은 소셜 로그인 뒤 가입 대기 또는 회원 세션을 받는다. 회원 전용 API와 예약 신청에서는
+ *   <li>회원은 자체·소셜 로그인으로 회원 세션을 받는다. 처음 온 소셜 계정에는 가입 대기만 준다. 회원 전용 API와 예약 신청에서는
  *       {@code MemberSessionFilter}가 로그인 수명과 사용 중지를 다시 본다. 가입 대기와 회원은
  *       {@code POST /api/members/logout}으로 세션을 끝낸다.
  *   <li>로그인: {@code POST /api/admin/login}에 폼 값 {@code username}·{@code password}를 보낸다. 확인은 관리자 계정 표를 읽는
@@ -151,6 +151,7 @@ public class SecurityConfig {
         // 로그인·가입 도중 다른 탭의 로그아웃이 세션을 먼저 지우지 않게 한다.
         var changes = new OrRequestMatcher(adminLogout, memberLogout,
                 paths.matcher(HttpMethod.POST, "/api/admin/login"),
+                paths.matcher(HttpMethod.POST, "/api/auth/login"),
                 paths.matcher(HttpMethod.POST, "/api/members"),
                 paths.matcher(HttpMethod.GET, "/api/members/signup-pending"),
                 paths.matcher(HttpMethod.HEAD, "/api/members/signup-pending"));
@@ -207,8 +208,9 @@ public class SecurityConfig {
         return new HttpSessionMutexListener();
     }
 
-    /** 관리자와 소셜 로그인에서 같은 쿠키 설정으로 CSRF 값을 교체한다. */
-    private CookieCsrfTokenRepository csrfCookies() {
+    /** 관리자·소셜·자체 로그인에서 같은 쿠키 설정으로 CSRF 값을 교체한다. */
+    @Bean
+    CookieCsrfTokenRepository csrfCookies() {
         var cookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
         cookies.setCookieCustomizer(cookie -> cookie.sameSite("Lax"));
         return cookies;
