@@ -31,6 +31,8 @@ spring:
 
 # 이 프로젝트만의 설정
 ieum:
+  # 가짜 계정 전용 시험 DB에서 fake-accounts 프로필과 함께 쓸 때만 허용한다.
+  test-password-reset-enabled: ${TEST_PASSWORD_RESET_ENABLED:false}
   # 기존 해제 대상과 입금 내역을 대조한 뒤에만 켠다.
   unpaid-release:
     enabled: ${UNPAID_RELEASE_ENABLED:false}

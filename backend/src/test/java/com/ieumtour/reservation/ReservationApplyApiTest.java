@@ -102,6 +102,136 @@ class ReservationApplyApiTest {
             """;
 
     @ParameterizedTest
+    @CsvSource({"FIXED,50000,100000", "RATE,50000,110000", "FIXED,0,100000"})
+    @WithLoginAdmin
+    @Sql({"/member/fixtures.sql", "/reservation/apply-fixtures.sql"})
+    @Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql", "/member/cleanup.sql"},
+            executionPhase = AFTER_TEST_METHOD)
+    @DisplayName("옵션을 포함해 금액을 계산하고 고객과 관리자 상세에서 신청 당시 스냅샷을 돌려준다")
+    void savesAndReadsOptionSnapshot(String depositType, long price, long deposit) throws Exception {
+        insertOption(price, true);
+        if ("RATE".equals(depositType)) {
+            jdbc.update("""
+                    update travel_product set deposit_type = 'RATE', deposit_amount = null, deposit_rate = 20
+                    where id = 401
+                    """);
+        }
+        var request = optionRequest("[{\"optionId\":4501,\"qty\":1}]", 500_000 + price);
+        request.put("paymentPlan", "DEPOSIT").put("expectedDepositAmount", deposit);
+        var response = applyOptions(request).andExpect(status().isOk()).andReturn().getResponse();
+        var created = mapper.readTree(response.getContentAsByteArray()).path("data");
+        String number = created.path("reservationNo").asString();
+        long id = jdbc.queryForObject("select id from reservation where reservation_no = ?", Long.class, number);
+
+        assertSavedTravelersAndSeats(1, 6);
+        assertThat(jdbc.queryForObject("select option_id from reservation_option where reservation_id = ?",
+                Long.class, id)).isEqualTo(4501L);
+        jdbc.update("update product_option set name = '수정된 이름', price = 22, visible = false where id = 4501");
+
+        assertOptionDetail(mockMvc.perform(get("/api/reservations/{reservationNo}", number)
+                .header("X-Reservation-Token", created.path("accessToken").asString())), price, deposit);
+        assertOptionDetail(mockMvc.perform(get("/api/admin/reservations/{id}", id)), price, deposit);
+        mockMvc.perform(get("/api/reservations/{reservationNo}", number).header("X-Reservation-Token", "other"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("RESERVATION_ACCESS_DENIED"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            [null] | options
+            [{},{}] | options
+            [{"qty":1}] | options[0].optionId
+            [{"optionId":0,"qty":1}] | options[0].optionId
+            [{"optionId":4501}] | options[0].qty
+            [{"optionId":4501,"qty":1.5}] | options[0].qty
+            [{"optionId":4501,"qty":"1"}] | options[0].qty
+            [{"optionId":4501,"qty":2}] | options
+            """)
+    @DisplayName("옵션 목록·항목 형식과 성인·아동 기준 수량 오류를 지정한 칸으로 돌려준다")
+    void rejectsInvalidOptionInput(String options, String field) throws Exception {
+        applyOptions(optionRequest(options, 500_000)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value(field));
+        assertNoReservationOrSeatChange();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,4501", "true,4502"})
+    @DisplayName("숨긴 옵션이나 다른 옵션 번호를 보내면 좌석 점유도 되돌린다")
+    void rejectsUnavailableOption(boolean visible, long optionId) throws Exception {
+        insertOption(50_000, visible);
+        applyOptions(optionRequest("[{\"optionId\":" + optionId + ",\"qty\":1}]", 550_000))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("options"));
+        assertNoReservationOrSeatChange();
+    }
+
+    @Test
+    @DisplayName("DB의 옵션 단가가 상한을 넘으면 내부 오류로 거절하고 좌석을 되돌린다")
+    void rejectsCorruptOptionPrice() throws Exception {
+        insertOption(100_000_001L, true);
+        applyOptions(optionRequest("[{\"optionId\":4501,\"qty\":1}]", 500_000))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error.code").value("INTERNAL_ERROR"));
+        assertNoReservationOrSeatChange();
+    }
+
+    @Test
+    @DisplayName("옵션을 더한 예약 총액이 상한을 1원 넘으면 여행자 입력 오류로 거절한다")
+    void rejectsOptionTotalOverLimit() throws Exception {
+        insertOption(100_000_000L, true);
+        jdbc.update("update departure_price set price = ? where departure_id = 4001 and age_type = 'ADULT'",
+                99_900_000_001L);
+        applyOptions(optionRequest("[{\"optionId\":4501,\"qty\":1}]", 100_000_000_001L))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("travelers"));
+        assertNoReservationOrSeatChange();
+    }
+
+    @Test
+    @DisplayName("옵션 단가 변경이 예상 총액에 반영되지 않으면 가격 재확인을 요구한다")
+    void rejectsStaleOptionPrice() throws Exception {
+        insertOption(60_000, true);
+        applyOptions(optionRequest("[{\"optionId\":4501,\"qty\":1}]", 550_000))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("RESERVATION_PRICE_CHANGED"));
+        assertNoReservationOrSeatChange();
+    }
+
+    /** 고객과 관리자 상세에 네 가지 스냅샷 칸과 신청 금액이 남는지 확인한다. */
+    private void assertOptionDetail(ResultActions response, long price, long deposit) throws Exception {
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalAmount").value(500_000 + price))
+                .andExpect(jsonPath("$.data.depositAmount").value(deposit))
+                .andExpect(jsonPath("$.data.options.length()").value(1))
+                .andExpect(jsonPath("$.data.options[0].name").value("1인실 추가"))
+                .andExpect(jsonPath("$.data.options[0].qty").value(1))
+                .andExpect(jsonPath("$.data.options[0].price").value(price))
+                .andExpect(jsonPath("$.data.options[0].amount").value(price))
+                .andExpect(jsonPath("$.data.options[0].optionId").doesNotHaveJsonPath());
+    }
+
+    /** 신청 시험 상품에 지정한 단가와 노출 상태로 1인실 옵션을 만든다. */
+    private void insertOption(long price, boolean visible) {
+        jdbc.update("""
+                insert into product_option (id, product_id, option_type, name, price, visible)
+                values (4501, 401, 'SINGLE_ROOM', '1인실 추가', ?, ?)
+                """, price, visible);
+    }
+
+    /** 기존 신청 본문에 옵션과 화면이 확인한 총액을 넣는다. */
+    private ObjectNode optionRequest(String options, long total) {
+        ObjectNode request = (ObjectNode) mapper.readTree(VALID);
+        request.set("options", mapper.readTree(options));
+        return request.put("expectedTotalAmount", total);
+    }
+
+    /** CSRF 쿠키와 함께 옵션 신청 본문을 전송한다. */
+    private ResultActions applyOptions(ObjectNode request) throws Exception {
+        return mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(request))));
+    }
+
+    @ParameterizedTest
     @CsvSource(value = {"NULL", "105"}, nullValues = "NULL")
     @DisplayName("정원을 비웠거나 자리가 충분하면 성인 99명을 접수한다")
     void accepts99Travelers(Integer capacity) throws Exception {

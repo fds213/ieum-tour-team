@@ -20,7 +20,7 @@ public record AdminReservationDetailResponse(
         Departure departure, boolean infantOccupiesSeat, int paxAdult, int paxChild, int paxInfant,
         List<Traveler> travelers, String bookerName, String bookerPhone, String bookerEmail, String customerRequest,
         Boolean cashReceiptRequested, long totalAmount, long depositAmount, OffsetDateTime depositDueAt,
-        OffsetDateTime balanceDueAt, List<Option> options, long paidAmount, long balanceAmount, List<PaymentItem> payments,
+        OffsetDateTime balanceDueAt, List<ReservationOptionResponse> options, long paidAmount, long balanceAmount, List<PaymentItem> payments,
         List<History> statusHistory, List<Memo> memos, String cancelPolicyHtml) {
 
     public record Departure(long id, long productId, String productName, LocalDate departureDate,
@@ -28,8 +28,6 @@ public record AdminReservationDetailResponse(
 
     public record Traveler(AgeType ageType, String name, LocalDate birthDate, Gender gender,
                            String phone, String email, long price) {}
-
-    public record Option(String name, int qty, long price, long amount) {}
 
     public record PaymentItem(long id, Payment.Type paymentType, long amount, String depositorName,
                               OffsetDateTime paidAt, OffsetDateTime voidedAt, String voidReason) {}

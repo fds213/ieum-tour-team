@@ -471,6 +471,69 @@ class DbScriptsTest {
     }
 
     @Test
+    @DisplayName("28번을 적용해도 휴대폰이 같은 두 명을 포함한 소셜 회원 셋과 연결·동의·예약이 그대로 남는다")
+    void keepsSocialMembersAndRecords() throws Exception {
+        Path dbDir = Path.of("..", "db");
+        try (PostgreSQLContainer db = new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE))) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement();
+                    var scripts = Files.list(dbDir)) {
+                for (Path file : scripts.sorted().toList()) {
+                    String name = file.getFileName().toString();
+                    if (name.endsWith(".sql") && name.compareTo("28_") < 0) {
+                        statement.execute(Files.readString(file));
+                    }
+                }
+                statement.execute("""
+                        insert into member (id, name, phone, status, last_login_at) values
+                            (101, '첫째', '01000000001', 'ACTIVE', now()),
+                            (102, '둘째', '01000000001', 'ACTIVE', null),
+                            (103, '셋째', '01000000002', 'DISABLED', now());
+                        insert into member_social_account (member_id, provider, provider_user_id) values
+                            (101, 'GOOGLE', 'one'), (102, 'KAKAO', 'two'), (103, 'NAVER', 'three');
+                        """);
+                assertThat(statement.executeUpdate("""
+                        insert into terms_agreement (member_id, terms_id, agreed_at)
+                        select m.id, t.id, now() from member m cross join terms t
+                        where t.terms_type in ('SERVICE', 'SIGNUP_PRIVACY_CONSENT') and t.effective_at <= now()
+                        """)).isEqualTo(6);
+                assertThat(statement.executeUpdate("""
+                        update reservation set member_id = 101 where id = (select min(id) from reservation)
+                        """)).isOne();
+                statement.execute("""
+                        create temporary table old_members as table member;
+                        create temporary table old_accounts as table member_social_account;
+                        create temporary table old_agreements as table terms_agreement;
+                        create temporary table old_reservations as table reservation;
+                        """);
+
+                statement.execute(Files.readString(dbDir.resolve("28_member_local_account.sql")));
+
+                assertUnchanged(statement, "old_members", """
+                        select id, name, phone, email, status, last_login_at, created_at, updated_at from member
+                        """);
+                assertUnchanged(statement, "old_accounts", "table member_social_account");
+                assertUnchanged(statement, "old_agreements", "table terms_agreement");
+                assertUnchanged(statement, "old_reservations", "table reservation");
+                assertThat(count(statement, """
+                        select count(*) from member where password_hash is null and failed_login_count = 0
+                            and locked_until is null and session_version = 0
+                        """)).isEqualTo(3);
+            }
+        }
+    }
+
+    // 앞뒤의 행 수가 같고 원래 행이 모두 남아 있는지 기존 칸 전체로 비교한다.
+    private static void assertUnchanged(Statement statement, String before, String after) throws SQLException {
+        long original = count(statement, "select count(*) from " + before);
+        assertThat(original).as(before).isPositive();
+        assertThat(count(statement, "select count(*) from (" + after + ") current_rows")).as(before).isEqualTo(original);
+        assertThat(count(statement, "select count(*) from (table " + before + " except all " + after + ") missing"))
+                .as(before).isZero();
+    }
+
+    @Test
     @DisplayName("회원은 제공자와 사용자 번호로 구분하고 가입 동의와 예약 동의는 각각 한 번만 남긴다")
     void memberAndAgreementConstraints() throws SQLException {
         try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
@@ -553,6 +616,57 @@ class DbScriptsTest {
                 assertThat(statement.executeUpdate("update product_option set visible = false where id = " + id)).isOne();
                 assertThat(count(statement, "select count(*) from product_option where id = %d and not visible".formatted(id)))
                         .isOne();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("예약 옵션은 0원~1억 원과 1~99명 스냅샷을 저장하고 중복·범위 밖·공백 이름·참조 삭제를 거절한다")
+    void reservationOptionConstraints() throws SQLException {
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                long firstProduct = count(statement, "select min(id) from travel_product");
+                long secondProduct = count(statement, "select min(id) from travel_product where id > " + firstProduct);
+                long firstOption = count(statement, """
+                        insert into product_option (product_id, option_type, name, price)
+                        values (%d, 'SINGLE_ROOM', '1인실 무료', 0)
+                        returning id
+                        """.formatted(firstProduct));
+                long secondOption = count(statement, """
+                        insert into product_option (product_id, option_type, name, price)
+                        values (%d, 'SINGLE_ROOM', '1인실 추가', 150000)
+                        returning id
+                        """.formatted(secondProduct));
+                long firstReservation = count(statement,
+                        "select id from reservation where booker_email = 'request@example.invalid'");
+                long secondReservation = count(statement,
+                        "select id from reservation where booker_email = 'confirm@example.invalid'");
+                String insertOption = """
+                        insert into reservation_option (reservation_id, option_id, name, qty, price)
+                        values (%d, %d, '%s', %d, %d)
+                        """;
+
+                statement.executeUpdate(insertOption.formatted(firstReservation, firstOption, "1인실 무료", 1, 0));
+                statement.executeUpdate(insertOption.formatted(secondReservation, firstOption, "1인실 추가", 99, 100000000));
+                assertThat(count(statement, "select count(*) from reservation_option where created_by is null")).isEqualTo(2);
+                assertThat(count(statement, """
+                        select count(*) from pg_indexes
+                        where tablename = 'reservation_option' and indexname = 'reservation_option_option_id_idx'
+                        """)).isOne();
+
+                assertRejected(statement, insertOption.formatted(firstReservation, firstOption, "1인실 중복", 1, 0), "23505");
+                assertRejected(statement, insertOption.formatted(firstReservation, secondOption, "1인실 음수", 1, -1), "23514");
+                assertRejected(statement, insertOption.formatted(firstReservation, secondOption, "1인실 초과", 1, 100000001), "23514");
+                assertRejected(statement, insertOption.formatted(firstReservation, secondOption, "1인실 0명", 0, 10000), "23514");
+                assertRejected(statement, insertOption.formatted(firstReservation, secondOption, "1인실 100명", 100, 10000), "23514");
+                assertRejected(statement, insertOption.formatted(firstReservation, secondOption, "   ", 1, 10000), "23514");
+                assertRejected(statement, insertOption.formatted(-1, secondOption, "없는 예약", 1, 10000), "23503");
+                assertRejected(statement, insertOption.formatted(firstReservation, -1, "없는 옵션", 1, 10000), "23503");
+                assertRejected(statement, "delete from product_option where id = " + firstOption, "23503");
+                assertRejected(statement, "delete from reservation where id = " + firstReservation, "23503");
             }
         }
     }

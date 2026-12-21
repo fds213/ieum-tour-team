@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { getSiteSettings } from '../api/content.js'
 import { getMemberMe } from '../api/member.js'
-import { getCategories } from '../api/product.js'
+import { getCategories, getCollections } from '../api/product.js'
 import { SearchIcon } from '../components/Icons.jsx'
 import { Logo } from '../components/Logo.jsx'
 import { PageErrorBoundary } from '../components/PageErrorBoundary.jsx'
@@ -29,6 +29,7 @@ const FOOTER_LINKS = [
 function CustomerLayout() {
   const [categories, setCategories] = useState(null)
   const [categoryError, setCategoryError] = useState(null)
+  const [collections, setCollections] = useState([])
   const [settings, setSettings] = useState(null)
   const { pathname } = useLocation()
   const pageRef = useRef(null)
@@ -40,6 +41,7 @@ function CustomerLayout() {
       (data) => { if (active) setCategories(data) },
       (error) => { if (active) setCategoryError(error) },
     )
+    getCollections().then((data) => { if (active) setCollections(data) }).catch(() => {})
     getSiteSettings().then((data) => { if (active) setSettings(data) }).catch(() => {})
     return () => { active = false }
   }, [])
@@ -67,7 +69,7 @@ function CustomerLayout() {
   return (
     <div ref={pageRef} className={styles.page}>
       <a href="#main-content" className={styles.skipLink}>본문 바로가기</a>
-      <SiteHeader settings={settings} headerRef={headerRef} categories={categories} />
+      <SiteHeader settings={settings} headerRef={headerRef} categories={categories} collections={collections} />
       <main id="main-content" tabIndex={-1} className={styles.main}>
         <PageErrorBoundary resetKey={pathname}><Outlet context={{ categories, categoryError, settings, domesticCategory, activityCategory }} /></PageErrorBoundary>
       </main>
@@ -77,7 +79,7 @@ function CustomerLayout() {
 }
 
 // 상품 메뉴와 고객 메뉴, 통합 검색 단추를 배치한다.
-function SiteHeader({ settings, headerRef, categories, previewUpcoming }) {
+function SiteHeader({ settings, headerRef, categories, collections, previewUpcoming }) {
   const [open, setOpen] = useState(false)
   const signedIn = useHeaderMember()
   const opener = useRef(null)
@@ -91,7 +93,7 @@ function SiteHeader({ settings, headerRef, categories, previewUpcoming }) {
       <div className={`${styles.inner} ${styles.mainBar}`}>
         <Logo name={settings?.companyName ?? '이음여행'} imageUrl={settings?.logoUrl} />
         <CustomerProductNav className={styles.productNav} categories={categories}
-          cityTourUrl={settings?.cityTourUrl} lodgingEnabled={settings?.lodgingMenuEnabled}
+          cityTourUrl={settings?.cityTourUrl} collections={collections} lodgingEnabled={settings?.lodgingMenuEnabled}
           passEnabled={settings?.passMenuEnabled} previewUpcoming={previewUpcoming} />
         <div className={styles.utility}>
           <button type="button" ref={opener} className={styles.headerSearch} aria-haspopup="dialog" onClick={() => setOpen(true)}><SearchIcon size={17} />통합 검색</button>

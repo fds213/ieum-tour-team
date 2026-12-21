@@ -121,6 +121,17 @@ class AdminDepartureApiTest {
     }
 
     @Test
+    @DisplayName("달이 네 자리 연도·두 자리 월이 아니면 DB 조회 전에 month 칸 오류를 돌려준다 (#114)")
+    void rejectsInvalidMonth() throws Exception {
+        for (String month : new String[] {"+10000-01", "-4713-01", "2026-1", "2026-13"}) {
+            mockMvc.perform(get("/api/admin/departures").param("productId", "101").param("month", month))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("month")));
+        }
+    }
+
+    @Test
     @WithAnonymousUser
     @DisplayName("로그인하지 않으면 401")
     void anonymous() throws Exception {

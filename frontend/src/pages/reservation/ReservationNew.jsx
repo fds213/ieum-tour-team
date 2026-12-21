@@ -11,7 +11,7 @@ import { totalPax } from '../../utils/estimate.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
 import { idParam, intParam, linkWith } from '../../utils/query.js'
 import { EMPTY_LOAD, loadFailed, loadSucceeded } from './bookingLoad.js'
-import { GUEST_SESSION, readMemberSession } from './memberSession.js'
+import { GUEST_SESSION, invalidAccountKeyError, isValidAccountKey, readMemberSession } from './memberSession.js'
 import styles from './Reservation.module.css'
 import formStyles from './ReservationForm.module.css'
 import { ReservationForm } from './ReservationForm.jsx'
@@ -46,6 +46,9 @@ function NewReservationView({ departureId, checkMemberSession, memberBookingBloc
     let ignore = false
     checkMemberSession()
       .then((session) => {
+        if (session?.signedIn && !isValidAccountKey(session.accountKey)) {
+          throw invalidAccountKeyError()
+        }
         if (!ignore) setMemberLoaded({ ready: true, session, error: null })
       })
       .catch((error) => {

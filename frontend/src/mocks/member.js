@@ -1,10 +1,11 @@
 import { ApiError } from '../api/client.js'
-import { koreaIso } from '../utils/dates.js'
+import { addDays, addMonths, koreaIso, koreaToday } from '../utils/dates.js'
 import { adminLoginIdProblem, adminNameProblem, adminPasswordProblem, stripLikeServer } from '../utils/validation.js'
+import { adminDeparturesMock, adminProductListMock } from './product.js'
 
 /*
- * 관리자 계정 영역(로그인·내 정보·비밀번호 바꾸기·계정 관리)의 가짜 데이터. src/api/member.js 가 서버 없이 돌 때(npm run dev:mock) 돌려준다.
- * 응답 모양: docs/api/member.md A-01·A-47. 첫 계정은 서버 예시 데이터(db/03_admin_sample.sql)와 같다.
+ * 관리자 계정과 대시보드의 가짜 데이터. src/api/member.js 가 서버 없이 돌 때(npm run dev:mock) 돌려준다.
+ * 응답 모양: docs/api/member.md A-01·A-02·A-47. 첫 계정은 서버 예시 데이터(db/03_admin_sample.sql)와 같다.
  *
  * 처음 열면 첫 계정으로 로그인해 있는 것으로 본다(member.md 1.6 [가정]). 로그인·로그아웃·바꾼 비밀번호와 계정 관리(A-47)로
  * 바꾼 계정은 이 탭의 sessionStorage 에 남는다 — 새로 고쳐도 그대로이고, 탭을 닫으면 처음으로 돌아간다.
@@ -126,7 +127,7 @@ function currentAccount(state) {
   return account
 }
 
-// 계정 관리(A-47)를 쓸 수 있는 지금 계정. 임시 비밀번호를 아직 바꾸지 않았으면 서버처럼 403(member.md 1.4)
+// 대시보드·계정 관리를 쓸 수 있는 지금 계정. 임시 비밀번호를 아직 바꾸지 않았으면 서버처럼 403(member.md 1.4)
 function managerAccount(state) {
   const account = currentAccount(state)
   if (account.passwordChangeRequired) {
@@ -185,6 +186,54 @@ export function changePasswordMock({ currentPassword, newPassword }) {
   if (newPassword === currentPassword) throw invalidInput('newPassword', '지금 비밀번호와 다른 비밀번호를 입력해 주세요.')
   saveState({ ...state, accounts: replaceAccount(state, account.id, { password: newPassword, passwordChangeRequired: false }) })
   return null
+}
+
+/** 가짜 관리자 목록의 모든 쪽을 한 시각 기준으로 읽는다. */
+function allRows(list, now) {
+  const { content, page } = list({ size: 100 }, now)
+  for (let i = 1; i < page.totalPages; i++) content.push(...list({ size: 100, page: i }, now).content)
+  return content
+}
+
+/** 오늘부터 30일 뒤까지 걸치는 달을 모두 보고 출발일·번호 순 첫 10건을 고른다. */
+function upcomingDepartures(today, now) {
+  const end = addDays(today, 30)
+  const months = []
+  for (let month = today.slice(0, 7); month <= end.slice(0, 7); month = addMonths(month, 1)) months.push(month)
+  return allRows(adminProductListMock, now)
+    .flatMap(({ id }) => months.flatMap((month) => adminDeparturesMock({ productId: id, month }, now)))
+    .filter((d) => d.departureDate >= today && d.departureDate <= end && !['CANCELLED', 'DEPARTED'].includes(d.status))
+    .sort((a, b) => a.departureDate.localeCompare(b.departureDate) || a.id - b.id)
+    .slice(0, 10)
+    .map(({ id, productName, departureDate, status, reservedPax, minPax, maxPax }) =>
+      ({ id, productName, departureDate, status, reservedPax, minPax, maxPax }))
+}
+
+/** A-02. A-30과 같은 예약을 세고 목록에 없는 기한과 취소 요청 시각은 상세에서 읽는다. */
+export function adminDashboardMock(list, detail, now = new Date()) {
+  managerAccount(loadState())
+  const asOf = koreaIso(now)
+  const today = koreaToday(now)
+  const rows = allRows(list, now)
+  const requested = rows.filter((r) => r.status === 'REQUESTED').reverse() // A-30은 신청 시각·번호 내림차순
+  const cancellations = rows.filter((r) => r.status === 'CANCEL_REQUESTED')
+  const cancelRequestedTimes = cancellations.map(({ id }) =>
+    detail(id, now).statusHistory.find((h) => h.toValue === 'CANCEL_REQUESTED')?.createdAt)
+  const active = rows.filter((r) => ['REQUESTED', 'CONFIRMED'].includes(r.status)).map(({ id }) => detail(id, now))
+  return {
+    asOf, requestedCount: requested.length, oldestRequestedAt: requested[0]?.requestedAt ?? null,
+    todayCount: rows.filter((r) => r.requestedAt.startsWith(today)).length,
+    overdueDepositCount: active.filter((r) => r.paymentStatus === 'UNPAID'
+      && Date.parse(r.depositDueAt) < Date.parse(asOf)).length,
+    balanceDueSoonCount: active.filter((r) => r.paymentStatus === 'DEPOSIT_PAID'
+      && (r.balanceDueAt ?? r.depositDueAt).slice(0, 10) <= addDays(today, 7)).length,
+    cancelRequestedCount: cancellations.length, oldestCancelRequestedAt: cancelRequestedTimes.sort()[0] ?? null,
+    refundPendingCount: rows.filter((r) => r.paymentStatus === 'REFUND_PENDING').length,
+    requests: requested.slice(0, 10).map(({ id, reservationNo, requestedAt, productName, departureDate,
+      bookerName, paxAdult, paxChild, paxInfant, paymentStatus }) =>
+      ({ id, reservationNo, requestedAt, productName, departureDate, bookerName, paxAdult, paxChild, paxInfant, paymentStatus })),
+    departures: upcomingDepartures(today, now),
+  }
 }
 
 /** GET /api/admin/admin-users (AdminUserListItem[]) — 처음 만든 순서 */
@@ -298,8 +347,9 @@ function invalidInput(field, reason) {
   return new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', [{ field, reason }])
 }
 
-// C-20·C-21·C-25·C-23·C-13 시험용. 입력한 개인정보는 보관하지 않고 새로고침하면 처음부터 시작한다.
+// C-20·C-21·C-25·C-23·C-13 시험용. 가짜 계정은 메모리에만 두고 새로고침하면 지운다.
 const registered = new Set()
+const localAccounts = new Map()
 let pending
 let signedIn = null
 let sequence = 0
@@ -319,19 +369,59 @@ export function signupPendingMock() {
   return { provider: pending.provider, signupId: pending.signupId }
 }
 
+/** 소셜 제공자와 자체 계정에 가입한 순서대로 1번부터 번호를 준다. */
+function memberId(provider) {
+  return [...registered].indexOf(provider) + 1
+}
+
 /** 가입과 로그인을 구분한다. */
 export function signupMock(signupId) {
   const { provider, signupId: expected } = signupPendingMock()
   if (signupId !== expected) throw new ApiError(409, 'MEMBER_SIGNUP_EXPIRED', '다시 로그인해 주세요.')
   registered.add(provider)
   pending = null
-  return { id: registered.size, provider }
+  return { id: memberId(provider), provider }
 }
 
-/** 로그인한 예시 회원의 이름만 돌려준다. */
+/** 시험용 자체 계정을 만든다. 흔한 비밀번호와 로그인 잠금은 서버에서 시험한다. */
+export function signupLocalMock({ email, password, name, phone }) {
+  const address = email.trim()
+  if (address.length > 254 || !/^[!-~]+$/.test(address) || !/^[^@.]+(?:\.[^@.]+)*@[^@.]+(?:\.[^@.]+)+$/.test(address)) {
+    throw invalidInput('email', '이메일 주소를 확인해 주세요.')
+  }
+  const key = address.toLowerCase()
+  if (localAccounts.has(key)) throw new ApiError(409, 'MEMBER_ALREADY_REGISTERED', '이미 가입한 이메일입니다.')
+  registered.add(key)
+  localAccounts.set(key, { name, password, phone })
+  return { id: memberId(key) }
+}
+
+/** 가입 대기를 지우고 같은 탭에서 가입한 시험용 계정으로 로그인한다. */
+export function loginLocalMock({ email, password }) {
+  const key = email.trim().toLowerCase()
+  if (!localAccounts.has(key) || localAccounts.get(key).password !== password) {
+    throw new ApiError(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않습니다. 5번 틀리면 10분 동안 로그인할 수 없습니다.')
+  }
+  pending = null
+  signedIn = key
+  return null
+}
+
+/** 자체 계정의 가입 번호와 일치할 때만 변경하고 결과는 구분하지 않는다. */
+export function resetLocalPasswordMock({ email, phone, newPassword }) {
+  const key = email.trim().toLowerCase()
+  const account = localAccounts.get(key)
+  if (account && phone && account.phone === phone) {
+    account.password = newPassword
+    if (signedIn === key) signedIn = null
+  }
+  return null
+}
+
+/** 예시 회원은 이름이 같아도 가입할 때 받은 회원 번호로 구분한다. */
 export function memberMeMock() {
   if (!signedIn) throw new ApiError(401, 'UNAUTHORIZED', '로그인이 필요합니다.')
-  return { name: '예시 회원' }
+  return { name: localAccounts.get(signedIn)?.name ?? '예시 회원', accountKey: String(memberId(signedIn)) }
 }
 
 /** 가입 대기와 로그인을 끝낸다. */
@@ -341,7 +431,7 @@ export function memberLogoutMock() {
   return null
 }
 
-/** C-23 체험용 예시. 같은 이름이어도 로그인한 제공자별로 구분한다. */
+/** C-23 체험용 예시. 자체 계정에는 소셜 계정의 예시 예약을 보여 주지 않는다. */
 export function memberReservationsMock(page) {
   memberMeMock()
   const item = {
@@ -349,7 +439,7 @@ export function memberReservationsMock(page) {
     productName: '제부도 바닷길과 서해 낙조 1박 2일', departureDate: '2026-12-20', requestedAt: '2026-12-01T10:30:00+09:00',
     status: 'CONFIRMED', paymentStatus: 'PAID', totalAmount: 89000,
   }
-  const count = signedIn === 'NAVER' ? 0 : 1
+  const count = signedIn === 'NAVER' || localAccounts.has(signedIn) ? 0 : 1
   return {
     content: count && page === 0 ? [item] : [],
     page: { number: page, size: 20, totalElements: count, totalPages: count },

@@ -11,6 +11,7 @@ import com.ieumtour.product.dto.ProductSearchCondition;
 import com.ieumtour.product.service.DepartureService;
 import com.ieumtour.product.service.ProductService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import java.time.YearMonth;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -64,9 +65,12 @@ public class ProductController {
         return ApiResponse.ok(productService.getProduct(id));
     }
 
-    /** 한 달 치 출발건(C-04 출발일). {@code month}는 {@code 2026-12} 모양(필수). */
+    /** 한 달 치 출발건(C-04 출발일). {@code month}는 {@code 2026-12} 모양(필수). DB 날짜 범위 밖 연도는 조회 전에 400(#114). */
     @GetMapping("/api/products/{id}/departures")
-    public ApiResponse<List<ProductDeparture>> departures(@PathVariable long id, @RequestParam YearMonth month) {
-        return ApiResponse.ok(departureService.getDepartures(id, month));
+    public ApiResponse<List<ProductDeparture>> departures(
+            @PathVariable long id,
+            @RequestParam @Pattern(regexp = "[0-9]{4}-(0[1-9]|1[0-2])", message = "달은 YYYY-MM 형식으로 입력해 주세요.")
+            String month) {
+        return ApiResponse.ok(departureService.getDepartures(id, YearMonth.parse(month)));
     }
 }
