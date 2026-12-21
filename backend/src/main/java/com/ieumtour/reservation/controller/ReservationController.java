@@ -2,6 +2,7 @@ package com.ieumtour.reservation.controller;
 
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.common.util.KoreaTime;
+import com.ieumtour.member.service.MemberService.LoginMember;
 import com.ieumtour.reservation.dto.ReservationAccess;
 import com.ieumtour.reservation.dto.ReservationBookingDeparture;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
@@ -17,6 +18,7 @@ import com.ieumtour.reservation.service.ReservationDetailService;
 import com.ieumtour.reservation.service.ReservationLookupService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,11 +43,15 @@ public class ReservationController {
         return ApiResponse.ok(departureService.getBookingDeparture(id));
     }
 
-    /** 예약 신청(C-10). 트랜잭션 밖에서 본인인증을 확인하고, 신청 트랜잭션이 커밋된 뒤 조회 토큰을 발급한다 — 토큰은 메모리에 있어 DB 롤백으로 되돌아가지 않는다 */
+    /** 예약 신청(C-10). 비회원만 트랜잭션 밖에서 휴대폰 인증을 확인하고, 메모리의 조회 토큰은 DB 커밋 뒤 발급한다. */
     @PostMapping("/api/reservations")
-    public ApiResponse<ReservationCreated> apply(@Valid @RequestBody ReservationCreateRequest request) {
-        applyService.verifyBookerPhone(request.bookerPhone());
-        Applied applied = applyService.apply(request);
+    public ApiResponse<ReservationCreated> apply(
+            @Valid @RequestBody ReservationCreateRequest request,
+            @AuthenticationPrincipal LoginMember login) {
+        if (login == null) {
+            applyService.verifyBookerPhone(request.bookerPhone());
+        }
+        Applied applied = applyService.apply(request, login);
         IssuedToken token = accessStore.issue(applied.reservationId());
         return ApiResponse.ok(new ReservationCreated(
                 applied.reservationNo(), token.token(), KoreaTime.toApi(token.expiresAt())));

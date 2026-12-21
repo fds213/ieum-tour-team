@@ -558,6 +558,57 @@ class DbScriptsTest {
     }
 
     @Test
+    @DisplayName("예약 옵션은 0원~1억 원과 1~99명 스냅샷을 저장하고 중복·범위 밖·공백 이름·참조 삭제를 거절한다")
+    void reservationOptionConstraints() throws SQLException {
+        try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
+                new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE)), true)) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement()) {
+                long firstProduct = count(statement, "select min(id) from travel_product");
+                long secondProduct = count(statement, "select min(id) from travel_product where id > " + firstProduct);
+                long firstOption = count(statement, """
+                        insert into product_option (product_id, option_type, name, price)
+                        values (%d, 'SINGLE_ROOM', '1인실 무료', 0)
+                        returning id
+                        """.formatted(firstProduct));
+                long secondOption = count(statement, """
+                        insert into product_option (product_id, option_type, name, price)
+                        values (%d, 'SINGLE_ROOM', '1인실 추가', 150000)
+                        returning id
+                        """.formatted(secondProduct));
+                long firstReservation = count(statement,
+                        "select id from reservation where booker_email = 'request@example.invalid'");
+                long secondReservation = count(statement,
+                        "select id from reservation where booker_email = 'confirm@example.invalid'");
+                String insertOption = """
+                        insert into reservation_option (reservation_id, option_id, name, qty, price)
+                        values (%d, %d, '%s', %d, %d)
+                        """;
+
+                statement.executeUpdate(insertOption.formatted(firstReservation, firstOption, "1인실 무료", 1, 0));
+                statement.executeUpdate(insertOption.formatted(secondReservation, firstOption, "1인실 추가", 99, 100000000));
+                assertThat(count(statement, "select count(*) from reservation_option where created_by is null")).isEqualTo(2);
+                assertThat(count(statement, """
+                        select count(*) from pg_indexes
+                        where tablename = 'reservation_option' and indexname = 'reservation_option_option_id_idx'
+                        """)).isOne();
+
+                assertRejected(statement, insertOption.formatted(firstReservation, firstOption, "1인실 중복", 1, 0), "23505");
+                assertRejected(statement, insertOption.formatted(firstReservation, secondOption, "1인실 음수", 1, -1), "23514");
+                assertRejected(statement, insertOption.formatted(firstReservation, secondOption, "1인실 초과", 1, 100000001), "23514");
+                assertRejected(statement, insertOption.formatted(firstReservation, secondOption, "1인실 0명", 0, 10000), "23514");
+                assertRejected(statement, insertOption.formatted(firstReservation, secondOption, "1인실 100명", 100, 10000), "23514");
+                assertRejected(statement, insertOption.formatted(firstReservation, secondOption, "   ", 1, 10000), "23514");
+                assertRejected(statement, insertOption.formatted(-1, secondOption, "없는 예약", 1, 10000), "23503");
+                assertRejected(statement, insertOption.formatted(firstReservation, -1, "없는 옵션", 1, 10000), "23503");
+                assertRejected(statement, "delete from product_option where id = " + firstOption, "23503");
+                assertRejected(statement, "delete from reservation where id = " + firstReservation, "23503");
+            }
+        }
+    }
+
+    @Test
     @DisplayName("입금 요청 키는 정정 후에도 예약 안에서 유일하다")
     void paymentRequestKeyRemainsUniqueAfterVoid() throws SQLException {
         try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(

@@ -61,13 +61,14 @@ const browserTestOptions = {
 }
 
 // 브라우저에서 화면을 열고 각 시험 페이지가 보낸 결과를 받는다.
-async function browserResult(t, fixture, mode) {
+async function browserResult(t, fixture, mode, alias) {
   const profile = await mkdtemp(join(tmpdir(), 'ieum-reservation-browser-'))
   t.after(() => rm(profile, { recursive: true, force: true, maxRetries: 3 }))
   const { promise: report, resolve } = Promise.withResolvers()
   const vite = await createServer({
     configFile: false,
     mode,
+    resolve: { alias },
     cacheDir: join(profile, 'vite-cache'),
     plugins: [react(), {
       name: 'reservation-browser-result',
@@ -104,6 +105,14 @@ async function browserResult(t, fixture, mode) {
   return result
 }
 
+for (const [scenario, title] of [['retry', '거절 뒤 목록 재시도'], ['tab', '목록 응답 전 탭 전환'], ['detail', '회원 상세']]) {
+  test(`내 예약(${title}) — 거절 안내 여부와 초점 복귀 시 기존 정보 삭제`, browserTestOptions, async (t) => {
+    const alias = { '../../api/member.js': '/test/fixtures/member-requests.js' }
+    const result = await browserResult(t, `member-reservations.html?${scenario}`, 'mock', alias)
+    assert.deepEqual(result, { denied: scenario !== 'detail', cleared: true, repeated: false })
+  })
+}
+
 test('C-10 브라우저에서 인원 상한과 신청 오류를 안내하고 이중 제출을 차단한다', browserTestOptions, async (t) => {
   const result = await browserResult(t, 'reservation-submit.html')
   await t.test('무료 유아를 합쳐 99명은 신청서가 열리고 100명은 막는다', () => {
@@ -134,7 +143,7 @@ test('C-10 브라우저에서 본인인증 전 제출을 막고 체험 상품만
   assert.equal(result.schemaOnly, true)
 })
 
-test('C-10 브라우저에서 체험 회원 차단, 회원 본인인증 생략, 헤더 유/무, 계정 변경 차단, 401 안내를 확인한다', browserTestOptions, async (t) => {
+test('C-10 브라우저에서 체험 회원 차단, 회원 본인인증 생략, 헤더 유/무, accountKey 동명 계정·회원↔비회원·형식 오류·재확인 실패 차단, 401 안내를 확인한다', browserTestOptions, async (t) => {
   const result = await browserResult(t, 'reservation-submit.html?case=member-apply')
   assert.equal(result.guestBlockedBeforeVerification, true)
   assert.equal(result.guestHeaderAbsent, true)
@@ -143,7 +152,13 @@ test('C-10 브라우저에서 체험 회원 차단, 회원 본인인증 생략, 
   assert.equal(result.memberHasNoVerification, true)
   assert.equal(result.memberHeaderSent, true)
   assert.equal(result.memberHasNoMemberId, true)
+  assert.equal(result.blockedOnSameNameAccountChange, true)
   assert.equal(result.blockedOnAccountChange, true)
+  assert.equal(result.blockedOnMemberToGuest, true)
+  assert.equal(result.blockedOnGuestToMember, true)
+  assert.equal(result.blockedOnOpenMissingKey, true)
+  assert.equal(result.blockedOnInvalidAccountKey, true)
+  assert.equal(result.blockedOnRecheckFailure, true)
   assert.equal(result.reloginShown, true)
   assert.equal(result.noAutoRetryOn401, true)
 })
