@@ -85,7 +85,7 @@ export function isMemberReservationBlocked(preview = memberPreview, reservations
  *   productId, productName, thumbnailUrl, regionType, productType, nights, days, depositType, depositAmount, depositRate, balanceDueDays,
  *   paymentPlans(["FULL"] 또는 ["FULL", "DEPOSIT"] — 입금 기한에 따른 결제 방식),
  *   paymentLimitAmount(국내 상품의 전액 결제 기준 금액. 해외 상품이거나 기준 미설정이면 null),
- *   singleRoomOption(현재 범위에서는 null)
+ *   singleRoomOption({ optionId, name, price } 또는 null)
  */
 export function getBookingDeparture(id) {
   if (isMocked('departures')) return mockResponse(() => bookingDepartureMock(id))
@@ -97,7 +97,7 @@ export function getBookingDeparture(id) {
  * request(ReservationCreateRequest): departureId, paymentPlan("FULL"·"DEPOSIT"), expectedTotalAmount(화면이 보여 준 총액),
  *   expectedDepositAmount(DEPOSIT일 때 화면이 보여 준 예약금, FULL이면 null),
  *   bookerName, bookerPhone, bookerEmail, travelers: [{ ageType, name, birthDate, gender("MALE"·"FEMALE"), phone, email }],
- *   customerRequest(없으면 null), agreedTermIds([약관 id]),
+ *   customerRequest(없으면 null), agreedTermIds([약관 id]), options: [{ optionId, qty }](선택 시),
  *   cashReceiptRequested(현금영수증 신청 여부, 참/거짓)
  * 응답(ReservationCreated): reservationNo, accessToken, accessExpiresAt
  * 오류: 400 INVALID_INPUT(fieldErrors — 칸 이름은 travelers[0].birthDate 모양), 401 UNAUTHORIZED(회원 신청 세션 만료),
@@ -135,7 +135,7 @@ export function lookupReservation(request) {
  *   startTime, departurePlace, flightInfo }, paxAdult, paxChild, paxInfant, totalAmount, depositAmount, paidAmount,
  *   depositDueAt, balanceDueAt, nextPayment({ paymentType, amount, dueAt } 또는 null), payments: [{ paymentType, amount, paidAt }],
  *   bookerName, bookerPhone(가린 값), bookerEmail(가린 값), customerRequest,
- *   travelers: [{ ageType, name, birthDate, gender, price }], options(현재 범위에서는 []), cancelPolicyHtml
+ *   travelers: [{ ageType, name, birthDate, gender, price }], options: [{ name, qty, price, amount }], cancelPolicyHtml
  */
 export function getReservation(reservationNo, accessToken) {
   if (isMocked('reservations')) return mockResponse(() => reservationDetailMock(reservationNo, accessToken))
