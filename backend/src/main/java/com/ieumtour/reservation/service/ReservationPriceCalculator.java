@@ -33,8 +33,19 @@ public class ReservationPriceCalculator {
             DepositType depositType,
             Long depositAmount,
             Integer depositRate) {
+        return calculate(unitPrices, paxCounts, depositType, depositAmount, depositRate, 0);
+    }
+
+    // 옵션을 포함한 예약 금액을 계산하고 long 범위 초과는 여행자 입력 오류로 처리한다.
+    public ReservationPriceResult calculate(
+            Map<AgeType, Long> unitPrices,
+            Map<AgeType, Integer> paxCounts,
+            DepositType depositType,
+            Long depositAmount,
+            Integer depositRate,
+            long optionAmount) {
         try {
-            return calculateExact(unitPrices, paxCounts, depositType, depositAmount, depositRate);
+            return calculateExact(unitPrices, paxCounts, depositType, depositAmount, depositRate, optionAmount);
         } catch (ArithmeticException e) {
             throw BusinessException.invalidField("travelers", "예약 금액이 계산 가능한 범위를 넘었습니다.");
         }
@@ -46,7 +57,8 @@ public class ReservationPriceCalculator {
             Map<AgeType, Integer> paxCounts,    // 연령별 인원수
             DepositType depositType,            // FIXED or RATE
             Long depositAmount,                 // FIXED일때 1인 예약금
-            Integer depositRate                 // RATE일때 %
+            Integer depositRate,                // RATE일때 %
+            long optionAmount
     ) {
         long totalAmount = 0;
         Map<AgeType, Long> appliedPrices = new EnumMap<>(AgeType.class);
@@ -69,7 +81,7 @@ public class ReservationPriceCalculator {
             appliedPrices.put(ageType, price);
         }
 
-        // 1인실 추가 요금(#141)이 들어오면 총액에 더한 뒤에 검사한다.
+        totalAmount = Math.addExact(totalAmount, optionAmount);
         if (totalAmount > MAX_TOTAL_AMOUNT) {
             throw BusinessException.invalidField("travelers", "예약 총액은 1,000억 원을 넘을 수 없습니다. 인원을 줄여 주세요.");
         }

@@ -379,7 +379,7 @@ class ReservationApplyBoundaryTest {
                 "김이음", "01012345678", "ieum@example.com",
                 List.of(new TravelerInput(AgeType.ADULT, "김이음", LocalDate.of(1985, 3, 2),
                         Gender.FEMALE, "01012345678", "ieum@example.com")),
-                null, List.of(4101L, 4102L, 4103L), false);
+                null, List.of(4101L, 4102L, 4103L), false, null);
     }
 
     /** 지정한 여행자 생년월일로 신청 JSON을 만든다. */
