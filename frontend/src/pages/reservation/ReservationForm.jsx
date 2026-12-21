@@ -14,10 +14,11 @@ import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { Field, Notice, TextArea, TextInput } from '../../components/FormField.jsx'
 import { RichText } from '../../components/RichText.jsx'
 import { addDays, isDate, koreaToday } from '../../utils/dates.js'
-import { AGE_TYPES, estimateAmount, MAX_TOTAL_AMOUNT } from '../../utils/estimate.js'
+import { AGE_TYPES, MAX_TOTAL_AMOUNT } from '../../utils/estimate.js'
 import { formatDate, formatPrice } from '../../utils/format.js'
 import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
 import { isValidEmail, isValidPhone, normalizeBirthDate } from '../../utils/validation.js'
+import { estimateBooking } from './bookingEstimate.js'
 import { bookingFailureActions } from './bookingLoad.js'
 import { BIRTH_DATE_DIGITS, formatBirthDateInput, formatPhoneInput, PHONE_DIGITS, PHONE_MESSAGE, reformatInput } from './inputFormat.js'
 import { DepartureSummary } from './DepartureSummary.jsx'
@@ -67,7 +68,7 @@ const RENDERED_FIELDS = [
  * reloading: 출발건·약관을 다시 불러오는 중이다(그동안 신청 단추를 잠근다)
  * reloadError: 다시 불러오기가 실패했다(ApiError). 입력은 두고, 다시 불러올 때까지 신청 단추를 잠근다 — 옛 금액·약관으로 보내지 않게
  */
-function ReservationForm({ departure, pax, terms, backHref, initialMember = GUEST_SESSION, checkMemberSession = readMemberSession, memberBookingBlocked = isMemberReservationBlocked(), onReload, reloading, reloadError }) {
+function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialMember = GUEST_SESSION, checkMemberSession = readMemberSession, memberBookingBlocked = isMemberReservationBlocked(), onReload, reloading, reloadError }) {
   const navigate = useNavigate()
   const mounted = useMountedRef()
   const submitting = useRef(false)
@@ -75,7 +76,8 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
 
   // 여행자는 성인 → 아동 → 유아 순으로 인원수만큼
   const ageTypes = AGE_TYPES.flatMap((ageType) => Array.from({ length: pax[ageType] }, () => ageType))
-  const estimate = estimateAmount(departure.prices, pax, departure)
+  const optionAmount = singleRoom ? singleRoom.price * singleRoom.qty : 0
+  const estimate = estimateBooking(departure, pax, optionAmount)
   const overLimit = estimate.totalAmount > MAX_TOTAL_AMOUNT
   const fullOnlyReason = fullPaymentOnlyReason(departure, estimate)
   const depositChoosable = fullOnlyReason === null
@@ -95,6 +97,9 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
   const [errors, setErrors] = useState({}) // 칸 이름 → 틀린 이유
   const [failure, setFailure] = useState(null) // 서버가 거절한 이유 { code, message, fieldErrors }
 
+  const optionRejected = failure?.fieldErrors.some(({ field }) =>
+    field === 'options' || field === 'options[0].optionId' || field === 'options[0].qty',
+  )
   const plan = depositChoosable ? chosenPlan : 'FULL'
   // "예약자와 동일"이면 첫 여행자의 이름·연락처는 예약자 칸을 따라간다
   const travelers = people.map((person, i) =>
@@ -185,7 +190,7 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
   /** 신청 단추: 화면에서 먼저 검사하고, 맞으면 서버에 보낸다. 성공하면 신청 완료(C-11)로 간다 */
   async function onSubmit(event) {
     event.preventDefault()
-    if (submitting.current || reloading || reloadError || overLimit || noTerms || previewMemberBlocked) return
+    if (submitting.current || reloading || reloadError || overLimit || noTerms || previewMemberBlocked || optionRejected) return
     const found = validate()
     setErrors(found)
     setFailure(null)
@@ -196,6 +201,7 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
 
     const request = {
       departureId: departure.id,
+      ...(singleRoom && { options: [{ optionId: singleRoom.optionId, qty: singleRoom.qty }] }),
       paymentPlan: plan,
       expectedTotalAmount: estimate.totalAmount,
       // 예약금 방식이면 화면이 본 예약금도 보내 서버 계산과 견준다(명세 C-10). 전액이면 보내지 않는다
@@ -688,6 +694,12 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
                 <span className="num">{formatPrice(line.amount)}</span>
               </li>
             ))}
+            {singleRoom && (
+              <li>
+                <span>{singleRoom.name} {formatPrice(singleRoom.price)} × {singleRoom.qty}</span>
+                <span className="num">{formatPrice(optionAmount)}</span>
+              </li>
+            )}
           </ul>
           <div className={styles.amountTotal}>
             <span>총 금액</span>
@@ -715,6 +727,9 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
                     {message}
                   </p>
                 ))}
+                {optionRejected && (
+                  <Link to={backHref} className={styles.failureLink}>상품 상세에서 1인실 다시 고르기</Link>
+                )}
                 {chooseDeparture && (
                   <Link
                     to={failure.code === DEPARTURE_NOT_FOUND ? '/products' : backHref}
@@ -793,7 +808,7 @@ function ReservationForm({ departure, pax, terms, backHref, initialMember = GUES
           {/* 새 금액·약관을 다시 불러오는 동안(reloading)과 불러오지 못했을 때(reloadError)도 잠근다 — 옛 금액·약관으로 다시 보내지 않게 */}
           <button
             type="submit"
-            disabled={pending || reloading || Boolean(reloadError) || overLimit || noTerms || previewMemberBlocked}
+            disabled={pending || reloading || Boolean(reloadError) || overLimit || noTerms || previewMemberBlocked || optionRejected}
             className={styles.submit}
           >
             {pending ? '신청하는 중…' : '예약 신청하기'}

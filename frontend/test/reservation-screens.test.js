@@ -208,3 +208,31 @@ test('C-10 회원 신청서는 본인인증을 숨기고, 체험 회원과 실�
   assert.doesNotMatch(previewBlockedHtml, /내 예약에서/)
   assert.match(previewBlockedHtml, /<button[^>]*disabled[^>]*>예약 신청하기<\/button>/)
 })
+
+
+test('C-10 정액 예약금은 1인실을 제외하고 무료 1인실도 선택 내역에 표시한다', () => {
+  const html = (price) => render(BookingForm, {
+    departure: {
+      ...departure,
+      prices: [{ ageType: 'ADULT', price: 100_000 }, { ageType: 'CHILD', price: 80_000 }],
+      paymentPlans: ['FULL', 'DEPOSIT'], balanceDueDays: 7, depositType: 'FIXED', depositAmount: 10_000,
+      singleRoomOption: { optionId: 12, name: '시험 1인실', price },
+    },
+    terms: [],
+    searchParams: new URLSearchParams('adult=1&child=1&optionId=12&optionQty=2'),
+  })
+  assert.match(html(50_000), /시험 1인실 50,000원 × 2<\/span><span[^>]*>100,000원/)
+  assert.match(html(50_000), /예약금 먼저[^<]*<\/span><span[^>]*>20,000원/)
+  assert.match(html(0), /시험 1인실 0원 × 2/)
+})
+
+test('C-13은 저장한 옵션 금액을 표시하고 C-11은 옵션 포함 총액을 표시한다', () => {
+  const withOption = {
+    ...reservation,
+    options: [{ name: '예약 당시 1인실', qty: 2, price: 50_000, amount: 100_000 }],
+    totalAmount: 300_000,
+  }
+  assert.match(render(DetailView, { reservation: withOption }), /예약 당시 1인실 50,000원 × 2<\/span><span[^>]*>100,000원/)
+  assert.doesNotMatch(render(DetailView, { reservation }), /1인실/)
+  assert.match(render(CompleteView, { reservation: withOption }), /총 금액<\/dt><dd[^>]*>300,000원/)
+})

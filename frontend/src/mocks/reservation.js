@@ -1,7 +1,8 @@
 import { ApiError, isMocked } from '../api/client.js'
 import { completionAction } from '../pages/admin/reservation/completion.js'
 import { addDays, addMonths, endOfKoreaDay, isDate, koreaIso, koreaToday } from '../utils/dates.js'
-import { AGE_TYPES, estimateAmount, MAX_TOTAL_AMOUNT, totalPax } from '../utils/estimate.js'
+import { AGE_TYPES, MAX_TOTAL_AMOUNT, totalPax } from '../utils/estimate.js'
+import { estimateBooking } from '../pages/reservation/bookingEstimate.js'
 import {
   isReservationNo,
   isValidEmail,
@@ -157,7 +158,7 @@ export function bookingDepartureMock(id, now = new Date()) {
     balanceDueDays: product.balanceDueDays,
     paymentPlans: paymentPlansOf(departure.departureDate, product.balanceDueDays, koreaIso(now)),
     paymentLimitAmount: product.regionType === 'DOMESTIC' ? DOMESTIC_FULL_PAYMENT_LIMIT : null,
-    singleRoomOption: null,
+    singleRoomOption: product.id === 3 ? { optionId: 12, name: '1인실 추가', price: 50_000 } : null,
   }
 }
 
@@ -295,9 +296,9 @@ function newReservationNo(today) {
 }
 
 /** 신청 내용으로 저장할 예약을 만든다. 금액·기한은 서버가 계산한다(명세 1.5) */
-function buildReservation(reservationNo, departure, cancelPolicyHtml, request, now, memberReservation = false) {
+function buildReservation(reservationNo, departure, cancelPolicyHtml, request, now, memberReservation = false, option = null) {
   const pax = countPax(request.travelers)
-  const estimate = estimateAmount(departure.prices, pax, departure)
+  const estimate = estimateBooking(departure, pax, option?.amount)
   const priceOf = (ageType) => departure.prices.find((p) => p.ageType === ageType).price
   return {
     reservationNo,
@@ -331,6 +332,7 @@ function buildReservation(reservationNo, departure, cancelPolicyHtml, request, n
     balanceDueAt:
       request.paymentPlan === 'DEPOSIT' ? balanceDueAtOf(departure.departureDate, departure.balanceDueDays) : null,
     payments: [],
+    options: option ? [option] : [],
     bookerName: request.bookerName.trim(),
     bookerPhone: normalizePhone(request.bookerPhone), // 숫자만
     bookerEmail: request.bookerEmail.trim(),
@@ -356,6 +358,29 @@ function buildReservation(reservationNo, departure, cancelPolicyHtml, request, n
 /** 입력 오류(400 INVALID_INPUT) — fieldErrors 는 [{ field, reason }] */
 function invalidInput(fieldErrors) {
   return new ApiError(400, 'INVALID_INPUT', '입력한 내용을 확인해 주세요.', fieldErrors)
+}
+
+// 1인실 요청을 검사하고 신청 당시 표시 값을 저장한다.
+function snapshotSingleRoom(options, available, pax) {
+  if (options == null || (Array.isArray(options) && options.length === 0)) return null
+  if (!Array.isArray(options) || options.length !== 1 || options[0] == null) {
+    throw invalidInput([{ field: 'options', reason: '1인실 옵션은 한 종류만 선택할 수 있습니다.' }])
+  }
+  const { optionId, qty } = options[0]
+  if (!Number.isSafeInteger(optionId) || optionId < 1) {
+    throw invalidInput([{ field: 'options[0].optionId', reason: '옵션 번호는 양의 정수여야 합니다.' }])
+  }
+  if (!Number.isInteger(qty) || qty < 1) {
+    throw invalidInput([{ field: 'options[0].qty', reason: '옵션 수량은 양의 정수여야 합니다.' }])
+  }
+  if (qty > pax.ADULT + pax.CHILD) {
+    throw invalidInput([{ field: 'options', reason: '1인실 수량은 성인과 아동의 합계 이하여야 합니다.' }])
+  }
+  if (optionId !== available?.optionId) {
+    throw invalidInput([{ field: 'options', reason: '선택한 1인실 옵션을 신청할 수 없습니다.' }])
+  }
+  const { name, price } = available
+  return { name, qty, price, amount: price * qty }
 }
 
 /** 현재 가짜 회원 세션. 로그인해 있지 않으면 null */
@@ -385,10 +410,11 @@ export function createReservationMock(body, now = new Date(), { memberReservatio
   const errors = validateCreate(input, departure, today)
   if (errors.length > 0) throw invalidInput(errors)
 
+  const pax = countPax(input.travelers)
+  const option = snapshotSingleRoom(input.options, departure.singleRoomOption, pax)
   if (!departure.bookable) {
     throw new ApiError(409, 'DEPARTURE_NOT_BOOKABLE', '마감되었거나 신청할 수 없는 출발일입니다. 다른 출발일을 골라 주세요.')
   }
-  const pax = countPax(input.travelers)
   if (typeof departure.remainingPax === 'number' && totalPax(pax) > departure.remainingPax) {
     throw new ApiError(
       409,
@@ -396,7 +422,7 @@ export function createReservationMock(body, now = new Date(), { memberReservatio
       `남은 자리(${departure.remainingPax}석)보다 많은 인원입니다. 인원을 줄이거나 다른 출발일을 골라 주세요.`,
     )
   }
-  const { totalAmount, depositAmount } = estimateAmount(departure.prices, pax, departure)
+  const { totalAmount, depositAmount } = estimateBooking(departure, pax, option?.amount)
   if (totalAmount > MAX_TOTAL_AMOUNT) {
     throw invalidInput([{ field: 'travelers', reason: '예약 총액은 1,000억 원을 넘을 수 없습니다. 인원을 줄여 주세요.' }])
   }
@@ -425,6 +451,7 @@ export function createReservationMock(body, now = new Date(), { memberReservatio
     input,
     now,
     Boolean(member),
+    option,
   )
   s.reservations.set(reservation.reservationNo, reservation)
   s.extraReserved.set(departure.id, (s.extraReserved.get(departure.id) ?? 0) + totalPax(pax)) // 좌석을 잡는다
@@ -534,7 +561,7 @@ function toDetail(r) {
     bookerEmail: maskEmail(r.bookerEmail),
     customerRequest: r.customerRequest,
     travelers: r.travelers.map(({ ageType, name, birthDate, gender, price }) => ({ ageType, name, birthDate, gender, price })),
-    options: [],
+    options: r.options ?? [],
     cancelPolicyHtml: r.cancelPolicyHtml,
   }
 }

@@ -146,6 +146,21 @@ function BookingForm({ departure, terms, searchParams, initialMember = GUEST_SES
       </Blocked>
     )
   }
+  const optionIds = searchParams.getAll('optionId')
+  const optionQtys = searchParams.getAll('optionQty')
+  const optionId = idParam(optionIds[0])
+  const qty = intParam(searchParams, 'optionQty')
+  const availableOption = departure.singleRoomOption
+  const hasOption = optionIds.length > 0 || optionQtys.length > 0
+  if (hasOption && (
+    optionIds.length !== 1 || optionQtys.length !== 1 || !optionId
+    || optionId !== availableOption?.optionId || availableOption.visible === false
+    || !qty || qty > pax.ADULT + pax.CHILD
+  )) {
+    return <Blocked backHref={backHref}>선택한 1인실 옵션을 신청할 수 없습니다. 상품 상세에서 다시 골라 주세요.</Blocked>
+  }
+  const singleRoom = hasOption ? { ...availableOption, qty } : null
+
   // 신청 때 동의받는 약관 가운데 이 상품(국내·해외)에 맞는 것만
   const bookingTerms = terms
     .filter((term) => term.agreeAtBooking && (term.appliesTo === 'ALL' || term.appliesTo === departure.regionType))
@@ -154,9 +169,10 @@ function BookingForm({ departure, terms, searchParams, initialMember = GUEST_SES
   return (
     <ReservationForm
       // 인원이 바뀌면(주소를 바꾸면) 여행자 칸 수가 달라지므로 새로 그린다
-      key={`${pax.ADULT}-${pax.CHILD}-${pax.INFANT}`}
+      key={`${pax.ADULT}-${pax.CHILD}-${pax.INFANT}-${optionId ?? 0}-${qty ?? 0}`}
       departure={departure}
       pax={pax}
+      singleRoom={singleRoom}
       terms={bookingTerms}
       backHref={backHref}
       initialMember={initialMember}
