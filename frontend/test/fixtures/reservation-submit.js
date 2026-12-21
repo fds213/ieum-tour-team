@@ -465,8 +465,11 @@ async function runSingleRoom() {
       && root.textContent.includes('지금 낼 예약금75,901원'))
     deposit.form.requestSubmit()
     await until(() => root.textContent.includes(`시험 1인실 오류 ${field}`), field)
+    const retryLink = [...root.querySelectorAll('a')].find((link) =>
+      link.textContent.trim() === '상품 상세에서 1인실 다시 고르기',
+    )
     errors.push(root.querySelector('button[type="submit"]').disabled
-      && Boolean(root.querySelector('a[href^="/products/3"]')))
+      && retryLink?.getAttribute('href') === '/products/3?month=2099-12&date=2099-12-20&departureId=301')
     deposit.form.requestSubmit()
   }
   return { blocked, blockedPostCount, amountText, errors, bodies }
