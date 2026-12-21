@@ -29,7 +29,7 @@ const BADGE_MEANINGS = [
  * 출발편을 고르면 맨 아래에 인원 선택·예상 금액(총액·예약금)과 「예약 신청하기」(→ C-10)가 보인다(PaxEstimate.jsx).
  * 금액 계산 규칙은 예약 신청서·예약 가짜 데이터와 같이 쓰는 src/utils/estimate.js 에 있다.
  */
-function DepartureCalendar({ product, booking }) {
+function DepartureCalendar({ product, booking, singleRoomOption }) {
   const { month, departures, loading, error, retry, date, selected } = booking
 
   const today = koreaToday()
@@ -188,6 +188,7 @@ function DepartureCalendar({ product, booking }) {
               <PaxEstimate
                 key={selected.id}
                 departure={selected}
+                singleRoomOption={singleRoomOption}
                 depositRule={{
                   depositType: product.depositType,
                   depositAmount: product.depositAmount,

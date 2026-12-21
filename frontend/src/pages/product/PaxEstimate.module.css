@@ -65,6 +65,19 @@
   line-height: 1rem;
 }
 
+.singleRoom {
+  margin-top: 0.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--gray-200);
+  border-radius: 0.75rem;
+}
+.singleRoom .stepper {
+  flex-shrink: 0;
+}
+.singleRoom .seatNote:not(:empty) {
+  padding-bottom: 0.75rem;
+}
+
 .estimate {
   display: flex;
   flex-direction: column;
