@@ -37,10 +37,16 @@ if errorlevel 1 (
 )
 
 echo [1/3] DB를 켭니다. 준비될 때까지 기다립니다...
-call docker compose up -d --wait
+call docker compose up -d --wait db
 if errorlevel 1 (
   set "MSG=DB가 켜지지 않았습니다. 이 폴더에서 docker compose logs db 로 이유를 보세요."
   goto :fail
+)
+call "%~dp0db-refresh.bat" --from-start
+rem DB가 맞거나 그대로 두기로 했을 때만 계속한다.
+if not "%errorlevel%"=="0" if not "%errorlevel%"=="2" (
+  pause
+  exit /b 1
 )
 
 echo [2/3] 서버를 켭니다...
