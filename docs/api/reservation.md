@@ -23,7 +23,7 @@
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
 | [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 명세(#506) |
 
-카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 이 문서의 다른 곳에 적은 카드 관련 칸과 오류도 아직 명세이며, 구현 PR이 들어올 때 상태를 바꾼다. 실제 돈은 오가지 않는다.
+카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 결제 수단을 고르고 저장하는 것(C-10 `paymentMethods`·`paymentMethod`, A-31 `paymentMethod`)과 예약 상세의 카드 결제 안내(`cardPayment`)는 서버까지 만들었고, 새 카드 신청은 꺼 둔다(1.7.1). 다른 카드 관련 칸과 오류는 아직 명세이며, 구현 PR이 들어올 때 상태를 바꾼다. 실제 돈은 오가지 않는다.
 
 약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 회원의 내 예약 목록·상세(`GET /api/me/reservations`, `GET /api/me/reservations/{reservationNo}`)는 [member.md](member.md#35-내-예약-c-10c-23c-13) 3.5에, 관리자 API는 3장에 적는다. 로그인한 회원의 예약 연결(C-10)과 비회원 조회(C-12)의 회원 예약 제외는 #495부터 적용한다.
 
