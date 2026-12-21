@@ -18,6 +18,9 @@ export const AGE_TYPES = ['ADULT', 'CHILD', 'INFANT']
 /** 예약 총액 상한(docs/api/reservation.md 1.5). 같으면 되고 넘으면 신청할 수 없다. 서버 ReservationPriceCalculator와 같은 값 */
 export const MAX_TOTAL_AMOUNT = 100_000_000_000
 
+/** 예약 한 건의 여행자 수 상한(docs/api/reservation.md 1.6). 좌석을 쓰지 않거나 무료인 유아도 한 명으로 센다 */
+export const MAX_TRAVELERS = 99
+
 /**
  * 예상 금액. 돌려주는 값: { lines: [{ ageType, count, price, amount }], totalAmount, depositAmount }
  * lines 는 연령별 줄이고 인원이 0인 연령은 빠진다.
@@ -47,14 +50,16 @@ export function estimateAmount(prices, pax, rule) {
  * 인원을 하나 더할 수 있는지. 규칙: docs/api/product.md 「C-04 출발일」 인원 선택
  * - 가격이 있는 연령만 고를 수 있다
  * - 합계는 남은 자리 이하 [미확정: 유아도 자리를 차지하는지 — 지금은 차지한다]
- * - 남은 자리가 null이면(최대 인원을 비운 출발건 — 인원 제한 없음, #110) 합계를 묶지 않는다
+ * - 남은 자리가 null이면(최대 인원을 비운 출발건 — 정원 없음, #110) 정원으로는 합계를 묶지 않는다
+ * - 정원과 상관없이 한 건에 MAX_TRAVELERS명까지다(#417)
  */
 export function canAddPax(prices, pax, ageType, remainingPax) {
   if (!prices.some((p) => p.ageType === ageType)) return false
+  if (totalPax(pax) >= MAX_TRAVELERS) return false
   return remainingPax == null || totalPax(pax) < remainingPax
 }
 
-/** 인원을 하나 뺄 수 있는지. 성인은 1명 이상 [가정] */
+/** 인원을 하나 뺄 수 있는지. 성인은 1명 이상 [확정] */
 export function canRemovePax(pax, ageType) {
   return ageType === 'ADULT' ? pax.ADULT > 1 : pax[ageType] > 0
 }

@@ -23,7 +23,7 @@ export function MemberReservations() {
   const page = intParam(params, 'page') || 1
   const { state, key } = useLocation()
   const denied = useNavigationType() === 'REPLACE' && state?.denied
-  usePageTitle(reservationNo ? '내 예약 상세' : '내 예약')
+  usePageTitle(reservationNo ? '내 예약 상세' : '마이페이지')
 
   return (
     <div className={styles.page}>
@@ -31,7 +31,10 @@ export function MemberReservations() {
       {reservationNo ? (
         <Link className={styles.link} to={memberReservationLink(page)}><ChevronIcon direction="left" /> 내 예약 목록</Link>
       ) : (
-        <h1>내 예약</h1>
+        <header className={styles.heading}>
+          <h1>마이페이지</h1>
+          <p>로그인한 계정으로 신청한 예약을 확인하세요.</p>
+        </header>
       )}
       {memberPreview && <p className={styles.preview}>체험용 예시입니다. 실제로 신청한 예약은 표시되지 않습니다.</p>}
       {reservationNo
@@ -132,7 +135,7 @@ function ReservationList({ result: { content, page } }) {
   return (
     <>
       <div className={styles.summary}>
-        <strong>전체 {formatCount(page.totalElements)}건</strong>
+        <strong>내 예약 · 전체 {formatCount(page.totalElements)}건</strong>
         <Link className={styles.link} to="/reservations/lookup">비회원 예약 조회 <ChevronIcon /></Link>
       </div>
       {content.length === 0 ? (
@@ -166,6 +169,7 @@ function ReservationList({ result: { content, page } }) {
         </ul>
       )}
       <Pagination page={current} totalPages={page.totalPages} toHref={memberReservationLink} />
+      <Link className={styles.link} to="/login">로그인 정보·로그아웃 <ChevronIcon /></Link>
     </>
   )
 }

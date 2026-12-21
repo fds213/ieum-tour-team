@@ -184,6 +184,7 @@ const SAMPLE_PRODUCTS = [
   {
     id: 3,
     productCode: 'JJ-001',
+    adminSingleRoomOption: { optionId: 12, name: '1인실 추가', price: 50_000, visible: true },
     categoryId: 12,
     name: '제주 동쪽 오름과 우도 3일',
     summary: '다랑쉬오름 일출, 우도 자전거, 성산 해녀의 집까지',
@@ -981,6 +982,7 @@ export function productDetailMock(id, now = new Date()) {
   if (!product || !isVisible(product)) throw productNotFound()
   const departures = departuresOf(product, now)
   const months = departures.filter((d) => d.bookable).map((d) => d.departureDate.slice(0, 7))
+  const option = product.adminSingleRoomOption
   return {
     id: product.id,
     productCode: product.productCode,
@@ -1004,6 +1006,7 @@ export function productDetailMock(id, now = new Date()) {
     cancelPolicyHtml: product.cancelPolicyHtml,
     images: product.images,
     itineraries: product.itineraries,
+    singleRoomOption: option?.visible ? { optionId: option.optionId, name: option.name, price: option.price } : null,
     departureMonths: [...new Set(months)],
   }
 }
