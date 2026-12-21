@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ieumtour.common.config.SecurityConfig;
 import com.ieumtour.member.controller.MemberController;
+import com.ieumtour.member.controller.MemberPasswordResetController;
 import com.ieumtour.reservation.controller.ReservationCardPaymentController;
 import com.ieumtour.support.MovableClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
@@ -43,7 +44,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * 매핑된 주소 목록을 읽어 모두 부른다 — 새 컨트롤러를 더하면 저절로 시험에 들어간다. 보안 설정은 적어 둔 주소 밖을 누구나 부를 수
  * 있게 두므로({@code anyRequest().permitAll()}), 관리자 컨트롤러(이름이 {@code Admin}으로 시작 — AGENTS.md 「폴더·이름」)의 주소나
  * 쓰기 주소를 {@code /api/admin} 밖에 잘못 만들면 이 시험이 알린다 — 로그인 없이 누구나 부르는 쓰기({@code PUBLIC_WRITE_ENDPOINTS}에
- * 방식·주소까지 적은 것)와 가입 대기 전용 회원 가입, 본인 확인을 거치는 카드 주문만 밖에 둔다. 주소를 비틀어 부르는 시험은 실제 Tomcat이 주소를 고치는 것까지
+ * 방식·주소까지 적은 것)와 가입 대기 전용 가입, 시험용 재설정, 본인 확인을 거치는 카드 주문만 밖에 둔다. 주소를 비틀어 부르는 시험은 실제 Tomcat이 주소를 고치는 것까지
  * 봐야 해서 내장 서버 HTTP 시험({@code AdminAuthHttpTest})에 있다.
  *
  * <p>{@code @Import}는 시계를 쓰지 않아도 다른 관리자 로그인 시험과 같게 둔다 — 같은 시험 문맥을 다시 써서 서버를 한 번 더 띄우지 않는다.
@@ -65,8 +66,10 @@ class AdminApiGuardTest {
      * 요청 본문 없이도 처리되는 주소를 적으면 그 시험이 실제로 쓰기를 실행하니, 그때는 시험 데이터 정리도 함께 본다.
      */
     static final Set<String> PUBLIC_WRITE_ENDPOINTS = Set.of(
+            "POST /api/members/local", // C-20 자체 가입
             "POST /api/reservations", // C-10 예약 신청 — 비회원이 로그인 없이 부른다(docs/api/reservation.md)
-            "POST /api/reservations/lookup" // C-12 비회원 예약 조회 확인
+            "POST /api/reservations/lookup", // C-12 비회원 예약 조회 확인
+            "POST /api/auth/login" // C-21 자체 로그인
     );
 
     @Autowired
@@ -107,7 +110,7 @@ class AdminApiGuardTest {
     }
 
     @Test
-    @DisplayName("공개 쓰기와 가입 대기 전용 가입, 예약 본인의 카드 주문 외의 쓰기는 모두 /api/admin/** 아래다")
+    @DisplayName("공개 쓰기와 가입 대기 전용 가입·시험용 재설정·본인의 카드 주문 외의 쓰기는 모두 /api/admin/** 아래다")
     void writeEndpointsAreUnderAdmin() {
         List<Endpoint> unlisted = endpoints().stream()
                 .filter(e -> e.isWrite() && !e.isAdminPath())
@@ -118,6 +121,9 @@ class AdminApiGuardTest {
                         "POST /api/me/reservations/{reservationNo}/card-payments").contains(e.route())))
                 // 가입 대기와 CSRF 검사는 MemberLoginApiTest에서 확인한다.
                 .filter(e -> !(e.controller() == MemberController.class && e.route().equals("POST /api/members")))
+                // 기본 차단과 허용 조건, CSRF는 MemberPasswordResetClosedTest와 MemberPasswordResetApiTest에서 확인한다.
+                .filter(e -> !(e.controller() == MemberPasswordResetController.class
+                        && e.route().equals("POST /api/auth/password-reset")))
                 .toList();
         assertThat(unlisted).isEmpty();
     }

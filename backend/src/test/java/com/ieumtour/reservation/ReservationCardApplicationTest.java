@@ -50,6 +50,43 @@ class ReservationCardApplicationTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"FULL,FIXED,99,1,100,99,200", "DEPOSIT,FIXED,199,1,200,100,200", "DEPOSIT,RATE,199,1,200,100,200",
+            "DEPOSIT,FIXED,199,0,199,100,400", "DEPOSIT,FIXED,99,101,200,99,400", "DEPOSIT,RATE,199,,199,99,400",
+            "DEPOSIT,FIXED,199,0,200,100,409", "DEPOSIT,FIXED,99,101,200,100,409"})
+    @DisplayName("1인실을 반영한 총액·예약금이 바뀌면 409를 먼저 주고, 같으면 각 카드 결제액이 100원 이상인지 본다")
+    void singleRoom(String plan, String type, long adult, Long room, long total, long deposit, int expected) throws Exception {
+        jdbc.update("update terms set terms_type = 'OVERSEAS_TRAVEL' where id = 4103");
+        jdbc.update("update travel_product set region_type = 'OVERSEAS', deposit_amount = 100 where id = 401");
+        if ("RATE".equals(type)) {
+            jdbc.update("update travel_product set deposit_type = 'RATE', deposit_amount = null, deposit_rate = 50 where id = 401");
+        }
+        jdbc.update("update departure_price set price = ? where departure_id = 4001 and age_type = 'ADULT'", adult);
+        var form = mapper.readTree(ReservationApplyApiTest.VALID).asObject();
+        form.put("paymentMethod", "CARD").put("paymentPlan", plan)
+                .put("expectedTotalAmount", total).put("expectedDepositAmount", deposit);
+        if (room != null) {
+            jdbc.update("insert into product_option (id, product_id, option_type, name, price, visible) "
+                    + "values (4501, 401, 'SINGLE_ROOM', '1인실 추가', ?, true)", room);
+            form.putArray("options").addObject().put("optionId", 4501).put("qty", 1);
+        }
+        var result = mvc.perform(withCsrf(mvc, post("/api/reservations")
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(form))))
+                .andExpect(status().is(expected));
+        if (expected == 200) {
+            assertThat(jdbc.queryForObject("select total_amount from reservation where payment_method = 'CARD'", Long.class))
+                    .isEqualTo(total);
+            assertThat(jdbc.queryForObject("select price from reservation_option", Long.class)).isEqualTo(room);
+        } else {
+            result.andExpect(jsonPath("$.error.code").value(expected == 409 ? "RESERVATION_PRICE_CHANGED" : "INVALID_INPUT"));
+            if (expected == 400) {
+                result.andExpect(jsonPath("$.error.fieldErrors[0].field").value("paymentMethod"));
+            }
+            assertThat(jdbc.queryForObject("select count(*) from reservation", Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class)).isEqualTo(5);
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"FULL,0,100,false,paymentMethod", "FULL,99,100,false,paymentMethod",
             "DEPOSIT,200,99,false,paymentMethod", "DEPOSIT,199,100,false,paymentMethod",
             "FULL,500000,100,true,cashReceiptRequested", "DEPOSIT,100,100,false,paymentPlan"})

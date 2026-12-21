@@ -65,7 +65,7 @@ class MemberReservationApiTest {
     /** 소셜 로그인 성공 때와 같은 서버 인증 정보를 쓴다. */
     static RequestPostProcessor member(long id, Instant loggedInAt) {
         return authentication(UsernamePasswordAuthenticationToken.authenticated(
-                new LoginMember(id, loggedInAt), null, List.of(new SimpleGrantedAuthority("ROLE_MEMBER"))));
+                new LoginMember(id, loggedInAt, 0), null, List.of(new SimpleGrantedAuthority("ROLE_MEMBER"))));
     }
 
     /** 신청서 연락처는 모두 같고, 회원 가입 때 쓴 번호와는 다르다. */
@@ -219,6 +219,8 @@ class MemberReservationApiTest {
     @WithLoginAdmin
     @DisplayName("관리자는 회원 전용 목록과 상세를 열 수 없고 회원으로 신청할 수도 없다")
     void admin() throws Exception {
+        mvc.perform(withCsrf(mvc, post(MINE + "/IE-261201-TESTAA/card-payments")))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
         mvc.perform(get(MINE)).andExpect(status().isForbidden());
         mvc.perform(get(MINE + "/IE-261201-TESTAA")).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
@@ -245,6 +247,19 @@ class MemberReservationApiTest {
                 .andExpect(status().isUnauthorized());
         assertThat(session.isInvalid()).isTrue();
         mvc.perform(get(MINE).with(member(77001, NOW))).andExpect(status().isUnauthorized());
+        assertNothingSaved();
+    }
+
+    @Test
+    @DisplayName("판 번호가 오른 뒤 옛 세션으로 내 정보·예약을 보거나 신청하면 회원 표시와 관계없이 세션을 끝낸다")
+    void staleVersion() throws Exception {
+        jdbc.update("update member set session_version = session_version + 1 where id = 77001");
+        for (var request : List.of(get("/api/me"), get(MINE), get(MINE + "/IE-261201-TESTAA"),
+                form(), form().header(INTENT, "true"))) {
+            var session = new MockHttpSession();
+            mvc.perform(request.with(member(77001, NOW)).session(session)).andExpect(status().isUnauthorized());
+            assertThat(session.isInvalid()).isTrue();
+        }
         assertNothingSaved();
     }
 

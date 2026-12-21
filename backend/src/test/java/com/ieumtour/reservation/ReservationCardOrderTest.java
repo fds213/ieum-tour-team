@@ -29,6 +29,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -206,18 +207,36 @@ class ReservationCardOrderTest {
         mvc.perform(withCsrf(mvc, post(MINE).with(member(77101, NOW)))).andExpect(status().isOk());
     }
 
+    @Test
+    @DisplayName("비밀번호 재설정 전의 세션으로 주문을 준비하면 401과 함께 세션이 끝나고 주문은 생기지 않는다")
+    void resetBeforeRequest() throws Exception {
+        jdbc.update("update reservation set member_id = 77101 where id = 77100");
+        var session = new MockHttpSession();
+        var request = withCsrf(mvc, post(MINE).session(session).with(member(77101, NOW)));
+        jdbc.update("update member set session_version = session_version + 1 where id = 77101");
+        mvc.perform(request).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+        assertThat(session.isInvalid()).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
+    }
+
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("예약 잠금 대기 중 토큰이나 회원 로그인 기한이 끝나면 주문이 생기지 않는다")
-    void expiredDuringLock(boolean owner) throws Exception {
+    @ValueSource(strings = {"TOKEN", "EXPIRED", "RESET", "DISABLED", "RESET_READY"})
+    @DisplayName("예약 잠금 대기 중 만료·재설정·사용 중지되면 회원 세션을 끝내고 주문을 만들거나 바꾸지 않는다")
+    void expiredDuringLock(String reason) throws Exception {
+        boolean owner = !"TOKEN".equals(reason);
+        var session = new MockHttpSession();
         if (owner) {
             jdbc.update("update reservation set member_id = 77101 where id = 77100");
+        }
+        if ("RESET_READY".equals(reason)) {
+            mvc.perform(withCsrf(mvc, post(MINE).with(member(77101, NOW)))).andExpect(status().isOk());
+            jdbc.update("update reservation set deposit_amount = 120000 where id = 77100");
         }
         try (var pool = Executors.newSingleThreadExecutor(); var blocker = jdbc.getDataSource().getConnection()) {
             blocker.setAutoCommit(false);
             blocker.createStatement().execute("select id from reservation where id = 77100 for update");
             var result = pool.submit(() -> owner
-                    ? mvc.perform(withCsrf(mvc, post(MINE).with(member(77101, NOW))))
+                    ? mvc.perform(withCsrf(mvc, post(MINE).session(session).with(member(77101, NOW))))
                     : prepare());
             long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (jdbc.queryForObject("select count(*) from pg_stat_activity where datname = current_database()"
@@ -227,10 +246,25 @@ class ReservationCardOrderTest {
                 }
                 Thread.sleep(20);
             }
-            clock.advance(Duration.ofHours(12));
+            switch (reason) {
+                case "RESET", "RESET_READY" -> jdbc.update("update member set session_version = session_version + 1 where id = 77101");
+                case "DISABLED" -> jdbc.update("update member set status = 'DISABLED' where id = 77101");
+                default -> clock.advance(Duration.ofHours(12));
+            }
             blocker.rollback();
-            result.get(10, TimeUnit.SECONDS).andExpect(owner ? status().isUnauthorized() : status().isForbidden());
+            var response = result.get(10, TimeUnit.SECONDS);
+            if (owner) {
+                response.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+                assertThat(session.isInvalid()).isTrue();
+            } else {
+                response.andExpect(status().isForbidden());
+            }
         }
-        assertThat(jdbc.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
+        boolean ready = "RESET_READY".equals(reason);
+        assertThat(jdbc.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isEqualTo(ready ? 1 : 0);
+        if (ready) {
+            assertThat(jdbc.queryForObject("select amount from card_payment_attempt where status = 'READY'", Long.class))
+                    .isEqualTo(100000);
+        }
     }
 }

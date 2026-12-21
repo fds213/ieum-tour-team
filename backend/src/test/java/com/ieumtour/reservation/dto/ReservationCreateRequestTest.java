@@ -104,7 +104,7 @@ class ReservationCreateRequestTest {
         ReservationCreateRequest request = new ReservationCreateRequest(
                 302L, PaymentPlan.DEPOSIT, null, new BigDecimal(amount), new BigDecimal(amount),
                 "김이음", "01012345678", "ieum@example.com",
-                List.of(validTraveler()), null, List.of(1L), false);
+                List.of(validTraveler()), null, List.of(1L), false, null);
 
         assertThat(fields(request)).isEmpty();
     }
@@ -116,7 +116,7 @@ class ReservationCreateRequestTest {
         ReservationCreateRequest request = new ReservationCreateRequest(
                 302L, PaymentPlan.FULL, null, new BigDecimal(amount), null,
                 "김이음", "01012345678", "ieum@example.com",
-                List.of(validTraveler()), null, List.of(1L), false);
+                List.of(validTraveler()), null, List.of(1L), false, null);
 
         assertThat(fields(request)).containsOnly("expectedTotalAmount");
     }
@@ -128,7 +128,7 @@ class ReservationCreateRequestTest {
         ReservationCreateRequest request = new ReservationCreateRequest(
                 302L, PaymentPlan.DEPOSIT, null, BigDecimal.valueOf(80_000L), new BigDecimal(amount),
                 "김이음", "01012345678", "ieum@example.com",
-                List.of(validTraveler()), null, List.of(1L), false);
+                List.of(validTraveler()), null, List.of(1L), false, null);
 
         assertThat(fields(request)).containsOnly("expectedDepositAmount");
     }
@@ -138,7 +138,7 @@ class ReservationCreateRequestTest {
     void emptyTravelers() {
         ReservationCreateRequest request = new ReservationCreateRequest(
                 302L, PaymentPlan.FULL, null, BigDecimal.valueOf(1_028_000L), null, "김이음", "01012345678", "ieum@example.com",
-                List.of(), null, List.of(1L), false);
+                List.of(), null, List.of(1L), false, null);
 
         assertThat(fields(request)).containsExactly("travelers");
     }
@@ -148,7 +148,7 @@ class ReservationCreateRequestTest {
     void missingCashReceiptRequested() {
         ReservationCreateRequest request = new ReservationCreateRequest(
                 302L, PaymentPlan.FULL, null, BigDecimal.valueOf(1_028_000L), null, "김이음", "01012345678", "ieum@example.com",
-                List.of(validTraveler()), null, List.of(1L), null);
+                List.of(validTraveler()), null, List.of(1L), null, null);
 
         assertThat(fields(request)).containsExactly("cashReceiptRequested");
     }
@@ -158,7 +158,7 @@ class ReservationCreateRequestTest {
         return new ReservationCreateRequest(
                 302L, PaymentPlan.DEPOSIT, null, BigDecimal.valueOf(1_028_000L), BigDecimal.valueOf(250_000L),
                 "김이음", bookerPhone, "ieum@example.com",
-                List.of(traveler), "창가 쪽 자리를 부탁드립니다.", List.of(1L, 3L), true);
+                List.of(traveler), "창가 쪽 자리를 부탁드립니다.", List.of(1L, 3L), true, null);
     }
 
     // 휴대폰과 생년월일 말고는 올바른 여행자를 만든다.

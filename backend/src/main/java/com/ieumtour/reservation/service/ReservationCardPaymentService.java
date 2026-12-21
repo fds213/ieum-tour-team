@@ -76,7 +76,7 @@ public class ReservationCardPaymentService {
         return order(attempts.save(new CardPaymentAttempt(id, next.paymentType(), next.amount(), due, expires)));
     }
 
-    /** 권한이 없는 예약을 잠그지 않고, 잠금 대기 중 토큰 만료나 회원 사용 중지가 있었는지 다시 본다. */
+    /** 권한이 없는 예약을 잠그지 않고, 잠금 뒤 토큰이나 회원 세션이 여전히 유효한지 다시 본다. */
     private Reservation lockOwned(String reservationNo, String token, LoginMember member) {
         String number = ReservationDetailService.normalize(reservationNo);
         Long id = member == null ? reservations.findGuestReservationId(number)
@@ -89,7 +89,7 @@ public class ReservationCardPaymentService {
                 || (member == null && !tokens.verify(token, id))) {
             throw new BusinessException(RESERVATION_ACCESS_DENIED);
         }
-        if (member != null && (!member.validAt(clock.instant()) || members.active(member.id()).isEmpty())) {
+        if (member != null && (!member.validAt(clock.instant()) || members.active(member).isEmpty())) {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
         }
         return reservation;

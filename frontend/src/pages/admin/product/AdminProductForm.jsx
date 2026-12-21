@@ -44,6 +44,7 @@ const TABS = [
   { key: 'detail', label: '상세내용' },
   { key: 'images', label: '이미지' },
   { key: 'itineraries', label: '일정' },
+  { key: 'options', label: '옵션' },
 ]
 // A-12~A-14 폼은 처음 열 때 따로 받는다 — 리치텍스트 편집기(TipTap)가 커서, 함께 묶으면 고객 화면까지 그만큼 무거워진다
 const AdminProductDetailForm = lazy(() =>
@@ -52,6 +53,8 @@ const AdminProductImageForm = lazy(() =>
   import('./AdminProductImageForm.jsx').then((module) => ({ default: module.AdminProductImageForm })))
 const AdminProductItineraryForm = lazy(() =>
   import('./AdminProductItineraryForm.jsx').then((module) => ({ default: module.AdminProductItineraryForm })))
+const AdminProductOptionForm = lazy(() =>
+  import('./AdminProductOptionForm.jsx').then((module) => ({ default: module.AdminProductOptionForm })))
 const AdminProductDraftDialog = lazy(() =>
   import('./AdminProductDraftDialog.jsx').then((module) => ({ default: module.AdminProductDraftDialog })))
 
@@ -368,7 +371,7 @@ function ProductFields({ product, categories: initialCategories, onBack, onSaved
           </button>
         ))}
       </div>
-      {!isEditing && <p className={styles.tabHint}>상세내용·이미지·일정은 기본정보를 저장한 뒤에 쓸 수 있습니다.</p>}
+      {!isEditing && <p className={styles.tabHint}>상세내용·이미지·일정·옵션은 기본정보를 저장한 뒤에 쓸 수 있습니다.</p>}
 
       <div id="product-panel-basic" role="tabpanel" aria-labelledby="product-tab-basic" className={styles.panel}
         hidden={tab !== 'basic'}>
@@ -519,6 +522,18 @@ function ProductFields({ product, categories: initialCategories, onBack, onSaved
               <AdminProductItineraryForm productId={productId} onBack={onBack}
                 locked={archived || busy} onStatusConflict={refreshStatus}
                 onSaved={() => dispatchToast({ type: 'show', message: '일정을 저장했습니다.' })} />
+            </Suspense>
+          )}
+        </div>
+      )}
+      {isEditing && (
+        <div id="product-panel-options" role="tabpanel" aria-labelledby="product-tab-options"
+          className={styles.panel} hidden={tab !== 'options'}>
+          {opened.options && (
+            <Suspense fallback={<Loading />}>
+              <AdminProductOptionForm productId={productId} onBack={onBack}
+                locked={archived || busy} onStatusConflict={refreshStatus}
+                onSaved={() => dispatchToast({ type: 'show', message: '1인실 옵션을 저장했습니다.' })} />
             </Suspense>
           )}
         </div>
