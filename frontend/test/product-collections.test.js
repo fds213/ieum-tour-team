@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { after, test } from 'node:test'
 import react from '@vitejs/plugin-react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { createServer } from 'vite'
 import { getCollections, getMain, getProducts } from '../src/api/product.js'
 import { collectionsMock, mainMock, productListMock } from '../src/mocks/product.js'
@@ -116,4 +117,27 @@ test('기획전 목록은 기본 제목을 쓰고 정렬 링크에 묶음 번호
   assert.equal(url.searchParams.get('q'), '제주')
   assert.equal(url.searchParams.get('sort'), 'price-asc')
   assert.equal(url.searchParams.has('page'), false)
+})
+
+// 이벤트 탭 주소(C-05)와 이벤트 상세(C-06)를 차례로 그린다.
+async function renderPromotions(server) {
+  const { Promotions, PromotionEventDetail } = await server.ssrLoadModule('/src/pages/product/Promotions.jsx')
+  return ['/promotions?tab=events&status=upcoming', '/promotions/events/jeju-trip'].map((url) => renderToStaticMarkup(
+    createElement(MemoryRouter, { initialEntries: [url] }, createElement(Routes, null,
+      createElement(Route, { path: '/promotions', element: createElement(Promotions) }),
+      createElement(Route, { path: '/promotions/events/:eventId', element: createElement(PromotionEventDetail) })))))
+}
+
+test('이벤트 탭과 상세는 가짜 데이터로 돌 때만 보이고 실제 서버에서는 기획전만 남는다', async (t) => {
+  const mock = await createServer({
+    configFile: false, mode: 'mock', cacheDir: 'node_modules/.vite-promotions', plugins: [react()], server: { middlewareMode: true, ws: false },
+  })
+  t.after(() => mock.close())
+  for (const [server, shown] of [[vite, false], [mock, true]]) {
+    const [list, detail] = await renderPromotions(server)
+    assert.match(list, /<h1>기획전·이벤트<\/h1>/)
+    for (const text of ['기획전과 이벤트', '이벤트 상태', '오사카 여행 주간']) assert.equal(list.includes(text), shown, text)
+    assert.match(detail, shown ? /제주 여행 준비 이벤트/ : /페이지를 찾을 수 없습니다/)
+  }
+  assert.doesNotMatch(await readFile('src/pages/product/Promotions.jsx', 'utf8'), /mocks\/|import\.meta\.env/)
 })
