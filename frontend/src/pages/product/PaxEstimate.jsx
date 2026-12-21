@@ -1,40 +1,69 @@
 // C-04 상품 상세 — 인원 선택과 예상 금액(총액·예약금), 「예약 신청하기」. 명세: docs/api/product.md 「C-04 출발일」 인원 선택·예상 금액
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AGE_TYPES, canAddPax, canRemovePax, estimateAmount, MAX_TOTAL_AMOUNT, totalPax } from '../../utils/estimate.js'
+import { AGE_TYPES, canAddPax, canRemovePax, MAX_TOTAL_AMOUNT, totalPax } from '../../utils/estimate.js'
 import { formatPrice, formatPriceOrFree } from '../../utils/format.js'
 import { AGE_TYPE_LABEL } from '../../utils/labels.js'
 import styles from './PaxEstimate.module.css'
 import { formatDepartureBookingCount } from './departureBookingCount.js'
+import { bookingHref, changeBookingPax, estimateWithSingleRoom, singleRoomLimit } from './singleRoomBooking.js'
 
 /**
  * 고른 출발건의 연령별 인원(＋/－)과 예상 금액. 고른 출발건이 바뀌면 부모(DepartureCalendar)가 key 를 바꿔 처음부터 다시 그린다.
  * 계산 규칙은 src/utils/estimate.js(예약금 규칙 — docs/api/product.md 「C-04 상품 상세」). 실제 금액은 신청할 때 서버가 정한다.
  * departure: 출발건 한 줄(ProductDeparture) · depositRule: { depositType, depositAmount, depositRate } · balanceDueDays: 잔금은 출발 며칠 전까지
  */
-function PaxEstimate({ departure, depositRule, balanceDueDays }) {
-  const [pax, setPax] = useState({ ADULT: 1, CHILD: 0, INFANT: 0 })
-  const change = (ageType, delta) => setPax((current) => ({ ...current, [ageType]: current[ageType] + delta }))
+function PaxEstimate({ departure, depositRule, balanceDueDays, singleRoomOption }) {
+  const [selection, setSelection] = useState({
+    pax: { ADULT: 1, CHILD: 0, INFANT: 0 },
+    singleRoomQty: 0,
+    adjustedQty: null,
+  })
+
+  function changePax(ageType, delta) {
+    setSelection((current) => {
+      const allowed = delta > 0
+        ? canAddPax(departure.prices, current.pax, ageType, departure.remainingPax)
+        : canRemovePax(current.pax, ageType)
+      return allowed ? changeBookingPax(current, ageType, delta) : current
+    })
+  }
+
+  function changeSingleRoomQty(delta) {
+    setSelection((current) => {
+      const quantity = current.singleRoomQty + delta
+      if (quantity < 0 || quantity > singleRoomLimit(current.pax)) return current
+      return { ...current, singleRoomQty: quantity, adjustedQty: null }
+    })
+  }
+
   return (
     <PaxEstimateForm
       departure={departure}
       depositRule={depositRule}
       balanceDueDays={balanceDueDays}
-      pax={pax}
-      onPaxChange={change}
+      pax={selection.pax}
+      onPaxChange={changePax}
+      singleRoomOption={singleRoomOption}
+      singleRoomQty={selection.singleRoomQty}
+      adjustedQty={selection.adjustedQty}
+      onSingleRoomChange={changeSingleRoomQty}
     />
   )
 }
 
 // 선택한 인원에 따라 예상 금액과 신청 가능 여부를 표시한다.
-function PaxEstimateForm({ departure, depositRule, balanceDueDays, pax, onPaxChange }) {
-  const estimate = estimateAmount(departure.prices, pax, depositRule)
+function PaxEstimateForm({
+  departure, depositRule, balanceDueDays, pax, onPaxChange,
+  singleRoomOption, singleRoomQty = 0, adjustedQty = null, onSingleRoomChange,
+}) {
+  const estimate = estimateWithSingleRoom(departure.prices, pax, depositRule, singleRoomOption, singleRoomQty)
   const overLimit = estimate.totalAmount > MAX_TOTAL_AMOUNT
   const bookingCount = formatDepartureBookingCount(departure)
   const atCapacity = departure.remainingPax != null && totalPax(pax) >= departure.remainingPax
 
   // 예약 신청서(C-10)로 넘기는 주소 — 명세 「C-04 출발일」 예약하기
-  const reserveHref = `/reservations/new?departureId=${departure.id}&adult=${pax.ADULT}&child=${pax.CHILD}&infant=${pax.INFANT}`
+  const reserveHref = bookingHref(departure.id, pax, singleRoomOption, singleRoomQty)
 
   return (
     <div>
@@ -77,7 +106,38 @@ function PaxEstimateForm({ departure, depositRule, balanceDueDays, pax, onPaxCha
       {bookingCount && <p className={styles.seatNote}>{bookingCount}</p>}
       {atCapacity && <p className={styles.seatNote} role="status">이 출발편은 인원을 더 선택할 수 없습니다.</p>}
 
+      {singleRoomOption && (
+        <div className={styles.singleRoom}>
+          <div className={styles.ageRow}>
+            <div>
+              <p className={styles.ageLabel}>
+                {singleRoomOption.name} <span className="num">{formatPriceOrFree(singleRoomOption.price)} / 1인·전체 일정</span>
+              </p>
+              <p className={styles.ageRule}>성인·아동 중 최대 {singleRoomLimit(pax)}명</p>
+            </div>
+            <div className={styles.stepper}>
+              <StepButton label="1인실 한 명 빼기" disabled={singleRoomQty === 0} onClick={() => onSingleRoomChange(-1)}>
+                −
+              </StepButton>
+              <output aria-label="1인실 인원" className={`${styles.count} num`}>{singleRoomQty}</output>
+              <StepButton label="1인실 한 명 더하기" disabled={singleRoomQty >= singleRoomLimit(pax)}
+                onClick={() => onSingleRoomChange(1)}>
+                +
+              </StepButton>
+            </div>
+          </div>
+          <p className={styles.seatNote} role="status">
+            {adjustedQty !== null && `1인실 이용 인원을 ${adjustedQty}명으로 조정했습니다.`}
+          </p>
+        </div>
+      )}
       <dl className={styles.estimate}>
+        {singleRoomOption && singleRoomQty > 0 && (
+          <div>
+            <dt>1인실 추가요금</dt>
+            <dd className="num">{formatPrice(estimate.singleRoomAmount)}</dd>
+          </div>
+        )}
         <div>
           <dt>예상 총액</dt>
           <dd className={`${styles.total} num`}>{formatPrice(estimate.totalAmount)}</dd>
@@ -102,7 +162,8 @@ function PaxEstimateForm({ departure, depositRule, balanceDueDays, pax, onPaxCha
       {overLimit ? (
         <>
           <p role="alert" className={styles.limitNotice}>
-            예약 총액이 {formatPrice(MAX_TOTAL_AMOUNT)}을 넘어 신청할 수 없습니다. 인원을 줄여 주세요.
+            예약 총액이 {formatPrice(MAX_TOTAL_AMOUNT)}을 넘어 신청할 수 없습니다.{' '}
+            {singleRoomOption && singleRoomQty > 0 ? '인원이나 1인실 수량을 줄여 주세요.' : '인원을 줄여 주세요.'}
           </p>
           <button type="button" className={styles.reserveButton} disabled>
             예약 신청하기
