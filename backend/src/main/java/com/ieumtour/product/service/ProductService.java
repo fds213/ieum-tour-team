@@ -73,6 +73,7 @@ public class ProductService {
     private final ProductCollectionRepository productCollectionRepository;
     private final ProductImageRepository productImageRepository;
     private final ProductItineraryRepository productItineraryRepository;
+    private final ProductOptionService productOptionService;
     private final DepartureRepository departureRepository;
     private final NoticeService noticeService;
     private final Clock clock;
@@ -303,7 +304,8 @@ public class ProductService {
                 product.getCancelPolicyHtml(),
                 images,
                 itineraries,
-                departureMonths);
+                departureMonths,
+                productOptionService.findSingleRoomOption(id).orElse(null));
     }
 
     /** 상품마다 목록에 보일 대표 이미지 주소. 상품이 없으면 쿼리를 부르지 않는다. */
