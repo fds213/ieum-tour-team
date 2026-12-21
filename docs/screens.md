@@ -13,7 +13,7 @@
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
 | C-01 | 메인 | 노출 상품 묶음과 묶음별 전체 보기, 국내여행·해외여행 카테고리 바로가기, 출발 임박/출발확정 상품, 공지·FAQ 요약, 상담 연락처. 체험은 「국내여행 › 체험」에서 찾는다 | GUEST | `GET /api/main` · PRODUCT_COLLECTION, PRODUCT_COLLECTION_ITEM, TRAVEL_PRODUCT, TRAVEL_DEPARTURE, NOTICE (P2: BANNER) | MVP |
-| C-02 | 상품 목록(카테고리) | 카테고리별·기획전 묶음별 목록(`categoryId`·`collectionId`), 필터(지역·기간·출발월·출발건 상태), 정렬(추천·가격·출발일), 최저가 표시 | GUEST | `GET /api/products`([테마 검색 조건](ui/customer.md#c-02-상품-목록카테고리) 포함) · `GET /api/collections`(묶음 이름) · TRAVEL_PRODUCT, CATEGORY, PRODUCT_COLLECTION, PRODUCT_COLLECTION_ITEM, DEPARTURE_PRICE | MVP |
+| C-02 | 상품 목록(카테고리) | 카테고리별·기획전 묶음별 목록(`categoryId`·`collectionId`), 필터(지역·상품 유형·출발 상태), 기존 주소의 여행 기간·출발월 조건 적용과 개별 해제, 정렬(추천·가격·출발일), 최저가 표시 | GUEST | `GET /api/products`([테마 검색 조건](ui/customer.md#c-02-상품-목록카테고리) 포함) · `GET /api/collections`(묶음 이름) · TRAVEL_PRODUCT, CATEGORY, PRODUCT_COLLECTION, PRODUCT_COLLECTION_ITEM, DEPARTURE_PRICE | MVP |
 | C-03 | 검색 결과 | 키워드 검색(상품명·지역·상품코드) | GUEST | `GET /api/products?q=`([테마 조건과 함께 검색](ui/customer.md#c-03-검색-결과)) | MVP (C-02와 같은 화면 재사용) |
 | C-04 | 상품 상세 | 요약(기간·출발지·예약금), 이미지, 탭(상품정보/일정/포함·불포함/유의사항/취소규정/후기), **출발일 달력**(일자별 가격 — 성수기·비수기 가격은 출발건마다 다른 가격으로 보인다), 출발건 리스트(항공·시작 시각·예약 인원·최소 출발 인원·상태 배지), 인원 선택(기존 `remainingPax` 기준), **예상 금액(총액·예약금)**, 예약하기. P2 지도(미팅 장소·일정 경로) [가정] — 규칙부터 | GUEST | `GET /api/products/{id}` · `GET /api/products/{id}/departures?month=` · TRAVEL_PRODUCT, PRODUCT_IMAGE, PRODUCT_ITINERARY, TRAVEL_DEPARTURE, DEPARTURE_PRICE (조건부 PRODUCT_OPTION) | MVP |
 | C-05 | 기획전·이벤트 | 노출한 상품 묶음을 카드로 모아 보이고, 카드를 고르면 그 묶음의 상품 목록(C-02, `collectionId`)을 연다. 맨 위에는 대표 배너를 최대 3개 둔다. 이벤트 탭은 이벤트 표·API가 생길 때까지 모의 모드(`npm run dev:mock`)에서만 보인다 | GUEST | `GET /api/collections`(묶음) · `GET /api/main`(묶음의 첫 상품 사진·요약) · PRODUCT_COLLECTION, PRODUCT_COLLECTION_ITEM, TRAVEL_PRODUCT | MVP |
@@ -24,7 +24,7 @@
 | 화면 | 변경 검토 내용 | 연동 기준 |
 |---|---|---|
 | C-01 | 스크롤에 따라 층마다 다르게 움직이는 랜드마크 배너, 여행 종류·도착지·날짜 검색, 상품 묶음, 국내여행·해외여행 상품 섹션, 공지·FAQ 요약, 빠른 메뉴. 체험은 국내여행 아래의 검색 조건과 상품 탭에서 찾고, 상품 상세(C-04)에서 날짜 단위로 예약한다. 국내·해외 섹션에서 「추천 여행」 탭과 카드의 「추천」 표시는 뺀다. 「곧 출발」 표시는 출발건을 기준으로 보여 준다 | 묶음은 `GET /api/main`의 `collections`를 사용하고, 묶음별 전체 보기는 `/products?collectionId={id}`로 연결한다. 국내·해외의 전체 보기는 선택한 `categoryId`를 전달한다. 체험 탭에서는 체험 하위 카테고리의 ID를 쓴다. 카테고리·상품 검색, 공지와 FAQ, 사이트 설정을 활용한다. |
-| C-02·C-03 | 지역 미정 상태의 탐색과 검색어 유지, 지역 조건 재선택 | `GET /api/products`의 현재 조건을 우선 활용한다. 상품 유형·출발지·정확한 날짜·인원·좌석 조건은 계약 합의 후 연결한다 [미확정]. |
+| C-02·C-03 | 지역 미정 상태의 탐색과 검색어 유지, 지역 조건 재선택 | 상품 유형·출발일·귀환일은 `GET /api/products`의 `productType`·`date`·`returnDate`로 보낸다. 출발지·인원·좌석 조건은 계약 합의 후 연결한다 [미확정]. |
 | C-04 | 월별 출발일과 그날 예약 가능한 성인 1인 최저가 비교 | 기존 출발건 API를 사용한다. 예약 정책·금액 산정은 기존 담당 영역의 계약을 따른다. |
 | C-50 | 해외여행·국내여행·투어·티켓·기획전·이벤트, 통합 검색 모달 | 해외여행은 형태와 지역으로 찾고, 국내여행은 제주·내륙과 섬으로 찾는다. 체험은 국내여행과 투어·티켓에서 찾으며, 투어·티켓에는 설정된 외부 시티투어도 둔다. 기획전·이벤트는 바로 뒤에 두고, 노출한 상품 묶음이 있을 때만 보이며 C-05를 연다. |
 | C-51 | 약관·안내 아래 사업자 정보, 다음 행에 상담과 입금 계좌 | 기존 사이트 설정을 사용한다. 인스타그램·블로그 버튼 제거는 [미확정]. 결정 전에는 C-51 5번에 따라 사이트 설정에 등록된 SNS를 표시한다. |
