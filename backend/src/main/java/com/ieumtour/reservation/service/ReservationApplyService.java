@@ -106,7 +106,7 @@ public class ReservationApplyService {
         // 출발건 잠금 뒤 접수 시각 하나로 신청 마감·예약번호·첫 입금 시한과 결제 방식을 정한다.
         Instant requestedAt = Instant.now(clock);
         // 출발건 잠금을 기다리던 중 만료·중지되면 좌석 확보까지 되돌린다.
-        if (login != null && (!login.validAt(requestedAt) || members.active(login.id()).isEmpty())) {
+        if (login != null && (!login.validAt(requestedAt) || members.active(login).isEmpty())) {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
         }
         LocalDate today = requestedAt.atZone(KoreaTime.ZONE).toLocalDate();

@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class MemberService {
-    public record LoginMember(long id, Instant loggedInAt) implements Serializable {
+    public record LoginMember(long id, Instant loggedInAt, int sessionVersion) implements Serializable {
         /** 로그인한 지 12시간이 지나면 회원 전용 요청과 예약 신청을 받지 않는다. */
         public boolean validAt(Instant now) {
             return now.isBefore(loggedInAt.plus(Duration.ofHours(12)));
@@ -38,7 +38,7 @@ public class MemberService {
             }
             Instant now = clock.instant();
             member.loggedIn(now);
-            return new LoginMember(member.getId(), now);
+            return new LoginMember(member.getId(), now, member.getSessionVersion());
         });
     }
 
@@ -52,10 +52,12 @@ public class MemberService {
         return id;
     }
 
-    /** 회원 권한이 필요한 요청마다 사용 중지 여부를 다시 본다. */
+    /** 회원 전용 요청과 좌석을 잡은 직후에 사용 중지와 비밀번호 재설정 여부를 다시 본다. */
     @Transactional(readOnly = true)
-    public Optional<MemberMe> active(long id) {
-        return members.findById(id).filter(member -> member.getStatus() == Member.Status.ACTIVE)
+    public Optional<MemberMe> active(LoginMember login) {
+        return members.findById(login.id())
+                .filter(member -> member.getStatus() == Member.Status.ACTIVE
+                        && member.getSessionVersion() == login.sessionVersion())
                 .map(member -> new MemberMe(member.getName(), member.getId().toString()));
     }
 }
