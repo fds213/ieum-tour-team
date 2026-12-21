@@ -9,7 +9,7 @@
 
 - [AGENTS.md](../AGENTS.md) 「프로젝트」에 따라 상품 등록 → 목록·상세 → 예약 신청 → 관리자 확인을 먼저 끝까지 이어 놓고 영역별로 넓힌다.
 - **MVP·P2는 서비스 단계**다. 이번 팀 프로젝트에서는 아래 표로 우선순위를 구분한다. 1장의 비회원 예약·조회와 완료 기준은 그대로 둔다. 머리글 메뉴와 가입·로그인 화면을 함께 준비할 수 있도록 1인실과 고객 로그인을 병행한다. 담당은 [AGENTS.md](../AGENTS.md) 「수정 범위」를 따른다. 거기에 담당자가 없는 기능은 [미확정]으로 두고 작업 이슈에서 정한다.
-- [카드결제 테스트 연동](https://github.com/fds213/ieum-tour-team/issues/506)은 [작업표의 담당 변경](https://github.com/fds213/ieum-tour-team/issues/357#issuecomment-7792558746)에 따라 `fds213`이 맡는다. 이번에는 서버 일부(아래 표)까지만 넣고 카드 신청은 꺼 둔다. [회원 예약 연결](https://github.com/fds213/ieum-tour-team/issues/492)과 승인·취소, 화면 보호까지 갖춘 뒤에만 켠다.
+- [카드결제 테스트 연동](https://github.com/fds213/ieum-tour-team/issues/506)은 [작업표의 담당 변경](https://github.com/fds213/ieum-tour-team/issues/357#issuecomment-7792558746)에 따라 `fds213`이 맡는다. 이번에는 서버 일부(아래 표)까지만 넣고 카드 신청은 꺼 둔다.
 - API 명세·화면 설계서·예약 흐름·시험 계획에 [작업표 #357](https://github.com/fds213/ieum-tour-team/issues/357)을 근거로 「이번에 만들지 않는다」고 적은 기능도 이번 우선순위는 아래 표를 따른다. 각 기능을 만들 때 해당 명세를 먼저 맞춘다.
 
 | 우선순위 | 이번에 다룰 기능 |
