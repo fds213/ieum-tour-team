@@ -10,6 +10,7 @@ import java.util.List;
  *
  * @param minPrice 예약할 수 있는 출발건의 성인 1인 최저가. 없으면 {@code null}
  * @param departureMonths 예약할 수 있는 출발건이 있는 달, 이른 순
+ * @param singleRoomOption 노출 중인 1인실 옵션. 미설정 또는 숨김이면 {@code null}
  */
 public record ProductDetail(
         long id,
@@ -34,4 +35,5 @@ public record ProductDetail(
         String cancelPolicyHtml,
         List<ProductImageResponse> images,
         List<ProductItineraryResponse> itineraries,
-        List<YearMonth> departureMonths) {}
+        List<YearMonth> departureMonths,
+        SingleRoomOption singleRoomOption) {}
