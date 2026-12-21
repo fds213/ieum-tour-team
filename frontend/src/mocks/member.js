@@ -384,7 +384,7 @@ export function signupMock(signupId) {
 }
 
 /** 시험용 자체 계정을 만든다. 흔한 비밀번호와 로그인 잠금은 서버에서 시험한다. */
-export function signupLocalMock({ email, password, name }) {
+export function signupLocalMock({ email, password, name, phone }) {
   const address = email.trim()
   if (address.length > 254 || !/^[!-~]+$/.test(address) || !/^[^@.]+(?:\.[^@.]+)*@[^@.]+(?:\.[^@.]+)+$/.test(address)) {
     throw invalidInput('email', '이메일 주소를 확인해 주세요.')
@@ -392,7 +392,7 @@ export function signupLocalMock({ email, password, name }) {
   const key = address.toLowerCase()
   if (localAccounts.has(key)) throw new ApiError(409, 'MEMBER_ALREADY_REGISTERED', '이미 가입한 이메일입니다.')
   registered.add(key)
-  localAccounts.set(key, { name, password })
+  localAccounts.set(key, { name, password, phone })
   return { id: memberId(key) }
 }
 
@@ -404,6 +404,17 @@ export function loginLocalMock({ email, password }) {
   }
   pending = null
   signedIn = key
+  return null
+}
+
+/** 자체 계정의 가입 번호와 일치할 때만 변경하고 결과는 구분하지 않는다. */
+export function resetLocalPasswordMock({ email, phone, newPassword }) {
+  const key = email.trim().toLowerCase()
+  const account = localAccounts.get(key)
+  if (account && phone && account.phone === phone) {
+    account.password = newPassword
+    if (signedIn === key) signedIn = null
+  }
   return null
 }
 
