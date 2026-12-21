@@ -371,7 +371,7 @@ function ProductFields({ product, categories: initialCategories, onBack, onSaved
           </button>
         ))}
       </div>
-      {!isEditing && <p className={styles.tabHint}>상세내용·이미지·일정은 기본정보를 저장한 뒤에 쓸 수 있습니다.</p>}
+      {!isEditing && <p className={styles.tabHint}>상세내용·이미지·일정·옵션은 기본정보를 저장한 뒤에 쓸 수 있습니다.</p>}
 
       <div id="product-panel-basic" role="tabpanel" aria-labelledby="product-tab-basic" className={styles.panel}
         hidden={tab !== 'basic'}>
