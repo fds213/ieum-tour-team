@@ -138,7 +138,7 @@
 | A-22 | 출발일 일괄 등록 | 기간 + 요일 선택 → 여러 출발건 생성, 공통 가격 적용 후 개별 수정. 성수기·비수기는 기간을 나눠 각각 등록한다 | ADMIN | `POST /api/admin/departures/bulk` | MVP (없으면 매일출발 상품 등록 불가) |
 | A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄, 명단 받기(A-25) | ADMIN | `GET /api/admin/departures/{id}` · `GET /api/admin/departures/{id}/roster` · `GET /api/admin/departures/{id}/reservations` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
 | A-24 | 행사취소 일괄처리 | 사유 선택(인원미달·여행사사정) → 소속 예약 일괄 취소, 환불 건 생성 | ADMIN | `POST /api/admin/departures/{id}/cancel` · RESERVATION, REFUND, RESERVATION_STATUS_HISTORY | MVP |
-| A-25 | 명단 파일 받기 | A-23의 「명단 받기」 단추. 엑셀(xlsx)·CSV 중 골라 여행자 명단(일행 번호·예약자·휴대폰·요청사항·빈 객실 칸, 예약번호는 넣지 않음. 1인실 수량은 아직 넣지 않았다)을 받는다. xlsx에는 출발 정보와 일차별 숙소 시트를 더한다 | ADMIN | `GET /api/admin/departures/{id}/roster/file?format=` · TRAVEL_PRODUCT, TRAVEL_DEPARTURE, PRODUCT_ITINERARY, RESERVATION, RESERVATION_TRAVELER | MVP |
+| A-25 | 명단 파일 받기 | A-23의 「명단 받기」 단추. 엑셀(xlsx)·CSV 중 골라 여행자 명단(일행 번호·예약자·휴대폰·요청사항·빈 객실 칸, 예약번호는 넣지 않음. 1인실 수량은 1인실을 만들 때 더한다)을 받는다. xlsx에는 출발 정보와 일차별 숙소 시트를 더한다 | ADMIN | `GET /api/admin/departures/{id}/roster/file?format=` · TRAVEL_PRODUCT, TRAVEL_DEPARTURE, PRODUCT_ITINERARY, RESERVATION, RESERVATION_TRAVELER | MVP |
 
 ### 2.4 예약관리
 
