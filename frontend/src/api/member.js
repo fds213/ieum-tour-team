@@ -1,5 +1,8 @@
 import {
+  adminDashboardMock,
   memberLoginMock, signupPendingMock, signupMock, memberMeMock, memberLogoutMock,
+  signupLocalMock, loginLocalMock,
+  memberReservationsMock, memberReservationMock,
   adminUsersMock,
   changeAdminUserStatusMock,
   changePasswordMock,
@@ -10,12 +13,15 @@ import {
   meMock,
   resetAdminUserPasswordMock,
 } from '../mocks/member.js'
+import { adminReservationDetailMock, adminReservationListMock } from '../mocks/reservation.js'
 import { api, ApiError, isMocked, mockResponse, startNewAdminSession, UNAUTHORIZED } from './client.js'
+import { isReservationNo, normalizeReservationNo } from '../utils/validation.js'
 
 /*
- * 회원 가입·로그인(C-20·C-21·C-25)과 관리자 계정 영역 API. 명세: docs/api/member.md — 칸을 바꾸려면 명세부터 고친다.
+ * 회원 가입·로그인·내 예약(C-20·C-21·C-25·C-23·C-13)과 관리자 계정 영역 API. 명세: docs/api/member.md
  * - A-01 로그인·로그아웃·내 정보·비밀번호 바꾸기. 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig,
  *   내 정보·비밀번호 바꾸기는 member/controller/AdminMeController.
+ * - A-02 대시보드. 서버 코드: member/controller/AdminDashboardController.
  * - A-47 관리자 계정 관리(목록·추가·비밀번호 초기화·사용 중지/다시 사용). 서버 코드: member/controller/AdminUserController.
  *
  * 로그인 확인과 화면 이동(401 → 로그인 화면, 403 ADMIN_PASSWORD_CHANGE_REQUIRED → 비밀번호 바꾸기 화면)은
@@ -83,6 +89,15 @@ export function getLoginDemo() {
   return isMocked('admin/login') ? loginDemoMock() : null
 }
 
+/** A-02 대시보드. 기준 시각과 여섯 건수, 미처리 신청·출발 임박 목록을 함께 받는다. */
+export function getAdminDashboard() {
+  if (isMocked('admin/dashboard')) {
+    // 예약 가짜 데이터가 이쪽의 로그인 정보를 쓰므로 서로 불러오지 않게 조회 함수를 건넨다.
+    return mockResponse(() => adminDashboardMock(adminReservationListMock, adminReservationDetailMock))
+  }
+  return api.get('/api/admin/dashboard')
+}
+
 /**
  * 관리자 계정 목록(A-47) AdminUserListItem[]: { id, loginId, name, role, status, lockedUntil, passwordChangeRequired,
  * lastLoginAt, createdAt }. 사용 중지된 계정도 처음 만든 순서로 모두 온다. 쪽을 나누지 않는다.
@@ -145,10 +160,36 @@ export function signupMember({ signupId, name, phone, agreedTermIds }) {
   return api.post('/api/members', { signupId, name, phone, agreedTermIds })
 }
 
+/** 자체 가입은 소셜 가입 대기 번호를 보내지 않는다. */
+export function signupLocal({ email, password, name, phone, agreedTermIds }) {
+  if (memberPreview) return mockResponse(() => signupLocalMock({ email, password, name }))
+  return api.post('/api/members/local', { email, password, name, phone, agreedTermIds })
+}
+
+/** 자체 로그인 뒤의 이름은 내 정보에서 확인한다. */
+export function loginLocal({ email, password }) {
+  if (memberPreview) return mockResponse(() => loginLocalMock({ email, password }))
+  return api.post('/api/auth/login', { email, password })
+}
+
 /** 로그인한 회원의 이름을 확인한다. */
 export function getMemberMe() {
   if (memberPreview) return mockResponse(memberMeMock)
   return api.get('/api/me')
+}
+
+/** 내 예약(C-23). 회원과 정렬 순서는 서버가 정한다. 쪽 번호는 0부터다. */
+export function getMemberReservations(page) {
+  if (memberPreview) return mockResponse(() => memberReservationsMock(page))
+  return api.get(`/api/me/reservations?page=${page}`)
+}
+
+/** 회원 상세(C-13)는 로그인 세션만 쓴다. 신청 직후의 조회 확인 값은 보내지 않는다. */
+export async function getMemberReservation(reservationNo) {
+  const number = normalizeReservationNo(reservationNo)
+  if (!isReservationNo(number)) throw new ApiError(403, 'RESERVATION_ACCESS_DENIED', '예약을 확인할 수 없습니다.')
+  if (memberPreview) return mockResponse(() => memberReservationMock(number))
+  return api.get(`/api/me/reservations/${number}`)
 }
 
 /** 회원 로그인이나 가입 대기를 끝낸다. */

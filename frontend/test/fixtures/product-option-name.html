@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8">
+  <title>A-15 옵션 이름 입력 시험</title>
+  <div id="root"></div>
+  <script type="module">
+    import { createElement } from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { AdminProductOptionForm } from '../../src/pages/admin/product/AdminProductOptionForm.jsx'
+
+    const send = window.fetch.bind(window)
+    const root = createRoot(document.getElementById('root'))
+    const path = '/api/admin/products/1/single-room-option'
+    let option = null
+    let saveCount = 0
+    let loadCount = 0
+    const sentNames = []
+    document.cookie = 'XSRF-TOKEN=example'
+    window.fetch = async (url, options = {}) => {
+      if (url !== path) return send(url, options)
+      if (options.method === 'PUT') {
+        const request = JSON.parse(options.body)
+        sentNames.push(request.name)
+        option = { optionId: 1, ...request }
+      } else {
+        loadCount++
+      }
+      return Response.json({ success: true, data: option, error: null })
+    }
+
+    const nameField = () => document.getElementById('product-option-name')
+    const form = () => document.querySelector('form')
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+    async function until(predicate) {
+      for (let i = 0; i < 150; i++) {
+        if (predicate()) return
+        await wait(20)
+      }
+      throw new Error('화면 응답 시간 초과')
+    }
+
+    async function enter(id, value) {
+      const input = document.getElementById(id)
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await wait(20)
+    }
+
+    function open(key) {
+      root.render(createElement(AdminProductOptionForm, {
+        key, productId: 1, locked: false,
+        onBack: () => {}, onSaved: () => { saveCount++ }, onStatusConflict: () => {},
+      }))
+    }
+
+    async function run() {
+      open('first')
+      await until(nameField)
+      const unrestrictedInput = !nameField().hasAttribute('maxlength')
+      await enter('product-option-price', '0')
+      const paddedName = ' ' + '가'.repeat(50) + ' '
+      await enter('product-option-name', paddedName)
+      form().requestSubmit()
+      await until(() => saveCount === 1 && !document.querySelector('button[type="submit"]').disabled)
+
+      const emojiName = '가'.repeat(49) + '🌴'
+      await enter('product-option-name', emojiName)
+      form().requestSubmit()
+      await until(() => saveCount === 2 && !document.querySelector('button[type="submit"]').disabled)
+
+      open('reopen')
+      await until(() => loadCount === 2 && nameField()?.value === emojiName)
+      const reloadedName = nameField().value
+
+      const longName = emojiName + '가'
+      await enter('product-option-name', longName)
+      form().requestSubmit()
+      await until(() => document.getElementById('product-option-name-error'))
+      const rejectedLongName = sentNames.length === 2 && nameField().getAttribute('aria-invalid') === 'true'
+      const preservedLongName = nameField().value === longName
+
+      await enter('product-option-name', '   ')
+      form().requestSubmit()
+      await until(() => document.getElementById('product-option-name-error'))
+      const rejectedBlank = sentNames.length === 2
+      return { unrestrictedInput, sentNames, reloadedName, rejectedLongName, preservedLongName, rejectedBlank }
+    }
+
+    send('/__product-option-test-result', {
+      method: 'POST',
+      body: JSON.stringify(await run().catch((error) => ({ error: error.message }))),
+    })
+  </script>
+</html>

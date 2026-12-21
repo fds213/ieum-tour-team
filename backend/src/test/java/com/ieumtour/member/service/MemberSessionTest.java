@@ -160,7 +160,7 @@ class MemberSessionTest {
         var request = new MockHttpServletRequest(method, path);
         request.setSession(session);
         var response = new MockHttpServletResponse();
-        var filter = new MemberSessionFilter(members, sessions, clock, (res, e) -> res.setStatus(e.status().value()));
+        var filter = new MemberSessionFilter(members, sessions, clock, (res, e) -> res.setStatus(e.status().value()), false);
         filter.doFilter(request, response, (req, res) -> response.setStatus(204));
         return response.getStatus();
     }

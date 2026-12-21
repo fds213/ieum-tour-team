@@ -3,6 +3,7 @@ package com.ieumtour.member.service;
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.member.dto.MemberSignupRequest;
 import com.ieumtour.member.entity.MemberSocialAccount.Provider;
+import com.ieumtour.member.service.MemberService.LoginMember;
 import com.ieumtour.member.service.MemberSignupService.MemberSignupResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -13,8 +14,13 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.WebUtils;
 
@@ -32,6 +38,16 @@ public class MemberSessions {
     private static final String KEY = Pending.class.getName();
     private final Clock clock;
     private final MemberSignupService signups;
+
+    /** 세션 번호가 바뀐 뒤 소셜 요청과 가입 대기를 지우고 새 회원 권한만 저장한다. */
+    public static void start(HttpServletRequest request, HttpServletResponse response, LoginMember login) {
+        MemberSocialLogin.reset(request.getSession(false));
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                login, null, List.of(new SimpleGrantedAuthority("ROLE_MEMBER"))));
+        SecurityContextHolder.setContext(context);
+        new HttpSessionSecurityContextRepository().saveContext(context, request, response);
+    }
 
     /** 다른 탭이 잠금을 얻기 전이나 기다리는 동안 로그아웃했으면 이전 세션에서 작업하지 않는다. */
     public static boolean withCurrent(HttpSession session, HttpServletRequest request, HttpServletResponse response,
