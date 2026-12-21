@@ -98,9 +98,9 @@ class ReservationApplyBoundaryTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"true", "false"})
-    @DisplayName("출발건 잠금 대기 중 사용 중지되거나 12시간이 지나면 세션을 끝내고 좌석을 되돌린다")
-    void disabledWhileWaiting(boolean disabled) throws Exception {
+    @CsvSource({"DISABLED", "RESET", "EXPIRED"})
+    @DisplayName("출발건 잠금 대기 중 사용 중지·비밀번호 재설정·12시간 만료 시 세션을 끝내고 좌석을 되돌린다")
+    void invalidWhileWaiting(String reason) throws Exception {
         clock.set(BEFORE_MIDNIGHT_KST);
         jdbc.update("insert into member (id, name, phone) values (77003, '회원 셋', '01000000000')");
         var session = new MockHttpSession();
@@ -112,10 +112,10 @@ class ReservationApplyBoundaryTest {
             holder.createStatement().execute("select id from travel_departure where id = 4001 for update");
             var task = executor.submit(() -> mockMvc.perform(form));
             waitUntilRowLockQueued();
-            if (disabled) {
-                jdbc.update("update member set status = 'DISABLED' where id = 77003");
-            } else {
-                clock.set(AFTER_MIDNIGHT_KST);
+            switch (reason) {
+                case "DISABLED" -> jdbc.update("update member set status = 'DISABLED' where id = 77003");
+                case "RESET" -> jdbc.update("update member set session_version = session_version + 1 where id = 77003");
+                case "EXPIRED" -> clock.set(AFTER_MIDNIGHT_KST);
             }
             holder.rollback();
             task.get(10, TimeUnit.SECONDS).andExpect(status().isUnauthorized());
@@ -379,7 +379,7 @@ class ReservationApplyBoundaryTest {
                 "김이음", "01012345678", "ieum@example.com",
                 List.of(new TravelerInput(AgeType.ADULT, "김이음", LocalDate.of(1985, 3, 2),
                         Gender.FEMALE, "01012345678", "ieum@example.com")),
-                null, List.of(4101L, 4102L, 4103L), false);
+                null, List.of(4101L, 4102L, 4103L), false, null);
     }
 
     /** 지정한 여행자 생년월일로 신청 JSON을 만든다. */

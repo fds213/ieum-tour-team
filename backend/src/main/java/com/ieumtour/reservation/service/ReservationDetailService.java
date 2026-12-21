@@ -15,8 +15,8 @@ import com.ieumtour.reservation.entity.PaymentPlan;
 import com.ieumtour.reservation.entity.PaymentStatus;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.repository.ReservationRepository;
+import com.ieumtour.reservation.repository.ReservationOptionRepository;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -28,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ReservationDetailService {
+
+    private final ReservationOptionRepository options;
 
     private final ReservationRepository reservationRepository;
     private final ReservationAccessStore accessStore;
@@ -107,7 +109,7 @@ public class ReservationDetailService {
                 toApi(reservation.getDepositDueAt()), toApi(reservation.getBalanceDueAt()),
                 nextPayment(reservation, cancelable, regularAmount), payments, reservation.getBookerName(),
                 maskPhone(reservation.getBookerPhone()), maskEmail(reservation.getBookerEmail()),
-                reservation.getCustomerRequest(), reservationRepository.findDetailTravelers(id), List.of(),
+                reservation.getCustomerRequest(), reservationRepository.findDetailTravelers(id), options.findDetailOptions(id),
                 product.getCancelPolicyHtml());
     }
 

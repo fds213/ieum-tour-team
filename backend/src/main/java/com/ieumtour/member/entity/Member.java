@@ -65,6 +65,14 @@ public class Member extends BaseTimeEntity {
         }
     }
 
+    /** 재설정 시 마지막 로그인 시각은 그대로 두고 모든 이전 로그인을 무효화한다. */
+    public void resetPassword(String hash) {
+        passwordHash = hash;
+        failedLoginCount = 0;
+        lockedUntil = null;
+        sessionVersion++;
+    }
+
     /** 자체 로그인에 성공하면 지난 잠금과 연속 실패 기록을 모두 지운다. */
     public void recordLoginSuccess(Instant now) {
         failedLoginCount = 0;

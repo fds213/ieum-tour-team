@@ -1,7 +1,7 @@
 import {
   adminDashboardMock,
   memberLoginMock, signupPendingMock, signupMock, memberMeMock, memberLogoutMock,
-  signupLocalMock, loginLocalMock,
+  signupLocalMock, loginLocalMock, resetLocalPasswordMock,
   memberReservationsMock, memberReservationMock,
   adminUsersMock,
   changeAdminUserStatusMock,
@@ -18,7 +18,7 @@ import { api, ApiError, isMocked, mockResponse, startNewAdminSession, UNAUTHORIZ
 import { isReservationNo, normalizeReservationNo } from '../utils/validation.js'
 
 /*
- * 회원 가입·로그인·내 예약(C-20·C-21·C-25·C-23·C-13)과 관리자 계정 영역 API. 명세: docs/api/member.md
+ * 회원 가입·로그인·비밀번호 찾기·내 예약(C-20·C-21·C-25·C-22·C-23·C-13)과 관리자 계정 영역 API. 명세: docs/api/member.md
  * - A-01 로그인·로그아웃·내 정보·비밀번호 바꾸기. 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig,
  *   내 정보·비밀번호 바꾸기는 member/controller/AdminMeController.
  * - A-02 대시보드. 서버 코드: member/controller/AdminDashboardController.
@@ -162,7 +162,7 @@ export function signupMember({ signupId, name, phone, agreedTermIds }) {
 
 /** 자체 가입은 소셜 가입 대기 번호를 보내지 않는다. */
 export function signupLocal({ email, password, name, phone, agreedTermIds }) {
-  if (memberPreview) return mockResponse(() => signupLocalMock({ email, password, name }))
+  if (memberPreview) return mockResponse(() => signupLocalMock({ email, password, name, phone }))
   return api.post('/api/members/local', { email, password, name, phone, agreedTermIds })
 }
 
@@ -170,6 +170,16 @@ export function signupLocal({ email, password, name, phone, agreedTermIds }) {
 export function loginLocal({ email, password }) {
   if (memberPreview) return mockResponse(() => loginLocalMock({ email, password }))
   return api.post('/api/auth/login', { email, password })
+}
+
+// 화면 설정은 링크와 양식만 제어한다. 요청 허용 여부는 서버가 결정한다.
+export const passwordResetEnabled = import.meta.env?.VITE_TEST_PASSWORD_RESET_ENABLED === 'true'
+
+/** 자체 계정의 이메일, 휴대폰 번호, 새 비밀번호로 시험용 재설정을 요청한다. */
+export function resetLocalPassword({ email, phone, newPassword }) {
+  const request = { email, phone, newPassword }
+  if (memberPreview) return mockResponse(() => resetLocalPasswordMock(request))
+  return api.post('/api/auth/password-reset', request)
 }
 
 /** 로그인한 회원의 이름과 신청서에서 계정을 구분할 accountKey를 확인한다. */

@@ -276,6 +276,6 @@ class ReservationApplyServiceTest {
                                                     Long expectedDeposit, List<TravelerInput> travelers) {
         return new ReservationCreateRequest(departureId, plan, BigDecimal.valueOf(expectedTotal),
                 expectedDeposit == null ? null : BigDecimal.valueOf(expectedDeposit), "김이음", "01012345678",
-                "ieum@example.com", travelers, null, List.of(4101L, 4102L, 4103L), false);
+                "ieum@example.com", travelers, null, List.of(4101L, 4102L, 4103L), false, null);
     }
 }

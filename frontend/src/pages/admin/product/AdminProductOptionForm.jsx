@@ -1,6 +1,6 @@
 // A-15 관리자 상품 수정 — 1인실 옵션
 import { useEffect, useState } from 'react'
-import { getAdminSingleRoomOption, saveAdminSingleRoomOption } from '../../../api/product.js'
+import { getAdminSingleRoomOption, PRODUCT_NOT_FOUND, saveAdminSingleRoomOption } from '../../../api/product.js'
 import { isSingleRoomOptionPrice } from '../../../api/productOption.js'
 import { ErrorMessage } from '../../../components/ErrorMessage.jsx'
 import { Field, Notice, TextInput } from '../../../components/FormField.jsx'
@@ -65,7 +65,9 @@ function AdminProductOptionForm({ productId, onBack, onSaved, locked, onStatusCo
       setForm(toForm(await saveAdminSingleRoomOption(productId, request)))
       onSaved()
     } catch (error) {
-      if (error.code === 'PRODUCT_INVALID_STATUS') {
+      if (error.code === PRODUCT_NOT_FOUND) {
+        setLoadError(error)
+      } else if (error.code === 'PRODUCT_INVALID_STATUS') {
         await onStatusConflict()
       } else {
         setFieldErrors(Object.fromEntries((error.fieldErrors ?? []).map(({ field, reason }) => [field, reason])))
@@ -77,6 +79,16 @@ function AdminProductOptionForm({ productId, onBack, onSaved, locked, onStatusCo
   }
 
   if (loadError) {
+    if (loadError.code === PRODUCT_NOT_FOUND) {
+      return (
+        <>
+          <ErrorMessage error={loadError} />
+          <div className={styles.footer}>
+            <button type="button" className={listStyles.secondary} onClick={onBack}>상품 목록으로</button>
+          </div>
+        </>
+      )
+    }
     return (
       <ErrorMessage error={loadError} onRetry={() => {
         setLoadError(null)
