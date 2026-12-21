@@ -883,7 +883,6 @@
 | `cashReceiptRequested` | 저장된 현금영수증 신청 여부. 화면에서 `true`는 「신청」, `false`는 「미신청」, `null`은 「기록 없음」으로 표시한다 |
 | `totalAmount`, `depositAmount`, `depositDueAt`, `balanceDueAt`, `options[]` | 금액·기한과 신청 시점 옵션. `FULL`의 잔금 기한은 null. 1인실 옵션은 저장한 `name`, `qty`, `price`, `amount`를 반환한다. 이미 총액에 포함돼 있다 |
 | `paidAmount`, `balanceAmount`, `payments[]` | 실제 받은 돈(정정분 제외, 추가요금 포함), 남은 잔금(0원 이상, 추가요금 제외), 입금 이력. 각 행에는 `id`, `paymentType`, `amount`, `depositorName`, `paidAt`, `voidedAt`, `voidReason`을 담는다. 정정한 행도 이력에 표시한다. 카드 입금은 `depositorName`이 null이고 `paidAt`이 승인 시각이다 |
-| `cardPayments[]` | **명세(#506)** — 이번에는 만들지 않아 지금 응답에는 이 칸이 없다. 승인을 시작한 카드 주문. 최신순이고 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 `NO_RESPONSE`, 수단·금액이 다르거나 `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. 다음 조회가 실패하면 앞서 저장한 `RESULT_MISMATCH`를 지우지 않는다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다 |
 | `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
 | `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
 
@@ -900,10 +899,12 @@
   "travelers": [{ "name": "김이음", "ageType": "ADULT", "birthDate": "1990-01-01", "gender": "FEMALE", "phone": "01000000000", "email": null, "price": 100000 }],
   "bookerName": "김이음", "bookerPhone": "01000000000", "bookerEmail": "sample@example.com", "customerRequest": null, "cashReceiptRequested": false,
   "totalAmount": 100000, "depositAmount": 30000, "depositDueAt": "2026-12-10T10:00:00+09:00", "balanceDueAt": null, "options": [],
-  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "cardPayments": [], "memos": [], "cancelPolicyHtml": null,
+  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "memos": [], "cancelPolicyHtml": null,
   "statusHistory": [{ "field": "STATUS", "fromValue": null, "toValue": "REQUESTED", "changedByType": "CUSTOMER", "changedById": null, "changedByName": null, "reason": null, "createdAt": "2026-12-08T10:00:00+09:00" }]
 }
 ```
+
+**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`. 이번에는 만들지 않아 지금 응답에는 이 칸이 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 `NO_RESPONSE`, 수단·금액이 다르거나 `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. 다음 조회가 실패하면 앞서 저장한 `RESULT_MISMATCH`를 지우지 않는다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
@@ -1071,12 +1072,12 @@
 
 ```json
 {
-  "content": [{ "id": 91, "reservationId": 42, "reservationNo": "IE-261208-K7M3Q9", "reasonType": "CUSTOMER", "paidTotal": 35000, "cancelFee": 5000, "refundAmount": 30000, "status": "PENDING", "refundedAt": null, "paymentMethod": "BANK_TRANSFER", "cardCancellations": [] }],
+  "content": [{ "id": 91, "reservationId": 42, "reservationNo": "IE-261208-K7M3Q9", "reasonType": "CUSTOMER", "paidTotal": 35000, "cancelFee": 5000, "refundAmount": 30000, "status": "PENDING", "refundedAt": null }],
   "page": { "size": 20, "number": 0, "totalElements": 1, "totalPages": 1 }
 }
 ```
 
-`paymentMethod`와 `cardCancellations[]`는 카드 연동 때 더한다(#506). `cardCancellations[]`는 카드로 낸 건마다 얼마를 취소할지이며 취소할 순서대로 `paymentType`, `amount`(취소할 금액), `status`, `canceledAt`, `resultCode`를 담는다. 처리 중인 지 5분이 지난 건은 서버가 멈췄을 수 있어 `CHECK_REQUIRED`로 보낸다. 화면은 이 값을 보고 다시 시도하게 한다. 무통장입금이면 빈 배열이다.
+`paymentMethod`와 `cardCancellations[]`는 카드 연동 때 더할 칸이라 지금 응답에는 없다(#506, 명세). `cardCancellations[]`는 카드로 낸 건마다 얼마를 취소할지이며 취소할 순서대로 `paymentType`, `amount`(취소할 금액), `status`, `canceledAt`, `resultCode`를 담는다. 처리 중인 지 5분이 지난 건은 서버가 멈췄을 수 있어 `CHECK_REQUIRED`로 보낸다. 화면은 이 값을 보고 다시 시도하게 한다. 무통장입금이면 빈 배열이다.
 
 목록 응답에는 계좌 정보를 싣지 않는다. 환불 규정은 관리자 예약 상세의 `cancelPolicyHtml`에서 확인한다.
 

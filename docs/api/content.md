@@ -137,7 +137,7 @@
 | 2. 상담 | `kakaoChannelUrl` | URL? |
 | 3. 입금 계좌 | `bankAccount` | 객체? · `bankName`, `accountNo`, `accountHolder`는 모두 문자열 |
 | 4. 관련 링크·SNS | `relatedLinks`, `snsLinks` | 목록 · 고객 설정과 같은 항목 형식과 코드. 목록 안의 순서 유지 |
-| 5. 운영 설정 | `unpaidReleaseDays` | 정수 · 미입금 자리 해제 기간(일). 값이 없으면 `2` |
+| 5. 운영 설정 | `unpaidReleaseDays` | 정수 · 첫 입금 기한을 정하는 일수(화면 이름은 「미입금 자리 해제 기간(일)」). 자동 해제를 켜고 끄는 값이 아니다([예약 명세](reservation.md) 1.6). 값이 없으면 `2` |
 | 5. 운영 설정 | `domesticFullPaymentLimitAmount` | 0~9,007,199,254,740,991원 또는 `null`(기준 없음). 고객 사이트 설정에서는 공개하지 않는다 |
 | 5. 운영 설정 | `infantOccupiesSeat` | 참/거짓 · 유아 좌석 포함 여부. 읽기 전용 [가정]. 값이 없으면 `true` [가정] |
 | 저장 | `version` | 설정 전체의 버전(정수). 첫 저장 전에는 `0`이고 저장할 때마다 1씩 늘어난다. 관리자만 조회한다 |
