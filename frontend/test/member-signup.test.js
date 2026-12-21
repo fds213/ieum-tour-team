@@ -62,9 +62,14 @@ test('이름이 같은 체험 회원을 번갈아 로그인해도 가입 때 받
 // 묶음을 실제 서버로 바꾼 뒤 보낼 주소와 본문을 공통 호출 직전에서 확인한다.
 const post = mock.fn((...args) => args)
 mock.module('../src/api/client.js', {
-  exports: { ...client, isMocked: () => false, api: { get: (url) => url, post } },
+  exports: { ...client, api: { get: (url) => url, post } },
 })
 const api = await import('../src/api/member.js')
+
+test('일반 실행은 가입 대기와 내 정보를 모두 서버에서 읽는다', async () => {
+  assert.equal(await api.getSignupPending(), '/api/members/signup-pending')
+  assert.equal(await api.getMemberMe(), '/api/me')
+})
 
 test('고정한 로그인 주소 세 곳만 허용하고 가입과 로그아웃은 공통 POST를 쓴다', async () => {
   for (const id of ['KAKAO', 'NAVER', 'GOOGLE']) {
@@ -72,9 +77,7 @@ test('고정한 로그인 주소 세 곳만 허용하고 가입과 로그아웃�
   }
   for (const id of ['//example.org', 'constructor', 'KAKAO?next=/']) assert.throws(() => api.memberLoginPath(id))
   const request = signupRequest(form)
-  assert.equal(api.getSignupPending(), '/api/members/signup-pending')
   assert.deepEqual(api.signupMember({ ...request, provider: 'NAVER', id: 7 }), ['/api/members', request])
-  assert.equal(api.getMemberMe(), '/api/me')
   assert.deepEqual(await api.logoutMember(), ['/api/members/logout'])
 })
 

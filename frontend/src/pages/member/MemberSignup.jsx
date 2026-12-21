@@ -39,6 +39,11 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
   const local = pending ? null : { email, password }
   const request = signupRequest({ signupId: pending?.signupId, local, name, phone, verified, terms: terms ?? [], agreed })
 
+  // 서버는 비밀번호와 이메일도 비교하므로 둘 중 하나가 바뀌면 이전 검사 결과를 지운다.
+  function clearPasswordError() {
+    if (errors.password) setErrors({ ...errors, password: '', form: '' })
+  }
+
   // 가입만으로는 로그인되지 않는다. 가입한 방식으로 다시 로그인한다.
   async function submit(event) {
     event.preventDefault()
@@ -81,10 +86,11 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
         <legend>{local ? '이메일로 가입' : MEMBER_PROVIDER_LABEL[pending.provider] + ' 계정으로 가입'}</legend>
         {local && <>
           <label>이메일<input required name="email" inputMode="email" autoComplete="username"
-            value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            value={email} onChange={(e) => { setEmail(e.target.value); clearPasswordError() }} /></label>
           {errors.email && <p role="alert">{errors.email}</p>}
           <label>비밀번호<input required type="password" name="password" autoComplete="new-password"
-            aria-describedby="password-help" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            aria-describedby="password-help" value={password}
+            onChange={(e) => { setPassword(e.target.value); clearPasswordError() }} /></label>
           <small id="password-help">15자 이상, 72바이트 이하로 입력해 주세요. 한글은 한 글자에 3바이트입니다.</small>
           {password && passwordProblem(password) && <p role="status">{passwordProblem(password)}</p>}
           {errors.password && <p role="alert">{errors.password}</p>}
