@@ -138,7 +138,7 @@
 | A-22 | 출발일 일괄 등록 | 기간 + 요일 선택 → 여러 출발건 생성, 공통 가격 적용 후 개별 수정. 성수기·비수기는 기간을 나눠 각각 등록한다 | ADMIN | `POST /api/admin/departures/bulk` | MVP (없으면 매일출발 상품 등록 불가) |
 | A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄, 명단 받기(A-25) | ADMIN | `GET /api/admin/departures/{id}` · `GET /api/admin/departures/{id}/roster` · `GET /api/admin/departures/{id}/reservations` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
 | A-24 | 행사취소 일괄처리 | 사유 선택(인원미달·여행사사정) → 소속 예약 일괄 취소, 환불 건 생성 | ADMIN | `POST /api/admin/departures/{id}/cancel` · RESERVATION, REFUND, RESERVATION_STATUS_HISTORY | MVP |
-| A-25 | 명단 파일 받기 | A-23의 「명단 받기」 단추. 엑셀(xlsx)·CSV 중 골라 여행자 명단(일행 번호·예약자·휴대폰·요청사항·빈 객실 칸, 예약번호는 넣지 않음. 1인실 수량은 1인실을 만들 때 더한다)을 받는다. xlsx에는 출발 정보와 일차별 숙소 시트를 더한다 | ADMIN | `GET /api/admin/departures/{id}/roster/file?format=` · TRAVEL_PRODUCT, TRAVEL_DEPARTURE, PRODUCT_ITINERARY, RESERVATION, RESERVATION_TRAVELER | MVP |
+| A-25 | 명단 파일 받기 | A-23의 「명단 받기」 단추. 엑셀(xlsx)·CSV 중 골라 여행자 명단(일행 번호·예약자·휴대폰·요청사항·빈 객실 칸, 예약번호는 넣지 않음. 1인실 수량은 아직 넣지 않았다)을 받는다. xlsx에는 출발 정보와 일차별 숙소 시트를 더한다 | ADMIN | `GET /api/admin/departures/{id}/roster/file?format=` · TRAVEL_PRODUCT, TRAVEL_DEPARTURE, PRODUCT_ITINERARY, RESERVATION, RESERVATION_TRAVELER | MVP |
 
 ### 2.4 예약관리
 
@@ -146,7 +146,7 @@
 |---|---|---|---|---|---|
 | A-30 | 예약 목록 | 검색(예약번호·예약자명·전화), 필터(예약상태·결제상태·상품·출발일·신청일·채널), 연락처 마스킹 | ADMIN(P2: RESERVATION) | `GET /api/admin/reservations` · RESERVATION | MVP |
 | A-31 | 예약 상세 | 예약·결제 상태, 출발건, 금액, 여행자 정보, 상태 변경(확정/거절/취소/여행완료, 사유 필수. 여행완료 되돌리기는 그날만), 상태 이력, 메모, 현금영수증 신청 여부. 1인실을 고른 예약은 신청 시점의 옵션 이름·수량·1인 단가·합계를 금액에 표시한다. 상세 응답은 A-34의 정원 초과 안내를 위해 출발건 최대 인원과 현재 확보한 좌석 수(`reservedPax`, 대리 등록 포함)를 제공한다. **입금 전에도 확정할 수 있다**(단체 등 예외) — 미입금 확정은 확인 창을 띄운다 | ADMIN | `GET /api/admin/reservations/{id}` · `PATCH /api/admin/reservations/{id}/status` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_OPTION, RESERVATION_STATUS_HISTORY, RESERVATION_MEMO | MVP |
-| A-32 | 입금 등록 | 유형(예약금/잔금/전액), 금액, 입금자명, 입금일시 → 결제상태 자동 갱신, 정정(void) | ADMIN | `POST /api/admin/reservations/{id}/payments` · [제안] 정정 `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void` · PAYMENT | MVP (A-31 내 패널) |
+| A-32 | 입금 등록 | 유형(예약금/잔금/전액), 금액, 입금자명, 입금일시 → 결제상태 자동 갱신, 정정(void) | ADMIN | `POST /api/admin/reservations/{id}/payments` · 정정 `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void` · PAYMENT | MVP (A-31 내 패널) |
 | A-33 | 예약 대리 등록 | 전화·메일·카카오톡·네이버로 들어온 예약을 관리자가 입력, 예약 경로 선택. 담당자는 최대 인원을 넘겨 등록할 수 있고, 행사취소 출발건은 등록을 막는다. 최대 인원이 있고 등록 뒤 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없으면 확인창을 띄우지 않는다. 네이버 예약과 자리를 맞추는 방법 [미확정] | ADMIN | `POST /api/admin/reservations` | MVP — 시간 되면 |
 | A-34 | 예약 정보 수정 | 인원·여행자·금액 조정(사유 필수). A-31 상세에서 받은 유아 좌석 포함 여부(`infantOccupiesSeat`)를 수정 전후 좌석 계산에 똑같이 적용한다. 담당자가 인원을 늘릴 때 최대 인원을 넘길 수 있고, 행사취소 출발건의 좌석 추가는 막는다. 최대 인원이 있고 점유 좌석이 늘어 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없거나 점유 좌석이 늘지 않으면 확인창을 띄우지 않는다 | ADMIN | `PUT /api/admin/reservations/{id}` | MVP — 금액 수정만 시간 되면 |
 | A-35 | 취소·환불 처리 | 환불 대기·완료 목록, 송금 직전 계좌 확인과 이체 완료 기록. 받은 돈이 있는 예약을 거절·취소할 때는 A-31에서 환불 등록 양식을 연다. 직접 취소는 수수료 입력 후 환불액 확인(거절·여행사 사정 취소는 수수료 0원). 행사취소는 전액 환불 대기 건의 이체 완료만 기록 | ADMIN | `GET /api/admin/refunds` · `POST /api/admin/reservations/{id}/refunds` · `PATCH /api/admin/refunds/{id}` · REFUND | MVP — 환불 대기·환불 완료(행사취소·관리자가 직접 한 취소·입금 뒤 예약불가로 생긴 환불). 취소요청 목록은 [보류: 사이트에서 취소를 계속 받을지가 정해질 때까지 C-14와 함께 만들지 않는다. requirements.md 4.3] |
