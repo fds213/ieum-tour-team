@@ -234,6 +234,19 @@ class MemberLocalLoginApiTest {
     }
 
     @Test
+    @DisplayName("판 번호가 바뀌면 이전 로그인은 끝나고 새 로그인으로는 내 정보를 읽을 수 있다")
+    void sessionVersion() throws Exception {
+        var old = (MockHttpSession) mvc.perform(request(EMAIL, PASSWORD)).andExpect(status().isOk())
+                .andReturn().getRequest().getSession(false);
+        db.update("update member set session_version = session_version + 1 where id = 1");
+        mvc.perform(get("/api/me").session(old)).andExpect(status().isUnauthorized());
+        assertThat(old.isInvalid()).isTrue();
+        var fresh = (MockHttpSession) mvc.perform(request(EMAIL, PASSWORD)).andExpect(status().isOk())
+                .andReturn().getRequest().getSession(false);
+        mvc.perform(get("/api/me").session(fresh)).andExpect(status().isOk());
+    }
+
+    @Test
     @ExtendWith(OutputCaptureExtension.class)
     @DisplayName("누락·빈 칸·잘못된 JSON은 400이고 성공과 실패 모두 이메일·비밀번호·해시를 기록하지 않는다")
     void noSecrets(CapturedOutput output) throws Exception {
