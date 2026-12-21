@@ -2,6 +2,7 @@ package com.ieumtour.member.entity;
 
 import com.ieumtour.common.entity.BaseTimeEntity;
 import jakarta.persistence.*;
+import java.time.Duration;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -28,6 +29,16 @@ public class Member extends BaseTimeEntity {
     private Status status = Status.ACTIVE;
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
+    @Column(name = "email")
+    private String email;
+    @Column(name = "password_hash")
+    private String passwordHash;
+    @Column(name = "failed_login_count")
+    private int failedLoginCount;
+    @Column(name = "locked_until")
+    private Instant lockedUntil;
+    @Column(name = "session_version")
+    private int sessionVersion;
 
     /** 가입만으로는 로그인 시각을 기록하지 않는다. */
     public Member(String name, String phone) {
@@ -35,8 +46,29 @@ public class Member extends BaseTimeEntity {
         this.phone = phone;
     }
 
-    /** 소셜 계정을 확인한 뒤 사용 가능한 회원의 로그인 시각만 바꾼다. */
+    /** 자체·소셜 로그인에 성공한 회원의 마지막 로그인 시각을 기록한다. */
     public void loggedIn(Instant now) {
         lastLoginAt = now;
+    }
+
+    /** 잠금이 끝나는 시각부터 다시 비밀번호를 확인한다. */
+    public boolean isLocked(Instant now) {
+        return lockedUntil != null && now.isBefore(lockedUntil);
+    }
+
+    /** 다섯 번 연속으로 틀리면 10분간 잠그고 횟수를 0으로 돌린다. */
+    public void recordLoginFailure(Instant now) {
+        failedLoginCount++;
+        if (failedLoginCount >= 5) {
+            lockedUntil = now.plus(Duration.ofMinutes(10));
+            failedLoginCount = 0;
+        }
+    }
+
+    /** 자체 로그인에 성공하면 지난 잠금과 연속 실패 기록을 모두 지운다. */
+    public void recordLoginSuccess(Instant now) {
+        failedLoginCount = 0;
+        lockedUntil = null;
+        loggedIn(now);
     }
 }
