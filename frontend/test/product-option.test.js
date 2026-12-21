@@ -70,7 +70,7 @@ const chromePath = env.CHROME_PATH || [
     .flatMap((dir) => ['chrome', 'google-chrome', 'chromium', 'chromium-browser'].map((name) => join(dir, name))),
 ].find(existsSync)
 
-test('A-15 입력은 50자 이름을 자르지 않고 저장·재조회하며 51자는 요청 전에 차단한다', {
+test('A-15 입력 이름과 없는 상품의 복귀, 신규 상품 옵션 탭 안내를 확인한다', {
   skip: !chromePath && 'Chrome 또는 Chromium 설치나 CHROME_PATH 지정이 필요합니다.',
   timeout: 30_000,
 }, async (t) => {
@@ -107,6 +107,14 @@ test('A-15 입력은 50자 이름을 자르지 않고 저장·재조회하며 51
       rejectedLongName: true,
       preservedLongName: true,
       rejectedBlank: true,
+      missingLoadBackOnly: true,
+      missingLoadBack: true,
+      ordinaryLoadErrorRetry: true,
+      retryLoaded: true,
+      missingSaveBackOnly: true,
+      missingSaveBack: true,
+      newProductOptionDisabled: true,
+      newProductHint: true,
     })
   } finally {
     browser.kill()
