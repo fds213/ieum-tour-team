@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,7 @@ public class AdminReservationService {
     private final ReservationService reservationService;
     private final PaymentRepository payments;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     /** 예약접수에서 확정할 때만 예약 하나를 잠그고 나머지는 출발건부터 잠근다. */
     @Transactional
@@ -100,6 +102,7 @@ public class AdminReservationService {
         }
         reservation.confirm(adminId, clock.instant());
         reservations.saveHistory(new ReservationStatusHistory(reservation, request.reason(), adminId));
+        events.publishEvent(ReservationAlimtalkMessage.confirmed(reservation));
         return reservation;
     }
 

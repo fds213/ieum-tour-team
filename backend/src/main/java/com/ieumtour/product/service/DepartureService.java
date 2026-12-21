@@ -45,6 +45,7 @@ public class DepartureService {
     private final ProductImageRepository productImageRepository;
     private final ProductRepository productRepository;
     private final DepartureRosterRepository rosterRepository;
+    private final ProductOptionService productOptionService;
     private final Clock clock;
 
     /**
@@ -144,7 +145,7 @@ public class DepartureService {
                 product.getDepositAmount(),
                 product.getDepositRate(),
                 product.getBalanceDueDays(),
-                // shortcut: 1인실 옵션 표(#141)가 아직 없어 언제나 null. ProductOptionService.findSingleRoomOption이 들어오면 그것으로 채운다.
-                null);
+                // 노출을 끈 옵션은 고를 수 없으므로 null이다(#141).
+                productOptionService.findSingleRoomOption(product.getId()).orElse(null));
     }
 }

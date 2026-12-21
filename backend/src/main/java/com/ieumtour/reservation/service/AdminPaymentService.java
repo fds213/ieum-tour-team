@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +32,7 @@ public class AdminPaymentService {
     private final ReservationRepository reservations;
     private final PaymentRepository payments;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public AdminPaymentResult register(long reservationId, AdminPaymentRequest.Register request, long adminId) {
@@ -52,7 +54,13 @@ public class AdminPaymentService {
         checkEditable(reservation);
         Payment payment = payments.save(new Payment(reservationId, request.paymentType(), amount,
                 request.depositorName(), paidAt, request.requestId(), adminId));
-        return updateStatus(reservation, payment, adminId, clock.instant());
+        PaymentStatus previous = reservation.getPaymentStatus();
+        AdminPaymentResult result = updateStatus(reservation, payment, adminId, clock.instant());
+        events.publishEvent(ReservationAlimtalkMessage.payment(reservation, amount));
+        if (previous == PaymentStatus.UNPAID && result.paymentStatus() == PaymentStatus.DEPOSIT_PAID) {
+            events.publishEvent(ReservationAlimtalkMessage.balance(reservation, result.balanceAmount()));
+        }
+        return result;
     }
 
     @Transactional
