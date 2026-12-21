@@ -1,77 +1,66 @@
-// C-50 기획전·이벤트 전용 탐색. 공개 상품 묶음은 기존 C-02 목록으로 연결한다.
+// C-05 기획전·이벤트, C-06 이벤트 상세. 공개 상품 묶음은 기존 C-02 목록으로 연결한다.
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { getCollections, getMain } from '../../api/product.js'
+import { getCollections, getMain, getPromotionDemo } from '../../api/product.js'
 import { ChevronIcon } from '../../components/Icons.jsx'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { Loading } from '../../components/Loading.jsx'
 import { ProductImage } from '../../components/ProductImage.jsx'
-import { eventExamples, exhibitionExamples } from '../../mocks/promotions.js'
+import { PageNotFound } from '../../components/NotFound.jsx'
 import { koreaToday } from '../../utils/dates.js'
 import { formatDate, formatShortDate } from '../../utils/format.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
 import styles from './Promotions.module.css'
 
-const MOCK_MODE = import.meta.env.MODE === 'mock'
-const STATUSES = [
-  ['active', '진행 중'],
-  ['upcoming', '예정'],
-  ['ended', '종료'],
-]
+const STATUSES = [['active', '진행 중'], ['upcoming', '예정'], ['ended', '종료']]
 const BADGES = { active: '진행 중', upcoming: '오픈 예정', ended: '종료' }
 
 // 공개 묶음 이름과 메인 응답의 첫 상품 사진을 합친다.
-function useExhibitions(today) {
+function useExhibitions(examples) {
   const [state, setState] = useState(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let current = true
     Promise.all([getCollections(), getMain().catch(() => null)]).then(
-      ([collections, main]) => {
-        if (current) setState({ collections, main })
-      },
+      ([collections, main]) => { if (current) setState({ collections, main }) },
       (error) => { if (current) setState({ error }) },
     )
     return () => { current = false }
   }, [attempt])
 
   const products = new Map(state?.main?.collections.map(({ id, products }) => [id, products[0]]))
-  const examples = MOCK_MODE ? exhibitionExamples(today) : null
   const items = state?.collections?.map(({ id, name }) => ({
     id, title: name, image: products.get(id)?.thumbnailUrl,
     description: products.get(id)?.summary,
     to: '/products?collectionId=' + id,
-    ...examples?.get(id),
+    ...examples?.[id],
   })) ?? []
-  return { items, loading: state === null, error: state?.error, retry: () => {
-    setState(null)
-    setAttempt((value) => value + 1)
-  } }
+  const retry = () => { setState(null); setAttempt((value) => value + 1) }
+  return { items, loading: state === null, error: state?.error, retry }
 }
 
 // 한국 날짜로 시작일과 종료일을 포함해 상태를 정한다.
 function eventStatus(item, today) {
-  if (today < item.start) return 'upcoming'
-  if (today > item.end) return 'ended'
-  return 'active'
+  return today < item.start ? 'upcoming' : today > item.end ? 'ended' : 'active'
 }
 
-// 운영 이벤트 연동 전에는 모의 모드에서만 일정과 상세가 표시된다.
-function publicEvents(today) {
-  return MOCK_MODE ? eventExamples(today).map((item) => ({
+// 예시 이벤트에 상태와 상세 주소를 붙인다. 실제 서버에서는 예시가 없어 빈 목록이다.
+function eventsOf(demo, today) {
+  return (demo?.events ?? []).map((item) => ({
     ...item, status: eventStatus(item, today), to: '/promotions/events/' + item.id,
-  })) : []
+  }))
 }
 
 // 탭과 상태는 주소로 관리해 새로고침과 뒤로 가기에서도 복원한다.
 export function Promotions() {
   usePageTitle('기획전·이벤트')
   const [params] = useSearchParams()
-  const eventsSelected = params.get('tab') === 'events'
-  const status = STATUSES.find(([id]) => id === params.get('status'))?.[0] ?? 'active'
   const today = koreaToday()
-  const exhibitions = useExhibitions(today)
-  const events = publicEvents(today)
+  const demo = getPromotionDemo(today)
+  const eventsSelected = demo !== null && params.get('tab') === 'events'
+  const status = STATUSES.find(([id]) => id === params.get('status'))?.[0] ?? 'active'
+  const exhibitions = useExhibitions(demo?.exhibitions)
+  const events = eventsOf(demo, today)
   const featured = [...exhibitions.items, ...events.filter((event) => event.status === 'active')].slice(0, 3)
   const items = eventsSelected ? events.filter((event) => event.status === status) : exhibitions.items
 
@@ -79,10 +68,10 @@ export function Promotions() {
     <div className={styles.page}>
       <h1>기획전·이벤트</h1>
       {featured.length > 0 && <FeatureCarousel items={featured} />}
-      <nav className={styles.tabs} aria-label="기획전과 이벤트">
+      {demo && <nav className={styles.tabs} aria-label="기획전과 이벤트">
         <Link to="?tab=exhibitions" aria-current={!eventsSelected ? 'page' : undefined}>추천 상품·기획전</Link>
         <Link to="?tab=events" aria-current={eventsSelected ? 'page' : undefined}>이벤트</Link>
-      </nav>
+      </nav>}
       {eventsSelected && (
         <nav className={styles.statusTabs} aria-label="이벤트 상태">
           {STATUSES.map(([id, label]) => (
@@ -90,7 +79,7 @@ export function Promotions() {
           ))}
         </nav>
       )}
-      {MOCK_MODE && <p className={styles.preview}>체험용 예시입니다. 실제 혜택이나 참여 신청은 제공되지 않습니다.</p>}
+      {demo && <p className={styles.preview}>체험용 예시입니다. 실제 혜택이나 참여 신청은 제공되지 않습니다.</p>}
       {!eventsSelected && exhibitions.loading ? <Loading /> :
         !eventsSelected && exhibitions.error ? <ErrorMessage error={exhibitions.error} onRetry={exhibitions.retry} /> :
           items.length ? <ul className={styles.grid}>
@@ -171,20 +160,21 @@ function EmptyPromotions({ events, status }) {
 export function PromotionEventDetail() {
   const { eventId } = useParams()
   const today = koreaToday()
-  const event = publicEvents(today).find(({ id }) => id === eventId)
+  const event = eventsOf(getPromotionDemo(today), today).find(({ id }) => id === eventId)
   usePageTitle(event?.title ?? '이벤트')
+  if (!event) return <PageNotFound />
   return (
     <div className={styles.page}>
-      <Link className={styles.back} to={'/promotions?tab=events' + (event ? '&status=' + event.status : '')}>
+      <Link className={styles.back} to={'/promotions?tab=events&status=' + event.status}>
         <ChevronIcon direction="left" size={15} /> 이벤트 목록
       </Link>
-      {event ? <article className={styles.eventDetail}>
+      <article className={styles.eventDetail}>
         <h1>{event.title}</h1>
         <p className={styles.preview}>체험용 예시 이벤트입니다.</p>
         <ProductImage src={event.image} alt="" className={styles.featureImage} />
         <p><strong>{BADGES[event.status]}</strong> · 참여 기간 {formatDate(event.start)} ~ {formatDate(event.end)}</p>
         {event.status === 'ended' && <p>이벤트가 종료되었습니다.</p>}
-      </article> : <h1>이벤트를 찾을 수 없습니다.</h1>}
+      </article>
     </div>
   )
 }

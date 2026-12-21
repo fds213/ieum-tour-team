@@ -34,6 +34,7 @@ import {
   updateAdminProductDetailMock,
   updateAdminProductMock,
 } from '../mocks/product.js'
+import { promotionDemoMock } from '../mocks/promotions.js'
 import { AGE_TYPE_LABEL, GENDER_LABEL, RESERVATION_STATUS_LABEL } from '../utils/labels.js'
 import { api, downloadFile, isMocked, mockResponse, toQueryString } from './client.js'
 
@@ -79,6 +80,14 @@ export function getCategories() {
 export function getCollections() {
   if (isMocked('collections')) return mockResponse(() => collectionsMock())
   return api.get('/api/collections')
+}
+
+/**
+ * 기획전·이벤트(C-05·C-06)의 예시. 서버 API가 아니다 — 이벤트 표·API가 없어 가짜 데이터로 돌 때만 값을 주고, 실제 서버로 돌 때는 null이다.
+ * { exhibitions: { [묶음 번호]: { description, benefit, start, end } }, events: [{ id, title, image, start, end }] } — 화면은 null이면 이벤트를 보이지 않는다.
+ */
+export function getPromotionDemo(today) {
+  return isMocked('collections') ? promotionDemoMock(today) : null
 }
 
 /**

@@ -162,7 +162,7 @@ function CategoryPanel({ categories, onSelect }) {
 }
 
 // 고객 메뉴와 패널의 열림 상태를 관리한다.
-function CustomerProductNav({ className, categories, cityTourUrl, lodgingEnabled, passEnabled, previewUpcoming = import.meta.env.DEV }) {
+function CustomerProductNav({ className, categories, cityTourUrl, collections = [], lodgingEnabled, passEnabled, previewUpcoming = import.meta.env.DEV }) {
   const { key: locationKey } = useLocation()
   const navRef = useRef(null)
   const triggerRefs = useRef({})
@@ -260,11 +260,11 @@ function CustomerProductNav({ className, categories, cityTourUrl, lodgingEnabled
           </div>
         )
       })}
-      <Link className={styles.trigger} to="/promotions" onPointerEnter={(event) => {
+      {collections.length > 0 && <Link className={styles.trigger} to="/promotions" onPointerEnter={(event) => {
         if (event.pointerType === 'mouse' && !upcoming) setOpened(null)
       }} onFocus={() => { if (!upcoming) setOpened(null) }}>
         기획전·이벤트<span className={styles.eventBadge} aria-hidden="true">EVENT</span>
-      </Link>
+      </Link>}
     </nav>
     {upcoming && <CustomerDialog title={upcoming.label} onDismiss={() => {
       setUpcoming(null)

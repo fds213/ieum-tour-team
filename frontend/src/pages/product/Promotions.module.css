@@ -1,6 +1,6 @@
 .page { width: min(76.25rem, calc(100% - 3rem)); margin-inline: auto; padding: clamp(1.35rem, 3vw, 2.5rem) 0 3rem; color: var(--brand-900); }
 .page h1 { font-size: clamp(1.65rem, 3.5vw, 2.5rem); letter-spacing: -.055em; margin-bottom: 1rem; }
-.feature { position: relative; overflow: hidden; border-radius: .85rem; background: var(--accent-50); }
+.feature { margin-bottom: 1.4rem; position: relative; overflow: hidden; border-radius: .85rem; background: var(--accent-50); }
 .featureLink { display: grid; grid-template-columns: 1fr 1.1fr; grid-template-rows: minmax(0, 1fr); min-height: 14rem; height: clamp(14rem, 23vw, 20rem); }
 .featureCopy { min-width: 0; display: grid; align-content: center; gap: .45rem; padding: 1rem clamp(1rem, 4vw, 3.3rem) 2.75rem; overflow-wrap: anywhere; }
 .featureCopy > span { color: var(--accent-700); font-weight: 750; font-size: .83rem; }
@@ -14,7 +14,7 @@
 .carouselControls button { display: grid; place-items: center; padding: .35rem .45rem; border: 0; background: transparent; color: var(--brand-900); }
 .carouselControls button:hover { background: #f5f7fa; }
 .tabs, .statusTabs { display: flex; flex-wrap: wrap; gap: .4rem; }
-.tabs { margin-block: 1.4rem 1rem; padding: .3rem; border-radius: .6rem; background: #f5f7fa; }
+.tabs { margin-bottom: 1rem; padding: .3rem; border-radius: .6rem; background: #f5f7fa; }
 .tabs a, .statusTabs a { display: grid; place-items: center; min-height: 2.65rem; padding: .45rem 1rem; border-radius: .4rem; font-weight: 730; color: var(--brand-700); }
 .tabs a[aria-current] { background: var(--brand-900); color: white; }
 .statusTabs { margin-bottom: 1rem; }

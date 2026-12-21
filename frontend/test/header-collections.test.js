@@ -16,7 +16,9 @@ after(() => vite.close())
 
 const { CustomerLayout, SiteHeader } = await vite.ssrLoadModule('/src/layouts/CustomerLayout.jsx')
 
+const collections = [{ id: 9, name: '추천 상품' }, { id: 3, name: '가성비 상품' }]
 const headerProps = {
+  collections,
   categories: [
     { id: 1, name: '해외여행', children: [{ id: 21, name: '일본' }] },
     { id: 2, name: '국내여행', children: [
@@ -55,9 +57,10 @@ test('투어 옆 기획전·이벤트는 EVENT 표시가 있는 단일 링크다
 })
 
 test('기획전은 다른 공개 메뉴와 독립적이며 운영 미정 항목은 노출하지 않는다', () => {
-  assert.deepEqual(menuLabels(productMenu({})), ['해외여행', '기획전·이벤트'])
-  const menu = productMenu(headerProps)
-  assert.doesNotMatch(menu, /collectionId=|입장권|숙박·펜션/)
+  assert.deepEqual(menuLabels(productMenu({ collections })), ['해외여행', '기획전·이벤트'])
+  const menu = productMenu({ ...headerProps, collections: [] })
+  assert.deepEqual(menuLabels(menu), ['해외여행', '국내여행', '투어·티켓'])
+  assert.doesNotMatch(menu, /기획전|collectionId=|입장권|숙박·펜션/)
 })
 
 test('여행지는 서버 ID로 연결되고, 국내여행과 투어에서 체험을 찾을 수 있다', () => {
