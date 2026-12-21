@@ -28,7 +28,7 @@ public class MemberController {
         return ApiResponse.ok(sessions.signup(request.getSession(false), form));
     }
 
-    /** C-50 회원 세션을 확인하면서 읽은 이름만 돌려준다. */
+    /** 회원 세션을 확인하면서 읽은 표시용 이름과 신청서의 계정 구분값을 돌려준다. */
     @GetMapping("/api/me")
     public ApiResponse<MemberMe> me(@RequestAttribute("memberMe") MemberMe me) {
         return ApiResponse.ok(me);

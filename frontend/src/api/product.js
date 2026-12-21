@@ -11,6 +11,7 @@ import {
   saveAdminProductImagesMock,
   deleteAdminProductImageMock,
   adminItinerariesMock,
+  adminSingleRoomOptionMock,
   cancelAdminDepartureMock,
   changeAdminDepartureStatusMock,
   changeAdminProductStatusMock,
@@ -29,6 +30,7 @@ import {
   productListMock,
   saveAdminDepartureMock,
   saveAdminItinerariesMock,
+  saveAdminSingleRoomOptionMock,
   updateAdminProductDetailMock,
   updateAdminProductMock,
 } from '../mocks/product.js'
@@ -263,6 +265,18 @@ export function getAdminItineraries(id) {
 export function saveAdminItineraries(id, request) {
   if (isMocked('admin/products')) return mockResponse(() => saveAdminItinerariesMock(id, request))
   return api.put(`/api/admin/products/${id}/itineraries`, request)
+}
+
+/** A-15 관리자 상품 옵션을 조회한다. 설정한 적이 없으면 null이다. */
+export function getAdminSingleRoomOption(id) {
+  if (isMocked('admin/products')) return mockResponse(() => adminSingleRoomOptionMock(id))
+  return api.get(`/api/admin/products/${id}/single-room-option`)
+}
+
+/** A-15 이름·추가요금·노출을 같은 옵션 ID에 저장한다. */
+export function saveAdminSingleRoomOption(id, request) {
+  if (isMocked('admin/products')) return mockResponse(() => saveAdminSingleRoomOptionMock(id, request))
+  return api.put(`/api/admin/products/${id}/single-room-option`, request)
 }
 
 /**

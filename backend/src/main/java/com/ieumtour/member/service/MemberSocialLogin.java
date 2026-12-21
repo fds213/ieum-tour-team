@@ -5,12 +5,9 @@ import com.ieumtour.member.entity.MemberSocialAccount.Provider;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import java.io.IOException;
-import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -128,9 +125,7 @@ public class MemberSocialLogin implements AuthorizationRequestRepository<OAuth2A
                 response.sendRedirect("/signup/social");
                 return;
             }
-            holder.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                    login.get(), null, List.of(new SimpleGrantedAuthority("ROLE_MEMBER"))));
-            repository.saveContext(holder, request, response);
+            MemberSessions.start(request, response, login.get());
             response.sendRedirect("/login/complete");
         } catch (BusinessException | IllegalArgumentException invalid) {
             response.sendRedirect(FAILURE);

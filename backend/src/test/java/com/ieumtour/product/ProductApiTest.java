@@ -477,12 +477,64 @@ class ProductApiTest {
                 .andExpect(jsonPath("$.data.images[0].imageType").value("THUMBNAIL"))
                 .andExpect(jsonPath("$.data.itineraries[*].dayNo", contains(1, 2)))
                 .andExpect(jsonPath("$.data.itineraries[0].hotel").value("성산 호텔"))
-                .andExpect(jsonPath("$.data.departureMonths", contains("2026-12", "2027-01")));
+                .andExpect(jsonPath("$.data.departureMonths", contains("2026-12", "2027-01")))
+                .andExpect(jsonPath("$.data.singleRoomOption").hasJsonPath())
+                .andExpect(jsonPath("$.data.singleRoomOption").value(nullValue()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, 50_000, 100_000_000})
+    @Transactional
+    @DisplayName("공개 1인실은 같은 상품의 옵션 번호·이름·단가를 그대로 돌려준다 — 무료는 null이 아니다")
+    void detailSingleRoomOption(long price) throws Exception {
+        jdbc.update("""
+                insert into product_option (id, product_id, option_type, name, price, visible)
+                values (501, 101, 'SINGLE_ROOM', '1인실 추가', ?, true)
+                """, price);
+
+        getOk("/api/products/101")
+                .andExpect(jsonPath("$.data.singleRoomOption.optionId").value(501))
+                .andExpect(jsonPath("$.data.singleRoomOption.name").value("1인실 추가"))
+                .andExpect(jsonPath("$.data.singleRoomOption.price").value(price))
+                .andExpect(jsonPath("$.data.singleRoomOption.visible").doesNotHaveJsonPath());
+        getOk("/api/products/102")
+                .andExpect(jsonPath("$.data.singleRoomOption").hasJsonPath())
+                .andExpect(jsonPath("$.data.singleRoomOption").value(nullValue()));
     }
 
     @Test
-    @DisplayName("숨김·준비중·없는 상품은 404 PRODUCT_NOT_FOUND")
+    @Transactional
+    @DisplayName("숨긴 1인실은 null이며 다시 노출하면 기존 옵션 번호와 바뀐 가격을 돌려준다")
+    void detailSingleRoomVisibility() throws Exception {
+        jdbc.update("""
+                insert into product_option (id, product_id, option_type, name, price, visible)
+                values (501, 101, 'SINGLE_ROOM', '1인실 추가', 50000, false)
+                """);
+
+        getOk("/api/products/101")
+                .andExpect(jsonPath("$.data.singleRoomOption").hasJsonPath())
+                .andExpect(jsonPath("$.data.singleRoomOption").value(nullValue()));
+
+        jdbc.update("update product_option set visible = true, price = 60000 where id = 501");
+        getOk("/api/products/101")
+                .andExpect(jsonPath("$.data.singleRoomOption.optionId").value(501))
+                .andExpect(jsonPath("$.data.singleRoomOption.price").value(60000));
+
+        jdbc.update("update product_option set visible = false where id = 501");
+        getOk("/api/products/101")
+                .andExpect(jsonPath("$.data.singleRoomOption").hasJsonPath())
+                .andExpect(jsonPath("$.data.singleRoomOption").value(nullValue()));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("공개 1인실을 설정해도 숨김·준비중·없는 상품은 404 PRODUCT_NOT_FOUND")
     void detailNotVisible() throws Exception {
+        jdbc.update("""
+                insert into product_option (product_id, option_type, name, price, visible)
+                values (104, 'SINGLE_ROOM', '1인실 추가', 50000, true),
+                       (105, 'SINGLE_ROOM', '1인실 추가', 50000, true)
+                """);
         for (long id : new long[] {104, 105, 999}) {
             mockMvc.perform(get("/api/products/" + id))
                     .andExpect(status().isNotFound())
@@ -547,5 +599,16 @@ class ProductApiTest {
         mockMvc.perform(get("/api/products/101/departures?month=2026-13"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    @DisplayName("출발일 달이 네 자리 연도·두 자리 월이 아니면 DB 조회 전에 month 칸 오류를 돌려준다 (#114)")
+    void rejectsInvalidDepartureMonth() throws Exception {
+        for (String month : new String[] {"+10000-01", "-4713-01", "2026-1", "2026-13"}) {
+            mockMvc.perform(get("/api/products/101/departures").param("month", month))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("month")));
+        }
     }
 }
