@@ -123,6 +123,19 @@ class ReservationCardApplicationTest {
     }
 
     @Test
+    @DisplayName("정정한 입금만 남은 예약접수도 출발일이 지나면 첫 카드 결제를 받지 않는다")
+    void departedAfterVoid() throws Exception {
+        var result = apply("FULL", 100, 100, false).andExpect(status().isOk()).andReturn();
+        var data = mapper.readTree(result.getResponse().getContentAsByteArray()).get("data");
+        jdbc.update("update travel_departure set departure_date = date '2026-11-30' where id = 4001");
+        jdbc.update("insert into payment (reservation_id, payment_type, method, amount, paid_at, voided_at) "
+                + "select id, 'FULL', 'BANK_TRANSFER', 100, now(), now() from reservation");
+        mvc.perform(get("/api/reservations/{no}", data.get("reservationNo").asString())
+                        .header("X-Reservation-Token", data.get("accessToken").asString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cardPayment.state").value("CLOSED"));
+    }
+
+    @Test
     @DisplayName("결제 수단은 코드로만 고르고 숫자로 카드를 지정할 수 없다")
     void rejectNumericMethod() throws Exception {
         var form = mapper.readTree(ReservationApplyApiTest.VALID).asObject().put("paymentMethod", 1);
