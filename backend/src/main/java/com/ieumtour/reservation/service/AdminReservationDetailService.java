@@ -9,6 +9,7 @@ import com.ieumtour.reservation.dto.AdminReservationDetailResponse.PaymentItem;
 import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.repository.AdminReservationDetailRepository;
+import com.ieumtour.reservation.repository.ReservationOptionRepository;
 import com.ieumtour.reservation.repository.ReservationRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class AdminReservationDetailService {
+
+    private final ReservationOptionRepository options;
 
     private final ReservationRepository reservations;
     private final AdminReservationDetailRepository details;
@@ -62,7 +65,7 @@ public class AdminReservationDetailService {
                 reservation.getBookerPhone(), reservation.getBookerEmail(), reservation.getCustomerRequest(),
                 reservation.getCashReceiptRequested(), reservation.getTotalAmount(), reservation.getDepositAmount(),
                 KoreaTime.toApi(reservation.getDepositDueAt()), KoreaTime.toApi(reservation.getBalanceDueAt()),
-                List.of(), paidAmount, Math.max(reservation.getTotalAmount() - regularAmount, 0), payments,
+                options.findDetailOptions(id), paidAmount, Math.max(reservation.getTotalAmount() - regularAmount, 0), payments,
                 history, List.of(), product.getCancelPolicyHtml());
     }
 }

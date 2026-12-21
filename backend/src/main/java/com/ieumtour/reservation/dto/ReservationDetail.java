@@ -38,7 +38,7 @@ public record ReservationDetail(
         String bookerEmail,
         String customerRequest,
         List<Traveler> travelers,
-        List<Option> options,
+        List<ReservationOptionResponse> options,
         String cancelPolicyHtml
 ) {
     public record Departure(
@@ -51,6 +51,4 @@ public record ReservationDetail(
     public record NextPayment(Payment.Type paymentType, long amount, OffsetDateTime dueAt) { }
 
     public record PaymentSummary(Payment.Type paymentType, long amount, OffsetDateTime paidAt) { }
-
-    public record Option(String name, int qty, long price, long amount) { }
 }
