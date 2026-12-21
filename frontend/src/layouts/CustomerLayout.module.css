@@ -11,6 +11,7 @@
 .productNav { display: flex; align-self: stretch; gap: clamp(.65rem, 1.35vw, 1.3rem); justify-content: center; align-items: stretch; }
 .utility a:hover, .footer a:hover { color: #2145d7; text-decoration: underline; }
 .utility { display: flex; justify-self: end; align-items: center; gap: .8rem; font-size: .78rem; white-space: nowrap; color: var(--brand-700); }
+.accountLink { font-weight: 750; color: var(--brand-900); }
 .headerSearch { border: 0; display: inline-flex; justify-content: center; align-items: center; gap: .5rem; min-height: 2.55rem; padding: .4rem .9rem; border-radius: 99rem; background: var(--brand-50); color: var(--brand-800); font-size: .83rem; font-weight: 730; white-space: nowrap; }
 .supportMenu { position: relative; }
 .supportMenu summary { display: flex; align-items: center; gap: .4rem; min-height: 2.4rem; font-weight: 700; cursor: pointer; list-style: none; }

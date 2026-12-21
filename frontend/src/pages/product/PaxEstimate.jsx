@@ -1,7 +1,7 @@
 // C-04 상품 상세 — 인원 선택과 예상 금액(총액·예약금), 「예약 신청하기」. 명세: docs/api/product.md 「C-04 출발일」 인원 선택·예상 금액
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AGE_TYPES, canAddPax, canRemovePax, MAX_TOTAL_AMOUNT, totalPax } from '../../utils/estimate.js'
+import { AGE_TYPES, canAddPax, canRemovePax, MAX_TOTAL_AMOUNT, MAX_TRAVELERS, totalPax } from '../../utils/estimate.js'
 import { formatPrice, formatPriceOrFree } from '../../utils/format.js'
 import { AGE_TYPE_LABEL } from '../../utils/labels.js'
 import styles from './PaxEstimate.module.css'
@@ -61,6 +61,7 @@ function PaxEstimateForm({
   const overLimit = estimate.totalAmount > MAX_TOTAL_AMOUNT
   const bookingCount = formatDepartureBookingCount(departure)
   const atCapacity = departure.remainingPax != null && totalPax(pax) >= departure.remainingPax
+  const atMaxTravelers = totalPax(pax) >= MAX_TRAVELERS
 
   // 예약 신청서(C-10)로 넘기는 주소 — 명세 「C-04 출발일」 예약하기
   const reserveHref = bookingHref(departure.id, pax, singleRoomOption, singleRoomQty)
@@ -105,6 +106,9 @@ function PaxEstimateForm({
       </ul>
       {bookingCount && <p className={styles.seatNote}>{bookingCount}</p>}
       {atCapacity && <p className={styles.seatNote} role="status">이 출발편은 인원을 더 선택할 수 없습니다.</p>}
+      {!atCapacity && atMaxTravelers && (
+        <p className={styles.seatNote} role="status">한 번에 최대 {MAX_TRAVELERS}명까지 신청할 수 있습니다.</p>
+      )}
 
       {singleRoomOption && (
         <div className={styles.singleRoom}>
