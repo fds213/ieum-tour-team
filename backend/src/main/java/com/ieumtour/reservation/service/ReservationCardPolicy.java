@@ -7,6 +7,7 @@ import com.ieumtour.reservation.dto.ReservationDetail.CardPayment.State;
 import com.ieumtour.reservation.dto.ReservationDetail.NextPayment;
 import com.ieumtour.reservation.entity.CardPaymentAttempt;
 import com.ieumtour.reservation.entity.PaymentMethod;
+import com.ieumtour.reservation.entity.PaymentStatus;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationChannel;
 import com.ieumtour.reservation.entity.ReservationStatus;
@@ -49,10 +50,11 @@ class ReservationCardPolicy {
             return new Decision(State.NONE, null);
         }
         var korea = KoreaTime.toApi(now);
-        boolean hasPayment = payments.existsByReservationId(reservation.getId());
-        boolean departed = !hasPayment && reservation.getStatus() == ReservationStatus.REQUESTED
+        // 정정한 입금도 자동 해제를 막는다. 출발일이 지난 예약의 첫 결제는 실제 결제상태로 판단한다.
+        boolean departed = reservation.getPaymentStatus() == PaymentStatus.UNPAID
+                && reservation.getStatus() == ReservationStatus.REQUESTED
                 && reservation.getDeparture().getDepartureDate().isBefore(korea.toLocalDate());
-        boolean limited = ReservationStatusPolicy.unpaidReleaseTarget(reservation, hasPayment);
+        boolean limited = ReservationStatusPolicy.unpaidReleaseTarget(reservation, payments.existsByReservationId(reservation.getId()));
         if (reservation.getChannel() != ReservationChannel.WEB || next.amount() < ReservationPaymentMethods.MIN_CARD_AMOUNT
                 || departed || (limited && korea.isAfter(next.dueAt()))) {
             return new Decision(State.CLOSED, null);
