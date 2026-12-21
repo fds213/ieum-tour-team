@@ -12,33 +12,26 @@ import org.springframework.stereotype.Component;
 class ReservationPaymentMethods {
     static final long MIN_CARD_AMOUNT = 100;
     private final String clientKey;
-    private final List<PaymentMethod> offered;
 
-    /** 신규 신청 설정과 기존 카드 예약의 결제 가능 여부를 구분한다. 비밀 키는 보관하지 않는다. */
+    /** 기존 카드 예약에 쓸 시험용 키를 확인한다. 비밀 키는 보관하지 않는다. */
     ReservationPaymentMethods(Environment env) {
         String client = env.getProperty("TOSS_TEST_CLIENT_KEY", "");
         String secret = env.getProperty("TOSS_TEST_SECRET_KEY", "");
         clientKey = client.matches("test_ck\\S+") && secret.matches("test_sk\\S+") ? client : null;
-        offered = clientKey != null && "true".equalsIgnoreCase(env.getProperty("CARD_PAYMENT_ENABLED"))
-                ? List.of(PaymentMethod.BANK_TRANSFER, PaymentMethod.CARD) : List.of(PaymentMethod.BANK_TRANSFER);
     }
 
-    /** 신청서에 보여 줄 수단이다. */
-    List<PaymentMethod> offered() {
-        return offered;
-    }
+    /** 승인·취소, 관리자 수단 검사와 화면 보호가 갖춰질 때까지 무통장만 받는다. */
+    List<PaymentMethod> offered() { return List.of(PaymentMethod.BANK_TRANSFER); }
 
-    /** 기존 예약의 결제창은 신규 신청을 꺼도 시험용 키 두 개가 있으면 열 수 있다. */
-    String clientKey() {
-        return clientKey;
-    }
+    /** 두 키의 형식이 맞아야 결제창에 쓸 키를 돌려준다. */
+    String clientKey() { return clientKey; }
 
     /** 1인실 등 추가 금액까지 반영된 서버 계산값에서 한 번에 낼 돈마다 최솟값을 본다. */
     void check(PaymentMethod method, PaymentPlan plan, ReservationPriceResult price, boolean receipt) {
         if (method == PaymentMethod.BANK_TRANSFER) {
             return;
         }
-        if (!offered.contains(method)) {
+        if (!offered().contains(method)) {
             throw BusinessException.invalidField("paymentMethod", "지금은 카드 결제를 신청할 수 없습니다.");
         }
         if (receipt) {

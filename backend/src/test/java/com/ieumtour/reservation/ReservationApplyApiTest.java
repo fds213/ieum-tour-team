@@ -59,7 +59,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
 @Sql(scripts = "/reservation/apply-fixtures.sql", executionPhase = BEFORE_TEST_METHOD)
 @Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql"}, executionPhase = AFTER_TEST_METHOD)
-class ReservationApplyApiTest {
+public class ReservationApplyApiTest {
 
     private static final String TRAVELER_LIMIT_MESSAGE = "한 번에 최대 99명까지 신청할 수 있습니다. 인원을 줄여 주세요.";
 
@@ -84,7 +84,7 @@ class ReservationApplyApiTest {
     }
 
     /** 출발건 4001에 성인 1명, 전액 방식. */
-    static final String VALID = """
+    public static final String VALID = """
             {
               "departureId": 4001,
               "paymentPlan": "FULL",
@@ -395,9 +395,7 @@ class ReservationApplyApiTest {
     @Test
     @DisplayName("시험 키가 없으면 기존 카드 예약의 결제는 보류하고 무통장에는 카드 안내가 없다")
     void missingKey() throws Exception {
-        var result = mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
-                        .contentType(MediaType.APPLICATION_JSON).content(VALID)))
-                .andExpect(status().isOk()).andReturn();
+        var result = applyOptions(mapper.readTree(VALID).asObject()).andExpect(status().isOk()).andReturn();
         var data = mapper.readTree(result.getResponse().getContentAsByteArray()).get("data");
         String number = data.get("reservationNo").asString();
         String token = data.get("accessToken").asString();
@@ -415,9 +413,7 @@ class ReservationApplyApiTest {
         mockMvc.perform(get("/api/departures/4001")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.paymentMethods").value(org.hamcrest.Matchers.contains("BANK_TRANSFER")));
         var form = mapper.readTree(VALID).asObject().put("paymentMethod", "CARD");
-        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsBytes(form))))
-                .andExpect(status().isBadRequest())
+        applyOptions(form).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("paymentMethod"));
         assertNoReservationOrSeatChange();
     }

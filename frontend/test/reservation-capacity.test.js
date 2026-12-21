@@ -8,6 +8,7 @@ const departureId = 1
 let remainingPax
 let bookable
 let prices
+let productId
 
 mock.module('../src/mocks/product.js', {
   namedExports: {
@@ -23,7 +24,7 @@ mock.module('../src/mocks/product.js', {
         bookable,
         prices,
       },
-      product: { id: 1, regionType: 'DOMESTIC', depositType: 'FIXED', depositAmount: 100_000, balanceDueDays: 3 },
+      product: { id: productId, regionType: 'DOMESTIC', depositType: 'FIXED', depositAmount: 100_000, balanceDueDays: 3 },
     }),
   },
 })
@@ -34,11 +35,12 @@ const { bookingDepartureMock, changeAdminReservationStatusMock, createReservatio
 beforeEach(() => {
   resetReservationMock()
   bookable = true
+  productId = 1
   prices = [{ ageType: 'ADULT', price: 500_000 }]
 })
 
 // 시험용 성인과 선택한 다른 연령으로 예약을 신청한다
-function reserve(pax = 1, extra = [], additionalTermIds = []) {
+function reserve(pax = 1, extra = [], additionalTermIds = [], { options, surcharge = 0 } = {}) {
   const traveler = {
     ageType: 'ADULT',
     name: '시험 여행자',
@@ -50,7 +52,8 @@ function reserve(pax = 1, extra = [], additionalTermIds = []) {
   return createReservationMock({
     departureId,
     paymentPlan: 'FULL',
-    expectedTotalAmount: travelers.reduce((sum, t) => sum + prices.find((p) => p.ageType === t.ageType).price, 0),
+    options,
+    expectedTotalAmount: surcharge + travelers.reduce((sum, t) => sum + prices.find((p) => p.ageType === t.ageType).price, 0),
     bookerName: '시험 예약자',
     bookerPhone: '01000000001',
     bookerEmail: 'booker@example.test',
@@ -78,6 +81,21 @@ test('예약 목은 상품 유형과 비어 있는 옵션 칸을 명세대로 �
   assert.equal(departure.singleRoomOption, null)
   const { reservationNo, accessToken } = reserve(2)
   assert.deepEqual(reservationDetailMock(reservationNo, accessToken, now).options, [])
+})
+
+test('예약 목은 1인실 오류로 좌석을 잡지 않고, 성공 시 옵션 스냅샷을 돌려준다', () => {
+  productId = 3
+  remainingPax = 5
+  const { singleRoomOption: { optionId, name, price } } = bookingDepartureMock(departureId, now)
+  assert.throws(() => reserve(1, [], [], { options: [{ optionId, qty: 2 }] }), (error) =>
+    error.code === 'INVALID_INPUT' && error.fieldErrors[0].field === 'options',
+  )
+  assert.equal(bookingDepartureMock(departureId, now).remainingPax, 5)
+  const { reservationNo, accessToken } = reserve(1, [], [], { options: [{ optionId, qty: 1 }], surcharge: price })
+  const detail = reservationDetailMock(reservationNo, accessToken, now)
+  assert.deepEqual(detail.options, [{ name, price, qty: 1, amount: price }])
+  assert.equal(detail.totalAmount, 500_000 + price)
+  assert.equal(bookingDepartureMock(departureId, now).remainingPax, 4)
 })
 
 test('예약 목은 예약 시 받지 않는 약관과 다른 지역 약관을 거절한다', () => {

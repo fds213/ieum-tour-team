@@ -179,6 +179,12 @@ function AmountTable({ reservation }) {
             <span className="num">{formatPrice(line.price * line.count)}</span>
           </li>
         ))}
+        {reservation.options?.map(({ name, qty, price, amount }) => (
+          <li key={name}>
+            <span>{name} {formatPrice(price)} × {qty}</span>
+            <span className="num">{formatPrice(amount)}</span>
+          </li>
+        ))}
       </ul>
       <div className={detailStyles.amountTotal}>
         <span>총 금액</span>

@@ -191,3 +191,15 @@ test('A-35 mock 예약 링크와 새로고침 뒤에도 등록·이체 완료 �
   const { completed } = await browserResult(t, 'refund-mock-navigation.html', 'mock')
   assert.equal(completed, true)
 })
+
+
+test('C-10 1인실 인계 검증, 옵션 금액 전송 및 서버 옵션 오류 후 재신청 차단', browserTestOptions, async (t) => {
+  const result = await browserResult(t, 'reservation-submit.html?case=single-room')
+  assert.deepEqual(result.blocked, Array(8).fill(true))
+  assert.equal(result.blockedPostCount, 0)
+  assert.deepEqual(result.amountText, [true, true, true])
+  assert.deepEqual(result.errors, [true, true, true])
+  assert.deepEqual(result.bodies.map(({ options, expectedTotalAmount, expectedDepositAmount }) => (
+    { options, expectedTotalAmount, expectedDepositAmount }
+  )), Array(3).fill({ options: [{ optionId: 12, qty: 1 }], expectedTotalAmount: 230_005, expectedDepositAmount: 75_901 }))
+})
