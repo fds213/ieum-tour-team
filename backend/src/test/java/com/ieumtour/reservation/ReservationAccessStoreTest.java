@@ -22,6 +22,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -219,30 +220,34 @@ class ReservationAccessStoreTest {
             Future<LookupResult> inFlightCall = pool.submit(() -> store.lookup("IE-A", () -> {
                 entered.countDown();
                 try {
-                    release.await();
+                    assertThat(release.await(10, TimeUnit.SECONDS)).as("확인 작업 해제").isTrue();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
+                    throw new AssertionError("확인 작업 대기 중 인터럽트 발생", e);
                 }
                 return Optional.empty();
             }));
 
-            entered.await();
+            try {
+                assertThat(entered.await(5, TimeUnit.SECONDS)).as("휴대폰 확인 시작").isTrue();
 
-            // 4회 누적 + 1회 확인 진행 중이므로 같은 번호의 추가 시도는 휴대폰 확인 없이 차단된다
-            AtomicInteger concurrentChecks = new AtomicInteger();
-            LookupResult concurrentAttempt = store.lookup("IE-A", () -> {
-                concurrentChecks.incrementAndGet();
-                return Optional.empty();
-            });
-            assertThat(concurrentAttempt.status()).isEqualTo(LookupStatus.LIMITED);
-            assertThat(concurrentChecks.get()).isZero();
+                // 4회 누적 + 1회 확인 진행 중이므로 같은 번호의 추가 시도는 휴대폰 확인 없이 차단된다
+                AtomicInteger concurrentChecks = new AtomicInteger();
+                LookupResult concurrentAttempt = store.lookup("IE-A", () -> {
+                    concurrentChecks.incrementAndGet();
+                    return Optional.empty();
+                });
+                assertThat(concurrentAttempt.status()).isEqualTo(LookupStatus.LIMITED);
+                assertThat(concurrentChecks.get()).isZero();
 
-            assertThat(store.lookup("IE-B", WRONG_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
-            clock.advance(Duration.ofDays(1));
-            store.cleanUp();
-            release.countDown();
+                assertThat(store.lookup("IE-B", WRONG_PHONE).status()).isEqualTo(LookupStatus.LIMITED);
+                clock.advance(Duration.ofDays(1));
+                store.cleanUp();
+            } finally {
+                release.countDown();
+            }
 
-            assertThat(inFlightCall.get().status()).isEqualTo(LookupStatus.FAILED);
+            assertThat(inFlightCall.get(5, TimeUnit.SECONDS).status()).isEqualTo(LookupStatus.FAILED);
         }
 
         AtomicInteger checks = new AtomicInteger();

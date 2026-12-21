@@ -70,7 +70,25 @@ class DepartureServiceTest {
         assertThat(result.depositType()).isEqualTo(DepositType.FIXED);
         assertThat(result.depositAmount()).isEqualTo(100000);
         assertThat(result.depositRate()).isNull();
-        assertThat(result.singleRoomOption()).isNull();   // 1인실 옵션 표(#141) 전
+        assertThat(result.singleRoomOption()).isNull();   // 옵션을 설정하지 않은 상품
+    }
+
+    @Test
+    @DisplayName("1인실 옵션을 노출하면 신청서용 출발건에 옵션 번호·이름·추가요금이 오고, 노출을 끄면 null이다(#141)")
+    void singleRoomOption() {
+        try {
+            jdbcTemplate.update("insert into product_option (id, product_id, option_type, name, price, visible)"
+                    + " values (9101, 101, 'SINGLE_ROOM', '1인실 추가', 50000, true)");
+            BookingDeparture shown = departureService.getBookingDeparture(1011);
+            assertThat(shown.singleRoomOption().optionId()).isEqualTo(9101);
+            assertThat(shown.singleRoomOption().name()).isEqualTo("1인실 추가");
+            assertThat(shown.singleRoomOption().price()).isEqualTo(50000);
+
+            jdbcTemplate.update("update product_option set visible = false where id = 9101");
+            assertThat(departureService.getBookingDeparture(1011).singleRoomOption()).isNull();
+        } finally {
+            jdbcTemplate.update("delete from product_option where id = 9101");
+        }
     }
 
     @Test

@@ -191,7 +191,7 @@ test('C-10 회원 신청서는 본인인증을 숨기고, 체험 회원과 실�
     departure,
     terms: sampleTerms,
     searchParams: new URLSearchParams('adult=1'),
-    initialMember: { signedIn: true, name: '홍길동' },
+    initialMember: { signedIn: true, name: '홍길동', accountKey: '7' },
   })
   assert.match(liveMemberHtml, /홍길동/)
   assert.match(liveMemberHtml, /내 예약/)
@@ -202,7 +202,7 @@ test('C-10 회원 신청서는 본인인증을 숨기고, 체험 회원과 실�
     departure,
     terms: sampleTerms,
     searchParams: new URLSearchParams('adult=1'),
-    initialMember: { signedIn: true, name: '홍길동' },
+    initialMember: { signedIn: true, name: '홍길동', accountKey: '7' },
   })
   assert.match(previewBlockedHtml, /체험용 회원 계정으로는 실제 예약을 신청할 수 없습니다/)
   assert.doesNotMatch(previewBlockedHtml, /내 예약에서/)

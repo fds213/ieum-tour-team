@@ -31,6 +31,9 @@ public class Reservation extends BaseTimeEntity {
     @Column(name = "id")
     private Long id;
 
+    @Column(name = "member_id", updatable = false)
+    private Long memberId;
+
     @Column(name = "reservation_no", nullable = false, unique = true, length = 16)
     private String reservationNo;
 
@@ -109,6 +112,12 @@ public class Reservation extends BaseTimeEntity {
     @Column(name = "updated_by")
     private Long updatedBy;
 
+    /** 미입금 해제 조건을 확인한 예약을 시스템이 취소한다. */
+    public void cancelUnpaid() {
+        status = ReservationStatus.CANCELLED;
+        updatedBy = null;
+    }
+
     /** 직접 취소·거절이나 여행완료·되돌리기로 예약상태를 바꾼다. 전이가 허용되는지는 호출하는 서비스가 먼저 확인한다. */
     public void changeStatus(ReservationStatus status, long adminId) {
         this.status = status;
@@ -128,7 +137,8 @@ public class Reservation extends BaseTimeEntity {
     }
 
     /** 서버에서 검증한 웹 신청과 가격 스냅샷으로 처음 저장할 예약을 만든다. */
-    public Reservation(ReservationSaveCommand command, Departure departure, Instant requestedAt) {
+    public Reservation(ReservationSaveCommand command, Departure departure, Instant requestedAt, Long memberId) {
+        this.memberId = memberId;
         this.reservationNo = command.reservationNo();
         this.departure = departure;
         this.product = departure.getProduct();

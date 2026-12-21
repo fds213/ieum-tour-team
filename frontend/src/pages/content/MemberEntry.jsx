@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { getMemberMe, getSignupPending, logoutMember, memberLoginPath, memberPreview } from '../../api/member.js'
 import { MEMBER_PROVIDER_LABEL } from '../../utils/labels.js'
 import { MemberSignup } from '../member/MemberSignup.jsx'
+import { memberReservationLink } from '../member/reservationLinks.js'
 import styles from '../member/Member.module.css'
 
 const PROVIDER_ICON = {
@@ -81,7 +82,14 @@ export function MemberEntry({ signup, pending, complete }) {
       {failed && <p role="alert">소셜 로그인에 실패했습니다. 다시 시도해 주세요.</p>}
       {error && <p role="alert">{error}</p>}
       {!session && (error ? <Link to="/login" reloadDocument>다시 로그인</Link> : <p role="status">확인 중입니다.</p>)}
-      {session?.name && <><p>{session.name} 님, 반갑습니다.</p><Link to="/">홈으로</Link></>}
+      {session?.name && <>
+        <p>{session.name} 님, 반갑습니다.</p>
+        {!leaving && <Link to={memberReservationLink()}>내 예약 보기</Link>}
+        <Link to="/">홈으로</Link>
+      </>}
+      {pending && session && !memberPreview && (
+        <p className={styles.note}>이름과 휴대폰 번호는 예시 정보만 입력해 주세요. 시험용 인증은 휴대폰 소유를 확인하지 않습니다.</p>
+      )}
       {pending && session && <MemberSignup pending={session} login={login} restart={restart}
         leaving={leaving} saving={saving} setSaving={setSaving} />}
       {(session?.name || (pending && session)) && (

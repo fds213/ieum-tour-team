@@ -46,6 +46,19 @@ test('가입 직후에는 회원 권한이 없고 다시 로그인한 뒤에만 
   assert.throws(memberMeMock, { status: 401 })
 })
 
+test('이름이 같은 체험 회원을 번갈아 로그인해도 가입 때 받은 번호가 문자열로 나온다', () => {
+  const members = ['KAKAO', 'NAVER'].map((provider) => {
+    assert.equal(memberLoginMock(provider), '/signup/social')
+    return signupMock(signupPendingMock().signupId)
+  })
+  assert.notEqual(members[0].id, members[1].id)
+  for (const { id, provider } of [members[0], members[1], members[0]]) {
+    assert.equal(memberLoginMock(provider), '/login/complete')
+    assert.deepEqual(memberMeMock(), { name: '예시 회원', accountKey: String(id) })
+  }
+  memberLogoutMock()
+})
+
 // 묶음을 실제 서버로 바꾼 뒤 보낼 주소와 본문을 공통 호출 직전에서 확인한다.
 const post = mock.fn((...args) => args)
 mock.module('../src/api/client.js', {

@@ -548,4 +548,15 @@ class ProductApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
     }
+
+    @Test
+    @DisplayName("출발일 달이 네 자리 연도·두 자리 월이 아니면 DB 조회 전에 month 칸 오류를 돌려준다 (#114)")
+    void rejectsInvalidDepartureMonth() throws Exception {
+        for (String month : new String[] {"+10000-01", "-4713-01", "2026-1", "2026-13"}) {
+            mockMvc.perform(get("/api/products/101/departures").param("month", month))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("month")));
+        }
+    }
 }
