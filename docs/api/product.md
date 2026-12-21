@@ -4,10 +4,10 @@
 
 | API | 화면 | 상태 |
 |---|---|---|
-| [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 서버 |
+| [`GET /api/main`](#c-01-메인--get-apimain) | C-01, C-05 | 서버 |
 | [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories) | C-50, C-01, C-02 | 서버 |
-| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 서버 |
-| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 |
+| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-05, C-02 | 서버 |
+| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03, C-50 | 서버 |
 | [`GET /api/products/{id}`](#c-04-상품-상세--get-apiproductsid) | C-04 | 서버 |
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
@@ -64,7 +64,7 @@
 
 ### C-01 메인 — `GET /api/main`
 
-| 화면 | C-01 |
+| 화면 | C-01, C-05 (묶음의 첫 상품 사진·요약) |
 |---|---|
 | 권한 | 누구나 |
 | 상태 | 서버 |
@@ -209,7 +209,7 @@
 
 ### C-50 기획전 메뉴 — `GET /api/collections`
 
-| 화면 | C-50 (머리글 기획전 메뉴), C-02 (묶음 이름) |
+| 화면 | C-50 (기획전·이벤트 메뉴를 보일지), C-05 (묶음 카드), C-02 (묶음 이름) |
 |---|---|
 | 권한 | 누구나 |
 | 상태 | 서버 |
@@ -217,8 +217,8 @@
 **하는 일·업무 규칙**
 - 관리자가 노출한(`visible=true`) 상품 묶음의 `id`와 `name`을 돌려준다. 보이는 상품이 없는 묶음도 포함한다.
 - 묶음의 노출순서(`display_order`) 오름차순으로 돌려준다. 순서가 같으면 묶음 `id` 오름차순으로 정렬한다.
-- 머리글은 [카테고리 메뉴](#c-50-카테고리-메뉴--get-apicategories)와 따로 불러온다. 불러오지 못하면 「기획전」 메뉴만 비운다.
-- 묶음 이름을 누르면 `/products?collectionId={id}`로 [상품 목록(C-02)](#c-02-상품-목록검색--get-apiproducts)을 연다.
+- 머리글은 [카테고리 메뉴](#c-50-카테고리-메뉴--get-apicategories)와 따로 불러온다. 묶음이 없거나 불러오지 못하면 「기획전·이벤트」 메뉴만 숨긴다.
+- 메뉴를 누르면 기획전·이벤트(C-05)를 열고, 거기서 묶음을 고르면 `/products?collectionId={id}`로 [상품 목록(C-02)](#c-02-상품-목록검색--get-apiproducts)을 연다.
 
 **요청**: 없음
 
@@ -227,7 +227,7 @@
 | 칸 | 형식 | 설명 |
 |---|---|---|
 | `id` | 정수 | 상품 목록의 `collectionId`에 쓴다 |
-| `name` | 문자열 | 기획전 메뉴와 묶음 목록 제목에 쓴다 |
+| `name` | 문자열 | C-05 묶음 카드와 묶음 목록 제목에 쓴다 |
 
 ```json
 [
@@ -240,7 +240,7 @@
 
 ### C-02 상품 목록·검색 — `GET /api/products`
 
-| 화면 | C-02 (카테고리·기획전 묶음 목록), C-03 (검색 결과 — 같은 화면) |
+| 화면 | C-02 (카테고리·기획전 묶음 목록), C-03 (검색 결과 — 같은 화면), C-50 (해외·국내 메뉴의 추천 상품 — `categoryId`, `size=1`) |
 |---|---|
 | 권한 | 누구나 |
 | 상태 | 서버 |
@@ -334,11 +334,12 @@
 | 상태 | 서버 |
 
 **하는 일·업무 규칙**
-- 보이는 상품 하나의 내용·이미지·일정과 예약금 규칙을 돌려준다. 출발건은 달마다 [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures)로 따로 부른다.
+- 보이는 상품 하나의 내용·이미지·일정과 예약금 규칙, 공개 1인실 옵션(`singleRoomOption`)을 돌려준다. 출발건은 달마다 [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures)로 따로 부른다.
+- **1인실**: 해당 상품에 노출 중인 옵션이 있을 때만 `SingleRoomOption`의 번호·이름·단가를 준다. 설정하지 않았거나 노출을 끈 옵션이면 `singleRoomOption: null`이다. 무료 옵션은 객체의 `price`가 `0`이다. A-15에서 저장한 값과 같은 번호를 쓴다([#141](https://github.com/fds213/ieum-tour-team/issues/141)). C-10 신청 연동이 완료된 뒤 고객 화면의 1인실 선택을 공개한다.
 - 화면의 탭: 상품정보(`highlightsHtml`·`detailHtml`) / 일정(`itineraries`) / 포함·불포함 / 유의사항 / 취소규정. 후기 탭은 P2.
 - **예약금**은 상품마다 정액 또는 비율이다 [가정]. 표의 칸은 [erd.md](../erd.md) 3.2.
-  - `FIXED`: 1인 예약금 `depositAmount`. 한 사람의 예약금은 그 사람의 가격을 넘지 않는다(유아 가격이 예약금보다 싸면 유아 가격).
-  - `RATE`: 총액의 `depositRate`%. 원 단위 아래는 버린다.
+  - `FIXED`: 1인 예약금 `depositAmount`. 한 사람의 예약금은 그 사람의 가격을 넘지 않는다(유아 가격이 예약금보다 싸면 유아 가격). 1인실 추가요금은 정액 예약금에 포함하지 않는다.
+  - `RATE`: 1인실 추가요금을 포함한 총액의 `depositRate`%. 원 단위 아래는 버린다.
   - 화면의 "예상 금액"은 이 규칙으로 계산한 값이다. 실제 금액은 예약 신청(C-10) 때 서버가 다시 계산한다. 전액·예약금 중 무엇으로 낼지는 C-10에서 고른다.
 
 **요청**
@@ -384,6 +385,10 @@
 | `itineraries[].mealLunch` | 문자열? | 점심 |
 | `itineraries[].mealDinner` | 문자열? | 저녁 |
 | `departureMonths` | 목록(달) | 예약할 수 있는 출발건이 있는 달, 이른 순. 출발일 달력이 처음 열 달과 달 이동에 쓴다 |
+| `singleRoomOption` | 객체? | `SingleRoomOption`. 미설정·숨김이면 `null` |
+| `singleRoomOption.optionId` | 정수 | 상품 옵션 ID. C-10 신청 요청의 `options[].optionId`로 전달한다 |
+| `singleRoomOption.name` | 문자열 | 화면 표시용 옵션 이름 |
+| `singleRoomOption.price` | 금액 | 1인·전체 일정 추가요금(0원 이상 100,000,000원 이하의 정수, 무료면 0원) |
 
 ```json
 {
@@ -422,7 +427,8 @@
       "mealDinner": "흑돼지 구이"
     }
   ],
-  "departureMonths": ["2026-12", "2027-01", "2027-02"]
+  "departureMonths": ["2026-12", "2027-01", "2027-02"],
+  "singleRoomOption": { "optionId": 12, "name": "1인실 추가", "price": 50000 }
 }
 ```
 
@@ -446,9 +452,9 @@
 - **출발건 목록**: 날짜를 고르면 그날의 출발건을, 고르지 않으면 그 달 전체를 보인다. 줄마다 출발·귀국일, 시작 시각, 항공, 출발지, 「예약 N명 (최소출발 M명)」, 상태 배지(모객중·출발확정·마감)와 성인 가격. 남은 자리 수는 보이지 않는다(#407).
 - **예약 인원**(`bookedTravelers`): 홈페이지로 신청한(`channel = WEB`) 예약 가운데 예약접수·예약확정·취소요청·여행완료 예약의 여행자 수(성인·아동·유아 모두)다. 취소완료·예약불가는 세지 않는다. 좌석 수(`reserved_pax`, 유아 좌석 설정을 따른다)와 따로 센다. 최소 인원이 차도 상태 배지는 담당자가 바꾼 상태를 따른다(#407).
 - **인원 선택**: 출발건을 고르면 연령별 인원을 고른다. `prices`에 있는 연령만 고를 수 있다. 성인 1명 이상 [가정], 합계는 `remainingPax` 이하(`null`이면 인원 제한 없음). 유아도 자리를 차지하는지는 사이트 설정(A-49 `infant_occupies_seat`)이고 기본은 차지한다 [가정: [erd.md](../erd.md) 5.2].
-- **예상 금액**: 총액 = 연령별 1인 가격 × 인원의 합. 예약금은 [상세](#c-04-상품-상세--get-apiproductsid)의 예약금 규칙.
+- **예상 금액**: 총액 = 연령별 1인 가격 × 인원의 합 + 1인실 추가요금(선택 시 `singleRoomOption.price × optionQty`). 선택 수량은 성인+아동 인원 이하다. 예약금은 [상세](#c-04-상품-상세--get-apiproductsid)의 예약금 규칙.
 - C-04의 예상 총액이 100,000,000,000원 이하이면 금액 조건을 통과한다. 1원이라도 넘으면 인원을 줄이라는 안내와 비활성 「예약 신청하기」 버튼을 표시한다. 1인실 추가 요금을 포함한 최종 예약 총액은 [예약 API 1.5](reservation.md#15-결제-방식과-금액)의 상한을 적용한다.
-- **예약하기**: 고른 출발건 `id`와 인원을 예약 신청서(C-10)로 넘긴다. 주소는 `/reservations/new?departureId=&adult=&child=&infant=`다. 신청서는 출발건을 [`GET /api/departures/{id}`](reservation.md#c-10-신청서용-출발건--get-apideparturesid)로 불러온다.
+- **예약하기**: 고른 출발건 `id`와 인원을 예약 신청서(C-10)로 넘긴다. 주소는 `/reservations/new?departureId=&adult=&child=&infant=`다. 1인실을 1명 이상 선택한 경우 `optionId`·`optionQty`도 넘긴다(무료 옵션 포함). 신청서는 출발건을 [`GET /api/departures/{id}`](reservation.md#c-10-신청서용-출발건--get-apideparturesid)로 불러온다.
 
 **요청**
 

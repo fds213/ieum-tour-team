@@ -11,6 +11,7 @@ import {
   saveAdminProductImagesMock,
   deleteAdminProductImageMock,
   adminItinerariesMock,
+  adminSingleRoomOptionMock,
   cancelAdminDepartureMock,
   changeAdminDepartureStatusMock,
   changeAdminProductStatusMock,
@@ -29,9 +30,11 @@ import {
   productListMock,
   saveAdminDepartureMock,
   saveAdminItinerariesMock,
+  saveAdminSingleRoomOptionMock,
   updateAdminProductDetailMock,
   updateAdminProductMock,
 } from '../mocks/product.js'
+import { promotionDemoMock } from '../mocks/promotions.js'
 import { AGE_TYPE_LABEL, GENDER_LABEL, RESERVATION_STATUS_LABEL } from '../utils/labels.js'
 import { api, downloadFile, isMocked, mockResponse, toQueryString } from './client.js'
 
@@ -77,6 +80,14 @@ export function getCategories() {
 export function getCollections() {
   if (isMocked('collections')) return mockResponse(() => collectionsMock())
   return api.get('/api/collections')
+}
+
+/**
+ * 기획전·이벤트(C-05·C-06)의 예시. 서버 API가 아니다 — 이벤트 표·API가 없어 가짜 데이터로 돌 때만 값을 주고, 실제 서버로 돌 때는 null이다.
+ * { exhibitions: { [묶음 번호]: { description, benefit, start, end } }, events: [{ id, title, image, start, end }] } — 화면은 null이면 이벤트를 보이지 않는다.
+ */
+export function getPromotionDemo(today) {
+  return isMocked('collections') ? promotionDemoMock(today) : null
 }
 
 /**
@@ -263,6 +274,18 @@ export function getAdminItineraries(id) {
 export function saveAdminItineraries(id, request) {
   if (isMocked('admin/products')) return mockResponse(() => saveAdminItinerariesMock(id, request))
   return api.put(`/api/admin/products/${id}/itineraries`, request)
+}
+
+/** A-15 관리자 상품 옵션을 조회한다. 설정한 적이 없으면 null이다. */
+export function getAdminSingleRoomOption(id) {
+  if (isMocked('admin/products')) return mockResponse(() => adminSingleRoomOptionMock(id))
+  return api.get(`/api/admin/products/${id}/single-room-option`)
+}
+
+/** A-15 이름·추가요금·노출을 같은 옵션 ID에 저장한다. */
+export function saveAdminSingleRoomOption(id, request) {
+  if (isMocked('admin/products')) return mockResponse(() => saveAdminSingleRoomOptionMock(id, request))
+  return api.put(`/api/admin/products/${id}/single-room-option`, request)
 }
 
 /**

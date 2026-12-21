@@ -301,7 +301,7 @@ async function runMemberApply() {
 
   // 2) 회원만 체험용 + 실제 예약 API 조합: 체험 계정 안내 및 제출 차단(요청 0건 추가)
   fetchMemberMe = async () => ({ name: '홍길동', accountKey: '7' })
-  open('preview-blocked')
+  open('preview-blocked', { memberBookingBlocked: true })
   await until(() => root.textContent.includes('체험용 회원 계정으로는 실제 예약을 신청할 수 없습니다'),
     '체험 회원 신청 차단 안내가 나타나지 않았습니다.')
   fillForm(false)
@@ -312,7 +312,7 @@ async function runMemberApply() {
     && !document.getElementById('field-phoneVerification')
 
   // 3) 회원 신청("7" → "7", 실제 회원 API): 본인인증 단추 없이 X-Member-Reservation: true 전송, accountKey 미포함
-  open('member', { memberBookingBlocked: false })
+  open('member')
   await until(() => root.textContent.includes('홍길동 님 계정으로 예약을 신청합니다.'), '회원 신청 안내가 열리지 않았습니다.')
   const memberHasNoVerification = !document.getElementById('field-phoneVerification')
   fillForm(false)

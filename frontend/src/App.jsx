@@ -18,11 +18,13 @@ import { NoticeDetail } from './pages/content/NoticeDetail.jsx'
 import { NoticeList } from './pages/content/NoticeList.jsx'
 import { Support } from './pages/content/Support.jsx'
 import { Terms } from './pages/content/Terms.jsx'
+import { PasswordReset } from './pages/member/PasswordReset.jsx'
 import { MemberEntry } from './pages/content/MemberEntry.jsx'
 import { MemberReservations } from './pages/member/MemberReservations.jsx'
 import { Home } from './pages/product/Home.jsx'
 import { ProductDetail } from './pages/product/ProductDetail.jsx'
 import { ProductList } from './pages/product/ProductList.jsx'
+import { PromotionEventDetail, Promotions } from './pages/product/Promotions.jsx'
 import { ReservationCancel } from './pages/reservation/ReservationCancel.jsx'
 import { ReservationComplete } from './pages/reservation/ReservationComplete.jsx'
 import { ReservationDetail } from './pages/reservation/ReservationDetail.jsx'
@@ -57,9 +59,12 @@ function App() {
         <Route element={<CustomerLayout />}>
           {/* 만든 화면 */}
           <Route path="/" element={<Home />} />
+          <Route path="/login/password-reset" element={<PasswordReset />} />
           <Route path="/login" element={<MemberEntry key="login" />} />
           <Route path="/signup" element={<MemberEntry key="signup" signup />} />
           <Route path="/products" element={<ProductList />} />
+          <Route path="/promotions" element={<Promotions />} />
+          <Route path="/promotions/events/:eventId" element={<PromotionEventDetail />} />
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/notices" element={<NoticeList />} />
           <Route path="/notices/:id" element={<NoticeDetail />} />

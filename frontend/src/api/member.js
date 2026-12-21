@@ -1,5 +1,7 @@
 import {
+  adminDashboardMock,
   memberLoginMock, signupPendingMock, signupMock, memberMeMock, memberLogoutMock,
+  signupLocalMock, loginLocalMock, resetLocalPasswordMock,
   memberReservationsMock, memberReservationMock,
   adminUsersMock,
   changeAdminUserStatusMock,
@@ -11,13 +13,15 @@ import {
   meMock,
   resetAdminUserPasswordMock,
 } from '../mocks/member.js'
+import { adminReservationDetailMock, adminReservationListMock } from '../mocks/reservation.js'
 import { api, ApiError, isMocked, mockResponse, startNewAdminSession, UNAUTHORIZED } from './client.js'
 import { isReservationNo, normalizeReservationNo } from '../utils/validation.js'
 
 /*
- * 회원 가입·로그인·내 예약(C-20·C-21·C-25·C-23·C-13)과 관리자 계정 영역 API. 명세: docs/api/member.md
+ * 회원 가입·로그인·비밀번호 찾기·내 예약(C-20·C-21·C-25·C-22·C-23·C-13)과 관리자 계정 영역 API. 명세: docs/api/member.md
  * - A-01 로그인·로그아웃·내 정보·비밀번호 바꾸기. 서버 코드: 로그인·로그아웃은 backend 의 common/config/SecurityConfig,
  *   내 정보·비밀번호 바꾸기는 member/controller/AdminMeController.
+ * - A-02 대시보드. 서버 코드: member/controller/AdminDashboardController.
  * - A-47 관리자 계정 관리(목록·추가·비밀번호 초기화·사용 중지/다시 사용). 서버 코드: member/controller/AdminUserController.
  *
  * 로그인 확인과 화면 이동(401 → 로그인 화면, 403 ADMIN_PASSWORD_CHANGE_REQUIRED → 비밀번호 바꾸기 화면)은
@@ -85,6 +89,15 @@ export function getLoginDemo() {
   return isMocked('admin/login') ? loginDemoMock() : null
 }
 
+/** A-02 대시보드. 기준 시각과 여섯 건수, 미처리 신청·출발 임박 목록을 함께 받는다. */
+export function getAdminDashboard() {
+  if (isMocked('admin/dashboard')) {
+    // 예약 가짜 데이터가 이쪽의 로그인 정보를 쓰므로 서로 불러오지 않게 조회 함수를 건넨다.
+    return mockResponse(() => adminDashboardMock(adminReservationListMock, adminReservationDetailMock))
+  }
+  return api.get('/api/admin/dashboard')
+}
+
 /**
  * 관리자 계정 목록(A-47) AdminUserListItem[]: { id, loginId, name, role, status, lockedUntil, passwordChangeRequired,
  * lastLoginAt, createdAt }. 사용 중지된 계정도 처음 만든 순서로 모두 온다. 쪽을 나누지 않는다.
@@ -125,7 +138,7 @@ export async function changeAdminUserStatus(id, status) {
   return api.patch(`/api/admin/admin-users/${id}/status`, { status })
 }
 
-// 회원 가입·내 정보가 준비될 때까지 소셜 로그인과 로그아웃도 같은 가짜 세션만 쓴다.
+// 가입·내 정보 중 하나라도 가짜 데이터면 로그인부터 로그아웃까지 같은 가짜 세션을 쓴다.
 export const memberPreview = isMocked('members') || isMocked('me')
 
 /** 로그인 시작과 가입 뒤 재로그인에 같은 세 주소만 쓴다. */
@@ -147,7 +160,29 @@ export function signupMember({ signupId, name, phone, agreedTermIds }) {
   return api.post('/api/members', { signupId, name, phone, agreedTermIds })
 }
 
-/** 로그인한 회원의 이름을 확인한다. */
+/** 자체 가입은 소셜 가입 대기 번호를 보내지 않는다. */
+export function signupLocal({ email, password, name, phone, agreedTermIds }) {
+  if (memberPreview) return mockResponse(() => signupLocalMock({ email, password, name, phone }))
+  return api.post('/api/members/local', { email, password, name, phone, agreedTermIds })
+}
+
+/** 자체 로그인 뒤의 이름은 내 정보에서 확인한다. */
+export function loginLocal({ email, password }) {
+  if (memberPreview) return mockResponse(() => loginLocalMock({ email, password }))
+  return api.post('/api/auth/login', { email, password })
+}
+
+// 화면 설정은 링크와 양식만 제어한다. 요청 허용 여부는 서버가 결정한다.
+export const passwordResetEnabled = import.meta.env?.VITE_TEST_PASSWORD_RESET_ENABLED === 'true'
+
+/** 자체 계정의 이메일, 휴대폰 번호, 새 비밀번호로 시험용 재설정을 요청한다. */
+export function resetLocalPassword({ email, phone, newPassword }) {
+  const request = { email, phone, newPassword }
+  if (memberPreview) return mockResponse(() => resetLocalPasswordMock(request))
+  return api.post('/api/auth/password-reset', request)
+}
+
+/** 로그인한 회원의 이름과 신청서에서 계정을 구분할 accountKey를 확인한다. */
 export function getMemberMe() {
   if (memberPreview) return mockResponse(memberMeMock)
   return api.get('/api/me')

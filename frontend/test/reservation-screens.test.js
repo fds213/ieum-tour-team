@@ -192,13 +192,13 @@ test('C-10 회원 신청서는 본인인증을 숨기고, 체험 회원과 실�
     terms: sampleTerms,
     searchParams: new URLSearchParams('adult=1'),
     initialMember: { signedIn: true, name: '홍길동', accountKey: '7' },
-    memberBookingBlocked: false,
   })
   assert.match(liveMemberHtml, /홍길동/)
   assert.match(liveMemberHtml, /내 예약/)
   assert.doesNotMatch(liveMemberHtml, /예약자 휴대폰 본인인증|field-phoneVerification/)
 
   const previewBlockedHtml = render(BookingForm, {
+    memberBookingBlocked: true,
     departure,
     terms: sampleTerms,
     searchParams: new URLSearchParams('adult=1'),

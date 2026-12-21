@@ -9,6 +9,9 @@
 }
 .entry, .entry fieldset { display: grid; gap: .85rem; grid-template-columns: minmax(0, 1fr); }
 .entry h1 { font-size: 1.5rem; }
+.entry form, .entry input { min-width: 0; }
+.entry .divider { display: flex; gap: .75rem; align-items: center; margin-top: .5rem; }
+.divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--brand-100); }
 .logo { width: 9rem; margin: 0 auto; }
 .entry p, .entry small { font-size: .9rem; color: var(--gray-600); }
 .entry [role="alert"] { color: var(--accent-700); font-weight: 700; }

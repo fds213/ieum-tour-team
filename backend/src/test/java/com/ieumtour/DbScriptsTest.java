@@ -471,6 +471,69 @@ class DbScriptsTest {
     }
 
     @Test
+    @DisplayName("28번을 적용해도 휴대폰이 같은 두 명을 포함한 소셜 회원 셋과 연결·동의·예약이 그대로 남는다")
+    void keepsSocialMembersAndRecords() throws Exception {
+        Path dbDir = Path.of("..", "db");
+        try (PostgreSQLContainer db = new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfig.POSTGRES_IMAGE))) {
+            db.start();
+            try (Connection connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+                    Statement statement = connection.createStatement();
+                    var scripts = Files.list(dbDir)) {
+                for (Path file : scripts.sorted().toList()) {
+                    String name = file.getFileName().toString();
+                    if (name.endsWith(".sql") && name.compareTo("28_") < 0) {
+                        statement.execute(Files.readString(file));
+                    }
+                }
+                statement.execute("""
+                        insert into member (id, name, phone, status, last_login_at) values
+                            (101, '첫째', '01000000001', 'ACTIVE', now()),
+                            (102, '둘째', '01000000001', 'ACTIVE', null),
+                            (103, '셋째', '01000000002', 'DISABLED', now());
+                        insert into member_social_account (member_id, provider, provider_user_id) values
+                            (101, 'GOOGLE', 'one'), (102, 'KAKAO', 'two'), (103, 'NAVER', 'three');
+                        """);
+                assertThat(statement.executeUpdate("""
+                        insert into terms_agreement (member_id, terms_id, agreed_at)
+                        select m.id, t.id, now() from member m cross join terms t
+                        where t.terms_type in ('SERVICE', 'SIGNUP_PRIVACY_CONSENT') and t.effective_at <= now()
+                        """)).isEqualTo(6);
+                assertThat(statement.executeUpdate("""
+                        update reservation set member_id = 101 where id = (select min(id) from reservation)
+                        """)).isOne();
+                statement.execute("""
+                        create temporary table old_members as table member;
+                        create temporary table old_accounts as table member_social_account;
+                        create temporary table old_agreements as table terms_agreement;
+                        create temporary table old_reservations as table reservation;
+                        """);
+
+                statement.execute(Files.readString(dbDir.resolve("28_member_local_account.sql")));
+
+                assertUnchanged(statement, "old_members", """
+                        select id, name, phone, email, status, last_login_at, created_at, updated_at from member
+                        """);
+                assertUnchanged(statement, "old_accounts", "table member_social_account");
+                assertUnchanged(statement, "old_agreements", "table terms_agreement");
+                assertUnchanged(statement, "old_reservations", "table reservation");
+                assertThat(count(statement, """
+                        select count(*) from member where password_hash is null and failed_login_count = 0
+                            and locked_until is null and session_version = 0
+                        """)).isEqualTo(3);
+            }
+        }
+    }
+
+    // 앞뒤의 행 수가 같고 원래 행이 모두 남아 있는지 기존 칸 전체로 비교한다.
+    private static void assertUnchanged(Statement statement, String before, String after) throws SQLException {
+        long original = count(statement, "select count(*) from " + before);
+        assertThat(original).as(before).isPositive();
+        assertThat(count(statement, "select count(*) from (" + after + ") current_rows")).as(before).isEqualTo(original);
+        assertThat(count(statement, "select count(*) from (table " + before + " except all " + after + ") missing"))
+                .as(before).isZero();
+    }
+
+    @Test
     @DisplayName("회원은 제공자와 사용자 번호로 구분하고 가입 동의와 예약 동의는 각각 한 번만 남긴다")
     void memberAndAgreementConstraints() throws SQLException {
         try (PostgreSQLContainer db = TestcontainersConfig.withDbScripts(
