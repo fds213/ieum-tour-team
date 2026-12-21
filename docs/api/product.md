@@ -4,10 +4,10 @@
 
 | API | 화면 | 상태 |
 |---|---|---|
-| [`GET /api/main`](#c-01-메인--get-apimain) | C-01 | 서버 |
+| [`GET /api/main`](#c-01-메인--get-apimain) | C-01, C-05 | 서버 |
 | [`GET /api/categories`](#c-50-카테고리-메뉴--get-apicategories) | C-50, C-01, C-02 | 서버 |
-| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-02 | 서버 |
-| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03 | 서버 |
+| [`GET /api/collections`](#c-50-기획전-메뉴--get-apicollections) | C-50, C-05, C-02 | 서버 |
+| [`GET /api/products`](#c-02-상품-목록검색--get-apiproducts) | C-02, C-03, C-50 | 서버 |
 | [`GET /api/products/{id}`](#c-04-상품-상세--get-apiproductsid) | C-04 | 서버 |
 | [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures) | C-04 | 서버 |
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
@@ -64,7 +64,7 @@
 
 ### C-01 메인 — `GET /api/main`
 
-| 화면 | C-01 |
+| 화면 | C-01, C-05 (묶음의 첫 상품 사진·요약) |
 |---|---|
 | 권한 | 누구나 |
 | 상태 | 서버 |
@@ -209,7 +209,7 @@
 
 ### C-50 기획전 메뉴 — `GET /api/collections`
 
-| 화면 | C-50 (머리글 기획전 메뉴), C-02 (묶음 이름) |
+| 화면 | C-50 (기획전·이벤트 메뉴를 보일지), C-05 (묶음 카드), C-02 (묶음 이름) |
 |---|---|
 | 권한 | 누구나 |
 | 상태 | 서버 |
@@ -217,8 +217,8 @@
 **하는 일·업무 규칙**
 - 관리자가 노출한(`visible=true`) 상품 묶음의 `id`와 `name`을 돌려준다. 보이는 상품이 없는 묶음도 포함한다.
 - 묶음의 노출순서(`display_order`) 오름차순으로 돌려준다. 순서가 같으면 묶음 `id` 오름차순으로 정렬한다.
-- 머리글은 [카테고리 메뉴](#c-50-카테고리-메뉴--get-apicategories)와 따로 불러온다. 불러오지 못하면 「기획전」 메뉴만 비운다.
-- 묶음 이름을 누르면 `/products?collectionId={id}`로 [상품 목록(C-02)](#c-02-상품-목록검색--get-apiproducts)을 연다.
+- 머리글은 [카테고리 메뉴](#c-50-카테고리-메뉴--get-apicategories)와 따로 불러온다. 묶음이 없거나 불러오지 못하면 「기획전·이벤트」 메뉴만 숨긴다.
+- 메뉴를 누르면 기획전·이벤트(C-05)를 열고, 거기서 묶음을 고르면 `/products?collectionId={id}`로 [상품 목록(C-02)](#c-02-상품-목록검색--get-apiproducts)을 연다.
 
 **요청**: 없음
 
@@ -227,7 +227,7 @@
 | 칸 | 형식 | 설명 |
 |---|---|---|
 | `id` | 정수 | 상품 목록의 `collectionId`에 쓴다 |
-| `name` | 문자열 | 기획전 메뉴와 묶음 목록 제목에 쓴다 |
+| `name` | 문자열 | C-05 묶음 카드와 묶음 목록 제목에 쓴다 |
 
 ```json
 [
@@ -240,7 +240,7 @@
 
 ### C-02 상품 목록·검색 — `GET /api/products`
 
-| 화면 | C-02 (카테고리·기획전 묶음 목록), C-03 (검색 결과 — 같은 화면) |
+| 화면 | C-02 (카테고리·기획전 묶음 목록), C-03 (검색 결과 — 같은 화면), C-50 (해외·국내 메뉴의 추천 상품 — `categoryId`, `size=1`) |
 |---|---|
 | 권한 | 누구나 |
 | 상태 | 서버 |
