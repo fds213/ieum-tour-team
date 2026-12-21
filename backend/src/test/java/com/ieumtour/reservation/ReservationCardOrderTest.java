@@ -33,6 +33,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultMatcher;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -55,6 +56,10 @@ class ReservationCardOrderTest {
     private static final String GUEST = DETAIL + "/card-payments";
     private static final String MINE = "/api/me/reservations/IE-261201-TESTAA/card-payments";
     private static final String TOKEN = "X-Reservation-Token";
+    private static final ResultMatcher[] DENIED = {
+            status().isForbidden(), jsonPath("$.error.code").value("RESERVATION_ACCESS_DENIED")};
+    private static final ResultMatcher[] UNAUTHORIZED = {
+            status().isUnauthorized(), jsonPath("$.error.code").value("UNAUTHORIZED")};
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
@@ -173,12 +178,11 @@ class ReservationCardOrderTest {
     @DisplayName("비회원은 CSRF와 해당 예약의 유효한 토큰이 모두 필요하다")
     void guest() throws Exception {
         mvc.perform(post(GUEST).header(TOKEN, token)).andExpect(status().isForbidden());
-        mvc.perform(withCsrf(mvc, post(GUEST))).andExpect(status().isForbidden());
-        mvc.perform(withCsrf(mvc, post(GUEST).header(TOKEN, tokens.issue(77101).token())))
-                .andExpect(status().isForbidden());
-        mvc.perform(withCsrf(mvc, post(MINE).with(member(77101, NOW)))).andExpect(status().isForbidden());
+        mvc.perform(withCsrf(mvc, post(GUEST))).andExpectAll(DENIED);
+        mvc.perform(withCsrf(mvc, post(GUEST).header(TOKEN, tokens.issue(77101).token()))).andExpectAll(DENIED);
+        mvc.perform(withCsrf(mvc, post(MINE).with(member(77101, NOW)))).andExpectAll(DENIED);
         clock.advance(Duration.ofMinutes(30));
-        prepare().andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("RESERVATION_ACCESS_DENIED"));
+        prepare().andExpectAll(DENIED);
         assertThat(jdbc.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
     }
 
@@ -199,9 +203,11 @@ class ReservationCardOrderTest {
     void owner() throws Exception {
         jdbc.update("update reservation set member_id = 77101 where id = 77100");
         mvc.perform(get(DETAIL).header(TOKEN, token)).andExpect(jsonPath("$.data.cardPayment.payBy").value("MEMBER_SESSION"));
-        prepare().andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("RESERVATION_ACCESS_DENIED"));
-        mvc.perform(withCsrf(mvc, post(MINE).header(TOKEN, token))).andExpect(status().isUnauthorized());
-        mvc.perform(withCsrf(mvc, post(MINE).with(member(77102, NOW)))).andExpect(status().isForbidden());
+        prepare().andExpectAll(DENIED);
+        mvc.perform(withCsrf(mvc, post(MINE).header(TOKEN, token))).andExpectAll(UNAUTHORIZED);
+        String missing = "/api/me/reservations/IE-261201-ABSENT/card-payments";
+        mvc.perform(withCsrf(mvc, post(missing).with(member(77101, NOW)))).andExpectAll(DENIED);
+        mvc.perform(withCsrf(mvc, post(MINE).with(member(77102, NOW)))).andExpectAll(DENIED);
         mvc.perform(post(MINE).with(member(77101, NOW))).andExpect(status().isForbidden());
         assertThat(jdbc.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
         mvc.perform(withCsrf(mvc, post(MINE).with(member(77101, NOW)))).andExpect(status().isOk());
@@ -214,7 +220,7 @@ class ReservationCardOrderTest {
         var session = new MockHttpSession();
         var request = withCsrf(mvc, post(MINE).session(session).with(member(77101, NOW)));
         jdbc.update("update member set session_version = session_version + 1 where id = 77101");
-        mvc.perform(request).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+        mvc.perform(request).andExpectAll(UNAUTHORIZED);
         assertThat(session.isInvalid()).isTrue();
         assertThat(jdbc.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
     }
@@ -225,10 +231,9 @@ class ReservationCardOrderTest {
     void expiredDuringLock(String reason) throws Exception {
         boolean owner = !"TOKEN".equals(reason);
         var session = new MockHttpSession();
-        if (owner) {
-            jdbc.update("update reservation set member_id = 77101 where id = 77100");
-        }
-        if ("RESET_READY".equals(reason)) {
+        jdbc.update("update reservation set member_id = ? where id = 77100", owner ? 77101 : null);
+        boolean ready = "RESET_READY".equals(reason);
+        if (ready) {
             mvc.perform(withCsrf(mvc, post(MINE).with(member(77101, NOW)))).andExpect(status().isOk());
             jdbc.update("update reservation set deposit_amount = 120000 where id = 77100");
         }
@@ -237,15 +242,10 @@ class ReservationCardOrderTest {
             blocker.createStatement().execute("select id from reservation where id = 77100 for update");
             var result = pool.submit(() -> owner
                     ? mvc.perform(withCsrf(mvc, post(MINE).session(session).with(member(77101, NOW))))
-                    : prepare());
-            long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (jdbc.queryForObject("select count(*) from pg_stat_activity where datname = current_database()"
-                    + " and wait_event_type = 'Lock'", Integer.class) == 0) {
-                if (System.nanoTime() > timeout) {
-                    throw new AssertionError("예약 잠금을 기다리지 않았습니다.");
-                }
-                Thread.sleep(20);
-            }
+                    : mvc.perform(withCsrf(mvc, post(GUEST).session(session).header(TOKEN, token))));
+            org.awaitility.Awaitility.await("예약 잠금 대기").atMost(5, TimeUnit.SECONDS).until(() ->
+                    jdbc.queryForObject("select exists(select 1 from pg_stat_activity where datname = current_database()"
+                            + " and wait_event_type = 'Lock' and query like '%reservation%')", Boolean.class));
             switch (reason) {
                 case "RESET", "RESET_READY" -> jdbc.update("update member set session_version = session_version + 1 where id = 77101");
                 case "DISABLED" -> jdbc.update("update member set status = 'DISABLED' where id = 77101");
@@ -253,14 +253,9 @@ class ReservationCardOrderTest {
             }
             blocker.rollback();
             var response = result.get(10, TimeUnit.SECONDS);
-            if (owner) {
-                response.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
-                assertThat(session.isInvalid()).isTrue();
-            } else {
-                response.andExpect(status().isForbidden());
-            }
+            response.andExpectAll(owner ? UNAUTHORIZED : DENIED);
+            assertThat(session.isInvalid()).isEqualTo(owner);
         }
-        boolean ready = "RESET_READY".equals(reason);
         assertThat(jdbc.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isEqualTo(ready ? 1 : 0);
         if (ready) {
             assertThat(jdbc.queryForObject("select amount from card_payment_attempt where status = 'READY'", Long.class))

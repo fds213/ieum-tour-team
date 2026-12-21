@@ -76,6 +76,11 @@ class ReservationCardApplicationTest {
             assertThat(jdbc.queryForObject("select total_amount from reservation where payment_method = 'CARD'", Long.class))
                     .isEqualTo(total);
             assertThat(jdbc.queryForObject("select price from reservation_option", Long.class)).isEqualTo(room);
+            jdbc.update("update product_option set price = 50000 where id = 4501");
+            var data = mapper.readTree(result.andReturn().getResponse().getContentAsByteArray()).get("data");
+            mvc.perform(withCsrf(mvc, post("/api/reservations/{no}/card-payments", data.get("reservationNo").asString())
+                            .header("X-Reservation-Token", data.get("accessToken").asString())))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.amount").value(100));
         } else {
             result.andExpect(jsonPath("$.error.code").value(expected == 409 ? "RESERVATION_PRICE_CHANGED" : "INVALID_INPUT"));
             if (expected == 400) {
