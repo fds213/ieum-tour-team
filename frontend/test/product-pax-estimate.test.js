@@ -186,3 +186,31 @@ test('C-04 가짜 상품 상세는 유료·무료·미설정 1인실 응답을 �
   saveAdminSingleRoomOptionMock(2, { name: '무료 옵션', price: 0, visible: true })
   assert.equal(productDetailMock(2, date).singleRoomOption.price, 0)
 })
+
+test('C-04 유아까지 합쳐 99명이면 ＋를 모두 막고 이유를 알린다', () => {
+  const plusDisabled = /aria-label="(성인|아동|유아) 한 명 더하기" disabled=""/g
+  const render = (remainingPax, infants) => renderOption({
+    departure: { ...singleRoomDeparture, remainingPax },
+    pax: { ADULT: 1, CHILD: 0, INFANT: infants },
+    singleRoomQty: 0,
+  })
+
+  const below = render(null, 97)
+  assert.doesNotMatch(below, plusDisabled)
+  assert.doesNotMatch(below, /한 번에 최대 99명까지/)
+
+  for (const remainingPax of [null, 200]) {
+    const full = render(remainingPax, 98)
+    assert.equal(full.match(plusDisabled)?.length, 3)
+    assert.match(full, /role="status">한 번에 최대 99명까지 신청할 수 있습니다\.</)
+    assert.doesNotMatch(full, /이 출발편은 인원을 더 선택할 수 없습니다/)
+    // 99명은 그대로 신청할 수 있고, 인원 한도와 상관없이 1인실은 고를 수 있다
+    assert.match(full, /departureId=301&amp;adult=1&amp;child=0&amp;infant=98"/)
+    assert.match(full, /aria-label="1인실 한 명 더하기"/)
+    assert.doesNotMatch(full, /aria-label="1인실 한 명 더하기" disabled=""/)
+  }
+
+  const capacityFirst = render(99, 98)
+  assert.match(capacityFirst, /이 출발편은 인원을 더 선택할 수 없습니다/)
+  assert.doesNotMatch(capacityFirst, /한 번에 최대 99명까지/)
+})
