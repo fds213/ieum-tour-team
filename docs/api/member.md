@@ -647,6 +647,8 @@ username=admin&password=...
 
 예약 Service가 예약번호와 로그인한 회원 번호로 한 건을 찾는다. 맞으면 기존 `ReservationDetail`을 준다. 연락처 가리기도 같다. 남의 예약·비회원 예약·없는 번호는 모두 `403 RESERVATION_ACCESS_DENIED`다. 이때 화면은 이유를 보이고 내 예약 목록으로 돌아간다. 이 권한으로 취소 요청까지 허용하지 않는다.
 
+회원 예약의 카드 결제 준비·승인·결과 주소(`/api/me/reservations/{reservationNo}/card-payments`)도 같은 로그인 세션과 본인 확인을 쓴다. 모양과 규칙은 [예약 명세](reservation.md#c-11-c-13-카드-결제-준비--post-card-payments)에 있고, 이번에는 카드 신청을 꺼 둔다(#506).
+
 ### 3.6 자체 가입·로그인과 비밀번호 찾기
 
 아래 세 요청은 로그인 전에도 보낼 수 있다. 본문은 JSON이고 [공통 응답과 CSRF 규칙](README.md#32-요청-방식)을 따른다. 비밀번호·해시와 개인정보는 로그·URL·오류 문장에 남기지 않는다.

@@ -40,7 +40,7 @@
 | C-14 | 취소 요청 | 사유 입력, 수수료 규정 안내(참고), 요청 접수 → 접수시각 표시 | 본인 | `POST /api/reservations/{reservationNo}/cancel-request` · RESERVATION.cancel_requested_at, RESERVATION_STATUS_HISTORY | MVP [보류: 사이트에서 취소를 계속 받을지가 정해질 때까지 서버 API 구현을 미룬다. 주소로 직접 접속하면 「준비 중인 화면」을 보여 준다 [가정]. requirements.md 4.3] |
 
 - 회원이 로그인한 채 신청한 예약(C-10)은 서버 인증 정보의 회원 번호(`member_id`)에 연결한다(과거 비회원 예약은 소급 연결하지 않는다). 화면은 신청서를 회원·비회원 어느 쪽으로 열었는지와 관계없이 열 때와 제출 직전에 `GET /api/me`로 로그인 상태를 확인한다. 두 번 모두 회원이면 `data.accountKey`를 숫자로 바꾸지 않고 문자열 그대로 비교해 이름이 같은 다른 계정도 구별한다(이름은 표시에만 쓴다). 회원과 비회원 사이에 바뀌거나 `accountKey`가 달라지면 제출을 멈추고, 처음 조회하거나 재확인할 때 회원 응답에 `accountKey`가 없거나 10진수 문자열 형식에 맞지 않으면(빈 값 포함) 비회원으로 처리하지 않고 멈춘다(재확인 실패도 마찬가지, 신청 요청 0건, 자동 재신청 안 함). `accountKey`는 신청 본문이나 머리글에 보내지 않으며, `X-Member-Reservation: true` 머리글은 회원으로 열었을 때만 보내 세션이 사라져도 비회원으로 저장되지 않게 한다(잘못된 값·중복 `400`, 회원 인증 없음·만료·중지 `401`). 예약이 저장되지 않는 것은 서버가 `401`로 거절했거나 화면이 변경·확인 실패를 확인해 제출을 멈춘 경우이며, 한계로 재확인 직후 계정이 바뀌면 요청 시점의 회원에게 연결될 수 있다. 신청 직후(C-11)에는 회원도 예외로 신청 응답의 30분 토큰(회원 세션과 별개)으로 `GET /api/reservations/{reservationNo}`를 연다. 비회원 조회(C-12)는 회원 예약을 제외하고 없는 예약과 같은 `404`·실패 횟수·`429` 제한을 적용한다. 마이페이지(C-23)에서 상세(C-13)를 열 때는 회원 세션으로 `GET /api/me/reservations/{reservationNo}`를 부른다([예약 명세](api/reservation.md#12-조회-확인accesstoken)·[회원 명세](api/member.md#35-내-예약-c-10c-23c-13)). 완료(C-11)와 토큰 만료 화면에서는 회원은 내 예약(C-23), 비회원은 예약 조회(C-12) 두 경로를 함께 안내한다.
-- 결제 수단: MVP는 무통장입금. 카드·실시간 계좌이체·간편결제는 결제대행(PG)을 붙이는 P2 [가정]. 가상계좌는 하지 않는다. 결제대행 중 이번에 꼭 하는 것은 카드결제 테스트 연동이다. 실제 돈은 오가지 않는다.
+- 결제 수단: MVP는 무통장입금. 카드·실시간 계좌이체·간편결제는 결제대행(PG)을 붙이는 P2 [가정]. 가상계좌는 하지 않는다. 이번에는 카드결제 테스트 연동의 서버 일부만 넣고 꺼 둔다. 화면에서는 무통장입금만 쓴다.
 - 여권정보는 사이트에서 받지 않는다. 확정 뒤 담당자가 따로 받는다.
 - 1인실은 꼭 만든다. 상품 상세(C-04)에서 고르고 신청서(C-10)에서 추가 요금을 계산한다. 고객·관리자 예약 상세(C-13·A-31)에 선택한 옵션을 표시한다.
 
@@ -54,7 +54,6 @@
 - **시험 안내** — 가입·비밀번호 찾기에 ‘시험용 인증’이라고 표시하고 가짜 정보만 입력하도록 안내한다. 시험용 인증은 번호 소유를 확인하지 못한다. 자체 가입에서는 중복 안내로 이메일 등록 여부가 드러난다. 중복이면 기존 회원 정보를 보여 주지 않고 다른 이메일 입력이나 자체 로그인을 안내한다.
 - **비밀번호 찾기** — 가짜 계정만 쓰는 시험 환경에서만 [재설정](api/member.md#36-자체-가입로그인과-비밀번호-찾기)을 제공한다. 재설정 시도 한도를 넘겨도 같은 안내를 보여 주고 로그인은 막지 않는다.
 - **화면 설정** — 로그인 화면에서 ‘비밀번호 찾기’를 누르면 `/login/password-reset`으로 이동한다. 체험 화면도 `VITE_TEST_PASSWORD_RESET_ENABLED=true`로 실행하거나 빌드해야 링크와 양식이 보인다. 기본은 숨김이다. 서버의 허용 여부는 별도로 검사한다. 서버가 거절하면 “지금은 쓸 수 없습니다.”라고 안내한다.
-- **화면 분담 [미확정]** — [머리글과 회원 화면](https://github.com/fds213/ieum-tour-team/pull/466#issuecomment-7761212891)을 어떻게 나눌지는 정상욱 님의 답을 기다린다. 같은 주소에 화면을 두 번 등록하지 않는다.
 
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
@@ -73,7 +72,7 @@
 |---|---|---|---|---|---|
 | C-30 | 공지사항 목록/상세 | 상단고정 | GUEST | `GET /api/notices` · `GET /api/notices/{id}` · NOTICE | MVP |
 | C-31 | FAQ | 분류별 아코디언 | GUEST | `GET /api/faqs` · FAQ | MVP |
-| C-32 | 1:1 상담 (카카오톡 채널) | 사이트에 문의 게시판을 두지 않고 카카오톡 채널 상담으로 연결한다. 전화·상담 시간과 설정된 점심시간을 안내하며, 점심시간은 상담 시간과 별도로 표시한다 | GUEST | `GET /api/site-settings` · SITE_SETTING | MVP [가정: 채널을 연 뒤] |
+| C-32 | 1:1 상담 (카카오톡 채널) | 사이트에 문의 게시판을 두지 않고 카카오톡 채널 상담으로 연결한다. 전화·상담 시간을 안내한다. 점심시간은 관리자(A-49)에서 입력만 하고 아직 표시하지 않는다 | GUEST | `GET /api/site-settings` · SITE_SETTING | MVP [가정: 채널을 연 뒤] |
 | C-33 | 여행후기 목록/작성 | 여행완료 예약자만 작성 | GUEST 조회 / MEMBER 작성 | REVIEW | P2 — 시간 되면 |
 | C-34 | 단체 견적 문의 | 인원·일정·예산 입력 | GUEST | INQUIRY(type=QUOTE) | P2 — 시간 되면 |
 | C-40 | 회사 소개·연혁 | 관리자가 입력한 회사 소개 글과 연도·월별 연혁을 디자인된 한 화면으로 (A-51) | GUEST | `GET /api/site-settings` · `GET /api/company-histories` · SITE_SETTING, COMPANY_HISTORY | MVP |
@@ -85,7 +84,7 @@
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
 | C-50 | 머리글·메뉴 | 로고, 해외여행·국내여행·투어·티켓·기획전·이벤트, 통합 검색, 예약 조회. 체험은 국내여행과 투어·티켓에서 찾는다. 투어·티켓 안의 시티투어는 기존 예약 사이트로 연결한다. 기획전·이벤트는 노출한 상품 묶음이 있을 때만 보이고 C-05를 연다. P2 로그인·마이페이지 메뉴는 꼭 만든다. P2 언어 선택(영·중·일) [가정] — 규칙부터 | GUEST | `GET /api/me` · `GET /api/categories` · `GET /api/collections` · `GET /api/site-settings` · `GET /api/products`(통합 검색, 해외·국내 메뉴의 추천 상품) · `GET /api/notices` · `GET /api/faqs` · CATEGORY, PRODUCT_COLLECTION, SITE_SETTING, TRAVEL_PRODUCT, NOTICE, FAQ | MVP |
-| C-51 | 바닥글 | 상호·대표·사업자번호·관광사업자 등록번호·보증보험·통신판매업·연락처·입금계좌, 패밀리 사이트·관련 링크(시티투어, 지역 관광 정보 등), SNS 링크, 약관 링크. 설정된 점심시간은 상담 시간과 별도로 24시 표기 | GUEST | `GET /api/site-settings` · SITE_SETTING | MVP |
+| C-51 | 바닥글 | 상호·대표·사업자번호·관광사업자 등록번호·보증보험·통신판매업·연락처·입금계좌, 패밀리 사이트·관련 링크(시티투어, 지역 관광 정보 등), SNS 링크, 약관 링크. 점심시간은 관리자(A-49)에서 입력만 하고 아직 표시하지 않는다 | GUEST | `GET /api/site-settings` · SITE_SETTING | MVP |
 
 - 시티투어는 기존 시스템(감면 확인 연동 포함)을 그대로 쓰고, 우리 사이트에는 메뉴만 둔다. 시티투어 사이트는 따로 운영한다.
 - 다국어(영·중·일)는 규칙부터 확인한다. 적용 대상은 고객 화면 전체다. 저장 방식은 번역 표다([erd.md](erd.md) 4장).
@@ -134,7 +133,7 @@
 
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
-| A-20 | 출발일 목록 | 상품별/월별 조회, 달력·리스트 보기, 상태·예약/최소/최대 인원, 상태 변경. **마감**: 정원이 차거나 마감일시가 지나면 자동 마감, 관리자가 더 일찍 닫거나 다시 열 수 있다 | ADMIN | `GET /api/admin/departures?productId=&month=` · TRAVEL_DEPARTURE | MVP |
+| A-20 | 출발일 목록 | 상품별/월별 조회, 리스트 보기, 상태·예약/최소/최대 인원, 상태 변경. **마감**: 정원이 차거나 마감일시가 지나면 자동 마감, 관리자가 더 일찍 닫거나 다시 열 수 있다 | ADMIN | `GET /api/admin/departures?productId=&month=` · TRAVEL_DEPARTURE | MVP |
 | A-21 | 출발일 등록/수정 | 출발·귀국일, 시작 시각(선택) [가정], 항공·출발지, 최소/최대(최대는 비울 수 있다), 연령별 가격(성인·아동·유아), 마감일시(비우면 출발 3일 전 23:59:59), 상태(등록은 언제나 준비중, 수정 때 보이기만) | ADMIN | `POST /api/admin/departures` · `PUT /api/admin/departures/{id}` · TRAVEL_DEPARTURE, DEPARTURE_PRICE | MVP |
 | A-22 | 출발일 일괄 등록 | 기간 + 요일 선택 → 여러 출발건 생성, 공통 가격 적용 후 개별 수정. 성수기·비수기는 기간을 나눠 각각 등록한다 | ADMIN | `POST /api/admin/departures/bulk` | MVP (없으면 매일출발 상품 등록 불가) |
 | A-23 | 출발건 상세·명단 | 소속 예약 목록, 여행자 명단, 입금 현황 합계, 출발확정/마감/행사취소 버튼, 명단 인쇄, 명단 받기(A-25) | ADMIN | `GET /api/admin/departures/{id}` · `GET /api/admin/departures/{id}/roster` · `GET /api/admin/departures/{id}/reservations` · RESERVATION, RESERVATION_TRAVELER, PAYMENT | MVP |
@@ -145,7 +144,7 @@
 
 | ID | 화면명 | 주요 기능 | 권한 | 관련 API / 데이터 | 필수 |
 |---|---|---|---|---|---|
-| A-30 | 예약 목록 | 검색(예약번호·예약자명·전화·입금자명), 필터(예약상태·결제상태·상품·출발일·신청일·채널), 연락처 마스킹 | ADMIN(P2: RESERVATION) | `GET /api/admin/reservations` · RESERVATION | MVP |
+| A-30 | 예약 목록 | 검색(예약번호·예약자명·전화), 필터(예약상태·결제상태·상품·출발일·신청일·채널), 연락처 마스킹 | ADMIN(P2: RESERVATION) | `GET /api/admin/reservations` · RESERVATION | MVP |
 | A-31 | 예약 상세 | 예약·결제 상태, 출발건, 금액, 여행자 정보, 상태 변경(확정/거절/취소/여행완료, 사유 필수. 여행완료 되돌리기는 그날만), 상태 이력, 메모, 현금영수증 신청 여부. 1인실을 고른 예약은 신청 시점의 옵션 이름·수량·1인 단가·합계를 금액에 표시한다. 상세 응답은 A-34의 정원 초과 안내를 위해 출발건 최대 인원과 현재 확보한 좌석 수(`reservedPax`, 대리 등록 포함)를 제공한다. **입금 전에도 확정할 수 있다**(단체 등 예외) — 미입금 확정은 확인 창을 띄운다 | ADMIN | `GET /api/admin/reservations/{id}` · `PATCH /api/admin/reservations/{id}/status` · RESERVATION, RESERVATION_TRAVELER, RESERVATION_OPTION, RESERVATION_STATUS_HISTORY, RESERVATION_MEMO | MVP |
 | A-32 | 입금 등록 | 유형(예약금/잔금/전액), 금액, 입금자명, 입금일시 → 결제상태 자동 갱신, 정정(void) | ADMIN | `POST /api/admin/reservations/{id}/payments` · [제안] 정정 `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void` · PAYMENT | MVP (A-31 내 패널) |
 | A-33 | 예약 대리 등록 | 전화·메일·카카오톡·네이버로 들어온 예약을 관리자가 입력, 예약 경로 선택. 담당자는 최대 인원을 넘겨 등록할 수 있고, 행사취소 출발건은 등록을 막는다. 최대 인원이 있고 등록 뒤 총 좌석이 정원을 넘으면 확인 후 저장한다. 최대 인원이 없으면 확인창을 띄우지 않는다. 네이버 예약과 자리를 맞추는 방법 [미확정] | ADMIN | `POST /api/admin/reservations` | MVP — 시간 되면 |

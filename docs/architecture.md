@@ -29,12 +29,14 @@ flowchart LR
   boot -- "JPA" --> db
 
   files[("올린 그림<br/>서버 디스크 폴더 (T4)")]
-  ext["소셜 로그인 · 카드결제 테스트 · 알림톡 실제 발송<br/>(P2)"]
+  social["소셜 로그인<br/>카카오 · 네이버 · 구글"]
+  ext["카드결제 테스트(서버 일부만 넣고 꺼 둠)<br/>알림톡 실제 발송(P2)"]
   boot --> files
+  boot --> social
   boot -.-> ext
 ```
 
-점선은 아직 없는 것이다(7장).
+점선은 아직 연결하지 않은 것이다(7장).
 
 | 구성 | 폴더 | 기술·판 | 하는 일 |
 |---|---|---|---|
@@ -69,7 +71,7 @@ flowchart LR
 - 개발 중에는 Vite 개발 서버(`npm run dev`, 5173)가 `/api` 요청과 올린 그림(`/files`)을 서버(8080)로 넘긴다(Vite 프록시). 브라우저는 화면과 API를 같은 주소로 보므로 세션 쿠키가 그대로 오가고 CORS 설정이 필요 없다.
 - GET이 아닌 요청은 **로그인 요청부터** `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 머리글로 보낸다(CSRF 막기, 3.3). 쿠키가 아직 없으면 먼저 GET 하나(예: `GET /api/ping`)를 불러 받는다. 로그인·로그아웃 응답이 새 토큰을 주므로 늘 가장 최근 쿠키 값을 쓴다. 이 처리는 `src/api/client.js`가 한 곳에서 한다.
 - 브라우저에서 그리는 앱이라 서버가 상품 화면의 HTML을 그려 보내지 않는다. 검색 노출을 어떻게 할지는 [미확정]이다([requirements.md](requirements.md) 6장).
-- 비회원 예약 조회 확인 토큰(`X-Reservation-Token`, [api/reservation.md](api/reservation.md) 1.2)을 화면이 어디에 둘지는 [미확정].
+- 비회원 예약 조회 확인 토큰(`X-Reservation-Token`, [api/reservation.md](api/reservation.md) 1.2)은 브라우저 탭의 `sessionStorage`에 예약번호마다 둔다(`src/pages/reservation/reservationAccess.js`). 새로고침해도 남고 탭을 닫으면 사라진다.
 
 ## 3. 서버 안의 구조
 
@@ -85,7 +87,7 @@ flowchart TB
     cexc["exception<br/>ErrorCode · BusinessException · GlobalExceptionHandler"]
     cres["response<br/>ApiResponse"]
     cstore["storage<br/>FileStorage(올린 그림)"]
-    cetc["entity · util · controller(ping · files)"]
+    cetc["entity · util · security(로그인한 관리자) · controller(ping · files)"]
   end
 
   subgraph p["product — 상품 영역 (본보기)"]
@@ -127,7 +129,7 @@ flowchart LR
   ctrl --> svc["Service<br/>트랜잭션"]
   svc --> repo["Repository"]
   repo --> db[("PostgreSQL")]
-  svc -- "성공" --> ok["ApiResponse.ok(data)"]
+  ctrl -- "성공" --> ok["ApiResponse.ok(data)"]
   svc -- "BusinessException" --> geh["GlobalExceptionHandler<br/>ErrorCode → 상태 코드 + 오류 응답"]
   sec -- "401 · 403" --> err["오류 응답 JSON"]
 ```
@@ -263,7 +265,7 @@ flowchart LR
 
 ### 6.3 올리는 방법
 
-- 팀장이 자기 컴퓨터에서 `main`의 한 커밋으로 서버·화면 이미지(각 폴더 `Dockerfile`의 `prod` 단계)를 ARM용으로 만들어 SSH로 보내고, 서버에서 Docker Compose로 켠다. 서버에서는 빌드하지 않는다. 이미지 태그는 커밋 번호 앞 7자다.
+- 팀장이 자기 컴퓨터에서 `main`의 한 커밋으로 서버·화면 이미지(각 폴더 `Dockerfile`의 `prod` 단계)를 ARM용으로 만들어 SSH로 보내고, 서버에서 Docker Compose로 켠다. 서버에서는 빌드하지 않는다. 이미지 태그는 커밋 번호 앞 7자다. `main` 자동 검사(CI)가 통과하면 팀장 컴퓨터가 이 방법으로 새 이미지를 올린다(2026-12-15부터). 팀장 컴퓨터가 켜져 있을 때만 된다.
 - 올리는 스크립트와 서버용 Compose 파일은 이 저장소에 없다. 저장소의 `prod` 프로필은 내 컴퓨터에서 돌려 보는 확인용이라 구성이 다르다([README.md](../README.md)).
 - 다시 올려도 DB와 올린 그림은 각각의 도커 볼륨에 남는다. `db/`에 새 스크립트가 생겼으면 올리기가 멈춘다. 그 파일만 DB에 돌리고 서버의 스크립트 폴더에도 넣어 두거나, DB를 새로 만든다.
 - 이 서버에서 DB를 새로 만들 때는 DB 볼륨과 올린 그림 볼륨을 함께 지운다. 그래서 예약과 올린 그림이 모두 없어지고 예시 데이터로 돌아간다. DB 볼륨만 지우면 그림 파일은 남지만, 어느 상품의 그림인지 적은 기록이 사라져 화면에 나오지 않는다.
@@ -275,7 +277,7 @@ flowchart LR
 
 ### 6.4 아직 없는 것
 
-- 매일 자동 백업([requirements.md](requirements.md) 6장), 오류 알림, 자동 배포가 없다. `main`에 병합해도 서버는 그대로다.
+- 매일 자동 백업([requirements.md](requirements.md) 6장)과 오류 알림이 없다.
 - 앞단의 공용 비밀번호 인증 실패 횟수 제한과, 실패를 자동으로 집계하거나 알리는 기능이 없다. 인증 실패가 급증했다는 제보를 받으면 팀장이 비밀번호를 바꾼다(6.1).
 - 올린 그림은 서버 디스크에 있다. 서버를 새로 만들거나 여러 대로 늘릴 때는 그 폴더를 옮기거나 오브젝트 스토리지로 바꾼다(7장).
 
@@ -284,9 +286,9 @@ flowchart LR
 | 항목 | 지금 | 근거 |
 |---|---|---|
 | 파일 저장(그림 업로드) | 지금은 서버 디스크의 폴더 하나(테스트 서버에서는 도커 볼륨)에 두고 `common/storage/FileStorage` 인터페이스 뒤에 숨긴다. 서버를 새로 만들거나 늘릴 때 오브젝트 스토리지 + CDN으로 바꿀지 [미확정] | [mvp-scope.md](mvp-scope.md) T4, [api/README.md](api/README.md) 3.7 |
-| 리치텍스트 편집기 | [미확정] 저장 때 허용 태그만 남긴다 | mvp-scope T7 |
-| 좌석 동시성 제어 | 조건부 UPDATE / 비관적 잠금 중 예약 담당이 골라 PR에 쓴다 | mvp-scope T9, [erd.md](erd.md) 5.2 |
+| 리치텍스트 편집기 | 정했다 — 편집기는 Tiptap(`src/components/RichTextEditor.jsx`)이고, 서버가 저장할 때 `HtmlSanitizer`(jsoup)로 허용한 태그만 남긴다 | mvp-scope T7 |
+| 좌석 동시성 제어 | 정했다 — 출발건 행을 비관적 잠금(`SELECT … FOR UPDATE`)으로 잠근 뒤 남은 자리를 확인한다(`DepartureRepository.findByIdForUpdate`) | mvp-scope T9, [erd.md](erd.md) 5.2 |
 | 백업·오류 알림 | 요구는 매일 백업이고, 테스트 서버에는 둘 다 아직 없다(6.4). 오류 알림 방법은 [미확정] | mvp-scope T10 |
-| 외부 연동 | 소셜 로그인(카카오·네이버·구글)과 카드결제 테스트 연동은 개발 중에 시험 API로 확인한다. 알림톡은 가짜 발송기만 쓴다(3.2). 알림톡 API 호출·문자 발송·발송 이력 저장은 하지 않는다 | [mvp-scope.md](mvp-scope.md) 0장·2장 |
-| 비회원 조회 확인 토큰을 화면이 둘 곳 | [미확정] | 2장 |
+| 외부 연동 | 소셜 로그인(카카오·네이버·구글)은 개발 중에 시험 API로 확인한다. 카드결제는 업체 연결 코드를 가짜 구현으로 시험하고 꺼 둔다. 알림톡은 가짜 발송기만 쓴다(3.2). 알림톡 API 호출·문자 발송·발송 이력 저장은 하지 않는다 | [mvp-scope.md](mvp-scope.md) 0장·2장 |
+| 비회원 조회 확인 토큰을 화면이 둘 곳 | 정했다 — 브라우저 탭의 `sessionStorage`에 예약번호마다 둔다 | 2장 |
 | 상품 화면 검색 노출 | [미확정] | 2장 |
