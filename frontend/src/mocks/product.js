@@ -1646,6 +1646,8 @@ function mockReservationsOf(d) {
       requestedAt: `${addDays(d.departureDate, -30 + i)}T10:${String(i % 60).padStart(2, '0')}:00+09:00`,
       bookerName: name,
       bookerPhone: `010-****-${String(1000 + (h % 9000))}`,
+      // 제주 3일 예시의 첫 일행은 신청 때 성인마다 1인실을 골랐다. 지금의 옵션 노출 여부와 무관하다.
+      singleRoomQty: d.productId === 3 && i === 0 ? paxAdult : null,
       paxAdult,
       paxChild,
       paxInfant: 0,
@@ -1723,10 +1725,11 @@ export function adminDepartureRosterMock(id) {
 }
 
 /** GET /api/admin/departures/{id}/reservations?page=&size= — 취소 예약까지 신청 시각 순으로 한 쪽 */
-export function adminDepartureReservationsMock(id, { page = 0, size = 20 } = {}) {
+export function adminDepartureReservationsMock(id, { page = 0, size = 20, forRosterFile = false } = {}) {
   const rows = reservationsOfDeparture(id).map((r) => {
     const row = { ...r }
     delete row.travelers // 명단은 /roster 에만
+    if (!forRosterFile) delete row.singleRoomQty
     return row
   })
   return toPage(rows, Number(page), Number(size))

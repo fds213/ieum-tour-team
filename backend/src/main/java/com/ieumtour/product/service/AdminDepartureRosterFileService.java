@@ -66,10 +66,10 @@ public class AdminDepartureRosterFileService {
         return new RosterFile(filename, workbook(departure, travelers), travelers.size());
     }
 
-    /** 두 형식에 같은 12칸을 쓰고 일행 수를 돌려준다. 같은 예약의 여행자는 조회 순서상 붙어 있다. */
+    /** 두 형식에 같은 13칸을 쓰고 일행 수를 돌려준다. 같은 예약의 여행자는 조회 순서상 붙어 있다. */
     private static int writeRoster(List<DepartureRosterFileRow> travelers, Consumer<Object[]> write) {
         write.accept(new Object[]{"번호", "일행", "예약상태", "이름", "구분", "생년월일", "성별",
-                "휴대폰", "예약자", "예약자 휴대폰", "요청사항", "객실"});
+                "휴대폰", "예약자", "예약자 휴대폰", "요청사항", "객실", "1인실"});
         int group = 0;
         for (int i = 0; i < travelers.size(); i++) {
             var t = travelers.get(i);
@@ -78,7 +78,7 @@ public class AdminDepartureRosterFileService {
             }
             write.accept(new Object[]{i + 1, group, STATUS.get(t.status()), t.name(), AGE.get(t.ageType()),
                     t.birthDate(), GENDER.get(t.gender()), phone(t.phone()), t.bookerName(),
-                    phone(t.bookerPhone()), t.customerRequest(), null});
+                    phone(t.bookerPhone()), t.customerRequest(), null, t.singleRoomQty()});
         }
         return group;
     }
@@ -97,7 +97,7 @@ public class AdminDepartureRosterFileService {
             date.setDataFormat(book.createDataFormat().getFormat("yyyy-mm-dd"));
             Sheet roster = book.createSheet("명단");
             roster.createFreezePane(0, 1);
-            widths(roster, 8, 8, 14, 16, 9, 15, 8, 18, 16, 18, 42, 16);
+            widths(roster, 8, 8, 14, 16, 9, 15, 8, 18, 16, 18, 42, 16, 10);
             int groups = writeRoster(travelers, values -> append(roster, date, values));
 
             Sheet info = book.createSheet("출발·숙소");
