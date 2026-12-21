@@ -23,7 +23,7 @@ if errorlevel 1 goto :fail
 rem 명령의 실패와 결과가 0개인 경우를 구분하려고 출력을 파일로 받는다.
 set "CHECK_FILE=%TEMP%\ieum-db-%RANDOM%-%RANDOM%.txt"
 call :db_files check
-if errorlevel 1 goto :fail
+if not "%errorlevel%"=="0" goto :fail
 for %%F in ("%CHECK_FILE%") do if %%~zF==0 goto :matched
 
 echo 다음 db/ 파일이 로컬 DB에서 빠졌을 수 있습니다.
@@ -48,7 +48,7 @@ goto :finish
 rem 현재 DB 컨테이너가 하나일 때만 그 번호를 쓴다.
 set "MSG=로컬 DB 컨테이너를 확인하지 못했습니다."
 call docker compose ps -q db >"%CHECK_FILE%"
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 set "DB_ID="
 for /f "usebackq delims=" %%I in ("%CHECK_FILE%") do (
   if defined DB_ID exit /b 1
@@ -76,7 +76,7 @@ if errorlevel 1 goto :fail
 call :start_db
 if errorlevel 1 goto :fail
 call :db_files record
-if errorlevel 1 goto :fail
+if not "%errorlevel%"=="0" goto :fail
 for %%F in ("%CHECK_FILE%") do if %%~zF==0 goto :refreshed
 type "%CHECK_FILE%"
 set "MSG=새로 만든 로컬 DB의 기록에 없는 파일이 남아 있습니다."
@@ -111,11 +111,8 @@ call docker exec -i "%DB_ID%" sh -s -- --in-db %1 <"db-refresh.sh" >"%CHECK_FILE
 if not "%errorlevel%"=="3" exit /b %errorlevel%
 
 rem 종료 3이면 같은 컨테이너에서 모든 초기화 파일이 끝난 뒤 남는 줄을 찾는다.
+set "EVIDENCE=no-log"
 call docker logs "%DB_ID%" 2>nul | call docker exec -i "%DB_ID%" grep -Fx "PostgreSQL init process complete; ready for start up." >nul
-if errorlevel 1 (
-  echo PostgreSQL 초기화 완료 로그가 없습니다. SQL 실행이 중단됐거나 로그가 사라졌을 수 있습니다.
-  echo 일치 기록을 쓰지 않았습니다. README 「main을 받은 뒤 로컬 DB 맞추기」에서 복구 방법을 확인하세요.
-  exit /b 1
-)
-call docker exec -i "%DB_ID%" sh -s -- --in-db %1 init-complete <"db-refresh.sh" >"%CHECK_FILE%"
+if "%errorlevel%"=="0" set "EVIDENCE=init-complete"
+call docker exec -i "%DB_ID%" sh -s -- --in-db %1 %EVIDENCE% <"db-refresh.sh" >"%CHECK_FILE%"
 exit /b %errorlevel%

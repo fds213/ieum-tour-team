@@ -16,13 +16,6 @@ if [ "$mode" = --in-db ]; then
     done
   '
 
-  # 실패 뒤 재시작해도 TCP가 열린다. 완료를 확인한 적이 없으면 호스트에 로그 확인을 요청한다.
-  if [ ! -f "$PGDATA/ieum-init-complete" ]; then
-    [ "${3:-}" = init-complete ] || exit 3
-    # 컨테이너를 다시 만들면 로그가 사라지므로 확인한 사실은 DB와 함께 보관한다.
-    touch "$PGDATA/ieum-init-complete"
-  fi
-
   # 초기화 대상인 SQL 파일 이름을 정렬한다. 처음 확인할 때만 -newer 조건을 받는다.
   sql_files() {
     find . -maxdepth 1 -type f -name '*.sql' "$@" -exec basename {} \; | sort
@@ -32,6 +25,33 @@ if [ "$mode" = --in-db ]; then
   sql_hashes() {
     sql_files | while IFS= read -r f; do sha256sum "$f"; done | sort
   }
+
+  # 처음 확인하기 전에 컨테이너를 지운 경우다. 29번 원본이 마지막일 때만
+  # 그 트랜잭션의 마지막 명령으로 만든 색인이 실제로 커밋됐는지 본다.
+  last_sql_applied() {
+    last=29_reservation_option.sql
+    [ "$(sql_files | tail -n 1)" = "$last" ] || return 1
+    [ "$(sha256sum "$last")" = "9d6f31e595b3c757eeb8bcccaa5f617897d9d962cc214b7b7819f13e066304ee  $last" ] || return 1
+    index_exists=$(psql -XAt -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+      "SELECT to_regclass('public.reservation_option_option_id_idx') IS NOT NULL" </dev/null) || return 1
+    [ "$index_exists" = t ]
+  }
+
+  # 실패 뒤 재시작해도 TCP가 열린다. 호스트에 같은 컨테이너의 로그 확인을 요청한다.
+  if [ ! -f "$PGDATA/ieum-init-complete" ]; then
+    case "${3:-}" in
+      init-complete) ;;
+      no-log)
+        if [ "$2" != check ] || ! last_sql_applied; then
+          echo "PostgreSQL 초기화 완료 로그와 마지막 SQL 실행을 확인하지 못했습니다." >&2
+          echo "일치 기록을 쓰지 않았습니다. README 「main을 받은 뒤 로컬 DB 맞추기」에서 복구 방법을 확인하세요." >&2
+          exit 1
+        fi ;;
+      *) exit 3 ;;
+    esac
+    # 컨테이너를 다시 만들면 로그가 사라지므로 확인한 사실은 DB와 함께 보관한다.
+    touch "$PGDATA/ieum-init-complete"
+  fi
 
   if [ "$2" = record ] || [ ! -f "$record" ]; then
     # 방금 새로 만든 DB는 수정 시각을 보지 않는다.
@@ -75,7 +95,7 @@ start_db() {
 
 # 컨테이너에서 기록을 확인하거나(check) 새로 쓰고(record) 빠진 이름을 받는다.
 db_files() {
-  local id result
+  local id result evidence
   id=$(docker compose ps -q db) || return 1
   [ -n "$id" ] || return 1
   docker exec -i "$id" sh -s -- --in-db "$1" < db-refresh.sh
@@ -83,12 +103,11 @@ db_files() {
   [ "$result" = 3 ] || return "$result"
 
   # PostgreSQL 이미지가 모든 초기화 파일을 실행한 뒤 남기는 줄을 같은 컨테이너에서 찾는다.
-  if ! docker logs "$id" 2>/dev/null | docker exec -i "$id" grep -Fx 'PostgreSQL init process complete; ready for start up.' >/dev/null; then
-    echo "PostgreSQL 초기화 완료 로그가 없습니다. SQL 실행이 중단됐거나 로그가 사라졌을 수 있습니다." >&2
-    echo "일치 기록을 쓰지 않았습니다. README 「main을 받은 뒤 로컬 DB 맞추기」에서 복구 방법을 확인하세요." >&2
-    return 1
+  evidence=no-log
+  if docker logs "$id" 2>/dev/null | docker exec -i "$id" grep -Fx 'PostgreSQL init process complete; ready for start up.' >/dev/null; then
+    evidence=init-complete
   fi
-  docker exec -i "$id" sh -s -- --in-db "$1" init-complete < db-refresh.sh
+  docker exec -i "$id" sh -s -- --in-db "$1" "$evidence" < db-refresh.sh
 }
 
 cd "$(dirname "$0")" || fail "저장소 폴더를 열지 못했습니다."
