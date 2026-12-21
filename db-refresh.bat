@@ -57,16 +57,22 @@ for /f "usebackq delims=" %%I in ("%CHECK_FILE%") do (
 if not defined DB_ID exit /b 1
 exit /b 0
 
+:get_db_volume
+rem 복구 안내와 실제 삭제 모두 현재 DB 컨테이너에 연결된 볼륨 이름을 쓴다.
+set "MSG=로컬 DB 볼륨 이름을 확인하지 못해 아무것도 지우지 않았습니다."
+call docker inspect --type container --format "{{range .Mounts}}{{if and (eq .Type `volume`) (eq .Destination `/var/lib/postgresql`)}}{{.Name}}{{end}}{{end}}" "%DB_ID%" >"%CHECK_FILE%"
+if not "%errorlevel%"=="0" exit /b 1
+set "DB_VOLUME="
+set /p "DB_VOLUME="<"%CHECK_FILE%"
+if not defined DB_VOLUME exit /b 1
+exit /b 0
+
 :refresh
 rem 실제로 연결된 볼륨을 확인한 뒤에만 컨테이너를 내린다.
 call :get_db_id
 if errorlevel 1 goto :fail
-set "MSG=로컬 DB 볼륨 이름을 확인하지 못해 아무것도 지우지 않았습니다."
-call docker inspect --type container --format "{{range .Mounts}}{{if and (eq .Type `volume`) (eq .Destination `/var/lib/postgresql`)}}{{.Name}}{{end}}{{end}}" "%DB_ID%" >"%CHECK_FILE%"
+call :get_db_volume
 if errorlevel 1 goto :fail
-set "DB_VOLUME="
-set /p "DB_VOLUME="<"%CHECK_FILE%"
-if not defined DB_VOLUME goto :fail
 set "MSG=로컬 DB 컨테이너를 지우지 못했습니다."
 call docker compose rm -sf db
 if errorlevel 1 goto :fail
@@ -110,9 +116,21 @@ set "MSG=로컬 DB 초기화나 db/ 파일 확인에 실패했습니다. 이 폴
 call docker exec -i "%DB_ID%" sh -s -- --in-db %1 <"db-refresh.sh" >"%CHECK_FILE%"
 if not "%errorlevel%"=="3" exit /b %errorlevel%
 
-rem 종료 3이면 같은 컨테이너에서 모든 초기화 파일이 끝난 뒤 남는 줄을 찾는다.
-set "EVIDENCE=no-log"
+rem 완료 표시가 없으면 같은 컨테이너의 전체 초기화 완료 로그가 있어야만 기록한다.
 call docker logs "%DB_ID%" 2>nul | call docker exec -i "%DB_ID%" grep -Fx "PostgreSQL init process complete; ready for start up." >nul
-if "%errorlevel%"=="0" set "EVIDENCE=init-complete"
-call docker exec -i "%DB_ID%" sh -s -- --in-db %1 %EVIDENCE% <"db-refresh.sh" >"%CHECK_FILE%"
+if not "%errorlevel%"=="0" goto :missing_log
+call docker exec -i "%DB_ID%" sh -s -- --in-db %1 init-complete <"db-refresh.sh" >"%CHECK_FILE%"
 exit /b %errorlevel%
+
+:missing_log
+echo PostgreSQL 초기화 완료 표시와 로그를 확인하지 못해 파일 목록을 기록하지 않았습니다.
+echo 첫 확인 전에 docker compose down 등으로 컨테이너를 지웠다면 정상 DB도 한 번 새로 만들어야 합니다.
+echo 먼저 docker compose logs db 로 SQL 오류를 확인하고 해결하세요. 보관할 데이터가 있으면 DB 담당과 상의하세요.
+call :get_db_volume
+if errorlevel 1 exit /b 1
+echo 로컬 DB에 직접 넣은 상품·예약 등 모든 데이터를 지워도 될 때만 저장소 맨 위에서 한 줄씩 실행하세요. 실패하면 멈추세요.
+echo   docker compose rm -sf db
+echo   docker volume rm %DB_VOLUME%
+echo   .\db-refresh.bat
+set "MSG=로컬 DB 초기화 완료를 확인하지 못했습니다."
+exit /b 1

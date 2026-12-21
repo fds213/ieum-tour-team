@@ -26,29 +26,9 @@ if [ "$mode" = --in-db ]; then
     sql_files | while IFS= read -r f; do sha256sum "$f"; done | sort
   }
 
-  # 처음 확인하기 전에 컨테이너를 지운 경우다. 29번 원본이 마지막일 때만
-  # 그 트랜잭션의 마지막 명령으로 만든 색인이 실제로 커밋됐는지 본다.
-  last_sql_applied() {
-    last=29_reservation_option.sql
-    [ "$(sql_files | tail -n 1)" = "$last" ] || return 1
-    [ "$(sha256sum "$last")" = "9d6f31e595b3c757eeb8bcccaa5f617897d9d962cc214b7b7819f13e066304ee  $last" ] || return 1
-    index_exists=$(psql -XAt -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
-      "SELECT to_regclass('public.reservation_option_option_id_idx') IS NOT NULL" </dev/null) || return 1
-    [ "$index_exists" = t ]
-  }
-
-  # 실패 뒤 재시작해도 TCP가 열린다. 호스트에 같은 컨테이너의 로그 확인을 요청한다.
+  # 중간에 실패한 뒤에도 재시작하면 TCP가 열린다. 첫 확인에는 전체 초기화 완료 로그가 필요하다.
   if [ ! -f "$PGDATA/ieum-init-complete" ]; then
-    case "${3:-}" in
-      init-complete) ;;
-      no-log)
-        if [ "$2" != check ] || ! last_sql_applied; then
-          echo "PostgreSQL 초기화 완료 로그와 마지막 SQL 실행을 확인하지 못했습니다." >&2
-          echo "일치 기록을 쓰지 않았습니다. README 「main을 받은 뒤 로컬 DB 맞추기」에서 복구 방법을 확인하세요." >&2
-          exit 1
-        fi ;;
-      *) exit 3 ;;
-    esac
+    [ "${3:-}" = init-complete ] || exit 3
     # 컨테이너를 다시 만들면 로그가 사라지므로 확인한 사실은 DB와 함께 보관한다.
     touch "$PGDATA/ieum-init-complete"
   fi
@@ -93,9 +73,14 @@ start_db() {
   docker compose up -d --wait db || fail "DB가 켜지지 않았습니다. 이 폴더에서 docker compose logs db 로 이유를 보세요."
 }
 
+# 복구 안내와 실제 삭제 모두 현재 DB 컨테이너에 연결된 볼륨 이름을 쓴다.
+db_volume() {
+  docker inspect --type container --format '{{range .Mounts}}{{if and (eq .Type "volume") (eq .Destination "/var/lib/postgresql")}}{{.Name}}{{end}}{{end}}' "$1"
+}
+
 # 컨테이너에서 기록을 확인하거나(check) 새로 쓰고(record) 빠진 이름을 받는다.
 db_files() {
-  local id result evidence
+  local id result volume
   id=$(docker compose ps -q db) || return 1
   [ -n "$id" ] || return 1
   docker exec -i "$id" sh -s -- --in-db "$1" < db-refresh.sh
@@ -103,11 +88,19 @@ db_files() {
   [ "$result" = 3 ] || return "$result"
 
   # PostgreSQL 이미지가 모든 초기화 파일을 실행한 뒤 남기는 줄을 같은 컨테이너에서 찾는다.
-  evidence=no-log
-  if docker logs "$id" 2>/dev/null | docker exec -i "$id" grep -Fx 'PostgreSQL init process complete; ready for start up.' >/dev/null; then
-    evidence=init-complete
+  if ! docker logs "$id" 2>/dev/null | docker exec -i "$id" grep -Fx 'PostgreSQL init process complete; ready for start up.' >/dev/null; then
+    echo "PostgreSQL 초기화 완료 표시와 로그를 확인하지 못해 파일 목록을 기록하지 않았습니다." >&2
+    echo "첫 확인 전에 docker compose down 등으로 컨테이너를 지웠다면 정상 DB도 한 번 새로 만들어야 합니다." >&2
+    echo "먼저 docker compose logs db 로 SQL 오류를 확인하고 해결하세요. 보관할 데이터가 있으면 DB 담당과 상의하세요." >&2
+    volume=$(db_volume "$id") || return 1
+    [ -n "$volume" ] || return 1
+    echo "로컬 DB에 직접 넣은 상품·예약 등 모든 데이터를 지워도 될 때만 저장소 맨 위에서 한 줄씩 실행하세요. 실패하면 멈추세요." >&2
+    echo "  docker compose rm -sf db" >&2
+    echo "  docker volume rm $volume" >&2
+    echo "  ./db-refresh.sh" >&2
+    return 1
   fi
-  docker exec -i "$id" sh -s -- --in-db "$1" "$evidence" < db-refresh.sh
+  docker exec -i "$id" sh -s -- --in-db "$1" init-complete < db-refresh.sh
 }
 
 cd "$(dirname "$0")" || fail "저장소 폴더를 열지 못했습니다."
@@ -142,8 +135,7 @@ fi
 # 실제로 연결된 볼륨을 확인한 뒤에만 컨테이너를 내린다.
 db_id=$(docker compose ps -q db) || fail "로컬 DB 컨테이너를 확인하지 못했습니다."
 [ -n "$db_id" ] || fail "로컬 DB 컨테이너를 찾지 못했습니다."
-volume_format='{{range .Mounts}}{{if and (eq .Type "volume") (eq .Destination "/var/lib/postgresql")}}{{.Name}}{{end}}{{end}}'
-volume=$(docker inspect --type container --format "$volume_format" "$db_id") || fail "로컬 DB 볼륨을 확인하지 못했습니다."
+volume=$(db_volume "$db_id") || fail "로컬 DB 볼륨을 확인하지 못했습니다."
 [ -n "$volume" ] || fail "로컬 DB 볼륨 이름을 찾지 못해 아무것도 지우지 않았습니다."
 docker compose rm -sf db || fail "로컬 DB 컨테이너를 지우지 못했습니다."
 docker volume rm "$volume" || fail "로컬 DB 볼륨을 지우지 못했습니다."
