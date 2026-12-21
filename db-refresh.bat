@@ -44,17 +44,23 @@ echo 나중에 db-refresh.bat으로 맞출 수 있습니다.
 set "RESULT=2"
 goto :finish
 
-:refresh
-rem 실제로 연결된 볼륨을 확인한 뒤에만 컨테이너를 내린다.
+:get_db_id
+rem 현재 DB 컨테이너가 하나일 때만 그 번호를 쓴다.
 set "MSG=로컬 DB 컨테이너를 확인하지 못했습니다."
 call docker compose ps -q db >"%CHECK_FILE%"
-if errorlevel 1 goto :fail
+if errorlevel 1 exit /b 1
 set "DB_ID="
 for /f "usebackq delims=" %%I in ("%CHECK_FILE%") do (
-  if defined DB_ID goto :fail
+  if defined DB_ID exit /b 1
   set "DB_ID=%%I"
 )
-if not defined DB_ID goto :fail
+if not defined DB_ID exit /b 1
+exit /b 0
+
+:refresh
+rem 실제로 연결된 볼륨을 확인한 뒤에만 컨테이너를 내린다.
+call :get_db_id
+if errorlevel 1 goto :fail
 set "MSG=로컬 DB 볼륨 이름을 확인하지 못해 아무것도 지우지 않았습니다."
 call docker inspect --type container --format "{{range .Mounts}}{{if and (eq .Type `volume`) (eq .Destination `/var/lib/postgresql`)}}{{.Name}}{{end}}{{end}}" "%DB_ID%" >"%CHECK_FILE%"
 if errorlevel 1 goto :fail
@@ -98,6 +104,18 @@ exit /b %errorlevel%
 
 rem db-refresh.sh의 초기화 대기와 기록 확인을 컨테이너 안에서 실행한다. Windows에 sh가 없어도 된다.
 :db_files
+call :get_db_id
+if errorlevel 1 exit /b 1
 set "MSG=로컬 DB 초기화나 db/ 파일 확인에 실패했습니다. 이 폴더에서 docker compose logs db 로 이유를 보세요."
-call docker compose exec -T db sh -s -- --in-db %1 <"db-refresh.sh" >"%CHECK_FILE%"
+call docker exec -i "%DB_ID%" sh -s -- --in-db %1 <"db-refresh.sh" >"%CHECK_FILE%"
+if not "%errorlevel%"=="3" exit /b %errorlevel%
+
+rem 종료 3이면 같은 컨테이너에서 모든 초기화 파일이 끝난 뒤 남는 줄을 찾는다.
+call docker logs "%DB_ID%" 2>nul | call docker exec -i "%DB_ID%" grep -Fx "PostgreSQL init process complete; ready for start up." >nul
+if errorlevel 1 (
+  echo PostgreSQL 초기화 완료 로그가 없습니다. SQL 실행이 중단됐거나 로그가 사라졌을 수 있습니다.
+  echo 일치 기록을 쓰지 않았습니다. README 「main을 받은 뒤 로컬 DB 맞추기」에서 복구 방법을 확인하세요.
+  exit /b 1
+)
+call docker exec -i "%DB_ID%" sh -s -- --in-db %1 init-complete <"db-refresh.sh" >"%CHECK_FILE%"
 exit /b %errorlevel%

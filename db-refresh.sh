@@ -9,12 +9,19 @@ if [ "$mode" = --in-db ]; then
   record=/var/lib/postgresql/ieum-db-files.txt
   cd /docker-entrypoint-initdb.d
 
-  # 초기화 중에도 소켓은 열리지만 TCP는 초기화가 끝나야 열린다.
+  # 처음에는 임시 서버도 소켓을 연다. TCP는 본 서버가 뜰 때까지 기다리는 용도다.
   timeout 120 sh -c '
     until pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do
       sleep 1
     done
   '
+
+  # 실패 뒤 재시작해도 TCP가 열린다. 완료를 확인한 적이 없으면 호스트에 로그 확인을 요청한다.
+  if [ ! -f "$PGDATA/ieum-init-complete" ]; then
+    [ "${3:-}" = init-complete ] || exit 3
+    # 컨테이너를 다시 만들면 로그가 사라지므로 확인한 사실은 DB와 함께 보관한다.
+    touch "$PGDATA/ieum-init-complete"
+  fi
 
   # 초기화 대상인 SQL 파일 이름을 정렬한다. 처음 확인할 때만 -newer 조건을 받는다.
   sql_files() {
@@ -27,7 +34,7 @@ if [ "$mode" = --in-db ]; then
   }
 
   if [ "$2" = record ] || [ ! -f "$record" ]; then
-    # 새로 만든 DB는 초기화가 끝났으므로 수정 시각을 보지 않는다.
+    # 방금 새로 만든 DB는 수정 시각을 보지 않는다.
     if [ "$2" = check ]; then
       newer=$(sql_files -newer "$PGDATA/PG_VERSION")
       if [ -n "$newer" ]; then
@@ -68,7 +75,20 @@ start_db() {
 
 # 컨테이너에서 기록을 확인하거나(check) 새로 쓰고(record) 빠진 이름을 받는다.
 db_files() {
-  docker compose exec -T db sh -s -- --in-db "$1" < db-refresh.sh
+  local id result
+  id=$(docker compose ps -q db) || return 1
+  [ -n "$id" ] || return 1
+  docker exec -i "$id" sh -s -- --in-db "$1" < db-refresh.sh
+  result=$?
+  [ "$result" = 3 ] || return "$result"
+
+  # PostgreSQL 이미지가 모든 초기화 파일을 실행한 뒤 남기는 줄을 같은 컨테이너에서 찾는다.
+  if ! docker logs "$id" 2>/dev/null | docker exec -i "$id" grep -Fx 'PostgreSQL init process complete; ready for start up.' >/dev/null; then
+    echo "PostgreSQL 초기화 완료 로그가 없습니다. SQL 실행이 중단됐거나 로그가 사라졌을 수 있습니다." >&2
+    echo "일치 기록을 쓰지 않았습니다. README 「main을 받은 뒤 로컬 DB 맞추기」에서 복구 방법을 확인하세요." >&2
+    return 1
+  fi
+  docker exec -i "$id" sh -s -- --in-db "$1" init-complete < db-refresh.sh
 }
 
 cd "$(dirname "$0")" || fail "저장소 폴더를 열지 못했습니다."
