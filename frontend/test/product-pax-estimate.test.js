@@ -17,7 +17,8 @@ after(() => vite.close())
 
 const { PaxEstimateForm } = await vite.ssrLoadModule('/src/pages/product/PaxEstimate.jsx')
 const { DepartureCalendar } = await vite.ssrLoadModule('/src/pages/product/DepartureCalendar.jsx')
-const { departuresMock } = await vite.ssrLoadModule('/src/mocks/product.js')
+const { departuresMock, productDetailMock, saveAdminSingleRoomOptionMock } = await vite.ssrLoadModule('/src/mocks/product.js')
+const { changeBookingPax, estimateWithSingleRoom, singleRoomLimit } = await vite.ssrLoadModule('/src/pages/product/singleRoomBooking.js')
 const departure = {
   id: 301,
   remainingPax: 3000,
@@ -88,4 +89,100 @@ test('C-04 출발편 목록과 인원 선택에 예약 0명을 표시하고 남�
   assert.equal((unlimited.match(label) ?? []).length, 2)
   assert.match(unlimited, /aria-label="성인 한 명 더하기"/)
   assert.doesNotMatch(unlimited, /aria-label="성인 한 명 더하기" disabled=""|이 출발편은 인원을 더 선택할 수 없습니다/)
+})
+
+test('C-04 1인실 수량은 성인과 아동 수를 따르고 인원이 줄면 함께 줄어든다', () => {
+  const selection = { pax: { ADULT: 2, CHILD: 1, INFANT: 1 }, singleRoomQty: 3, adjustedQty: null }
+  assert.equal(singleRoomLimit(selection.pax), 3)
+  const changed = changeBookingPax(selection, 'CHILD', -1)
+  assert.deepEqual(changed, { pax: { ADULT: 2, CHILD: 0, INFANT: 1 }, singleRoomQty: 2, adjustedQty: 2 })
+  const infantAdded = changeBookingPax(changed, 'INFANT', 1)
+  assert.equal(infantAdded.singleRoomQty, 2)
+  assert.equal(singleRoomLimit(infantAdded.pax), 2)
+  assert.equal(changeBookingPax(changed, 'ADULT', 1).singleRoomQty, 2)
+})
+
+const singleRoomDeparture = {
+  id: 301,
+  remainingPax: 10,
+  prices: [
+    { ageType: 'ADULT', price: 120_000 },
+    { ageType: 'CHILD', price: 90_000 },
+    { ageType: 'INFANT', price: 0 },
+  ],
+}
+const selectedPax = { ADULT: 2, CHILD: 1, INFANT: 1 }
+const option = { optionId: 12, name: '1인실 추가', price: 50_000 }
+
+function renderOption(overrides = {}) {
+  return renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(PaxEstimateForm, {
+        departure: singleRoomDeparture,
+        depositRule: { depositType: 'RATE', depositRate: 30 },
+        balanceDueDays: 7,
+        pax: selectedPax,
+        singleRoomOption: option,
+        singleRoomQty: 2,
+        ...overrides,
+      }),
+    ),
+  )
+}
+
+test('C-04 1인실 추가요금은 총액과 비율 예약금에만 적용한다', () => {
+  const rate = renderOption()
+  assert.match(rate, /1인실 추가요금/)
+  assert.match(rate, /100,000원/)
+  assert.match(rate, /430,000원/)
+  assert.match(rate, /129,000원/)
+  const fixed = renderOption({ depositRule: { depositType: 'FIXED', depositAmount: 50_000 } })
+  assert.match(fixed, /430,000원/)
+  assert.match(fixed, /150,000원/)
+  assert.match(renderOption({ adjustedQty: 2 }), /1인실 이용 인원을 2명으로 조정했습니다/)
+  const rounded = estimateWithSingleRoom(singleRoomDeparture.prices, selectedPax, { depositType: 'RATE', depositRate: 30 },
+    { ...option, price: 50_001 }, 1)
+  assert.equal(rounded.depositAmount, 114_000)
+})
+
+test('C-04 0원 옵션도 고르면 C-10 주소에 넘기고 선택 0명이나 옵션이 없으면 생략한다', () => {
+  const free = renderOption({ singleRoomOption: { ...option, price: 0 }, singleRoomQty: 1 })
+  assert.match(free, /departureId=301&amp;adult=2&amp;child=1&amp;infant=1&amp;optionId=12&amp;optionQty=1/)
+  assert.match(free, /무료/)
+  const zero = renderOption({ singleRoomQty: 0 })
+  assert.doesNotMatch(zero, /optionId=/)
+  assert.match(zero, /aria-label="1인실 한 명 빼기" disabled=""/)
+  const noOption = renderOption({ singleRoomOption: null, singleRoomQty: 0 })
+  assert.doesNotMatch(noOption, /1인실|optionId=/)
+  assert.match(renderOption({ singleRoomQty: 3 }), /aria-label="1인실 한 명 더하기" disabled=""/)
+})
+
+test('C-04 총액 상한은 1인실 추가요금을 더해서 비교한다', () => {
+  const props = {
+    departure: { id: 301, remainingPax: null, prices: [{ ageType: 'ADULT', price: 100_000_000 }] },
+    pax: { ADULT: 999, CHILD: 0, INFANT: 0 },
+    singleRoomQty: 1,
+  }
+  const exact = renderOption({ ...props, singleRoomOption: { ...option, price: 100_000_000 } })
+  assert.match(exact, /100,000,000,000원/)
+  assert.match(exact, /optionId=12&amp;optionQty=1/)
+  const over = renderOption({ ...props, singleRoomOption: { ...option, price: 100_000_001 } })
+  assert.match(over, /인원이나 1인실 수량을 줄여 주세요/)
+  assert.doesNotMatch(over, /href="\/reservations\/new/)
+})
+
+test('C-04 가짜 상품 상세는 유료·무료·미설정 1인실 응답을 돌려준다', () => {
+  const date = new Date('2026-12-17T00:00:00Z')
+  assert.equal(productDetailMock(1, date).singleRoomOption, null)
+  assert.equal(productDetailMock(2, date).singleRoomOption, null)
+  assert.deepEqual(productDetailMock(3, date).singleRoomOption, { optionId: 12, name: '1인실 추가', price: 50_000 })
+  const hidden = saveAdminSingleRoomOptionMock(3, { name: '숨긴 옵션', price: 0, visible: false })
+  assert.equal(productDetailMock(3, date).singleRoomOption, null)
+  const visible = saveAdminSingleRoomOptionMock(3, { name: '공개 옵션', price: 70_000, visible: true })
+  assert.equal(visible.optionId, hidden.optionId)
+  assert.deepEqual(productDetailMock(3, date).singleRoomOption, { optionId: 12, name: '공개 옵션', price: 70_000 })
+  saveAdminSingleRoomOptionMock(2, { name: '무료 옵션', price: 0, visible: true })
+  assert.equal(productDetailMock(2, date).singleRoomOption.price, 0)
 })

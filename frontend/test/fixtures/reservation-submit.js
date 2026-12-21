@@ -1,4 +1,5 @@
 import { createElement } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { ApiError } from '../../src/api/client.js'
@@ -32,6 +33,15 @@ const terms = [{ id: 1, title: '시험 약관', required: true, agreeAtBooking: 
 
 // 실제 신청서를 그리되 제출과 재조회는 이 시험의 응답만 받게 한다
 window.fetch = async (path, options) => {
+  if (testCase === 'single-room' && path === '/api/departures/301') {
+    return Response.json({ success: true, data: {
+      ...departure,
+      depositType: 'RATE',
+      depositRate: 33,
+      prices: [{ ageType: 'ADULT', price: 180_000 }, { ageType: 'INFANT', price: 0 }],
+      singleRoomOption: { optionId: 12, name: '시험 1인실', price: 50_005 },
+    } })
+  }
   if (path === '/api/departures/301') {
     const prices = [
       { ageType: 'ADULT', price: submitted.length > 0 ? 200_000 : 180_000 },
@@ -54,6 +64,14 @@ window.fetch = async (path, options) => {
     bodies.push(parsed)
     requestHeaders.push({ ...(options.headers ?? {}) })
     submitted.push(parsed.paymentPlan)
+    if (testCase === 'single-room') {
+      const field = ['options', 'options[0].optionId', 'options[0].qty'][bodies.length - 1]
+      return Response.json({ success: false, error: {
+        code: 'INVALID_INPUT',
+        message: '시험 입력 오류',
+        fieldErrors: [{ field, reason: `시험 1인실 오류 ${field}` }],
+      } }, { status: 400 })
+    }
     if (failWith401) {
       return Response.json({ success: false, error: { code: 'UNAUTHORIZED', message: '로그인이 필요합니다.' } }, { status: 401 })
     }
@@ -404,10 +422,65 @@ async function runMemberApply() {
   }
 }
 
+// 실제 주소로 신청서를 열어 잘못된 인계값과 서버 옵션 거절 뒤의 제출 차단을 확인한다.
+async function runSingleRoom() {
+  document.cookie = 'XSRF-TOKEN=test'
+  const app = createRoot(root)
+  const open = (key, departureId, query) => flushSync(() => app.render(createElement(
+    MemoryRouter,
+    { key, initialEntries: [`/reservations/new?departureId=${departureId}&adult=1&${query}`] },
+    createElement(ReservationNew),
+  )))
+  const blocked = []
+  for (const [departureId, query] of [
+    [301, 'optionId=12'], [301, 'optionQty=1'], [301, 'optionId=99&optionQty=1'],
+    [301, 'optionId=12&optionQty=2&infant=1'], [301, 'optionId=12&optionQty=1.5'],
+    [301, 'optionId=12&optionQty=0'], [301, 'optionId=12&optionQty=1&optionQty=2'],
+    [302, 'optionId=12&optionQty=1'],
+  ]) {
+    open(query + departureId, departureId, query)
+    await until(() => root.textContent.includes('선택한 1인실 옵션을 신청할 수 없습니다.'), query)
+    blocked.push(!root.querySelector('form') && Boolean(root.querySelector('a[href^="/products/"]')))
+  }
+  const blockedPostCount = bodies.length
+
+  const errors = []
+  const amountText = []
+  for (const field of ['options', 'options[0].optionId', 'options[0].qty']) {
+    open(field, 301, 'optionId=12&optionQty=1')
+    await until(() => document.getElementById('field-bookerName'), '1인실 신청서가 열리지 않았습니다.')
+    enter('field-bookerName', '시험 예약자')
+    enter('field-bookerPhone', '01000000001')
+    enter('field-bookerEmail', 'booking@example.test')
+    enter('field-travelers[0].name', '시험 여행자')
+    enter('field-travelers[0].phone', '01000000002')
+    enter('field-travelers[0].birthDate', '19900101')
+    document.getElementById('field-travelers[0].gender').click()
+    document.getElementById('field-phoneVerification').click()
+    document.getElementById('field-agreedTermIds').click()
+    const deposit = root.querySelectorAll('input[name="paymentPlan"]')[1]
+    deposit.click()
+    await until(() => deposit.checked, '예약금을 선택하지 못했습니다.')
+    amountText.push(root.textContent.includes('시험 1인실 50,005원 × 1')
+      && root.textContent.includes('지금 낼 예약금75,901원'))
+    deposit.form.requestSubmit()
+    await until(() => root.textContent.includes(`시험 1인실 오류 ${field}`), field)
+    const retryLink = [...root.querySelectorAll('a')].find((link) =>
+      link.textContent.trim() === '상품 상세에서 1인실 다시 고르기',
+    )
+    errors.push(root.querySelector('button[type="submit"]').disabled
+      && retryLink?.getAttribute('href') === '/products/3?month=2099-12&date=2099-12-20&departureId=301')
+    deposit.form.requestSubmit()
+  }
+  return { blocked, blockedPostCount, amountText, errors, bodies }
+}
+
 const runner = testCase === 'verification-consent'
   ? runVerificationAndConsent
   : testCase === 'member-apply'
     ? runMemberApply
-    : run
+    : testCase === 'single-room'
+      ? runSingleRoom
+      : run
 const result = await runner().catch((error) => ({ error: error.stack }))
 await sendResult('/__reservation-test-result', { method: 'POST', body: JSON.stringify(result) })

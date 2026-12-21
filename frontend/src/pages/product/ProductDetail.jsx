@@ -119,7 +119,11 @@ function ProductBody({ product, categories }) {
         </div>
         {/* id: 휴대폰 아래 띠의 「출발일 고르기」가 여기로 옮겨 온다 */}
         <aside id="booking" className={styles.aside} aria-label="출발일 선택">
-          <DepartureCalendar product={product} booking={booking} />
+          <DepartureCalendar
+            product={product}
+            booking={booking}
+            singleRoomOption={product.singleRoomOption}
+          />
         </aside>
         <div className={styles.content}>
           <Sections product={product} dateRange={dateRange} />

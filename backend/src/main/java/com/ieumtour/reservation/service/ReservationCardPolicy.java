@@ -24,6 +24,7 @@ class ReservationCardPolicy {
     private final PaymentRepository payments;
     private final CardPaymentAttemptRepository attempts;
     private final ReservationPaymentMethods methods;
+    private final CardPaymentGateway gateway;
     private final Clock clock;
 
     /** 결제 경로는 상세를 읽은 방법에 관계없이 예약에 저장된 회원 번호로 정한다. */
@@ -59,7 +60,7 @@ class ReservationCardPolicy {
                 || departed || (limited && korea.isAfter(next.dueAt()))) {
             return new Decision(State.CLOSED, null);
         }
-        if (methods.clientKey() == null) {
+        if (methods.clientKey() == null || !gateway.isAvailable()) {
             return new Decision(State.UNAVAILABLE, null);
         }
         return new Decision(State.PAYABLE, limited ? next.dueAt().toInstant() : null);

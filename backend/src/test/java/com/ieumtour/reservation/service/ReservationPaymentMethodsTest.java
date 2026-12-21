@@ -15,7 +15,7 @@ import org.springframework.mock.env.MockEnvironment;
 
 class ReservationPaymentMethodsTest {
     @Test
-    @DisplayName("시험 키가 있어도 기본은 무통장만 신청하고, 기존 카드 건은 결제할 수 있다")
+    @DisplayName("시험 키가 맞으면 결제창에 쓸 키는 있지만 신규 신청은 무통장만 받는다")
     void disabledByDefault() {
         var methods = new ReservationPaymentMethods(new MockEnvironment()
                 .withProperty("TOSS_TEST_CLIENT_KEY", "test_ck_fake")
@@ -28,7 +28,7 @@ class ReservationPaymentMethodsTest {
     @ParameterizedTest
     @CsvSource({"'',test_sk_fake", "test_ck_fake,''", "test_sk_fake,test_ck_fake", "wrong,test_sk_fake",
             "test_ck_fake,wrong", "test_ck,test_sk", "'test_ck fake',test_sk_fake"})
-    @DisplayName("카드를 켜도 시험 키가 없거나 종류가 다르면 신청과 결제창을 모두 막는다")
+    @DisplayName("카드 설정을 넣어도 신규 카드 신청은 막고 시험 키가 잘못되면 결제창에 쓸 키가 없다")
     void invalidKeys(String client, String secret) {
         var methods = new ReservationPaymentMethods(new MockEnvironment()
                 .withProperty("CARD_PAYMENT_ENABLED", "true")
