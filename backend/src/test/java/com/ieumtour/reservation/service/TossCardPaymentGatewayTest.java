@@ -48,6 +48,7 @@ class TossCardPaymentGatewayTest {
              "isPartialCancelable":true,"cancels":null,"futureField":"response-marker"}
             """;
     private final UUID id = UUID.randomUUID();
+    private final UUID retryKey = UUID.randomUUID();
     private final AtomicInteger calls = new AtomicInteger();
     private final CountDownLatch release = new CountDownLatch(1);
     private HttpServer server;
@@ -125,12 +126,45 @@ class TossCardPaymentGatewayTest {
         assertThat(result.easyPay()).isTrue();
         assertThat(result.cancels()).containsExactly(new Cancellation("tx-marker", id.toString(), 20000,
                 "DONE", Instant.parse("2026-12-02T01:00:00Z")));
-        assertThat(gateway.cancel(KEY, 20000, id)).isEqualTo(result);
+        assertThat(gateway.cancel(KEY, 20000, id, retryKey)).isEqualTo(result);
         assertThat(target).isEqualTo("POST /v1/payments/dummy%2Fkey%3Fx/cancel");
         assertThat(headers.getFirst("Authorization")).isEqualTo(BASIC);
-        assertThat(headers.getFirst("Idempotency-Key")).isEqualTo(id.toString());
+        assertThat(headers.getFirst("Idempotency-Key")).isEqualTo(retryKey.toString());
         assertThat(JSON.readTree(body)).isEqualTo(JSON.readTree("""
                 {"cancelAmount":20000,"cancelReason":"%s"}""".formatted(id)));
+        assertThat(output.getAll() + result + result.cancels()).doesNotContain("tx-marker", KEY, "dummy%2Fkey",
+                SECRET, CLIENT, BASIC, id.toString(), "response-marker");
+    }
+
+    @Test
+    @DisplayName("잔액 전체 취소도 응답이 끊기면 확인이 필요하고 재시도 키와 사유는 따로 보낸다")
+    void remainingDisconnected() {
+        response = null;
+        assertThat(gateway.cancelRemaining(KEY, id, retryKey)).isEqualTo(new Failure(CHECK_REQUIRED, null));
+        assertThat(calls.get()).isOne();
+        assertThat(target).endsWith("/cancel");
+        assertThat(headers.getFirst("Idempotency-Key")).isEqualTo(retryKey.toString());
+        assertThat(JSON.readTree(body)).isEqualTo(JSON.readTree("{\"cancelReason\":\"" + id + "\"}"));
+    }
+
+    @Test
+    @DisplayName("잔액 전부 취소는 금액 없이 보내고, 남은 금액 0원 CANCELED 응답을 읽으며 값을 출력하지 않는다")
+    void cancelRemaining(CapturedOutput output) {
+        response = PAYMENT.replace("\"balanceAmount\":30000", "\"balanceAmount\":0").replace("DONE", "CANCELED")
+                .replace("cancels\":null", """
+                        cancels":[{"cancelReason":"%s","cancelAmount":30000,"cancelStatus":"DONE",
+                        "transactionKey":"tx-marker","canceledAt":"2026-12-02T10:00:00+09:00"}]""".formatted(id));
+        var result = (Payment) gateway.cancelRemaining(KEY, id, retryKey);
+        assertThat(target).isEqualTo("POST /v1/payments/dummy%2Fkey%3Fx/cancel");
+        assertThat(headers.getFirst("Authorization")).isEqualTo(BASIC);
+        assertThat(headers.getFirst("Idempotency-Key")).isEqualTo(retryKey.toString());
+        assertThat(JSON.readTree(body)).isEqualTo(JSON.readTree("{\"cancelReason\":\"" + id + "\"}"));
+        assertThat(result.status()).isEqualTo("CANCELED");
+        assertThat(result.balanceAmount()).isZero();
+        assertThat(result.cancels()).singleElement().extracting(Cancellation::cancelAmount).isEqualTo(30000L);
+        assertThat(gateway.cancelRemaining(KEY, id, retryKey)).isEqualTo(result);
+        assertThat(JSON.readTree(body)).isEqualTo(JSON.readTree("{\"cancelReason\":\"" + id + "\"}"));
+        assertThat(calls.get()).isEqualTo(2);
         assertThat(output.getAll() + result + result.cancels()).doesNotContain("tx-marker", KEY, "dummy%2Fkey",
                 SECRET, CLIENT, BASIC, id.toString(), "response-marker");
     }
@@ -145,14 +179,40 @@ class TossCardPaymentGatewayTest {
             "400,EXCEED_MAX_DAILY_PAYMENT_COUNT", "400,EXCEED_MAX_PAYMENT_AMOUNT", "400,EXCEED_MAX_AMOUNT",
             "400,EXCEED_MAX_MONTHLY_PAYMENT_AMOUNT", "400,EXCEED_MAX_ONE_DAY_AMOUNT", "400,EXCEED_MAX_AUTH_COUNT",
             "400,INVALID_PASSWORD", "400,FDS_ERROR"})
-    @DisplayName("명세에 있는 승인 거절도 조회나 취소에서 받으면 확인이 필요하다")
+    @DisplayName("승인 거절 코드는 조회에서 확인이 필요하고 취소는 별도 목록을 따른다")
     void rejected(int http, String code, CapturedOutput output) {
         status = http;
         response = "{\"code\":\"" + code + "\",\"message\":\"error-marker\"}";
         assertThat(gateway.confirm(KEY, "ordered", 30000, id)).isEqualTo(new Failure(FAILED, code));
         assertThat(gateway.lookup(KEY)).isEqualTo(new Failure(CHECK_REQUIRED, code));
-        assertThat(gateway.cancel(KEY, 30000, id)).isEqualTo(new Failure(CHECK_REQUIRED, code));
+        var type = List.of("NOT_FOUND_PAYMENT", "INVALID_REQUEST", "FORBIDDEN_REQUEST").contains(code)
+                ? FAILED : CHECK_REQUIRED;
+        assertThat(gateway.cancel(KEY, 30000, id, retryKey)).isEqualTo(new Failure(type, code));
         assertThat(output.getAll()).doesNotContain("error-marker", KEY, "dummy%2Fkey", SECRET, BASIC);
+    }
+
+    @Test
+    @DisplayName("같은 요청번호와 마이크로초는 같은 키이고 둘 중 하나라도 바뀌면 새 키다")
+    void key() {
+        var time = Instant.parse("2026-12-01T01:00:00.123456789Z");
+        assertThat(CardCancellationKey.of(id, time))
+                .isEqualTo(CardCancellationKey.of(id, time.minusNanos(789)))
+                .isNotEqualTo(CardCancellationKey.of(id, time.plusNanos(1000)))
+                .isNotEqualTo(CardCancellationKey.of(UUID.randomUUID(), time));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"400,REFUND_REJECTED,true", "401,UNAUTHORIZED_KEY,true", "403,NOT_CANCELABLE_AMOUNT,true",
+            "500,NOT_CANCELABLE_AMOUNT,false", "400,PROVIDER_ERROR,false", "400,ALREADY_CANCELED_PAYMENT,false",
+            "409,IDEMPOTENT_REQUEST_PROCESSING,false", "403,FORBIDDEN_CONSECUTIVE_REQUEST,false", "400,NEW_CODE,false"})
+    @DisplayName("금액 지정과 잔액 전체 취소 모두 분명한 거절만 구별하고 조회 오류는 그대로 둔다")
+    void cancellationFailure(int http, String code, boolean rejected) {
+        status = http;
+        response = JSON.writeValueAsString(java.util.Map.of("code", code, "message", "error-marker"));
+        var failure = new Failure(rejected ? FAILED : CHECK_REQUIRED, code);
+        assertThat(gateway.cancel(KEY, 30000, id, retryKey)).isEqualTo(failure);
+        assertThat(gateway.cancelRemaining(KEY, id, retryKey)).isEqualTo(failure);
+        assertThat(gateway.lookup(KEY)).isEqualTo(new Failure(CHECK_REQUIRED, code));
     }
 
     @ParameterizedTest
@@ -180,6 +240,9 @@ class TossCardPaymentGatewayTest {
         status = 400;
         response = "{\"code\":\"INVALID_REQUEST\",";
         assertThat(gateway.confirm(KEY, "ordered", 30000, id)).isEqualTo(new Failure(CHECK_REQUIRED, null));
+        assertThat(gateway.cancel(KEY, 30000, id, retryKey)).isEqualTo(new Failure(CHECK_REQUIRED, null));
+        response = "{\"code\":\"INVALID_REQUEST\"}";
+        assertThat(gateway.cancelRemaining(KEY, id, retryKey)).isEqualTo(new Failure(CHECK_REQUIRED, "INVALID_REQUEST"));
         assertThat(output.getAll()).doesNotContain("broken-marker", "invalid-time", KEY, SECRET, "response-marker");
     }
 
@@ -188,7 +251,7 @@ class TossCardPaymentGatewayTest {
     @DisplayName("응답 없이 끊겨도 승인과 취소를 다시 보내지 않는다")
     void disconnected(boolean confirm) {
         response = null;
-        var result = confirm ? gateway.confirm(KEY, "ordered", 30000, id) : gateway.cancel(KEY, 30000, id);
+        var result = confirm ? gateway.confirm(KEY, "ordered", 30000, id) : gateway.cancel(KEY, 30000, id, retryKey);
         assertThat(result).isEqualTo(new Failure(CHECK_REQUIRED, null));
         assertThat(calls.get()).isOne();
     }
@@ -226,7 +289,7 @@ class TossCardPaymentGatewayTest {
         var failure = new Failure(CHECK_REQUIRED, null);
         assertThat(disabled.confirm(KEY, "ordered", 30000, id)).isEqualTo(failure);
         assertThat(disabled.lookup(KEY)).isEqualTo(failure);
-        assertThat(disabled.cancel(KEY, 30000, id)).isEqualTo(failure);
+        assertThat(disabled.cancel(KEY, 30000, id, retryKey)).isEqualTo(failure);
         assertThat(calls.get()).isZero();
     }
 }
