@@ -121,11 +121,21 @@ class DbScriptsTest {
                         select count(*) from reservation r
                         where r.booker_name in ('예시접수', '예시확정')
                           and r.cash_receipt_requested is null
+                          and r.occupied_seats is null
                           and (select count(*) from reservation_traveler where reservation_id = r.id) = 1
                           and (select count(*) from terms_agreement where reservation_id = r.id) = 3
                           and exists (select 1 from reservation_status_history h
                                       where h.reservation_id = r.id and h.to_value = r.status)
                         """)).isEqualTo(2);
+                assertThat(statement.executeUpdate("""
+                        update reservation set occupied_seats = 0 where booker_name = '예시접수'
+                        """)).isEqualTo(1);
+                assertThat(statement.executeUpdate("""
+                        update reservation set occupied_seats = 1 where booker_name = '예시확정'
+                        """)).isEqualTo(1);
+                assertRejected(statement, """
+                        update reservation set occupied_seats = -1 where booker_name = '예시확정'
+                        """, "23514");
                 assertThat(count(statement, CONFIGURED_BANK_FIELDS)).isEqualTo(3);
                 assertThat(count(
                                 statement,
