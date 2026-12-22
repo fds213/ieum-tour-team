@@ -181,6 +181,12 @@ public class CardCancellationService {
         return true;
     }
 
+    /** 업체 응답이 우리가 승인한 주문인지 본다. 환불을 등록하기 전에도 써서 실행에서 거절할 결제로 예약을 취소하지 않는다. */
+    static boolean sameApproval(Charge card, CardPaymentGateway.Payment payment) {
+        return card.paymentKey().equals(payment.paymentKey()) && card.orderId().equals(payment.orderId())
+                && card.amount() == payment.totalAmount() && "KRW".equals(payment.currency());
+    }
+
     /** null은 조회에서 미처리가 확인된 경우뿐이다. 부분취소도 있어 전체 결제 상태로 판정하지 않는다. */
     private Outcome inspect(Target work, CardPaymentGateway.Result result, boolean lookup) {
         if (result instanceof CardPaymentGateway.Failure error) {
@@ -189,8 +195,7 @@ public class CardCancellationService {
         var payment = (CardPaymentGateway.Payment) result;
         var card = work.charge();
         var item = work.item();
-        if (card.paymentKey().equals(payment.paymentKey()) && card.orderId().equals(payment.orderId())
-                && card.amount() == payment.totalAmount() && "KRW".equals(payment.currency())) {
+        if (sameApproval(card, payment)) {
             var matches = payment.cancels().stream()
                     .filter(c -> item.getRequestId().toString().equals(c.cancelReason())).toList();
             if (lookup && matches.isEmpty() && payment.balanceAmount() == card.amount()) {
