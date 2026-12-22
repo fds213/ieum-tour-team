@@ -103,6 +103,18 @@ class AdminCardRefundPartialTest {
         assertUnchanged("REQUESTED");
     }
 
+    @ParameterizedTest
+    @CsvSource({"other,KRW,200000", "deposit,USD,200000", "deposit,KRW,200001"})
+    @DisplayName("결제 키와 잔액이 같아도 주문번호·통화·승인 총액 중 하나가 다르면 예약·좌석·환불을 그대로 둔다")
+    void anotherApproval(String orderId, String currency, long total) throws Exception {
+        when(gateway.isAvailable()).thenReturn(true);
+        when(gateway.lookup("sample-deposit")).thenReturn(
+                payment(orderId, currency, total, true, 200_000, "sample-deposit"));
+        conflict("CARD_PARTIAL_CANCEL_UNAVAILABLE");
+        verifyLookup();
+        assertUnchanged("REQUESTED");
+    }
+
     @Test
     @DisplayName("조회 실패는 부분취소 불가와 구별한다")
     void lookupFailed() throws Exception {
@@ -173,6 +185,26 @@ class AdminCardRefundPartialTest {
     }
 
     @Test
+    @DisplayName("조회한 뒤 승인 주문이 바뀌면 받은 돈과 배분이 같아도 부분취소를 등록하지 않는다")
+    void orderChangedDuringLookup() throws Exception {
+        lookup(() -> jdbc.update("update card_payment_attempt set order_id = 'changed' where id = 81"));
+        conflict("REFUND_AMOUNT_CHANGED");
+        verifyLookup();
+        assertUnchanged("REQUESTED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"amount = 210000", "payment_key = 'other'", "payment_type = 'FULL'",
+            "status = 'FAILED', approved_at = null"})
+    @DisplayName("부분취소할 입금이 승인 주문과 맞지 않으면 업체에 묻지 않고 예약을 유지한다")
+    void orderMismatch(String change) throws Exception {
+        jdbc.update("update card_payment_attempt set " + change + " where id = 81");
+        conflict("CARD_PARTIAL_CANCEL_UNAVAILABLE");
+        verifyNoInteractions(gateway);
+        assertUnchanged("REQUESTED");
+    }
+
+    @Test
     @DisplayName("세 인자로 바로 등록해도 부분취소 확인을 건너뛸 수 없다")
     void uncheckedPartial() {
         assertThatThrownBy(() -> refunds.create(7101, request(10_000), 9001))
@@ -180,6 +212,15 @@ class AdminCardRefundPartialTest {
                         assertThat(ex.getErrorCode()).isEqualTo(ReservationErrorCode.REFUND_AMOUNT_CHANGED));
         verifyNoInteractions(gateway);
         assertUnchanged("REQUESTED");
+    }
+
+    @Test
+    @DisplayName("수수료가 받은 돈과 같아 환불액이 0원이면 업체를 부르지 않고 예약과 좌석만 처리한다")
+    void feeOnly() throws Exception {
+        register(200_000, 200_000).andExpect(status().isOk()).andExpect(jsonPath("$.data.refundAmount").value(0));
+        assertThat(jdbc.queryForList("select id from refund")).isEmpty();
+        assertThat(reservedSeats()).isEqualTo(2);
+        verifyNoInteractions(gateway);
     }
 
     @Test
@@ -214,7 +255,13 @@ class AdminCardRefundPartialTest {
 
     /** 예약금 결제에 대한 업체 응답을 만든다. */
     private CardPaymentGateway.Payment payment(boolean allowed, long balance, String key) {
-        return new CardPaymentGateway.Payment("deposit", key, "KRW", 200_000, balance, "카드", false, "DONE",
+        return payment("deposit", "KRW", 200_000, allowed, balance, key);
+    }
+
+    /** 승인 주문과 대조할 칸까지 바꾼 업체 응답을 만든다. */
+    private CardPaymentGateway.Payment payment(String orderId, String currency, long total, boolean allowed,
+            long balance, String key) {
+        return new CardPaymentGateway.Payment(orderId, key, currency, total, balance, "카드", false, "DONE",
                 Instant.parse("2026-12-01T00:00:00Z"), allowed, List.of());
     }
 

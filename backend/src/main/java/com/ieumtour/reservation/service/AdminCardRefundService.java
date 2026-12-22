@@ -25,11 +25,12 @@ public class AdminCardRefundService {
         if (partial == null) {
             return refunds.create(reservationId, request, adminId);
         }
+        var card = partial.charge();
         if (!gateway.isAvailable()
-                || !(gateway.lookup(partial.paymentKey()) instanceof CardPaymentGateway.Payment payment)) {
+                || !(gateway.lookup(card.paymentKey()) instanceof CardPaymentGateway.Payment payment)) {
             throw new BusinessException(CARD_PAYMENT_UNAVAILABLE);
         }
-        if (!partial.paymentKey().equals(payment.paymentKey()) || payment.balanceAmount() != partial.paidAmount()
+        if (!CardCancellationService.sameApproval(card, payment) || payment.balanceAmount() != card.amount()
                 || !payment.partialCancelable()) {
             throw new BusinessException(CARD_PARTIAL_CANCEL_UNAVAILABLE);
         }

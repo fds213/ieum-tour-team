@@ -1,5 +1,6 @@
 package com.ieumtour.reservation.service;
 
+import static com.ieumtour.reservation.service.ReservationErrorCode.CARD_PARTIAL_CANCEL_UNAVAILABLE;
 import static com.ieumtour.reservation.service.ReservationErrorCode.REFUND_AMOUNT_CHANGED;
 import static com.ieumtour.reservation.service.ReservationErrorCode.REFUND_INVALID_STATUS;
 import static com.ieumtour.reservation.service.ReservationErrorCode.REFUND_NOT_FOUND;
@@ -22,6 +23,7 @@ import com.ieumtour.reservation.entity.RefundStatus;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatus;
 import com.ieumtour.reservation.repository.CardCancellationRepository;
+import com.ieumtour.reservation.repository.CardCancellationRepository.Charge;
 import com.ieumtour.reservation.repository.CardPaymentAttemptRepository;
 import com.ieumtour.reservation.repository.PaymentRepository;
 import com.ieumtour.reservation.repository.RefundRepository;
@@ -112,7 +114,7 @@ public class AdminRefundService {
         return order != null && order.getStatus() != CardPaymentAttempt.Status.READY;
     }
 
-    record Partial(List<Allocation> allocations, long paidAmount, String paymentKey) {
+    record Partial(List<Allocation> allocations, Charge charge) {
         /** 결제 식별값을 로그에 남기지 않는다. */
         @Override
         public String toString() {
@@ -134,7 +136,12 @@ public class AdminRefundService {
         if (last.amount() == payment.getAmount()) {
             return null;
         }
-        return new Partial(List.copyOf(allocations), payment.getAmount(), payment.getPgTid());
+        // 승인 주문과 맞지 않는 입금은 취소를 실행할 때도 거절된다
+        var charge = cancellations.charge(id, last.paymentId());
+        if (charge == null) {
+            throw new BusinessException(CARD_PARTIAL_CANCEL_UNAVAILABLE);
+        }
+        return new Partial(List.copyOf(allocations), charge);
     }
 
     /** 업체 확인이 없는 호출은 부분취소가 필요하지 않을 때만 등록한다. */
@@ -143,7 +150,7 @@ public class AdminRefundService {
         return create(reservationId, request, adminId, null);
     }
 
-    /** 출발건 → 예약 → 주문 순서로 잠그고, 조회한 입금과 배분이 그대로일 때만 등록한다. */
+    /** 출발건 → 예약 → 주문 순서로 잠그고, 조회한 입금·승인 주문·배분이 그대로일 때만 등록한다. */
     @Transactional
     AdminRefundCreateResult create(long reservationId, AdminRefundRequest.Create request, long adminId,
             CheckedPartial checked) {
