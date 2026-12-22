@@ -9,6 +9,9 @@ import { closeAvailableAt } from './detail.js'
 import panel from './AdminPaymentPanel.module.css'
 import buttons from './AdminReservationList.module.css'
 
+// 서버가 맞지 않는 승인 취소(CANCEL_UNMATCHED)를 받으면 true로 바꾼다.
+const UNMATCHED_CANCEL_ENABLED = false
+
 /** 상세 응답의 최신순을 유지하고, 한 번에 한 주문만 다시 조회한다. */
 export function AdminCardPayments({ reservation, blocked, reload }) {
   const [busy, setBusy] = useState(false)
@@ -16,12 +19,12 @@ export function AdminCardPayments({ reservation, blocked, reload }) {
   const orders = reservation.cardPayments ?? []
 
   /** 처리 도중 응답을 놓쳐도 다시 보내기 전에 상세부터 확인한다. */
-  async function reconcile(orderId, action, reason) {
+  async function reconcile(orderId, action, reason, storeChecked) {
     if (busy || blocked) return
     setBusy(true)
     setError(null)
     try {
-      await reconcileAdminCardPayment(reservation.id, orderId, action, reason)
+      await reconcileAdminCardPayment(reservation.id, orderId, action, reason, storeChecked)
     } catch (e) {
       const text = e.status >= 400 && e.status < 500 ? e.message
         : '처리 결과를 확인하지 못했습니다. 최신 주문 상태와 재조회 기록을 확인해 주세요.'
@@ -51,6 +54,7 @@ export function AdminCardPayments({ reservation, blocked, reload }) {
           {order.reconciledAt && (
             <div className={panel.review}>
               <p>재조회 {order.reconciledByName} · {formatDateTime(order.reconciledAt)}</p>
+              {order.resultCode?.startsWith('STORE_CHECKED_') && <p>시험 상점을 확인하고 거래 없음으로 끝냈습니다.</p>}
               <p>{order.reconcileReason}</p>
             </div>
           )}
@@ -83,12 +87,12 @@ function OrderActions({ order, disabled, onSubmit }) {
     return () => clearTimeout(timer)
   }, [deadline, canClose])
 
-  /** 거래 없음 확인은 이번 요청에만 쓰고, 승인 취소는 전액 취소임을 한 번 더 알린다. */
+  /** 거래 없음 확인은 이번 요청에만 실어 보내고, 승인 취소는 전액 취소임을 한 번 더 알린다. */
   function submit(action) {
     if (disabled || invalid || (action === 'CLOSE_NOT_FOUND' && !confirmed)) return
     if (action === 'CANCEL_UNMATCHED' && !window.confirm('입금으로 기록되지 않은 승인을 전액 취소합니다.')) return
     setConfirmed(false)
-    onSubmit(order.orderId, action, trimmed)
+    onSubmit(order.orderId, action, trimmed, action === 'CLOSE_NOT_FOUND' ? confirmed : undefined)
   }
 
   return (
@@ -107,7 +111,7 @@ function OrderActions({ order, disabled, onSubmit }) {
       <div className={buttons.actions}>
         <button type="button" className={buttons.primary} disabled={disabled || invalid}
           onClick={() => submit('CHECK')}>다시 조회</button>
-        {mismatch && (
+        {UNMATCHED_CANCEL_ENABLED && mismatch && (
           <button type="button" className={buttons.secondary} disabled={disabled || invalid}
             onClick={() => submit('CANCEL_UNMATCHED')}>맞지 않는 승인 취소</button>
         )}
@@ -116,7 +120,11 @@ function OrderActions({ order, disabled, onSubmit }) {
             onClick={() => submit('CLOSE_NOT_FOUND')}>거래 없음으로 끝내기</button>
         )}
       </div>
-      {mismatch && <p className={panel.hint}>취소 후에도 상태가 그대로면 5분이 지난 뒤 다시 눌러 주세요.</p>}
+      {mismatch && (
+        <p className={panel.hint}>{UNMATCHED_CANCEL_ENABLED
+          ? '취소 후에도 상태가 그대로면 5분이 지난 뒤 다시 눌러 주세요.'
+          : '결제 내용이 주문과 달라 입금에 넣지 않았습니다. 시험 상점에서 이 결제를 전액 취소한 뒤 다시 조회해 주세요.'}</p>
+      )}
     </>
   )
 }

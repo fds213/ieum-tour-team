@@ -14,11 +14,25 @@ import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { createServer } from 'vite'
 import { adminReservationDetailMock } from '../src/mocks/reservation.js'
 
-const vite = await createServer({
-  configFile: false, plugins: [react()], server: { middlewareMode: true, ws: false },
-})
-after(() => vite.close())
-const { Detail } = await vite.ssrLoadModule('/src/pages/admin/reservation/AdminReservationDetail.jsx')
+// 서버가 받기 전까지 숨긴 「맞지 않는 승인 취소」를 켠 화면도 함께 시험한다.
+const cancelEnabled = {
+  name: 'unmatched-cancel-enabled', enforce: 'pre',
+  transform(code, id) {
+    if (!id.includes('/AdminCardPayments.jsx')) return null
+    return code.replace('UNMATCHED_CANCEL_ENABLED = false', 'UNMATCHED_CANCEL_ENABLED = true')
+  },
+}
+
+// 지금 화면과 취소 단추를 켠 화면을 따로 불러온다.
+async function load(...plugins) {
+  const vite = await createServer({
+    configFile: false, plugins: [...plugins, react()], server: { middlewareMode: true, ws: false },
+  })
+  after(() => vite.close())
+  return (await vite.ssrLoadModule('/src/pages/admin/reservation/AdminReservationDetail.jsx')).Detail
+}
+const Current = await load()
+const CancelEnabled = await load(cancelEnabled)
 const payment = { id: 1, paymentType: 'DEPOSIT', paidAt: '2026-12-22T10:00:00+09:00', amount: 30000 }
 const reservation = {
   ...adminReservationDetailMock(1), status: 'REQUESTED', paymentStatus: 'DEPOSIT_PAID',
@@ -30,7 +44,7 @@ const order = {
 }
 
 // 실제 관리자 상세에 관리자의 번호와 시험할 주문을 넘긴다.
-function render(data) {
+function render(data, Detail = Current) {
   const element = h(Detail, { reservation: data })
   const layout = h(Outlet, { context: { id: 1 } })
   return renderToStaticMarkup(h(MemoryRouter, null, h(Routes, null,
@@ -69,11 +83,34 @@ test('완료·실패·만료 주문은 다시 처리하지 않고 지난 재조�
       reconciledAt: '2026-12-22T11:10:00+09:00', reconcileReason: '거래 확인',
     }] })
     assert.match(html, /주문번호 order-10.*재조회 담당자.*11:10.*거래 확인/)
+    assert.doesNotMatch(html, /시험 상점/)
     assert.doesNotMatch(html, /다시 조회|맞지 않는 승인 취소|거래 없음으로 끝내기|disabled="">예약 취소/)
   }
 })
 
-test('거래 없음 두 코드는 1시간이 된 순간부터, 불일치는 승인 취소만 추가한다', (t) => {
+test('시험 상점을 확인하고 끝낸 주문은 누가 언제 왜 끝냈는지 보여 준다', () => {
+  for (const code of ['NOT_FOUND_PAYMENT', 'OTHER_PAYMENT']) {
+    const html = render({ ...reservation, cardPayments: [{
+      ...order, status: 'FAILED', resultCode: `STORE_CHECKED_${code}`, reconciledByName: '담당자',
+      reconciledAt: '2026-12-22T12:10:00+09:00', reconcileReason: '거래내역에 없음',
+    }] })
+    assert.match(html, /재조회 담당자.*12:10.*시험 상점을 확인하고 거래 없음으로 끝냈습니다\..*거래내역에 없음/)
+    assert.doesNotMatch(html, /다시 조회|거래 없음으로 끝내기|disabled="">예약 취소/)
+  }
+})
+
+test('불일치 주문은 취소 단추를 숨기고 시험 상점에서 취소한 뒤 다시 조회하도록 안내한다', () => {
+  const data = { ...reservation, cardPayments: [{ ...order, resultCode: 'RESULT_MISMATCH' }] }
+  const html = render(data)
+  assert.match(html, /다시 조회<\/button>/)
+  assert.match(html, /시험 상점에서 이 결제를 전액 취소한 뒤 다시 조회해 주세요/)
+  assert.doesNotMatch(html, /맞지 않는 승인 취소|5분이 지난 뒤|거래 없음으로 끝내기/)
+  const enabled = render(data, CancelEnabled)
+  assert.match(enabled, /맞지 않는 승인 취소<\/button>.*5분이 지난 뒤/)
+  assert.doesNotMatch(enabled, /전액 취소한 뒤 다시 조회/)
+})
+
+test('거래 없음 두 코드는 1시간이 된 순간부터 끝낼 수 있고 불일치는 끝낼 수 없다', (t) => {
   const boundary = Date.parse(order.confirmStartedAt) + 3_600_000
   t.mock.timers.enable({ apis: ['Date'], now: boundary - 1 })
   const html = (resultCode) => render({ ...reservation, cardPayments: [{ ...order, resultCode }] })
@@ -85,7 +122,6 @@ test('거래 없음 두 코드는 1시간이 된 순간부터, 불일치는 승�
     assert.match(html(code), /시험 상점의 거래내역.*disabled="">거래 없음으로 끝내기/)
     assert.doesNotMatch(html(code), /맞지 않는 승인 취소/)
   }
-  assert.match(html('RESULT_MISMATCH'), /맞지 않는 승인 취소/)
   assert.doesNotMatch(html('RESULT_MISMATCH'), /거래 없음으로 끝내기/)
 })
 
@@ -227,7 +263,7 @@ test('재조회 세 동작은 사유와 확인을 거쳐 상세를 갱신하고 
   const data = { ...reservation, cardPayments: [] }
   const server = await createServer({
     configFile: false, cacheDir: join(profile, 'cache'), server: { host: '127.0.0.1', port: 0, ws: false },
-    plugins: [react(), {
+    plugins: [cancelEnabled, react(), {
       name: 'admin-card-test',
       transformIndexHtml(html) {
         const oldOrder = { ...order, confirmStartedAt: new Date(Date.now() - 7200000).toISOString() }
@@ -263,7 +299,7 @@ test('재조회 세 동작은 사유와 확인을 거쳐 상세를 갱신하고 
       [path, 'POST', 'sample', { action: 'CHECK', reason: '가'.repeat(500) }],
       [path, 'POST', 'sample', { action: 'CHECK', reason: '가'.repeat(500) }],
       [path, 'POST', 'sample', { action: 'CANCEL_UNMATCHED', reason: '금액 불일치' }],
-      [path, 'POST', 'sample', { action: 'CLOSE_NOT_FOUND', reason: '거래 확인' }],
+      [path, 'POST', 'sample', { action: 'CLOSE_NOT_FOUND', reason: '거래 확인', storeChecked: true }],
     ])
     assert.equal(result.calls.length, 9)
   } finally {
