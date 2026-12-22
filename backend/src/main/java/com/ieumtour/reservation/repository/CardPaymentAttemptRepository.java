@@ -33,6 +33,18 @@ public interface CardPaymentAttemptRepository extends Repository<CardPaymentAtte
     @Query("select a from CardPaymentAttempt a where a.id = :id")
     CardPaymentAttempt lockById(long id);
 
+    /** 승인할 때 본인 예약에 속한 주문만 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from CardPaymentAttempt a where a.reservationId = :reservationId and a.orderId = :orderId")
+    CardPaymentAttempt lockOrder(long reservationId, String orderId);
+
+    /** 아직 행에 없는 결제 키도 승인 시작을 커밋할 때까지 직렬화한다. 506은 카드 승인 전용이다. */
+    @Query(value = "select 1 from pg_advisory_xact_lock(506, :keyHash)", nativeQuery = true)
+    int lockPaymentKey(int keyHash);
+
+    /** 다른 주문에 먼저 저장한 결제 식별값은 재사용할 수 없다. */
+    boolean existsByPaymentKey(String paymentKey);
+
     /** 바뀐 주문을 DB에 반영한다. */
     CardPaymentAttempt save(CardPaymentAttempt attempt);
 
