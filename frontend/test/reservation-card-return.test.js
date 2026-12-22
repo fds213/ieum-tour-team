@@ -34,7 +34,7 @@ async function exercise(h, StrictMode, createRoot, App, Ready, saveAccess, saveC
   saveAccess({ reservationNo: order.reservationNo, accessToken: 'fixture' })
   window.fetch = async (path, options) => {
     let data = []
-    if (path === '/api' + detail + '/card-payments') {
+    if (path.endsWith(detail + '/card-payments')) {
       calls.push({ path, ...options })
       return Response.json({ success: false, error: { code: 'CARD_PAYMENT_UNAVAILABLE' } }, { status: 409 })
     }
@@ -175,12 +175,13 @@ async function exercise(h, StrictMode, createRoot, App, Ready, saveAccess, saveC
   await run('fail', [], { state: 'CONFIRMING' })
   for (const url of ['fail', 'success']) {
     unknown(await open(base + url))
+    check(!calls.length, '창을 닫고 돌아온 주문은 새로고침해도 승인과 결과 조회 0회')
   }
   sessionStorage.setItem('ieum-reservation-access', '{}')
   unknown(await run(query, []))
   saveAccess({ reservationNo: order.reservationNo, accessToken: 'fixture' })
   unknown(await open(base + 'success'))
-  check(!calls.length, '승인을 보내지 않은 복귀는 승인과 결과 조회 0회')
+  check(!calls.length, '권한이 없어 승인을 보내지 않은 주문은 새로고침해도 승인과 결과 조회 0회')
   const paid = await run(query, ['APPROVED'], { paid: true })
   check(location.pathname === detail && paid.textContent.includes('예약금 입금') && paid.textContent.includes('잔금 50,000원')
     && !sessionStorage.getItem(storage), '입금 내역과 잔금, 주문 정리')
