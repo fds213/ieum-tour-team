@@ -8,7 +8,7 @@
 | [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 서버·화면(한 건당 99명 상한 반영) |
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 서버 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 서버 |
-| [`POST /api/reservations/{reservationNo}/card-payments`](#c-11-c-13-카드-결제-준비--post-card-payments) · 회원 `POST /api/me/reservations/{reservationNo}/card-payments` | C-11, C-13 | 명세(#506) |
+| [`POST /api/reservations/{reservationNo}/card-payments`](#c-11-c-13-카드-결제-준비--post-card-payments) · 회원 `POST /api/me/reservations/{reservationNo}/card-payments` | C-11, C-13 | 서버(주문 준비까지, #506) |
 | [`POST …/card-payments/{orderId}/confirm`](#c-13-카드-결제-승인--post-card-paymentsorderidconfirm) | C-13 | 명세(#506) |
 | [`GET …/card-payments/{orderId}`](#c-13-카드-결제-결과--get-card-paymentsorderid) | C-13 | 명세(#506) |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
@@ -23,7 +23,7 @@
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
 | [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 명세(#506) |
 
-카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 신청서의 결제 수단 목록과 신청할 때의 저장·입력 오류(C-10), 예약 상세의 `paymentMethod`·`cardPayment`(C-11·C-13), 관리자 상세의 `paymentMethod`(A-31)는 서버까지 만들었고, 새 카드 신청은 서버에서 막는다(1.7.1). 결제 준비·승인·결과·재조회·카드 취소를 비롯한 다른 카드 관련 칸과 오류는 아직 명세이며, 구현 PR이 들어올 때 상태를 바꾼다. 실제 돈은 오가지 않는다.
+카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 신청서의 결제 수단 목록과 신청할 때의 저장·입력 오류(C-10), 예약 상세의 `paymentMethod`·`cardPayment`(C-11·C-13), 관리자 상세의 `paymentMethod`(A-31)와 기존 카드 예약의 주문 준비(C-11·C-13)까지 서버에 구현했다. 새 카드 신청은 서버에서 막는다(1.7.1). 승인·결과 조회·재조회·카드 취소 등 나머지 카드 기능과 관련 오류는 아직 명세 단계다. 실제 돈은 오가지 않는다.
 
 약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 회원의 내 예약 목록·상세(`GET /api/me/reservations`, `GET /api/me/reservations/{reservationNo}`)는 [member.md](member.md#35-내-예약-c-10c-23c-13) 3.5에, 관리자 API는 3장에 적는다. 로그인한 회원의 예약 연결(C-10)과 비회원 조회(C-12)의 회원 예약 제외는 #495부터 적용한다.
 
@@ -649,7 +649,7 @@
 
 ### C-11, C-13 카드 결제 준비 — `POST …/card-payments`
 
-**명세(#506)** · 아래 세 요청은 주소 앞부분과 권한이 같다. 쓰기 요청에는 공통 CSRF 머리글을 붙인다.
+**주문 준비까지 서버 구현(#506)** · 승인과 결과 조회는 아직 명세 단계다. 세 요청은 주소 앞부분과 권한이 같다. 쓰기 요청에는 공통 CSRF 머리글을 붙인다.
 
 | 예약 | 주소 앞부분 | 권한 |
 |---|---|---|
@@ -904,7 +904,7 @@
 }
 ```
 
-**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`. 이번에는 만들지 않아 지금 응답에는 이 칸이 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 `NO_RESPONSE`, 수단·금액이 다르거나 `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. 다음 조회가 실패하면 앞서 저장한 `RESULT_MISMATCH`를 지우지 않는다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
+**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`는 아직 구현되지 않아 지금 응답에는 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 `NO_RESPONSE`, 수단·금액이 다르거나 `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. 다음 조회가 실패하면 앞서 저장한 `RESULT_MISMATCH`를 지우지 않는다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
@@ -927,7 +927,7 @@
 - 직접 거절·취소는 A-24 행사취소와 같은 순서로 잠근다. 예약에서 잠금 없이 `departure_id`만 읽고, 상품의 `DepartureSeatService.lockDeparture(long departureId)`로 출발건을 먼저 잠근 다음 예약을 잠근다. 이 메서드는 예약 쪽이 연 트랜잭션에서 실행되며(`MANDATORY`) 반환값은 없다. 출발건이 없으면 요청은 `404 DEPARTURE_NOT_FOUND`로 끝난다. 좌석을 풀 때도 같은 트랜잭션에서 상품의 `releaseSeats`를 호출한다. 메서드 이름과 형식은 [출발건 잠금 메서드 제안](https://github.com/fds213/ieum-tour-team/issues/253#issuecomment-7573888249)에서 확정한다.
 - 직접 거절은 `REQUESTED → REJECTED`, 직접 취소는 `REQUESTED/CONFIRMED → CANCELLED`다. 실제 받은 돈 `paidAmount`(정정분 제외, 추가요금 포함)가 양수면 A-31에서 바로 A-35 양식을 열고, 담당자가 예약 상태 변경과 환불을 한 번에 제출한다. 추가요금 5,000원만 받은 예약도 여기에 해당한다. 0원이면 A-31에서 이 PATCH를 보낸다.
 - 직접 거절·취소 요청을 받으면 출발건 → 예약 순서로 잠근 뒤 `fromStatus`와 허용 전이를 먼저 확인하고 받은 돈을 다시 읽는다. 받은 돈이 양수면 상태·이력·좌석을 그대로 두고 `409 RESERVATION_REFUND_REQUIRED`를 돌려준다. 화면은 상세를 다시 읽는다. 여전히 해당 거절·취소가 가능하고 받은 돈이 양수면 A-35 양식을 열어 최신 `status`와 `paidAmount`를 각각 `fromStatus`와 `expectedPaidTotal`에 쓴다. 담당자가 수수료와 환불액을 확인하고 직접 제출한다. 양식의 요청 칸은 [A-35 환불 등록](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds)에 있다. 해당 전이를 할 수 없거나 받은 돈이 다시 0원이면 최신 상세에서 가능한 동작을 다시 고른다.
-- **명세(#506)** — 이번에는 만들지 않아 지금 서버는 카드 주문을 보지 않는다. 만들 때는 카드 예약의 전이를 확인한 다음 받은 돈을 읽기 전에 카드 주문을 본다. 승인 중이거나 확인이 필요한 주문이 있으면 `409 CARD_PAYMENT_IN_PROGRESS`로 끝내고 상태·이력·좌석을 그대로 둔다. 준비만 한 주문은 거절·취소와 같은 트랜잭션에서 닫는다(1.7.5).
+- **명세(#506)** — 예약 상태를 바꿀 때 카드 주문을 확인하는 처리는 아직 구현되지 않았다. 명세에 따르면 카드 예약의 전이를 확인한 다음 받은 돈을 읽기 전에 카드 주문을 본다. 승인 중이거나 확인이 필요한 주문이 있으면 `409 CARD_PAYMENT_IN_PROGRESS`로 끝내고 상태·이력·좌석을 그대로 둔다. 준비만 한 주문은 거절·취소와 같은 트랜잭션에서 닫는다(1.7.5).
 - 받은 돈이 0원이고 거절·취소가 가능하면 한 트랜잭션에서 예약상태를 바꾸고 상품의 좌석 풀기 메서드를 한 번 부른 뒤 관리자 이력에 사유를 남긴다. 이 사유는 고객에게 보이는 취소 사유와 구분한다. 이 PATCH에서 허용하는 전이는 위의 확정·직접 거절·직접 취소와 아래 여행완료·되돌리기뿐이다. [상태 전이표](../user-flow.md)의 취소요청 처리·철회를 이 주소로 요청하면 `409 RESERVATION_INVALID_STATUS`다.
 - 성공은 200. 예를 들어 확정 뒤 `data`는 `{"id":42,"status":"CONFIRMED","paymentStatus":"UNPAID"}`다. 화면은 상세를 다시 읽는다. 입력 오류는 `400 INVALID_INPUT`, 없는 예약은 `404 RESERVATION_NOT_FOUND`다. 잠근 뒤 예약상태가 `fromStatus`와 다르거나 허용되지 않은 전이여도 `409 RESERVATION_INVALID_STATUS`로 끝내고 최신 상세를 보여 준다.
 
@@ -1030,7 +1030,7 @@
 
 **금액과 상태**
 
-- 이 등록과 아래 정정은 무통장입금 예약에만 쓴다. **명세(#506)** — 이번에는 만들지 않아 지금 서버는 결제 수단을 보지 않는다. 만들 때는 카드 예약의 수동 등록과 정정을 모두 `409 PAYMENT_NOT_EDITABLE`로 거절한다. 예약을 잠근 뒤 입금 가능 상태를 볼 때 함께 확인한다. 형식 검사가 먼저라 `EXTRA`는 카드 예약에서도 `400 INVALID_INPUT`이다. 카드 입금은 승인으로만 생기고 A-35의 카드 취소로만 되돌린다.
+- 이 등록과 아래 정정은 무통장입금 예약에만 쓴다. **명세(#506)** — 서버의 결제 수단 검사는 아직 구현되지 않았다. 명세에 따르면 카드 예약의 수동 등록과 정정을 모두 `409 PAYMENT_NOT_EDITABLE`로 거절한다. 예약을 잠근 뒤 입금 가능 상태를 볼 때 함께 확인한다. 형식 검사가 먼저라 `EXTRA`는 카드 예약에서도 `400 INVALID_INPUT`이다. 카드 입금은 승인으로만 생기고 A-35의 카드 취소로만 되돌린다.
 - 실제 받은 돈 `paidAmount`는 정정되지 않은 모든 입금 합계다. 잔금과 결제상태에는 그중 `EXTRA`를 제외한 금액을 쓴다. 잔금 `balanceAmount`는 총액에서 그 금액을 뺀 값과 0 중 큰 값이다. 기존 추가요금은 상세와 정정 이력에서 구분한다. [제안] 이 POST는 위 세 유형만 받는다. `EXTRA`를 보내면 `400 INVALID_INPUT`이다. 추가요금을 새로 받는 화면과 절차는 [미확정]이다.
 - 유효한 일반 입금이 0원이면 `UNPAID`, 0원보다 많고 총액 미만이면 `DEPOSIT_PAID`, 총액 이상이면 `PAID`다. 일부 입금도 받은 금액대로 기록한다. 환불이 걸린 예약에는 환불 상태가 우선한다([결제상태](../user-flow.md)).
 - 접수·확정 상태에서 입금을 받거나 정정한다. 취소·거절 또는 환불 진행 뒤 금액이 소급해 달라지는 경우는 `409 PAYMENT_NOT_EDITABLE`로 돌려주고 환불 담당자와 처리 순서를 확인한다. 예약을 잠근 뒤 입금 가능 상태를 확인한다(등록은 위의 요청 키 확인 다음, 처음 보는 키일 때만). A-24도 같은 예약을 잠근 뒤 실제 입금을 읽으므로 먼저 처리된 입금까지 환불에 포함된다. 저장·합계 재계산·결제상태 변경 이력을 같은 트랜잭션에 넣어 동시에 두 건이 들어와도 마지막 합계가 맞게 한다.
@@ -1103,7 +1103,7 @@ A-31에서 받은 돈(`paidAmount`, 추가요금 포함)이 있는 예약을 직
 2. 정정되지 않은 입금 전체(`EXTRA` 포함)를 합친 `paidTotal`이 `expectedPaidTotal`과 다르면 `409 REFUND_AMOUNT_CHANGED`다. 예를 들어 받은 돈 35,000원에 수수료 30,000원을 입력한 사이 입금이 20,000원으로 줄면 이 오류를 먼저 돌려준다. 화면은 예약 상세를 다시 읽어 바뀐 금액을 보여 주고 수수료를 다시 확인받는다. 입금이 모두 정정돼 0원이면 A-31로 돌아가 직접 취소·거절을 다시 확인받는다.
 3. 두 금액이 일치할 때만 실제 받은 돈을 기준으로 수수료 상한을 확인한다. `cancelFee > paidTotal`이면 `400 INVALID_INPUT`이다. [제안] 거절 또는 `AGENCY` 사유의 수수료가 0원이 아니어도 같은 오류다. 직접 취소·거절의 환불액은 받은 돈에서 수수료를 뺀 금액이다. A-24 행사취소의 환불액은 받은 돈 전액이다.
 
-**카드 예약(#506, 명세)** — 이번에는 만들지 않아 지금 서버는 결제 수단과 관계없이 위 순서대로 처리한다. 만들 때도 요청과 응답은 같다. 환불할 금액을 **최근 승인부터**(`paidAt` 내림차순, 같으면 입금 `id` 내림차순) 나눠 정하고 환불과 함께 저장한다. 예를 들어 예약금 30,000원과 잔금 70,000원을 카드로 받고 수수료가 10,000원이면 잔금 70,000원 전액과 예약금 20,000원을 취소한다. 부분취소는 많아야 한 건이다.
+**카드 예약(#506, 명세)** — 카드 환불액을 승인별로 나누는 처리는 아직 구현되지 않았다. 지금 서버는 결제 수단과 관계없이 위 순서대로 처리한다. 명세에서도 요청과 응답은 같다. 환불할 금액을 **최근 승인부터**(`paidAt` 내림차순, 같으면 입금 `id` 내림차순) 나눠 정하고 환불과 함께 저장한다. 예를 들어 예약금 30,000원과 잔금 70,000원을 카드로 받고 수수료가 10,000원이면 잔금 70,000원 전액과 예약금 20,000원을 취소한다. 부분취소는 많아야 한 건이다.
 
 - 1번 다음에 카드 주문을 본다. 승인 중이거나 확인이 필요한 주문이 있으면 `409 CARD_PAYMENT_IN_PROGRESS`, 준비만 한 주문은 같은 트랜잭션에서 닫는다(1.7.5).
 - 부분취소할 건이 있으면 잠금 없이 1번–3번과 카드 주문을 먼저 확인한다. 어긋나면 업체를 부르지 않고 그 오류로 끝낸다. 모두 맞으면 트랜잭션을 열기 전에 업체에 남은 금액과 [부분취소 가능 여부](https://docs.tosspayments.com/reference)를 조회한다. 부분취소할 수 없거나 남은 금액이 우리 기록과 다르면 `409 CARD_PARTIAL_CANCEL_UNAVAILABLE`이고 예약과 좌석은 그대로다. 화면은 수수료를 다시 확인하게 한다. 조회하지 못했으면 `409 CARD_PAYMENT_UNAVAILABLE`이다.
@@ -1132,7 +1132,7 @@ MVP에서는 이체 담당을 한 명으로 정한다. 지정된 담당자가 �
 ```
 
 - [제안] 다섯 칸은 필수다. 은행·예금주는 공백 제거 후 1–50자, 계좌번호는 숫자 6–20자다. 완료 PATCH는 받은 계좌 정보를 저장 전에 가려서 가린 값만 남긴다. 원문은 저장하거나 요청 로그·오류·응답에 싣지 않는다. [미확정] 항목별로 몇 글자를 남길지는 환불 담당과 정한다. 계좌 원문을 다른 담당자에게 넘길 필요가 생기면 저장·열람 방식을 별도로 정한다.
-- **명세(#506)** — 이번에는 만들지 않아 지금 서버는 결제 수단을 보지 않는다. 만들 때는 카드 예약의 환불이면 `409 REFUND_METHOD_MISMATCH`다. 계좌로 보낸 것처럼 완료할 수 없고 아래 카드 취소로만 끝낸다.
+- **명세(#506)** — 서버의 결제 수단 검사는 아직 구현되지 않았다. 명세에 따르면 카드 예약의 환불을 이체 완료로 기록하려 할 때는 `409 REFUND_METHOD_MISMATCH`다. 계좌로 보낸 것처럼 완료할 수 없고 아래 카드 취소로만 끝낸다.
 - 요청 상태 쌍은 `PENDING → DONE`만 허용한다(그 밖의 입력은 400). 서버는 같은 예약의 완료 요청을 예약 잠금으로 직렬화하고, 해당 환불이 여전히 대기인지 확인한다. 이미 완료면 `409 REFUND_INVALID_STATUS`다. 대기라면 완료 시각(서버 시계)과 처리자(세션)를 기록하고 같은 트랜잭션에서 `refreshPaymentStatus`만 호출한다. 예약상태 변경·좌석 반환·환불 행 생성을 되풀이하지 않는다.
 - 같은 예약에 양수 대기가 남으면 결제상태는 `REFUND_PENDING`이다. 양수 환불이 한 건 이상이고 마지막 건까지 완료했을 때만 `REFUNDED`로 바꾸고 결제상태 이력을 남긴다.
 - 성공 예시는 `{"id":91,"status":"DONE","refundedAt":"2026-12-09T14:30:00+09:00","paymentStatus":"REFUNDED"}`다. 이미 완료한 건을 다시 누르면 409로 목록을 새로 읽는다.
