@@ -136,6 +136,15 @@ class MemberLocalLoginApiTest {
     }
 
     @Test
+    @DisplayName("새 비밀번호 규칙에 맞지 않는 한글·33자·72자 비밀번호로 저장된 회원도 그대로 로그인한다")
+    void oldPasswords() throws Exception {
+        for (String password : List.of("전에 만든 비밀번호 예시 1234", "a".repeat(32) + "b", "a".repeat(71) + "b")) {
+            db.update("update member set password_hash=? where id=1", encoder.encode(password));
+            mvc.perform(request(EMAIL, password)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
     @DisplayName("없는 계정·소셜 전용·관리자·잘못된 이메일·불일치·중지·잠김 모두 같은 401이고 한 번만 대조한다")
     void indistinguishable() throws Exception {
         for (var email : List.of("missing@example.org", SOCIAL, "test-super", "bad", EMAIL + "\0")) {

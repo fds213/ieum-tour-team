@@ -2,56 +2,47 @@ package com.ieumtour.member.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
 
 class MemberPasswordRuleTest {
 
     private static final String EMAIL = "member@example.com";
-    private static final String TOO_SHORT = "15자 이상 입력해 주세요.";
-    private static final String TOO_LONG = "너무 깁니다. 영문은 72자, 한글은 24자까지 쓸 수 있습니다.";
+    private static final String LENGTH = "8자 이상 32자 이하로 입력해 주세요.";
+    private static final String CHARACTERS = "영문, 숫자, 특수문자만 쓸 수 있습니다. 한글은 쓸 수 없습니다.";
     private static final String COMMON = "널리 쓰이는 비밀번호입니다. 다른 비밀번호를 입력해 주세요.";
 
     @Test
-    @DisplayName("영문 14자는 거절하고 15자부터 받는다")
+    @DisplayName("7자는 거절하고 8자부터 받는다. 앞뒤 공백도 센다")
     void minimumLength() {
-        assertThat(MemberPasswordRule.problem("abcdefghijklmn", EMAIL)).contains(TOO_SHORT);
-        assertThat(MemberPasswordRule.problem("abcdefghijklmno", EMAIL)).isEmpty();
+        assertThat(MemberPasswordRule.problem(null, EMAIL)).contains(LENGTH);
+        assertThat(MemberPasswordRule.problem("", EMAIL)).contains(LENGTH);
+        assertThat(MemberPasswordRule.problem("abcdefg", EMAIL)).contains(LENGTH);
+        assertThat(MemberPasswordRule.problem("abcdefgz", EMAIL)).isEmpty();
+        assertThat(MemberPasswordRule.problem(" abcdef ", EMAIL)).isEmpty();
     }
 
     @Test
-    @DisplayName("앞뒤 공백도 세고 이모지 한 개는 한 글자로 센다")
-    void codePoints() {
-        assertThat(MemberPasswordRule.problem(" abcdefghijklm ", EMAIL)).isEmpty();
-        assertThat(MemberPasswordRule.problem("abcdefghijklm🌊", EMAIL)).contains(TOO_SHORT);
-        assertThat(MemberPasswordRule.problem("abcdefghijklmn🌊", EMAIL)).isEmpty();
-    }
-
-    @Test
-    @DisplayName("영문 72자는 받고 73자는 자르지 않고 거절한다")
-    void byteLimit() {
-        String limit = "a".repeat(71) + "b";
+    @DisplayName("32자는 받고 33자는 자르지 않고 거절한다")
+    void maximumLength() {
+        String limit = "a".repeat(31) + "b";
         assertThat(MemberPasswordRule.problem(limit, EMAIL)).isEmpty();
-        assertThat(MemberPasswordRule.problem(limit + "c", EMAIL)).contains(TOO_LONG);
-    }
-
-    @Test
-    @DisplayName("한글 24자는 72바이트다. 영문이나 한글을 한 글자 더 넣으면 거절한다")
-    void koreanBytes() {
-        String limit = "가".repeat(23) + "나";
-        assertThat(MemberPasswordRule.problem(limit, EMAIL)).isEmpty();
-        assertThat(MemberPasswordRule.problem(limit + "a", EMAIL)).contains(TOO_LONG);
-        assertThat(MemberPasswordRule.problem(limit + "다", EMAIL)).contains(TOO_LONG);
+        assertThat(MemberPasswordRule.problem(limit + "c", EMAIL)).contains(LENGTH);
     }
 
     @ParameterizedTest(name = "{index}")
-    @ValueSource(strings = {"\0abcdefghijklmno", "abcdefgh\0abcdefgh", "abcdefghijklmno\0"})
-    @DisplayName("길이가 맞아도 비밀번호의 처음·중간·끝에 NUL이 있으면 거절한다")
-    void nulCharacter(String password) {
-        assertThat(MemberPasswordRule.problem(password, EMAIL)).contains("비밀번호에 NUL 문자는 쓸 수 없습니다.");
+    @ValueSource(strings = {"비밀번호여덟글자", "abcdefgh가", "abcdefgh🌊", "\0abcdefgh", "abcd\0efgh", "abcdefgh\0", "abcdefgh\t"})
+    @DisplayName("한글·이모지·NUL·탭이 하나라도 있으면 거절한다")
+    void characters(String password) {
+        assertThat(MemberPasswordRule.problem(password, EMAIL)).contains(CHARACTERS);
     }
 
     @Test
@@ -62,14 +53,14 @@ class MemberPasswordRuleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"THISISMYPASSWORD", "010203040506070809", "zxcvbnmasdfghjkl"})
+    @ValueSource(strings = {"PassWord", "12345678", "qwerty123", "THISISMYPASSWORD", "010203040506070809"})
     @DisplayName("흔한 비밀번호는 대소문자를 바꿔도 거절한다")
     void commonPassword(String password) {
         assertThat(MemberPasswordRule.problem(password, EMAIL)).contains(COMMON);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"aaaaaaaaaaaaaaa", "passwordpassword", "123123123123123", "가🌊가🌊가🌊가🌊가🌊가🌊가🌊가🌊"})
+    @ValueSource(strings = {"aaaaaaaaaaaaaaa", "passwordpassword", "123123123123123", "abcdabcd"})
     @DisplayName("한 글자나 같은 조각으로 전체를 채우면 거절한다")
     void repeated(String password) {
         assertThat(MemberPasswordRule.problem(password, EMAIL)).contains(COMMON);
@@ -79,6 +70,32 @@ class MemberPasswordRuleTest {
     @DisplayName("일부만 되풀이하면 받는다")
     void partialRepeat() {
         assertThat(MemberPasswordRule.problem("passwordpassword!", EMAIL)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("길이가 맞지 않아도 허용하지 않는 문자를 먼저 알린다. 제어 문자와 일반 띄어쓰기 외의 공백도 거절한다")
+    void charactersBeforeLength() {
+        for (String password : List.of("한", "a".repeat(32) + "한", "abcdefgh\n", "abcdefgh\u007f", "abcdefgh\u00a0")) {
+            assertThat(MemberPasswordRule.problem(password, EMAIL)).contains(CHARACTERS);
+        }
+    }
+
+    @Test
+    @DisplayName("가장 짧은 8자도 이메일과 같거나 한 글자로 채우면 거절한다")
+    void shortestRejected() {
+        assertThat(MemberPasswordRule.problem("A@bc.com", "a@bc.com")).contains("이메일과 다른 비밀번호를 입력해 주세요.");
+        assertThat(MemberPasswordRule.problem("11111111", EMAIL)).contains(COMMON);
+    }
+
+    @Test
+    @DisplayName("흔한 비밀번호 368개는 겹치지 않고 모두 8~32자이며 대문자로 바꿔도 거절한다")
+    void commonPasswordList() throws IOException {
+        List<String> values = new ClassPathResource("member/common-passwords.txt")
+                .getContentAsString(StandardCharsets.UTF_8).lines().filter(line -> !line.startsWith("#")).toList();
+        assertThat(values).hasSize(368).doesNotHaveDuplicates().allSatisfy(value -> {
+            assertThat(value).hasSizeBetween(8, 32);
+            assertThat(MemberPasswordRule.problem(value.toUpperCase(Locale.ROOT), EMAIL)).contains(COMMON);
+        });
     }
 
     @Test

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
 import * as client from '../src/api/client.js'
 
-const signup = { email: 'one@example.test', phone: '01000000000', name: '예시', password: '가'.repeat(15) }
-const reset = { email: ' ONE@example.test ', phone: signup.phone, newPassword: ' ' + '나'.repeat(15) + ' ' }
+const signup = { email: 'one@example.test', phone: '01000000000', name: '예시', password: 'Signup-Example1!' }
+const reset = { email: ' ONE@example.test ', phone: signup.phone, newPassword: ' Reset-Example2! ' }
 
 const preview = mock.module('../src/api/client.js', {
   exports: { ...client, isMocked: () => true, mockResponse: async (makeData) => makeData() },
