@@ -157,6 +157,7 @@ export function bookingDepartureMock(id, now = new Date()) {
     depositRate: product.depositRate,
     balanceDueDays: product.balanceDueDays,
     paymentPlans: paymentPlansOf(departure.departureDate, product.balanceDueDays, koreaIso(now)),
+    paymentMethods: ['BANK_TRANSFER'],
     paymentLimitAmount: product.regionType === 'DOMESTIC' ? DOMESTIC_FULL_PAYMENT_LIMIT : null,
     singleRoomOption: product.id === 3 ? { optionId: 12, name: '1인실 추가', price: 50_000 } : null,
   }
@@ -213,6 +214,9 @@ function validateCreate(input, departure, today) {
 
   if (!departure.paymentPlans.includes(input.paymentPlan)) {
     add('paymentPlan', '선택할 수 없는 결제 방식입니다.')
+  }
+  if (!departure.paymentMethods.includes(input.paymentMethod ?? 'BANK_TRANSFER')) {
+    add('paymentMethod', '지금은 카드 결제를 신청할 수 없습니다.')
   }
 
   const bookerName = text(input.bookerName)
@@ -539,6 +543,8 @@ function toDetail(r) {
     status: r.status,
     paymentStatus: r.refund?.refundedAt ? 'REFUNDED' : r.paymentStatus,
     paymentPlan: r.paymentPlan,
+    paymentMethod: 'BANK_TRANSFER',
+    cardPayment: null,
     requestedAt: r.requestedAt,
     confirmedAt: r.confirmedAt,
     cancelRequestedAt: r.cancelRequestedAt,
@@ -918,6 +924,7 @@ export function adminReservationDetailMock(id, now = new Date()) {
   return {
     id, reservationNo: r.reservationNo, channel: r.channel, requestedAt: r.requestedAt, confirmedAt: r.confirmedAt,
     status: r.status, paymentStatus, paymentPlan: r.paymentPlan,
+    paymentMethod: 'BANK_TRANSFER', cardPayments: [],
     departure: adminDeparture(r, now), infantOccupiesSeat: true,
     paxAdult: r.paxAdult, paxChild: r.paxChild, paxInfant: r.paxInfant,
     travelers: r.travelers.map((t) => ({ phone: null, email: null, ...t })),

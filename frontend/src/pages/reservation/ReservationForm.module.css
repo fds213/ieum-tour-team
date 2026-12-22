@@ -106,6 +106,27 @@
   margin: 0;
   accent-color: var(--brand-600);
 }
+.method {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  color: var(--gray-700);
+}
+.methodOptions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+.methodOptions label {
+  margin: 0;
+}
+.methodOptions label:has(:disabled) {
+  color: var(--gray-500);
+}
+.method p {
+  margin-top: 0.5rem;
+}
 .cashReceipt {
   margin-top: 1rem;
 }
