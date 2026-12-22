@@ -8,6 +8,7 @@ import { usePageTitle } from '../../utils/pageTitle.js'
 import { isReservationNo, isValidPhone, normalizeReservationNo } from '../../utils/validation.js'
 import { formatPhoneInput, PHONE_DIGITS, PHONE_MESSAGE, reformatInput } from './inputFormat.js'
 import entryStyles from '../member/Member.module.css'
+import { memberReservationLink } from '../member/reservationLinks.js'
 import styles from './Reservation.module.css'
 import lookupStyles from './ReservationLookup.module.css'
 import { saveAccess } from './reservationAccess.js'
@@ -43,8 +44,9 @@ function ReservationLookup() {
               <a href="#reservationNo" className={styles.noticeLink}>예약 조회</a>해 주세요.
             </p>
             <p className={lookupStyles.noticeLine}>
-              회원으로 신청한 예약은 <Link to="/login" className={styles.noticeLink}>로그인</Link>한 뒤 내 예약에서
-              확인해 주세요. (비회원 예약 조회에서는 조회되지 않습니다.)
+              회원으로 신청한 예약은 로그인한 뒤{' '}
+              <Link to={memberReservationLink()} className={styles.noticeLink}>내 예약</Link>에서 확인해 주세요. (비회원
+              예약 조회에서는 조회되지 않습니다.)
             </p>
           </Notice>
         </div>
@@ -54,7 +56,7 @@ function ReservationLookup() {
       {demo && <DemoHint demo={demo} />}
       <p className={entryStyles.divider}>회원으로 신청했다면</p>
       <small>로그인한 뒤 내 예약에서 확인해 주세요.</small>
-      <Link to="/login">로그인</Link>
+      <Link to={memberReservationLink()}>내 예약</Link>
     </section>
   )
 }
