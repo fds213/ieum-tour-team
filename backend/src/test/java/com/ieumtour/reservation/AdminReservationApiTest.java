@@ -46,7 +46,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Sql(scripts = {"/member/fixtures.sql", "/product/fixtures.sql"}, executionPhase = BEFORE_TEST_CLASS)
 @Sql(scripts = {"/product/cleanup.sql", "/member/cleanup.sql"}, executionPhase = AFTER_TEST_CLASS)
 @Sql("/reservation/list-fixtures.sql")
-@Sql(statements = {"delete from payment", "delete from reservation_status_history", "delete from reservation_traveler", "delete from reservation"},
+@Sql(statements = {"delete from payment", "delete from card_payment_attempt", "delete from reservation_status_history",
+        "delete from reservation_traveler", "delete from reservation"},
         executionPhase = AFTER_TEST_METHOD)
 class AdminReservationApiTest {
 
@@ -102,6 +103,8 @@ class AdminReservationApiTest {
                 .andExpect(jsonPath("$.data.departure.id").value(1011))
                 .andExpect(jsonPath("$.data.departure.maxPax").value(nullValue()))
                 .andExpect(jsonPath("$.data.infantOccupiesSeat").value(false))
+                .andExpect(jsonPath("$.data.cardPayments").isArray())
+                .andExpect(jsonPath("$.data.cardPayments").isEmpty())
                 .andExpect(jsonPath("$.data.payments[*].id", contains(7403, 7402, 7401)))
                 .andExpect(jsonPath("$.data.payments[0].voidedAt").value("2026-12-01T12:00:00+09:00"))
                 .andExpect(jsonPath("$.data.payments[0].voidReason").value("중복 입금"))
@@ -113,6 +116,89 @@ class AdminReservationApiTest {
                 .andExpect(jsonPath("$.data.cashReceiptRequested").value(nullValue()))
                 .andExpect(jsonPath("$.data.options").isEmpty())
                 .andExpect(jsonPath("$.data.memos").isEmpty());
+    }
+
+    @Test
+    @WithLoginAdmin
+    @Transactional
+    @DisplayName("관리자 상세는 해당 예약에서 승인을 시작한 주문만 최신순으로 보내고 재조회 담당자와 사유를 보여 준다")
+    void detailCardPayments() throws Exception {
+        jdbc.update("update reservation set payment_method = 'CARD' where id in (7101, 7105)");
+        jdbc.update("""
+                insert into card_payment_attempt
+                    (reservation_id, order_id, payment_type, amount, due_at, expires_at, status)
+                values (7101, 'prepared', 'FULL', 1028000, '2026-12-03 23:59+09', '2026-12-01 09:00+09', 'READY')
+                """);
+        mockMvc.perform(get(URL + "/7101")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cardPayments").isEmpty());
+
+        // 한 예약에 준비와 확인 필요 주문을 동시에 둘 수 없다.
+        jdbc.update("update card_payment_attempt set status = 'EXPIRED' where order_id = 'prepared'");
+        jdbc.update("""
+                insert into card_payment_attempt
+                    (reservation_id, order_id, payment_type, amount, due_at, expires_at, status, payment_key,
+                     request_id, confirm_started_at, approved_at, result_code, reconciled_by, reconciled_at, reconcile_reason)
+                values
+                    (7101, 'checking', 'BALANCE', 828000, '2026-12-03 23:59+09', '2026-12-01 12:10+09',
+                     'CHECK_REQUIRED', 'private-check', gen_random_uuid(), '2026-12-01 12:00+09', null,
+                     'NO_RESPONSE', 9001, '2026-12-01 12:05+09', '승인 결과 재확인'),
+                    (7101, 'failed', 'DEPOSIT', 200000, '2026-12-03 23:59+09', '2026-12-01 10:10+09',
+                     'FAILED', 'private-failed', gen_random_uuid(), '2026-12-01 10:00+09', null,
+                     'EXPIRED', null, null, null),
+                    (7101, 'approved', 'DEPOSIT', 200000, '2026-12-03 23:59+09', '2026-12-01 11:10+09',
+                     'APPROVED', 'private-approved', gen_random_uuid(), '2026-12-01 11:00+09',
+                     '2026-12-01 11:01+09', null, null, null, null),
+                    (7105, 'earlier', 'FULL', 450000, '2026-12-03 23:59+09', '2026-12-01 13:10+09',
+                     'FAILED', 'private-earlier', gen_random_uuid(), '2026-12-01 13:00+09', null,
+                     'ABORTED', null, null, null),
+                    (7105, 'other', 'FULL', 450000, '2026-12-03 23:59+09', '2026-12-01 13:10+09',
+                     'CONFIRMING', 'private-other', gen_random_uuid(), '2026-12-01 13:00+09', null,
+                     null, null, null, null)
+                """);
+
+        String body = mockMvc.perform(get(URL + "/7101")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cardPayments[*].orderId", contains("checking", "approved", "failed")))
+                .andExpect(jsonPath("$.data.cardPayments[*].status", contains("CHECK_REQUIRED", "APPROVED", "FAILED")))
+                .andExpect(jsonPath("$.data.cardPayments[0].paymentType").value("BALANCE"))
+                .andExpect(jsonPath("$.data.cardPayments[0].amount").value(828000))
+                .andExpect(jsonPath("$.data.cardPayments[0].confirmStartedAt").value("2026-12-01T12:00:00+09:00"))
+                .andExpect(jsonPath("$.data.cardPayments[0].resultCode").value("NO_RESPONSE"))
+                .andExpect(jsonPath("$.data.cardPayments[0].reconciledAt").value("2026-12-01T12:05:00+09:00"))
+                .andExpect(jsonPath("$.data.cardPayments[0].reconciledByName").value("시험 관리자"))
+                .andExpect(jsonPath("$.data.cardPayments[0].reconcileReason").value("승인 결과 재확인"))
+                .andExpect(jsonPath("$.data.cardPayments[1].approvedAt").value("2026-12-01T11:01:00+09:00"))
+                .andExpect(jsonPath("$.data.cardPayments[1].reconciledByName").value(nullValue()))
+                .andExpect(jsonPath("$.data.cardPayments[2].resultCode").value("EXPIRED"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("paymentKey", "requestId", "private-");
+        for (String requestId : jdbc.queryForList(
+                "select request_id::text from card_payment_attempt where request_id is not null", String.class)) {
+            assertThat(body).doesNotContain(requestId);
+        }
+
+        // 승인 시작 시각이 같으면 나중에 저장한 주문을 먼저 보낸다.
+        mockMvc.perform(get(URL + "/7105")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cardPayments[*].orderId", contains("other", "earlier")))
+                .andExpect(jsonPath("$.data.cardPayments[*].status", contains("CONFIRMING", "FAILED")));
+    }
+
+    @Test
+    @WithLoginAdmin
+    @Transactional
+    @DisplayName("무통장 예약은 카드 주문이 잘못 연결돼 있어도 카드 내역을 빈 배열로 보낸다")
+    void bankDetailOmitsCardAttempts() throws Exception {
+        jdbc.update("""
+                insert into card_payment_attempt
+                    (reservation_id, order_id, payment_type, amount, due_at, expires_at, status,
+                     payment_key, request_id, confirm_started_at)
+                values (7101, 'unexpected', 'FULL', 1028000, '2026-12-03 23:59+09', '2026-12-01 10:10+09',
+                        'CONFIRMING', 'private-unexpected', gen_random_uuid(), '2026-12-01 10:00+09')
+                """);
+
+        mockMvc.perform(get(URL + "/7101")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentMethod").value("BANK_TRANSFER"))
+                .andExpect(jsonPath("$.data.cardPayments").isArray())
+                .andExpect(jsonPath("$.data.cardPayments").isEmpty());
     }
 
     @Test

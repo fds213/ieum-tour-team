@@ -3,10 +3,12 @@ package com.ieumtour.reservation.service;
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.reservation.dto.AdminReservationDetailResponse;
+import com.ieumtour.reservation.dto.AdminReservationDetailResponse.CardPaymentItem;
 import com.ieumtour.reservation.dto.AdminReservationDetailResponse.Departure;
 import com.ieumtour.reservation.dto.AdminReservationDetailResponse.History;
 import com.ieumtour.reservation.dto.AdminReservationDetailResponse.PaymentItem;
 import com.ieumtour.reservation.entity.Payment;
+import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.repository.AdminReservationDetailRepository;
 import com.ieumtour.reservation.repository.ReservationOptionRepository;
@@ -67,6 +69,18 @@ public class AdminReservationDetailService {
                 reservation.getCashReceiptRequested(), reservation.getTotalAmount(), reservation.getDepositAmount(),
                 KoreaTime.toApi(reservation.getDepositDueAt()), KoreaTime.toApi(reservation.getBalanceDueAt()),
                 options.findDetailOptions(id), paidAmount, Math.max(reservation.getTotalAmount() - regularAmount, 0), payments,
-                history, List.of(), product.getCancelPolicyHtml());
+                cardPayments(reservation), history, List.of(), product.getCancelPolicyHtml());
+    }
+
+    /** 카드 주문은 입금 합계와 구분하고, 무통장 예약은 주문을 조회하지 않는다. */
+    private List<CardPaymentItem> cardPayments(Reservation reservation) {
+        if (reservation.getPaymentMethod() != PaymentMethod.CARD) {
+            return List.of();
+        }
+        return details.findCardPayments(reservation.getId()).stream()
+                .map(row -> new CardPaymentItem(row.orderId(), row.paymentType(), row.amount(), row.status(),
+                        KoreaTime.toApi(row.confirmStartedAt()), KoreaTime.toApi(row.approvedAt()), row.resultCode(),
+                        KoreaTime.toApi(row.reconciledAt()), row.reconciledByName(), row.reconcileReason()))
+                .toList();
     }
 }
