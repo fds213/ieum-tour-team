@@ -922,7 +922,7 @@
 
 [제안] 실패하거나 확인이 필요한 이유는 `resultCode`에 업체 오류 코드나 아래 값으로 담는다.
 
-- 응답이 없거나 업체 코드나 상태값이 비어 있거나 100자를 넘거나 공백이 있으면 `NO_RESPONSE`로 적는다.
+- 응답이 없거나 업체 코드나 상태값이 비어 있거나 100자를 넘거나 공백이 있거나 `STORE_CHECKED_`로 시작하면 `NO_RESPONSE`로 적는다.
 - 업체 상태로 실패가 확정되면 `ABORTED`·`EXPIRED`·`CANCELED`를 그대로 적는다. 이때 `EXPIRED`는 승인 요청 뒤 업체가 알려 준 사유다.
 - `READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`와 알 수 없는 상태는 확인 필요로 두고 업체 상태를 그대로 적는다.
 - 수단·금액이 다르거나 `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장에 실패하면 `SAVE_FAILED`로 적는다.

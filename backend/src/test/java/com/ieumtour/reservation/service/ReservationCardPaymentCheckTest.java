@@ -326,6 +326,17 @@ class ReservationCardPaymentCheckTest {
     }
 
     @Test
+    @WithLoginAdmin
+    @DisplayName("업체가 시험 상점을 확인했다는 표시와 같은 코드를 보내도 담당자가 끝낸 것으로 남기지 않는다")
+    void foreignMark() throws Exception {
+        clock.advance(Duration.ofHours(1));
+        when(gateway.lookup(KEY)).thenReturn(new Failure(FailureType.CHECK_REQUIRED, "STORE_CHECKED_NOT_FOUND_PAYMENT"));
+        reconcile("CLOSE_NOT_FOUND", "CHECK_REQUIRED");
+        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class)).isEqualTo("NO_RESPONSE");
+        recorded();
+    }
+
+    @Test
     @DisplayName("첫 주문 조회가 예외여도 다음 번호의 주문을 처리한다")
     void next() {
         db.update("""

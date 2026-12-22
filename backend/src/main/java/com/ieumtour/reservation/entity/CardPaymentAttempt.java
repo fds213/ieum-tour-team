@@ -23,7 +23,8 @@ import lombok.NoArgsConstructor;
 public class CardPaymentAttempt extends BaseTimeEntity {
     public enum Status { READY, CONFIRMING, CHECK_REQUIRED, APPROVED, FAILED, EXPIRED }
 
-    private static final String STORE_CHECKED = "STORE_CHECKED_";
+    /** 담당자가 시험 상점을 확인하고 끝낸 주문의 결과 코드 앞에만 붙인다. */
+    public static final String STORE_CHECKED = "STORE_CHECKED_";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
