@@ -24,8 +24,6 @@ export const ADMIN_MENU = [
     items: [
       { path: '/admin/notices', label: '공지사항', screens: 'A-40' },
       { path: '/admin/faqs', label: 'FAQ', screens: 'A-41' },
-      { path: '/admin/terms', label: '약관', screens: 'A-42' },
-      { path: '/admin/company-histories', label: '회사 소개·연혁', screens: 'A-51' },
     ],
   },
   {
