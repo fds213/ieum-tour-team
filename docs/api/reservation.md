@@ -17,7 +17,7 @@
 | [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 서버(예약 확정·직접 거절·취소·여행완료·당일 되돌리기) |
 | [`POST /api/admin/reservations/{id}/payments`](#a-32-입금-등록--post-apiadminreservationsidpayments) | A-32 | 서버 |
 | [`PATCH /api/admin/reservations/{id}/payments/{paymentId}/void`](#a-32-입금-정정--patch-apiadminreservationsidpaymentspaymentidvoid) | A-32 | 서버 |
-| [`POST /api/admin/reservations/{id}/card-payments/{orderId}/reconcile`](#a-31-카드-결제-재조회--post-apiadminreservationsidcard-paymentsorderidreconcile) | A-31 | 명세(#506) |
+| [`POST /api/admin/reservations/{id}/card-payments/{orderId}/reconcile`](#a-31-카드-결제-재조회--post-apiadminreservationsidcard-paymentsorderidreconcile) | A-31 | 서버(`CANCEL_UNMATCHED`는 명세) |
 | [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 서버 |
 | [`POST /api/admin/reservations/{id}/refunds`](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) | A-35 | 서버 |
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
@@ -219,7 +219,7 @@
 | `DONE`이고 1.7.4의 5번 조건이 모두 맞음 | 입금을 한 번 반영하고 승인 완료로 끝낸다 |
 | `ABORTED`·`EXPIRED`, 남은 금액이 0원인 `CANCELED`·`PARTIAL_CANCELED` | 실패로 끝낸다. 나눠 취소해도 남은 금액이 0원이면 전액 취소로 보고 `CANCELED`로 기록한다. 1.7.3에 맞으면 새 주문으로 다시 결제할 수 있다 |
 | `DONE`이지만 수단·금액 등이 다름, `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED` | 확인 필요로 둔다. 입금에 넣지 않는다. 담당자가 A-31에서 그 승인을 취소한다(`CANCEL_UNMATCHED`) |
-| `READY`·`IN_PROGRESS`, 거래 없음(`NOT_FOUND_PAYMENT`), 조회 실패, 그 밖의 값 | 확인 필요로 둔다. 이것만으로 다시 결제하게 하거나 예약을 해제하지 않는다 |
+| `READY`·`IN_PROGRESS`, 거래 없음(HTTP 404와 `NOT_FOUND_PAYMENT`), 조회 실패, 그 밖의 값 | 확인 필요로 둔다. 이것만으로 다시 결제하게 하거나 예약을 해제하지 않는다 |
 
 - **서버**는 시작 1분 뒤에 처음 조회하고, 이후에는 앞선 검사가 끝나고 1분이 지나면 다시 조회한다. 승인 시작 2분이 지난 승인 중·확인 필요 주문을 DB에서 번호순으로 읽어 한 건씩 확인한다. 서버를 다시 켜도 이어서 보고, 승인 시작 24시간이 지나면 자동 조회를 멈추고 관리자 재조회(A-31)만 받는다.
 - 승인 중으로 저장한 직후 서버가 멈춰 요청을 보내지 못했다면 업체가 거래를 만료시킬 때까지 확인 필요로 남는다. 업체의 결제창 유효시간은 30분, 인증 유효시간은 10분이다.
@@ -975,7 +975,7 @@
 
 ### A-31 카드 결제 재조회 — `POST /api/admin/reservations/{id}/card-payments/{orderId}/reconcile`
 
-**명세(#506)** · 관리자 세션과 CSRF 머리글. 승인 중이거나 확인이 필요한 주문을 담당자가 바로 다시 조회한다.
+**서버(`CANCEL_UNMATCHED`는 명세)** · 관리자 세션과 CSRF 머리글. 승인 중이거나 확인이 필요한 주문을 담당자가 바로 다시 조회한다.
 
 ```json
 { "action": "CHECK", "reason": "고객이 결제창을 닫았다고 해서 다시 확인합니다." }
@@ -985,7 +985,7 @@
 |---|---|
 | `CHECK` | 업체에 조회하고 1.7.6의 표대로 결말을 정한다 |
 | `CANCEL_UNMATCHED` [제안] | 조회한 거래가 우리 주문과 같지만 수단·금액 등이 달라 입금에 넣을 수 없을 때, 남은 금액 전부를 업체에 취소 요청한다. 순서는 아래 「맞지 않는 승인 취소」를 따른다. 취소를 시작한 주문은 그 뒤 어떤 결과로도 입금에 넣지 않는다. 업체 문서에서 카드 거래를 상점 화면으로 취소하는 방법을 확인하지 못해 서버에 둔다 |
-| `CLOSE_NOT_FOUND` [제안] | 승인을 시작한 지 한 시간이 지났고 업체가 여전히 거래 없음(`NOT_FOUND_PAYMENT`)이나 다른 주문의 거래(`OTHER_PAYMENT`)로 답할 때 실패로 끝낸다. 담당자는 먼저 시험 상점의 거래내역에 이 주문번호로 승인된 거래가 없는지 본다. 이 길이 없으면 그 예약의 취소와 같은 출발건의 행사취소가 계속 막힌다 |
+| `CLOSE_NOT_FOUND` [제안] | 승인을 시작한 지 한 시간이 지났고 이번 조회에서 업체가 거래 없음(HTTP 404와 `NOT_FOUND_PAYMENT`)이나 다른 주문의 거래(`OTHER_PAYMENT`)로 답할 때 실패로 끝낸다. 담당자는 먼저 시험 상점의 거래내역에 이 주문번호로 승인된 거래가 없는지 본다. 이 길이 없으면 그 예약의 취소와 같은 출발건의 행사취소가 계속 막힌다 |
 
 - `action`과 `reason`(앞뒤 공백을 지운 뒤 1–500자)은 필수다. 조건에 맞지 않는 `CANCEL_UNMATCHED`·`CLOSE_NOT_FOUND`는 `CHECK`와 같게 처리한다. 예를 들어 값이 모두 맞는 승인은 취소하지 않고 입금으로 반영한다. 담당자가 승인 완료로 직접 바꿀 수는 없다.
 - 담당자가 적은 사유는 우리 기록에만 남긴다. `CANCEL_UNMATCHED`로 업체에 보내는 취소 사유에는 승인 때 만든 무작위 요청번호만 넣는다.

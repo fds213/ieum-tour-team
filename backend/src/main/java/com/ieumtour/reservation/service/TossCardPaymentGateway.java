@@ -116,8 +116,12 @@ class TossCardPaymentGateway implements CardPaymentGateway {
                 });
             }
             try (var response = request.execute()) {
-                return TossPaymentResponse.read(response.getStatusCode().value(),
-                        JSON.readTree(response.getBody()), path.equals("confirm") && body != null);
+                int status = response.getStatusCode().value();
+                var data = JSON.readTree(response.getBody());
+                if (body == null) {
+                    return TossPaymentResponse.readLookup(status, data);
+                }
+                return TossPaymentResponse.read(status, data, path.equals("confirm"));
             }
         } catch (IOException | RuntimeException ignored) {
             return new Failure(FailureType.CHECK_REQUIRED, null);

@@ -117,4 +117,11 @@ public class CardPaymentAttempt extends BaseTimeEntity {
         status = Status.CHECK_REQUIRED;
         resultCode = code;
     }
+
+    /** 다른 요청이 먼저 주문을 끝냈어도 담당자가 마지막으로 조회한 기록은 남긴다. */
+    public void recordReconciliation(long adminId, String reason, Instant now) {
+        reconciledBy = adminId;
+        reconcileReason = reason;
+        reconciledAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
 }
