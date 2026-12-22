@@ -21,7 +21,7 @@
 | [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 서버 |
 | [`POST /api/admin/reservations/{id}/refunds`](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) | A-35 | 서버 |
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
-| [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 명세(#506) |
+| [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 서버 |
 
 카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 신청서의 결제 수단 목록과 신청할 때의 저장·입력 오류(C-10), 예약 상세의 `paymentMethod`·`cardPayment`(C-11·C-13), 관리자 상세의 `paymentMethod`(A-31)와 기존 카드 예약의 주문 준비(C-11·C-13)까지 서버에 구현했다. 새 카드 신청은 서버에서 막는다(1.7.1). 승인·결과 조회·재조회·카드 취소 등 나머지 카드 기능과 관련 오류는 아직 명세 단계다. 실제 돈은 오가지 않는다.
 
@@ -1146,7 +1146,7 @@ MVP에서는 이체 담당을 한 명으로 정한다. 지정된 담당자가 �
 
 ### A-35 테스트 카드 취소 — `POST /api/admin/refunds/{id}/card-cancellations`
 
-**명세(#506)** · 관리자 세션과 CSRF 머리글. 본문은 없다. 환불 대기인 카드 환불에서 아직 끝나지 않은 취소를 차례로 처리한다. 자동으로 환불하지 않는다.
+**서버** · 관리자 세션과 CSRF 머리글. 본문은 없다. 환불 대기인 카드 환불에서 아직 끝나지 않은 취소를 차례로 처리한다. 자동으로 환불하지 않는다.
 
 1. 예약 → 환불 → 취소 건 순으로 잠근다. 무통장입금 환불이면 `409 REFUND_METHOD_MISMATCH`, 이미 완료한 환불이면 `409 REFUND_INVALID_STATUS`, 키가 없거나 맞지 않으면 `409 CARD_PAYMENT_UNAVAILABLE`이고 아무것도 바꾸지 않는다. 처리 중인 지 5분이 안 된 건이 있으면 업체를 부르지 않고 지금 상태를 돌려준다 [제안]. 없으면 끝나지 않은 첫 건을 처리 중으로 바꾸고 시작 시각을 저장해 커밋한다. 동시에 온 요청 가운데 하나만 이 단계를 지난다.
 2. 잠금 없이 그 건을 업체에 조회한다. 취소 사유에 우리 요청번호가 있고 금액·성공 상태·취소 거래번호·남은 금액이 모두 맞는 취소가 이미 있으면 요청하지 않고 4번에서 완료로 저장한다.
