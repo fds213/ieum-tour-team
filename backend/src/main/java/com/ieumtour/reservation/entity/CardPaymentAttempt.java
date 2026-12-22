@@ -10,6 +10,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -42,6 +43,26 @@ public class CardPaymentAttempt extends BaseTimeEntity {
     private Instant dueAt;
     @Column(name = "expires_at", nullable = false, updatable = false)
     private Instant expiresAt;
+    @Column(name = "payment_key", length = 200)
+    private String paymentKey;
+    @Column(name = "request_id")
+    private UUID requestId;
+    @Column(name = "confirm_started_at")
+    private Instant confirmStartedAt;
+    @Column(name = "approved_at")
+    private Instant approvedAt;
+    @Column(name = "result_code", length = 100)
+    private String resultCode;
+    @Column(name = "reconcile_reason", length = 500)
+    private String reconcileReason;
+    @Column(name = "reconciled_by")
+    private Long reconciledBy;
+    @Column(name = "reconciled_at")
+    private Instant reconciledAt;
+    @Column(name = "unmatched_cancel_started_at")
+    private Instant unmatchedCancelStartedAt;
+    @Column(name = "unmatched_cancel_requested_at")
+    private Instant unmatchedCancelRequestedAt;
 
     /** 예약번호와 관계없는 주문번호를 발급하고, 준비 시점의 청구 내용을 저장한다. */
     public CardPaymentAttempt(long reservationId, Payment.Type type, long amount, Instant dueAt, Instant expiresAt) {
@@ -66,5 +87,34 @@ public class CardPaymentAttempt extends BaseTimeEntity {
             throw new IllegalStateException("준비한 주문만 만료시킬 수 있습니다.");
         }
         status = Status.EXPIRED;
+    }
+
+    /** 승인 요청 전에 결제 식별값과 재시도 키를 한 번만 정한다. */
+    public void startConfirmation(String paymentKey, Instant now) {
+        if (status != Status.READY) throw new IllegalStateException("이미 처리한 주문입니다.");
+        this.paymentKey = paymentKey;
+        requestId = UUID.randomUUID();
+        confirmStartedAt = now.truncatedTo(ChronoUnit.MICROS);
+        status = Status.CONFIRMING;
+    }
+
+    /** 재조회로 승인이 확인되면 이전 오류도 지운다. */
+    public void approve(Instant approvedAt) {
+        if (unmatchedCancelStartedAt != null) throw new IllegalStateException("취소를 시작한 주문입니다.");
+        this.approvedAt = approvedAt.truncatedTo(ChronoUnit.MICROS);
+        resultCode = null;
+        status = Status.APPROVED;
+    }
+
+    /** 입금되지 않은 것이 확인된 주문을 닫는다. */
+    public void fail(String code) {
+        status = Status.FAILED;
+        resultCode = code;
+    }
+
+    /** 입금 여부가 불확실한 동안 새 주문을 막는다. */
+    public void requireCheck(String code) {
+        status = Status.CHECK_REQUIRED;
+        resultCode = code;
     }
 }

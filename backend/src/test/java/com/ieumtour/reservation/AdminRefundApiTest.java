@@ -423,6 +423,9 @@ class AdminRefundApiTest {
                 .andExpect(jsonPath("$.data.content[1].id").value(pendingSecond))
                 .andExpect(jsonPath("$.data.content[0].reservationNo").value("IE-261201-TESTBB"))
                 .andExpect(jsonPath("$.data.content[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.data.content[0].paymentMethod").value("BANK_TRANSFER"))
+                .andExpect(jsonPath("$.data.content[0].cardCancellations").isArray())
+                .andExpect(jsonPath("$.data.content[0].cardCancellations").isEmpty())
                 .andExpect(jsonPath("$.data.content[0].refundedAt").isEmpty())
                 .andExpect(jsonPath("$.data.content[0].refundAccount").doesNotExist())
                 .andExpect(jsonPath("$.data.page.totalElements").value(2));

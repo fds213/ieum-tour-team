@@ -56,10 +56,10 @@ function DepartureCancelDialog({ departure: d, summary, onClose, onDone, onConfl
             </label>
           ))}
         </fieldset>
-        <p>고객에게는 담당자가 전화로 알립니다(알림톡 자동 발송은 P2).</p>
+        <p>취소 알림톡은 모의 발송으로 기록합니다. 고객에게는 담당자가 전화로 알려 주세요.</p>
         <p className={styles.impact}>
           이 출발건의 예약 {summary.reservationCount}건({summary.travelerCount}명)을 모두 취소완료로 바꾸고, 받은 돈(추가요금 포함)이
-          있는 예약은 전액을 환불 대기로 기록합니다(취소·환불 A-35에서 처리). 출발 당일도 처리할 수 있지만, 여행완료 예약이 하나라도
+          있는 예약은 전액을 환불 대기로 기록합니다(관리자 메뉴의 「취소·환불」에서 처리). 출발 당일도 처리할 수 있지만, 여행완료 예약이 하나라도
           있으면 처리하지 않습니다. 처리한 행사취소는 되돌릴 수 없습니다.
         </p>
         <Field id="cancel-date" label={`확인을 위해 출발일 ${d.departureDate} 을 입력하세요`} required error={dateError}>

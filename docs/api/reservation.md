@@ -202,19 +202,23 @@
 
 응답을 받지 못했거나 값이 주문과 다르거나 우리 쪽 저장에 실패하면, 별도 트랜잭션에서 주문을 확인 필요로 남긴다. 승인 요청은 다시 보내지 않고, 저장한 `paymentKey`로 [업체에 조회](https://docs.tosspayments.com/reference)해 결말을 정한다. 두 탭에서 인증하면 한 주문번호에 인증이 둘 생길 수 있어, 주문번호로 조회하면 승인을 요청하지 않은 쪽이 나올 수 있다 [제안]. 승인 응답이 오류일 때는 [업체 오류 코드](https://docs.tosspayments.com/reference/error-codes)로 나눈다 [제안].
 
-- **바로 실패** — 업체가 승인 요청을 받지 않았거나 카드사가 거절한 코드다. `INVALID_PAYMENT_KEY`·`NOT_FOUND_PAYMENT`·`NOT_FOUND_PAYMENT_SESSION`·`INVALID_REQUEST`·`FORBIDDEN_REQUEST`·`REJECT_CARD_COMPANY`·`INVALID_REJECT_CARD` 등이며 나머지 카드 거절 코드는 승인 구현 PR에서 더한다. 결제창을 거치지 않고 아무 `paymentKey`나 보낸 요청이 확인 필요로 남으면, 돈을 내지 않은 예약 하나가 출발건의 행사취소를 막는다.
+- **바로 실패** — 업체가 승인 요청을 받지 않았거나 카드사가 거절한 코드다. `INVALID_PAYMENT_KEY`·`NOT_FOUND_PAYMENT`·`NOT_FOUND_PAYMENT_SESSION`·`INVALID_REQUEST`·`FORBIDDEN_REQUEST`·`REJECT_CARD_COMPANY`·`INVALID_REJECT_CARD`와 아래 카드 거절 코드다. 결제창을 거치지 않고 아무 `paymentKey`나 보낸 요청이 확인 필요로 남으면, 돈을 내지 않은 예약 하나가 출발건의 행사취소를 막는다.
+  - `REJECT_CARD_PAYMENT`·`INVALID_CARD_EXPIRATION`·`INVALID_STOPPED_CARD`·`INVALID_CARD_LOST_OR_STOLEN`·`INVALID_CARD_NUMBER`
+  - `INVALID_CARD_INSTALLMENT_PLAN`·`EXCEED_MAX_CARD_INSTALLMENT_PLAN`·`NOT_SUPPORTED_INSTALLMENT_PLAN_CARD_OR_MERCHANT`·`NOT_SUPPORTED_MONTHLY_INSTALLMENT_PLAN`
+  - `NOT_ALLOWED_POINT_USE`·`BELOW_MINIMUM_AMOUNT`·`EXCEED_MAX_DAILY_PAYMENT_COUNT`·`EXCEED_MAX_PAYMENT_AMOUNT`
+  - `EXCEED_MAX_AMOUNT`·`EXCEED_MAX_MONTHLY_PAYMENT_AMOUNT`·`EXCEED_MAX_ONE_DAY_AMOUNT`·`EXCEED_MAX_AUTH_COUNT`·`INVALID_PASSWORD`·`FDS_ERROR`
 - **확인 필요** — 응답 없음, 5xx, 401(키 오류), `ALREADY_PROCESSED_PAYMENT`·`ALREADY_PROCESSING_REQUEST`·`IDEMPOTENT_REQUEST_PROCESSING`, 그리고 위 목록에 없는 모든 코드다.
 
 조회한 결과는 다음과 같이 다룬다.
 
 - 조회 결과는 먼저 주문번호와 `paymentKey`가 우리 주문과 같은지 본다. 하나라도 다르면 업체 상태가 무엇이든 확인 필요로 둔다.
-- 승인 응답, 자동 조회, 관리자 재조회의 결과는 모두 같은 방법으로 저장한다. 예약 → 주문 순으로 다시 잠그고 주문이 아직 승인 중이거나 확인 필요일 때만 바꾼다. 이미 끝난 주문은 늦게 온 결과로 바꾸지 않고 저장된 결과를 돌려준다. 담당자가 맞지 않는 승인의 취소(`CANCEL_UNMATCHED`)를 시작한 주문은 어떤 결과로도 승인 완료로 바꾸지 않고, 거래 없음 종결(`CLOSE_NOT_FOUND`)로도 끝내지 않는다. 남은 금액이 0원인 `CANCELED`를 확인할 때까지 확인 필요로 둔다. 그 취소는 처리권을 한 요청만 잡고, 결과를 모르면 먼저 조회한 뒤 필요할 때만 같은 키와 같은 요청값으로 다시 보낸다([A-31 재조회](#a-31-카드-결제-재조회--post-apiadminreservationsidcard-paymentsorderidreconcile)).
+- 승인 응답, 자동 조회, 관리자 재조회의 결과는 모두 같은 방법으로 저장한다. 예약 → 주문 순으로 다시 잠그고 주문이 아직 승인 중이거나 확인 필요일 때만 바꾼다. 이미 끝난 주문은 늦게 온 결과로 바꾸지 않고 저장된 결과를 돌려준다. 담당자가 맞지 않는 승인의 취소(`CANCEL_UNMATCHED`)를 시작한 주문은 어떤 결과로도 승인 완료로 바꾸지 않고, 거래 없음 종결(`CLOSE_NOT_FOUND`)로도 끝내지 않는다. 전액 취소(1.7.6)를 확인할 때까지 확인 필요로 둔다. 그 취소는 처리권을 한 요청만 잡고, 결과를 모르면 먼저 조회한 뒤 필요할 때만 같은 키와 같은 요청값으로 다시 보낸다([A-31 재조회](#a-31-카드-결제-재조회--post-apiadminreservationsidcard-paymentsorderidreconcile)).
 
 | 업체 조회 결과(주문번호·`paymentKey`가 같을 때) | 처리 |
 |---|---|
 | `DONE`이고 1.7.4의 5번 조건이 모두 맞음 | 입금을 한 번 반영하고 승인 완료로 끝낸다 |
-| `ABORTED`·`EXPIRED`, 남은 금액이 0원인 `CANCELED` | 실패로 끝낸다. 1.7.3에 맞으면 새 주문으로 다시 결제할 수 있다 |
-| `DONE`이지만 수단·금액 등이 다름, `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT` | 확인 필요로 둔다. 입금에 넣지 않는다. 담당자가 A-31에서 그 승인을 취소한다(`CANCEL_UNMATCHED`) |
+| `ABORTED`·`EXPIRED`, 남은 금액이 0원인 `CANCELED`·`PARTIAL_CANCELED` | 실패로 끝낸다. 나눠 취소해도 남은 금액이 0원이면 전액 취소로 보고 `CANCELED`로 기록한다. 1.7.3에 맞으면 새 주문으로 다시 결제할 수 있다 |
+| `DONE`이지만 수단·금액 등이 다름, `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED` | 확인 필요로 둔다. 입금에 넣지 않는다. 담당자가 A-31에서 그 승인을 취소한다(`CANCEL_UNMATCHED`) |
 | `READY`·`IN_PROGRESS`, 거래 없음(`NOT_FOUND_PAYMENT`), 조회 실패, 그 밖의 값 | 확인 필요로 둔다. 이것만으로 다시 결제하게 하거나 예약을 해제하지 않는다 |
 
 - [제안] 서버는 승인을 시작한 지 2분이 지난 승인 중 주문과 확인 필요 주문을 1분마다 조회한다. 서버를 다시 켠 뒤에도 DB에 남은 주문부터 이어서 본다. 24시간이 지나면 자동 조회를 멈추고 관리자 재조회(A-31)만 받는다.
@@ -904,7 +908,7 @@
 }
 ```
 
-**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`는 아직 구현되지 않아 지금 응답에는 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 `NO_RESPONSE`, 수단·금액이 다르거나 `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. 다음 조회가 실패하면 앞서 저장한 `RESULT_MISMATCH`를 지우지 않는다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
+**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`는 아직 구현되지 않아 지금 응답에는 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 또는 업체 코드 누락·100자 초과·공백 포함 `NO_RESPONSE`, 업체 상태로 끝난 실패는 `ABORTED`·`EXPIRED`·`CANCELED`, `READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`와 알 수 없는 상태는 확인 필요로 두고 상태 그대로, 수단·금액이 다르거나 `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. `RESULT_MISMATCH`·`OTHER_PAYMENT`·`SAVE_FAILED`는 조회 실패나 중간 상태(`READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`·알 수 없는 상태)로 지우지 않는다. 이때 늦게 온 승인 거절만으로 주문을 닫지 않고, 뒤늦게 확인한 정상 승인은 1.7.6을 따라 반영한다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
@@ -992,13 +996,13 @@
 
 **맞지 않는 승인 취소(`CANCEL_UNMATCHED`)** [제안] — 동시에 누른 요청과 응답을 받지 못한 요청은 [A-35 테스트 카드 취소](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations)와 같은 방법으로 다룬다. 처리권은 한 요청만 잡고, 결과를 모르면 먼저 조회한 뒤 필요할 때만 같은 키와 같은 요청값으로 다시 보낸다. 주문에는 A-35의 취소 건처럼 취소 시작 시각(이어받을 때 갱신)과 처음 취소를 요청한 시각을 따로 남긴다.
 
-1. 잠금 없이 주문을 읽는다. 위 줄에서 업체를 부르지 않는 주문이거나 취소를 시작한 지 5분이 안 됐으면 업체를 부르지 않고 기록도 남기지 않은 채 지금 상태를 돌려준다. 아니면 업체에 조회한다. 결과가 1.7.6 표에서 담당자가 취소하는 줄(같은 거래지만 입금에 넣을 수 없음)이 아니거나 처음 취소를 요청한 지 15일이 지났으면 취소를 보내지 않고 `CHECK`와 같게 처리한다. 취소를 이미 시작한 주문은 같은 거래에 남은 금액이 있으면 값이 맞는 `DONE`도 그 줄로 본다. 예를 들어 앞선 요청의 취소가 이미 업체에 반영돼 남은 금액이 0원인 `CANCELED`이면 실패로 끝나고, 조회에 실패했거나 아직 `IN_PROGRESS`이면 취소를 시작하지 않는다. A-35와 달리 처리권보다 조회를 먼저 하는 것은 값이 모두 맞는 승인에 취소 시작 시각이 남아 입금으로 반영하지 못하게 되는 일을 막기 위해서다.
+1. 잠금 없이 주문을 읽는다. 위 줄에서 업체를 부르지 않는 주문이거나 취소를 시작한 지 5분이 안 됐으면 업체를 부르지 않고 기록도 남기지 않은 채 지금 상태를 돌려준다. 아니면 업체에 조회한다. 결과가 1.7.6 표에서 담당자가 취소하는 줄(같은 거래지만 입금에 넣을 수 없음)이 아니거나 처음 취소를 요청한 지 15일이 지났으면 취소를 보내지 않고 `CHECK`와 같게 처리한다. 취소를 이미 시작한 주문은 같은 거래에 남은 금액이 있으면 값이 맞는 `DONE`도 그 줄로 본다. 예를 들어 업체에서 이미 전액 취소(1.7.6)를 확인했다면 실패로 끝나고, 조회에 실패했거나 아직 `IN_PROGRESS`이면 취소를 시작하지 않는다. A-35와 달리 처리권보다 조회를 먼저 하는 것은 값이 모두 맞는 승인에 취소 시작 시각이 남아 입금으로 반영하지 못하게 되는 일을 막기 위해서다.
 2. 예약 → 주문 순으로 잠그고 1번의 확인을 다시 한다. 모두 맞으면 처리권을 잡는다. 1번 조회 결과를 1.7.6대로 저장하고(확인 필요), 취소 시작 시각을 지금으로 바꾸고, 처음 취소를 요청한 시각이 비었으면 같은 값으로 채우고, 사유·관리자·시각을 기록해 한 번에 커밋한다. 동시에 온 요청 가운데 하나만 이 단계를 지나고, 나머지는 지금 상태를 돌려준다. 주문에는 취소 처리 중 상태가 따로 없어, 결과를 모른 채 끝난 요청도 시작한 지 5분이 지나야 이어받는다.
 3. 잠금 없이 업체에 취소를 요청한다. 키와 요청값은 매번 같다. 재시도 키는 승인 때 저장한 주문의 재시도 키(무작위 요청번호)이고, 취소 사유는 같은 요청번호다. 금액은 보내지 않는다. 업체는 [금액이 없으면 전액 취소](https://docs.tosspayments.com/reference)하므로 다시 보내도 요청값이 처음과 같고, 남은 금액보다 더 취소되는 일도 없다. 일부 취소된 결제에서 남은 금액만 취소되는지는 시험용 키로 확인한다. 업체는 [재시도 키·API 키·주소·메서드가 모두 같아야 같은 요청으로 본다](https://docs.tosspayments.com/reference/using-api/authorization). 그래서 이 취소에 승인 응답이 되돌아오지 않는다.
-4. 예약 → 주문 순으로 다시 잠그고 결과를 저장한다. 이미 끝났거나 그사이 다른 요청이 이어받은 주문(저장된 취소 시작 시각이 다름)이면 늦게 온 결과를 버린다. 취소 응답이 1번에서 조회한 거래와 주문번호·`paymentKey`가 같고 남은 금액이 0원인 `CANCELED`면 실패로 끝낸다. 응답이 없거나, 거절됐거나, 값이 다르거나, 남은 금액이 있으면 확인 필요로 두고 바로 다시 보내지 않는다. 결과 코드는 `RESULT_MISMATCH` 그대로 두어 화면의 취소 단추가 남게 한다. 다음 요청이 1번의 조회부터 한다.
+4. 예약 → 주문 순으로 다시 잠그고 결과를 저장한다. 이미 끝났거나 그사이 다른 요청이 이어받은 주문(저장된 취소 시작 시각이 다름)이면 늦게 온 결과를 버린다. 취소 응답이 1번에서 조회한 거래와 주문번호·`paymentKey`가 같고 전액 취소(1.7.6)면 실패로 끝낸다. 응답이 없거나, 거절됐거나, 값이 다르거나, 남은 금액이 있으면 확인 필요로 두고 바로 다시 보내지 않는다. 결과 코드는 `RESULT_MISMATCH` 그대로 두어 화면의 취소 단추가 남게 한다. 다음 요청이 1번의 조회부터 한다.
 
-- 자동 조회와 `CHECK`는 조회만 하고 취소를 요청하지 않는다. 결과는 1.7.6대로 저장한다. 남은 금액이 0원인 `CANCELED`를 먼저 저장한 쪽이 실패로 끝내고, 늦게 온 쪽은 저장된 결과를 돌려준다.
-- 업체가 같은 취소를 계속 거절하거나 처음 취소를 요청한 지 15일이 지나면 주문은 확인 필요로 남는다. A-35의 카드 환불과 달리 그동안 그 예약의 취소와 같은 출발건의 행사취소가 막힌다(1.7.5). 이 상태를 푸는 방법은 시험용 키로 거절 뒤 같은 키의 응답을 확인한 뒤 정한다 [미확정]. 그동안 시험 상점의 테스트 결제내역에서 그 카드 거래를 직접 취소할 수 있다면, 취소한 뒤 `CHECK`로 다시 조회해 남은 금액이 0원인 `CANCELED`를 확인하면 실패로 끝나고 막힘이 풀린다. 상점 화면에서 카드 거래를 취소할 수 있는지는 시험용 키로 확인한다 [미확정].
+- 자동 조회와 `CHECK`는 조회만 하고 취소를 요청하지 않는다. 결과는 1.7.6대로 저장한다. 전액 취소(1.7.6)를 먼저 저장한 쪽이 실패로 끝내고, 늦게 온 쪽은 저장된 결과를 돌려준다.
+- 업체가 같은 취소를 계속 거절하거나 처음 취소를 요청한 지 15일이 지나면 주문은 확인 필요로 남는다. A-35의 카드 환불과 달리 그동안 그 예약의 취소와 같은 출발건의 행사취소가 막힌다(1.7.5). 이 상태를 푸는 방법은 시험용 키로 거절 뒤 같은 키의 응답을 확인한 뒤 정한다 [미확정]. 시험 상점의 테스트 결제내역에서 카드 거래를 직접 취소한 뒤 `CHECK`로 다시 조회해 전액 취소(1.7.6)를 확인하면 실패로 끝나고 막힘이 풀린다.
 
 ### A-32 입금 등록 — `POST /api/admin/reservations/{id}/payments`
 
@@ -1072,12 +1076,12 @@
 
 ```json
 {
-  "content": [{ "id": 91, "reservationId": 42, "reservationNo": "IE-261208-K7M3Q9", "reasonType": "CUSTOMER", "paidTotal": 35000, "cancelFee": 5000, "refundAmount": 30000, "status": "PENDING", "refundedAt": null }],
+  "content": [{ "id": 91, "reservationId": 42, "reservationNo": "IE-261208-K7M3Q9", "reasonType": "CUSTOMER", "paidTotal": 35000, "cancelFee": 5000, "refundAmount": 30000, "status": "PENDING", "refundedAt": null, "paymentMethod": "BANK_TRANSFER", "cardCancellations": [] }],
   "page": { "size": 20, "number": 0, "totalElements": 1, "totalPages": 1 }
 }
 ```
 
-`paymentMethod`와 `cardCancellations[]`는 카드 연동 때 더할 칸이라 지금 응답에는 없다(#506, 명세). `cardCancellations[]`는 카드로 낸 건마다 얼마를 취소할지이며 취소할 순서대로 `paymentType`, `amount`(취소할 금액), `status`, `canceledAt`, `resultCode`를 담는다. 처리 중인 지 5분이 지난 건은 서버가 멈췄을 수 있어 `CHECK_REQUIRED`로 보낸다. 화면은 이 값을 보고 다시 시도하게 한다. 무통장입금이면 빈 배열이다.
+`paymentMethod`는 예약의 결제 수단(`BANK_TRANSFER` 또는 `CARD`)이다. `cardCancellations[]`는 카드로 낸 건마다 얼마를 취소할지이며 취소할 순서대로 `paymentType`, `amount`(취소할 금액), `status`, `canceledAt`, `resultCode`를 담는다. 처리를 시작한 지 5분 이상인 `PROCESSING` 건은 목록에서만 `CHECK_REQUIRED`로 보낸다. 무통장입금이면 빈 배열이다. 결제 식별값과 취소 거래번호는 보내지 않는다.
 
 목록 응답에는 계좌 정보를 싣지 않는다. 환불 규정은 관리자 예약 상세의 `cancelPolicyHtml`에서 확인한다.
 
@@ -1104,13 +1108,16 @@ A-31에서 받은 돈(`paidAmount`, 추가요금 포함)이 있는 예약을 직
 2. 정정되지 않은 입금 전체(`EXTRA` 포함)를 합친 `paidTotal`이 `expectedPaidTotal`과 다르면 `409 REFUND_AMOUNT_CHANGED`다. 예를 들어 받은 돈 35,000원에 수수료 30,000원을 입력한 사이 입금이 20,000원으로 줄면 이 오류를 먼저 돌려준다. 화면은 예약 상세를 다시 읽어 바뀐 금액을 보여 주고 수수료를 다시 확인받는다. 입금이 모두 정정돼 0원이면 A-31로 돌아가 직접 취소·거절을 다시 확인받는다.
 3. 두 금액이 일치할 때만 실제 받은 돈을 기준으로 수수료 상한을 확인한다. `cancelFee > paidTotal`이면 `400 INVALID_INPUT`이다. [제안] 거절 또는 `AGENCY` 사유의 수수료가 0원이 아니어도 같은 오류다. 직접 취소·거절의 환불액은 받은 돈에서 수수료를 뺀 금액이다. A-24 행사취소의 환불액은 받은 돈 전액이다.
 
-**카드 예약(#506, 명세)** — 카드 환불액을 승인별로 나누는 처리는 아직 구현되지 않았다. 지금 서버는 결제 수단과 관계없이 위 순서대로 처리한다. 명세에서도 요청과 응답은 같다. 환불할 금액을 **최근 승인부터**(`paidAt` 내림차순, 같으면 입금 `id` 내림차순) 나눠 정하고 환불과 함께 저장한다. 예를 들어 예약금 30,000원과 잔금 70,000원을 카드로 받고 수수료가 10,000원이면 잔금 70,000원 전액과 예약금 20,000원을 취소한다. 부분취소는 많아야 한 건이다.
+**카드 예약(#506)** — 요청과 응답은 무통장입금과 같다. 환불할 금액을 **최근 승인부터**(`paidAt` 내림차순, 같으면 입금 `id` 내림차순) 나눠 정하고 환불과 함께 저장한다. 예를 들어 예약금 30,000원과 잔금 70,000원을 카드로 받고 수수료가 10,000원이면 잔금 70,000원 전액과 예약금 20,000원을 취소 대기로 저장한다. 부분취소는 많아야 한 건이다.
+
+- 행사취소(A-24)로 만드는 환불도 같은 트랜잭션에서 건별 취소 금액을 저장한다. 전액 환불이라 부분취소는 생기지 않는다.
+- 환불액이 0원이면 환불과 카드 취소를 만들지 않고 결제상태를 유지한다.
+- 환불 등록과 행사취소로는 카드 취소를 요청하지 않는다. 카드 취소 실행은 아래 「테스트 카드 취소」에서 따로 다룬다.
+
+**부분취소 가능 여부 조회(명세)** — 현재는 부분취소가 필요한 경우에도 업체에 조회하지 않는다. 다음 두 단계는 이후에 적용한다.
 
 - 부분취소할 건이 있으면 잠금 없이 1번–3번과 카드 주문을 먼저 확인한다. 어긋나면 업체를 부르지 않고 그 오류로 끝낸다. 모두 맞으면 트랜잭션을 열기 전에 업체에 남은 금액과 [부분취소 가능 여부](https://docs.tosspayments.com/reference)를 조회한다. 부분취소할 수 없거나 남은 금액이 우리 기록과 다르면 `409 CARD_PARTIAL_CANCEL_UNAVAILABLE`이고 예약과 좌석은 그대로다. 화면은 수수료를 다시 확인하게 한다. 조회하지 못했으면 `409 CARD_PAYMENT_UNAVAILABLE`이다.
 - 잠근 뒤 같은 확인을 처음부터 다시 하고 입금과 배분이 조회할 때와 같은지도 본다. 입금이 달라졌으면 2번대로 `409 REFUND_AMOUNT_CHANGED`다.
-- 행사취소(A-24)로 만드는 환불도 같은 트랜잭션에서 건별 취소 금액을 저장한다. 전액 환불이라 부분취소는 생기지 않고 업체를 부르지 않는다.
-- 환불액이 0원이면 환불과 카드 취소를 만들지 않고 결제상태를 유지한다.
-- 이 요청으로 카드가 취소되지는 않는다. 관리자가 아래 「테스트 카드 취소」를 눌러야 업체에 요청한다.
 
 검증을 마치면 같은 트랜잭션에서 예약의 `changeForRefund`가 허용된 전이인지 확인해 예약상태를 바꾸고, 상품의 `releaseSeats`로 좌석을 한 번 반환하며 예약상태 이력을 한 건 남긴다. 아래 두 경우 모두 성공은 200이고, `data.id`와 `data.status`는 환불 건을 가리킨다.
 

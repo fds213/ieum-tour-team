@@ -39,6 +39,10 @@ public class Payment extends BaseTimeEntity {
 
     @Column(name = "depositor_name")
     private String depositorName;
+    @Column(name = "pg_tid", updatable = false)
+    private String pgTid;
+    @Column(name = "card_payment_attempt_id", updatable = false)
+    private Long cardPaymentAttemptId;
     @Column(name = "paid_at", nullable = false)
     private Instant paidAt;
     @Column(name = "request_id", updatable = false)
@@ -67,6 +71,17 @@ public class Payment extends BaseTimeEntity {
         this.recordedBy = adminId;
         this.createdBy = adminId;
         this.updatedBy = adminId;
+    }
+
+    /** 카드 입금은 주문과 업체 승인으로만 식별한다. */
+    public Payment(CardPaymentAttempt order) {
+        reservationId = order.getReservationId();
+        type = order.getPaymentType();
+        method = "CARD";
+        amount = order.getAmount();
+        paidAt = order.getApprovedAt();
+        pgTid = order.getPaymentKey();
+        cardPaymentAttemptId = order.getId();
     }
 
     public boolean matches(Type type, long amount, String depositorName, Instant paidAt) {

@@ -128,6 +128,12 @@ public class Reservation extends BaseTimeEntity {
         this.updatedBy = adminId;
     }
 
+    /** 카드 승인으로 시스템이 바꾼 결제상태에는 관리자 번호를 남기지 않는다. */
+    public void applyCardPayment(PaymentStatus paymentStatus) {
+        this.paymentStatus = paymentStatus;
+        updatedBy = null;
+    }
+
     public void updatePaymentStatus(PaymentStatus paymentStatus, long adminId) {
         this.paymentStatus = paymentStatus;
         this.updatedBy = adminId;
