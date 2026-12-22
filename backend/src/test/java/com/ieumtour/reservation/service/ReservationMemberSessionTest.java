@@ -1,0 +1,140 @@
+package com.ieumtour.reservation.service;
+
+import static com.ieumtour.support.AdminLogin.withCsrf;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.ieumtour.reservation.ReservationApplyApiTest;
+import com.ieumtour.support.AdminLogin;
+import java.net.CookieManager;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import tools.jackson.databind.json.JsonMapper;
+
+class ReservationMemberSessionTest extends ReservationCardTestSupport {
+    private static final String MINE = "/api/me/reservations/" + NO + "/card-payments";
+    private static final String LOGOUT = "/api/members/logout";
+    private static final String ME = "/api/me";
+    private final CookieManager cookies = new CookieManager();
+    @LocalServerPort int port;
+    @Autowired JsonMapper mapper;
+
+    enum Change { RESET, RESET_LOGIN, LOGIN, LOGOUT }
+
+    @BeforeEach
+    void account() {
+        db.update("update member set email=?, password_hash=? where id=71", "test@example.org", AdminLogin.PASSWORD_HASH);
+        db.update("update reservation set member_id=71 where id=71");
+        when(gateway.isAvailable()).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("본문 검사 전 판 번호가 달라진 회원이면 인증이 남아 있는 세션을 끝낸다")
+    void invalidBeforeBody() throws Exception {
+        var session = member(71);
+        db.update("update member set session_version=1 where id=71");
+        mvc.perform(withCsrf(mvc, post(MINE).session(session))).andExpect(status().isUnauthorized());
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Change.class)
+    @DisplayName("출발건 잠금을 기다린 신청은 이전 로그인으로 예약하지 않고 새 로그인을 유지한다")
+    void booking(Change change) throws Exception {
+        rejectAfterLock(change, "select id from travel_departure where id=4001 for update",
+                "/api/reservations", ReservationApplyApiTest.VALID);
+        assertThat(db.queryForObject("select reserved_pax from travel_departure where id=4001", Integer.class)).isEqualTo(5);
+        assertThat(db.queryForObject("select count(*) from reservation", Integer.class)).isEqualTo(2);
+        assertThat(db.queryForObject("select count(*) from terms_agreement", Integer.class)).isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Change.class)
+    @DisplayName("예약 잠금을 기다린 주문 준비는 이전 로그인으로 주문하지 않고 새 로그인을 유지한다")
+    void prepare(Change change) throws Exception {
+        rejectAfterLock(change, "select id from reservation where id=71 for update", MINE, "");
+        assertThat(db.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
+    }
+
+    /** 같은 브라우저에서 이전 요청이 실제로 잠금을 기다리는 동안 다른 탭의 동작을 마친다. */
+    private void rejectAfterLock(Change change, String lock, String path, String body) throws Exception {
+        try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build();
+             var blocker = db.getDataSource().getConnection()) {
+            login(browser);
+            blocker.setAutoCommit(false);
+            blocker.createStatement().execute(lock);
+            int pid;
+            try (var query = blocker.createStatement(); var result = query.executeQuery("select pg_backend_pid()")) {
+                result.next();
+                pid = result.getInt(1);
+            }
+            var response = browser.sendAsync(http(path, body), HttpResponse.BodyHandlers.discarding());
+            Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> db.queryForObject("""
+                    select exists(select from pg_stat_activity
+                    where datname=current_database() and wait_event_type='Lock' and ?=any(pg_blocking_pids(pid)))
+                    """, Boolean.class, pid));
+            if (change == Change.RESET || change == Change.RESET_LOGIN) {
+                db.update("update member set session_version=1 where id=71");
+            }
+            boolean relogin = change == Change.RESET_LOGIN || change == Change.LOGIN;
+            if (relogin) {
+                login(browser);
+            } else if (change == Change.LOGOUT) {
+                assertThat(request(browser, LOGOUT, "")).isEqualTo(200);
+            }
+            blocker.rollback();
+            assertThat(response.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(401);
+            if (change == Change.RESET) {
+                // 판 번호 불일치만으로 401이 나는 경우와 세션이 끝난 경우를 구분한다.
+                db.update("update member set session_version=0 where id=71");
+            }
+            assertThat(request(browser, ME, null)).isEqualTo(relogin ? 200 : 401);
+            verify(gateway, never()).confirm(any(), any(), anyLong(), any());
+            assertThat(db.queryForObject("select count(*) from payment", Integer.class)).isZero();
+        }
+    }
+
+    /** 같은 시각에 같은 계정으로 다시 로그인해도 새 인증이다. */
+    private void login(HttpClient browser) throws Exception {
+        var body = mapper.writeValueAsString(Map.of("email", "test@example.org", "password", AdminLogin.PASSWORD));
+        assertThat(request(browser, "/api/ping", null)).isEqualTo(200);
+        assertThat(request(browser, "/api/auth/login", body)).isEqualTo(200);
+        assertThat(request(browser, ME, null)).isEqualTo(200);
+    }
+
+    /** 내장 서버의 응답 코드를 확인한다. */
+    private int request(HttpClient browser, String path, String content) throws Exception {
+        return browser.send(http(path, content), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    /** 로그인 뒤에는 새로 받은 CSRF 쿠키를 쓴다. */
+    private HttpRequest http(String path, String content) {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(12));
+        if (content != null) {
+            var csrf = cookies.getCookieStore().getCookies().stream()
+                    .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow();
+            request.header("Content-Type", "application/json").header("X-XSRF-TOKEN", csrf.getValue())
+                    .POST(HttpRequest.BodyPublishers.ofString(content));
+        }
+        return request.build();
+    }
+}

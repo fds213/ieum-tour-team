@@ -19,6 +19,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Service;
@@ -38,6 +40,45 @@ public class MemberSessions {
     private static final String KEY = Pending.class.getName();
     private final Clock clock;
     private final MemberSignupService signups;
+    private final HttpServletRequest currentRequest;
+
+    /** 잠금을 기다린 요청의 인증이 지금도 세션에 남아 있어야 한다. 같은 회원이 다시 로그인해도 다른 인증이다. */
+    public boolean current(LoginMember login) {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || auth.getPrincipal() != login) {
+            return false;
+        }
+        HttpSession session = currentRequest.getSession(false);
+        try {
+            return session != null && stored(session, auth);
+        } catch (IllegalStateException ended) {
+            return false;
+        }
+    }
+
+    /** 로그인·로그아웃과 같은 잠금 안에서 대조하고 끝내야 그 사이에 새 인증이 저장되지 않는다. */
+    static void endIfCurrent(HttpServletRequest request, Authentication original) {
+        HttpSession session = request.getSession(false);
+        try {
+            if (session != null) {
+                synchronized (WebUtils.getSessionMutex(session)) {
+                    if (stored(session, original)) {
+                        session.invalidate();
+                    }
+                }
+            }
+        } catch (IllegalStateException ended) {
+            // 다른 요청이 먼저 끝냈다.
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    /** 로그인 때마다 새 인증 객체를 저장한다. 계정·시각·판 번호가 모두 같아도 값으로 비교하지 않는다. */
+    private static boolean stored(HttpSession session, Authentication original) {
+        Object value = session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        return original != null && value instanceof SecurityContext context && context.getAuthentication() == original;
+    }
 
     /** 세션 번호가 바뀐 뒤 소셜 요청과 가입 대기를 지우고 새 회원 권한만 저장한다. */
     public static void start(HttpServletRequest request, HttpServletResponse response, LoginMember login) {

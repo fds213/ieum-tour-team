@@ -1,0 +1,57 @@
+package com.ieumtour.reservation.service;
+
+import com.ieumtour.member.service.MemberService.LoginMember;
+import com.ieumtour.support.MovableClockConfig;
+import com.ieumtour.support.TestcontainersConfig;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "server.address=127.0.0.1", "TOSS_TEST_CLIENT_KEY=test_ck_fake", "TOSS_TEST_SECRET_KEY=test_sk_fake"})
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+@Import({TestcontainersConfig.class, MovableClockConfig.class})
+@Sql(scripts = {"/member/fixtures.sql", "/reservation/apply-fixtures.sql"}, statements = """
+        insert into member (id, name, phone) values (71, '하나', '01000000000'), (72, '둘', '01000000000');
+        insert into reservation (id, reservation_no, product_id, departure_id, channel, payment_plan, payment_method,
+            booker_name, booker_phone, booker_email, pax_adult, pax_child, pax_infant, total_amount, deposit_amount,
+            deposit_due_at, balance_due_at)
+        select n, 'IE-261201-TEST'||n, 401, 4001, 'WEB', 'DEPOSIT', 'CARD', '시험', '01000000000',
+            'test@example.test', 1, 0, 0, 100000, 30000, '2026-12-03 12:00+09', '2026-12-06 23:59:59+09'
+        from generate_series(71,72) n;
+        """)
+@Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql", "/member/cleanup.sql"},
+        statements = "delete from member where id in (71,72)", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+abstract class ReservationCardTestSupport {
+    static final String NO = "IE-261201-TEST71";
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate db;
+    @Autowired MovableClockConfig.MovableClock clock;
+    @MockitoBean CardPaymentGateway gateway;
+
+    @BeforeEach
+    void resetClock() {
+        clock.reset();
+    }
+
+    /** 회원 로그인 당시의 세션 판 번호를 저장한다. */
+    MockHttpSession member(long id) {
+        var session = new MockHttpSession();
+        var auth = UsernamePasswordAuthenticationToken.authenticated(new LoginMember(id, clock.instant(), 0),
+                null, List.of(new SimpleGrantedAuthority("ROLE_MEMBER")));
+        session.setAttribute("SPRING_SECURITY_CONTEXT", new SecurityContextImpl(auth));
+        return session;
+    }
+}
