@@ -12,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,7 +33,7 @@ public class ReservationCardPaymentController {
     /** 회원 주문은 로그인한 회원의 예약에서만 준비한다. */
     @PostMapping("/api/me/reservations/{reservationNo}/card-payments")
     public ApiResponse<CardPaymentOrder> member(@PathVariable String reservationNo,
-            @AuthenticationPrincipal LoginMember member) {
+            @RequestAttribute("memberLogin") LoginMember member) {
         return ApiResponse.ok(cards.prepare(reservationNo, null, member));
     }
 
@@ -47,7 +48,7 @@ public class ReservationCardPaymentController {
     /** 회원 본인의 예약에서 승인한다. */
     @PostMapping("/api/me/reservations/{reservationNo}/card-payments/{orderId}/confirm")
     public ApiResponse<CardPaymentResult> confirmMember(@PathVariable String reservationNo, @PathVariable String orderId,
-            @AuthenticationPrincipal LoginMember member, @RequestBody CardPaymentConfirmRequest request) {
+            @RequestAttribute("memberLogin") LoginMember member, @RequestBody CardPaymentConfirmRequest request) {
         return ApiResponse.ok(confirmations.confirm(reservationNo, null, member, orderId, request));
     }
 

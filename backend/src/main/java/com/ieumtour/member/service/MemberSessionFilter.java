@@ -72,6 +72,8 @@ public class MemberSessionFilter extends OncePerRequestFilter {
                     errors.write(response, CommonErrorCode.UNAUTHORIZED);
                     return;
                 }
+                // 로그아웃은 공유 SecurityContext의 인증도 지운다. 예약에는 여기서 확인한 회원을 넘긴다.
+                request.setAttribute("memberLogin", login);
             } else if (required) {
                 errors.write(response, CommonErrorCode.UNAUTHORIZED);
                 return;
