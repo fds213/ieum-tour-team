@@ -926,6 +926,7 @@
 - 업체 상태로 실패가 확정되면 `ABORTED`·`EXPIRED`·`CANCELED`를 그대로 적는다. 이때 `EXPIRED`는 승인 요청 뒤 업체가 알려 준 사유다.
 - `READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`와 알 수 없는 상태는 확인 필요로 두고 업체 상태를 그대로 적는다.
 - 수단·금액이 다르거나 `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장에 실패하면 `SAVE_FAILED`로 적는다.
+- 담당자가 시험 상점을 확인하고 거래 없음으로 끝냈으면 `STORE_CHECKED_NOT_FOUND_PAYMENT`나 `STORE_CHECKED_OTHER_PAYMENT`로 적는다([재조회](#a-31-카드-결제-재조회--post-apiadminreservationsidcard-paymentsorderidreconcile)).
 
 `RESULT_MISMATCH`·`OTHER_PAYMENT`·`SAVE_FAILED`는 조회 실패나 중간 상태(`READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`·알 수 없는 상태)로 지우지 않는다. 이때 늦게 온 승인 거절만으로 주문을 닫지 않고, 뒤늦게 확인한 정상 승인은 1.7.6을 따라 반영한다.
 
@@ -998,18 +999,21 @@
 
 ```json
 { "action": "CHECK", "reason": "고객이 결제창을 닫았다고 해서 다시 확인합니다." }
+{ "action": "CLOSE_NOT_FOUND", "storeChecked": true, "reason": "시험 상점에 이 주문번호의 거래가 없습니다." }
 ```
 
 | `action` | 하는 일 |
 |---|---|
 | `CHECK` | 업체에 조회하고 1.7.6의 표대로 결말을 정한다 |
 | `CANCEL_UNMATCHED` [제안] | 조회한 거래가 우리 주문과 같지만 수단·금액 등이 달라 입금에 넣을 수 없을 때, 남은 금액 전부를 업체에 취소 요청한다. 순서는 아래 「맞지 않는 승인 취소」를 따른다. 취소를 시작한 주문은 그 뒤 어떤 결과로도 입금에 넣지 않는다. 업체 문서에서 카드 거래를 상점 화면으로 취소하는 방법을 확인하지 못해 서버에 둔다 |
-| `CLOSE_NOT_FOUND` [제안] | 승인을 시작한 지 한 시간이 지났고 이번 조회에서 업체가 거래 없음(HTTP 404와 `NOT_FOUND_PAYMENT`)이나 다른 주문의 거래(`OTHER_PAYMENT`)로 답할 때 실패로 끝낸다. 담당자는 먼저 시험 상점의 거래내역에 이 주문번호로 승인된 거래가 없는지 본다. 이 길이 없으면 그 예약의 취소와 같은 출발건의 행사취소가 계속 막힌다 |
+| `CLOSE_NOT_FOUND` | 승인을 시작한 지 한 시간이 지났고 이번 조회에서 업체가 거래 없음(HTTP 404와 `NOT_FOUND_PAYMENT`)이나 다른 주문의 거래(`OTHER_PAYMENT`)로 답할 때 실패로 끝낸다. 담당자는 먼저 시험 상점의 거래내역에 이 주문번호로 승인된 거래가 없는지 보고, 확인했다는 값(`storeChecked`)을 함께 보낸다. 이 길이 없으면 그 예약의 취소와 같은 출발건의 행사취소가 계속 막힌다 |
 
 - `action`과 `reason`(앞뒤 공백을 지운 뒤 1–500자)은 필수다. 조건에 맞지 않는 `CANCEL_UNMATCHED`·`CLOSE_NOT_FOUND`는 `CHECK`와 같게 처리한다. 예를 들어 값이 모두 맞는 승인은 취소하지 않고 입금으로 반영한다. 담당자가 승인 완료로 직접 바꿀 수는 없다.
+- `CLOSE_NOT_FOUND`에는 `storeChecked`도 필수이고 `true`만 받는다. 없거나 `false`이거나 문자열·숫자이면 `400 INVALID_INPUT`이다. 이때는 업체를 부르지 않고 주문과 기록도 바꾸지 않는다. 다른 동작에서는 이 값을 보지 않는다.
 - 담당자가 적은 사유는 우리 기록에만 남긴다. `CANCEL_UNMATCHED`로 업체에 보내는 취소 사유에는 승인 때 만든 무작위 요청번호만 넣는다.
 - 가상계좌로 잘못 승인돼 입금까지 처리된 거래는 환불 계좌가 있어야 API로 취소된다. 이때는 [시험 상점의 테스트 결제내역](https://docs.tosspayments.com/guides/v2/get-started/environment)에서 취소한 뒤 `CHECK`로 다시 조회한다.
 - 조회를 마치면 사유·관리자·시각을 주문에 기록한다. 조회에 실패해도 기록은 남긴다. 주문 상태는 1.7.6대로 아직 끝나지 않았을 때만 바꾼다.
+- 거래 없음으로 끝낸 주문은 `resultCode`에 `STORE_CHECKED_NOT_FOUND_PAYMENT`(거래 없음)나 `STORE_CHECKED_OTHER_PAYMENT`(다른 주문의 거래)를 적는다. 시험 상점을 확인하고 끝냈다는 뜻이고, 누가·언제·왜는 끝낸 담당자의 재조회 기록에 남는다. 먼저 출발한 다른 조회가 늦게 끝나도 이 기록은 바꾸지 않는다. `CHECK`와 같게 처리했거나 다른 이유로 끝난 주문에는 이 코드를 적지 않는다.
 - 승인을 시작하지 않은 준비 주문, 승인을 시작한 지 2분이 안 된 승인 중 주문, 이미 끝난 주문이면 업체를 부르지 않고 기록도 남기지 않은 채 지금 상태를 돌려준다. 확인 필요 주문은 바로 조회한다.
 - 성공은 200이고 응답은 `CardPaymentResult`다. 화면은 상세를 다시 읽는다. 없는 예약은 `404 RESERVATION_NOT_FOUND`, 없거나 다른 예약의 주문은 `404 CARD_PAYMENT_NOT_FOUND`, 키 문제는 `409 CARD_PAYMENT_UNAVAILABLE`이다.
 

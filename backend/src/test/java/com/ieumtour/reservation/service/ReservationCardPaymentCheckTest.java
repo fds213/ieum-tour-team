@@ -2,6 +2,7 @@ package com.ieumtour.reservation.service;
 
 import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.APPROVED;
 import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.CHECK_REQUIRED;
+import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.FAILED;
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static com.ieumtour.support.FixedClockConfig.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -104,28 +107,30 @@ class ReservationCardPaymentCheckTest {
         reconcile("CLOSE_NOT_FOUND", "CHECK_REQUIRED");
         assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class)).isEqualTo(code);
         reconcile("CLOSE_NOT_FOUND", "FAILED");
-        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class)).isEqualTo("NOT_FOUND_PAYMENT");
+        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class))
+                .isEqualTo("STORE_CHECKED_NOT_FOUND_PAYMENT");
         recorded();
     }
 
-    @Test
     @WithLoginAdmin
-    @DisplayName("상점에서 전액 취소한 거래는 담당자가 다시 조회하면 실패로 끝난다")
-    void cancelled() throws Exception {
-        clock.advance(Duration.ofMinutes(2));
+    @ParameterizedTest
+    @CsvSource({"CHECK,2", "CLOSE_NOT_FOUND,60"})
+    @DisplayName("상점에서 전액 취소한 거래는 다시 조회하면 실패로 끝나고 거래 없음으로 끝냈다는 표시는 남지 않는다")
+    void cancelled(String action, int minutes) throws Exception {
+        clock.advance(Duration.ofMinutes(minutes));
         when(gateway.lookup(KEY)).thenReturn(new Payment("first", KEY, "KRW", 100000, 0, "카드", false,
                 "CANCELED", NOW, true, List.of()));
-        reconcile("CHECK", "FAILED");
+        reconcile(action, "FAILED");
         assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class)).isEqualTo("CANCELED");
         recorded();
     }
 
-    /** 첫 주문에 대한 관리자 요청을 만든다. */
+    /** 첫 주문에 대한 관리자 요청을 만든다. 시험 상점을 확인했다는 값은 거래 없음으로 끝낼 때만 보낸다. */
     private MockHttpServletRequestBuilder request(long id, String action, String reason) {
         return post("/api/admin/reservations/{id}/card-payments/first/reconcile", id)
                 .contentType("application/json").content("""
-                        {"action":"%s","reason":"%s"}
-                        """.formatted(action, reason));
+                        {"action":"%s","reason":"%s"%s}
+                        """.formatted(action, reason, action.equals("CLOSE_NOT_FOUND") ? ",\"storeChecked\":true" : ""));
     }
 
     /** 관리자 조회가 끝났을 때의 주문 상태를 읽는다. */
@@ -233,18 +238,67 @@ class ReservationCardPaymentCheckTest {
     @ValueSource(booleans = {true, false})
     @DisplayName("거래 없음과 다른 주문은 한 시간 지난 뒤 담당자가 종결을 요청할 때만 닫는다")
     void close(boolean missing) throws Exception {
+        String code = missing ? "NOT_FOUND_PAYMENT" : "OTHER_PAYMENT";
         when(gateway.lookup(KEY)).thenReturn(missing ? MISSING : done("other"));
         clock.advance(Duration.ofSeconds(3599));
         job.run();
         reconcile("CLOSE_NOT_FOUND", "CHECK_REQUIRED");
+        recorded();
+        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class)).isEqualTo(code);
         clock.advance(Duration.ofSeconds(1));
         job.run();
         reconcile("CHECK", "CHECK_REQUIRED");
+        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class)).isEqualTo(code);
         reconcile("CLOSE_NOT_FOUND", "FAILED");
         verify(gateway, times(5)).lookup(KEY);
         recorded();
-        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class))
-                .isEqualTo(missing ? "NOT_FOUND_PAYMENT" : "OTHER_PAYMENT");
+        mvc.perform(get("/api/admin/reservations/71")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cardPayments[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.data.cardPayments[0].resultCode").value("STORE_CHECKED_" + code))
+                .andExpect(jsonPath("$.data.cardPayments[0].reconciledByName").value("시험 관리자"))
+                .andExpect(jsonPath("$.data.cardPayments[0].reconciledAt").value("2026-12-01T13:00:00+09:00"))
+                .andExpect(jsonPath("$.data.cardPayments[0].reconcileReason").value("확인"));
+    }
+
+    @WithLoginAdmin
+    @ParameterizedTest
+    @ValueSource(strings = {"", ",\"storeChecked\":false", ",\"storeChecked\":\"true\"", ",\"storeChecked\":1",
+            ",\"storeChecked\":null"})
+    @DisplayName("시험 상점을 확인했다는 값이 참이 아니면 400이고 업체를 부르지 않으며 주문과 기록이 그대로다")
+    void unchecked(String checked) throws Exception {
+        approval.apply(81, MISSING);
+        clock.advance(Duration.ofHours(1));
+        var before = db.queryForMap("select * from card_payment_attempt where id=81");
+        mvc.perform(withCsrf(mvc, request(71, "CLOSE_NOT_FOUND", "확인").content("""
+                {"action":"CLOSE_NOT_FOUND","reason":"확인"%s}
+                """.formatted(checked)))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        verifyNoInteractions(gateway);
+        assertThat(db.queryForMap("select * from card_payment_attempt where id=81")).isEqualTo(before)
+                .containsEntry("status", "CHECK_REQUIRED").containsEntry("reconciled_at", null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("거래 없음으로 끝낸 담당자의 기록은 앞선 조회를 대신하고 먼저 출발한 다른 담당자의 늦은 조회로 바뀌지 않는다")
+    void closedByAnother(boolean approved) {
+        clock.advance(Duration.ofHours(1));
+        var check = new AdminCardPaymentReconcileRequest(Action.CHECK, "다른 담당자의 조회");
+        var reason = "가".repeat(500);
+        when(gateway.lookup(KEY)).thenReturn(MISSING).thenAnswer(call -> {
+            checks.reconcile(71, "first", new AdminCardPaymentReconcileRequest(Action.CLOSE_NOT_FOUND, reason), 9001);
+            clock.advance(Duration.ofSeconds(1));
+            return approved ? done("first") : MISSING;
+        }).thenReturn(MISSING);
+        checks.reconcile(71, "first", check, 9002);
+        assertThat(db.queryForObject("select reconciled_by from card_payment_attempt", Long.class)).isEqualTo(9002);
+        assertThat(checks.reconcile(71, "first", check, 9002).status()).isEqualTo(FAILED);
+        verify(gateway, times(3)).lookup(KEY);
+        assertThat(db.queryForMap("select * from card_payment_attempt where id=81")).containsEntry("status", "FAILED")
+                .containsEntry("result_code", "STORE_CHECKED_NOT_FOUND_PAYMENT").containsEntry("reconciled_by", 9001L)
+                .containsEntry("reconcile_reason", reason)
+                .containsEntry("reconciled_at", java.sql.Timestamp.from(NOW.plus(Duration.ofHours(1))));
+        assertThat(db.queryForObject("select count(*) from payment", Integer.class)).isZero();
     }
 
     @Test

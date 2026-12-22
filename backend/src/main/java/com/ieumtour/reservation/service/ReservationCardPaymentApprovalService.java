@@ -79,7 +79,7 @@ class ReservationCardPaymentApprovalService {
         if (!(result instanceof CardPaymentGateway.Payment p)) {
             var failure = (CardPaymentGateway.Failure) result;
             if (close && failure != null && "NOT_FOUND_PAYMENT".equals(failure.code())) {
-                order.fail(failure.code());
+                order.closeNotFound(failure.code());
             } else if (cancelling) {
                 order.requireCheck(MISMATCH);
             } else if (keep) {
@@ -93,7 +93,7 @@ class ReservationCardPaymentApprovalService {
         }
         if (!order.getOrderId().equals(p.orderId()) || !order.getPaymentKey().equals(p.paymentKey())) {
             if (close) {
-                order.fail("OTHER_PAYMENT");
+                order.closeNotFound("OTHER_PAYMENT");
             } else {
                 order.requireCheck(cancelling ? MISMATCH : "OTHER_PAYMENT");
             }
