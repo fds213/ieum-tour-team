@@ -13,6 +13,7 @@ import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.member.service.MemberService;
 import com.ieumtour.member.service.MemberService.LoginMember;
+import com.ieumtour.member.service.MemberSessions;
 import com.ieumtour.reservation.dto.CardPaymentConfirmRequest;
 import com.ieumtour.reservation.dto.CardPaymentOrder;
 import com.ieumtour.reservation.dto.CardPaymentResult;
@@ -39,6 +40,7 @@ public class ReservationCardPaymentService {
     private final ReservationRepository reservations;
     private final ReservationAccessStore tokens;
     private final MemberService members;
+    private final MemberSessions sessions;
     private final PaymentRepository payments;
     private final CardPaymentAttemptRepository attempts;
     private final ReservationCardPolicy policy;
@@ -100,6 +102,9 @@ public class ReservationCardPaymentService {
             }
             return new Start(null, CardPaymentResult.from(order, reservation.getPaymentStatus()));
         }
+        // 예약 → 주문 → 키 순서다. 기다린 뒤의 시각으로 기한을 보고, 원문 중복은 별도 조회로 판단한다.
+        attempts.lockPaymentKey(request.paymentKey().hashCode());
+        requireCurrent(id, token, member);
         Instant now = clock.instant();
         Instant second = now.truncatedTo(ChronoUnit.SECONDS);
         if (order.getStatus() != CardPaymentAttempt.Status.READY || second.isAfter(order.getExpiresAt())) {
@@ -149,14 +154,22 @@ public class ReservationCardPaymentService {
     private Reservation lockOwned(String reservationNo, String token, LoginMember member) {
         long id = ownedId(reservationNo, token, member);
         var reservation = reservations.findForUpdate(id);
-        if (reservation == null || !Objects.equals(reservation.getMemberId(), member == null ? null : member.id())
-                || (member == null && !tokens.verify(token, id))) {
+        if (reservation == null || !Objects.equals(reservation.getMemberId(), member == null ? null : member.id())) {
             throw new BusinessException(RESERVATION_ACCESS_DENIED);
         }
-        if (member != null && (!member.validAt(clock.instant()) || members.active(member).isEmpty())) {
+        requireCurrent(id, token, member);
+        return reservation;
+    }
+
+    /** 잠금 대기가 끝날 때마다 비회원 토큰이나 현재 회원 인증을 다시 확인한다. */
+    private void requireCurrent(long id, String token, LoginMember member) {
+        if (member == null && !tokens.verify(token, id)) {
+            throw new BusinessException(RESERVATION_ACCESS_DENIED);
+        }
+        if (member != null && (!member.validAt(clock.instant())
+                || members.active(member).isEmpty() || !sessions.current(member))) {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
         }
-        return reservation;
     }
 
     /** 업체에 전달할 이름에는 결제 종류만 넣는다. */

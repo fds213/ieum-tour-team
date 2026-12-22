@@ -38,6 +38,10 @@ public interface CardPaymentAttemptRepository extends Repository<CardPaymentAtte
     /** 결과 조회는 잠금 없이 끝난 주문도 읽는다. */
     CardPaymentAttempt findByReservationIdAndOrderId(long reservationId, String orderId);
 
+    /** 아직 행에 없는 결제 키도 승인 시작을 커밋할 때까지 직렬화한다. 506은 카드 승인 전용이다. */
+    @Query(value = "select 1 from pg_advisory_xact_lock(506, :keyHash)", nativeQuery = true)
+    int lockPaymentKey(int keyHash);
+
     /** 다른 주문에 먼저 저장한 결제 식별값은 재사용할 수 없다. */
     boolean existsByPaymentKey(String paymentKey);
 

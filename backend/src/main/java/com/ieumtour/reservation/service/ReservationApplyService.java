@@ -7,6 +7,7 @@ import com.ieumtour.content.service.SiteSettingService;
 import com.ieumtour.content.service.TermService;
 import com.ieumtour.member.service.MemberService;
 import com.ieumtour.member.service.MemberService.LoginMember;
+import com.ieumtour.member.service.MemberSessions;
 import com.ieumtour.product.dto.SingleRoomOption;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.entity.Departure;
@@ -60,6 +61,7 @@ public class ReservationApplyService {
     private final ReservationService reservationService;
     private final TermService termService;
     private final MemberService members;
+    private final MemberSessions sessions;
     private final SiteSettingService siteSettingService;
     private final Clock clock;
     private final ApplicationEventPublisher events;
@@ -116,7 +118,8 @@ public class ReservationApplyService {
         // 출발건 잠금 뒤 접수 시각 하나로 신청 마감·예약번호·첫 입금 시한과 결제 방식을 정한다.
         Instant requestedAt = Instant.now(clock);
         // 출발건 잠금을 기다리던 중 만료·중지되면 좌석 확보까지 되돌린다.
-        if (login != null && (!login.validAt(requestedAt) || members.active(login).isEmpty())) {
+        if (login != null && (!login.validAt(requestedAt)
+                || members.active(login).isEmpty() || !sessions.current(login))) {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
         }
         LocalDate today = requestedAt.atZone(KoreaTime.ZONE).toLocalDate();
