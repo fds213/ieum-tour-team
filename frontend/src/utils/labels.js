@@ -127,6 +127,29 @@ export const PAYMENT_PLAN_LABEL = {
   DEPOSIT: '예약금 먼저, 잔금 나중',
 }
 
+/** 신청서의 결제 수단 (reservation.md 1.7) */
+export const PAYMENT_METHOD_LABEL = {
+  BANK_TRANSFER: '무통장입금',
+  CARD: '테스트 카드',
+}
+
+/** 카드 주문과 카드 취소 (user-flow.md 4.2.1) */
+export const CARD_PAYMENT_STATUS_LABEL = {
+  READY: '결제 준비',
+  CONFIRMING: '승인 확인 중',
+  CHECK_REQUIRED: '확인 필요',
+  APPROVED: '승인 완료',
+  FAILED: '승인 실패',
+  EXPIRED: '만료',
+}
+
+export const CARD_CANCELLATION_STATUS_LABEL = {
+  PENDING: '취소 대기',
+  PROCESSING: '취소 처리 중',
+  CHECK_REQUIRED: '확인 필요',
+  DONE: '취소 완료',
+}
+
 /** 입금 종류 (reservation.md 예약 상세 payments[].paymentType) */
 export const PAYMENT_TYPE_LABEL = {
   DEPOSIT: '예약금',

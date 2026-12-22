@@ -244,6 +244,7 @@ async function runVerificationAndConsent() {
     'departureId',
     'expectedDepositAmount',
     'expectedTotalAmount',
+    'paymentMethod',
     'paymentPlan',
     'travelers',
   ]

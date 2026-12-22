@@ -84,6 +84,7 @@ export function isMemberReservationBlocked(preview = memberPreview, reservations
  *   flightInfo, status, remainingPax, bookable, bookingDeadline, prices — 에 더해
  *   productId, productName, thumbnailUrl, regionType, productType, nights, days, depositType, depositAmount, depositRate, balanceDueDays,
  *   paymentPlans(["FULL"] 또는 ["FULL", "DEPOSIT"] — 입금 기한에 따른 결제 방식),
+ *   paymentMethods(결제 수단 목록 — "BANK_TRANSFER"와 허용할 때만 "CARD"),
  *   paymentLimitAmount(국내 상품의 전액 결제 기준 금액. 해외 상품이거나 기준 미설정이면 null),
  *   singleRoomOption({ optionId, name, price } 또는 null)
  */
@@ -98,7 +99,7 @@ export function getBookingDeparture(id) {
  *   expectedDepositAmount(DEPOSIT일 때 화면이 보여 준 예약금, FULL이면 null),
  *   bookerName, bookerPhone, bookerEmail, travelers: [{ ageType, name, birthDate, gender("MALE"·"FEMALE"), phone, email }],
  *   customerRequest(없으면 null), agreedTermIds([약관 id]), options: [{ optionId, qty }](선택 시),
- *   cashReceiptRequested(현금영수증 신청 여부, 참/거짓)
+ *   paymentMethod("BANK_TRANSFER"·"CARD"), cashReceiptRequested(현금영수증 신청 여부, 카드면 false)
  * 응답(ReservationCreated): reservationNo, accessToken, accessExpiresAt
  * 오류: 400 INVALID_INPUT(fieldErrors — 칸 이름은 travelers[0].birthDate 모양), 401 UNAUTHORIZED(회원 신청 세션 만료),
  *   404 DEPARTURE_NOT_FOUND, 409 DEPARTURE_FULL · DEPARTURE_NOT_BOOKABLE · RESERVATION_PRICE_CHANGED
@@ -131,6 +132,7 @@ export function lookupReservation(request) {
 /**
  * 예약 상세(C-11, C-13, C-14). 조회 확인이 없거나 만료되면 ApiError(403, RESERVATION_ACCESS_DENIED).
  * 응답(ReservationDetail): reservationNo, status, paymentStatus, paymentPlan, requestedAt, confirmedAt, cancelRequestedAt,
+ *   paymentMethod, cardPayment(카드 결제 안내, 무통장이면 null),
  *   cancelReason, cancelable, departure: { id, productId, productName, thumbnailUrl, nights, days, departureDate, returnDate,
  *   startTime, departurePlace, flightInfo }, paxAdult, paxChild, paxInfant, totalAmount, depositAmount, paidAmount,
  *   depositDueAt, balanceDueAt, nextPayment({ paymentType, amount, dueAt } 또는 null), payments: [{ paymentType, amount, paidAt }],
@@ -187,6 +189,7 @@ export function getAdminReservations({
 /**
  * 관리자 예약 상세(A-31). 없는 예약은 404 RESERVATION_NOT_FOUND.
  * 응답(AdminReservationDetailResponse): id, reservationNo, channel, requestedAt, confirmedAt, status, paymentStatus, paymentPlan,
+ *   paymentMethod, cardPayments(카드 주문 목록),
  *   departure: { id, productId, productName, departureDate, returnDate, status, maxPax, reservedPax }, infantOccupiesSeat,
  *   paxAdult, paxChild, paxInfant, travelers: [{ ageType, name, birthDate, gender, phone, email, price }],
  *   bookerName, bookerPhone, bookerEmail, customerRequest, cashReceiptRequested, cancelPolicyHtml,
