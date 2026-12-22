@@ -22,6 +22,15 @@ final class TossPaymentResponse {
             "EXCEED_MAX_PAYMENT_AMOUNT", "EXCEED_MAX_AMOUNT", "EXCEED_MAX_MONTHLY_PAYMENT_AMOUNT",
             "EXCEED_MAX_ONE_DAY_AMOUNT", "EXCEED_MAX_AUTH_COUNT", "INVALID_PASSWORD", "FDS_ERROR");
 
+    /** 조회에서 404와 코드가 함께 맞아야 담당자가 거래 없음으로 끝낼 수 있다. */
+    static Result readLookup(int httpStatus, JsonNode data) {
+        var result = read(httpStatus, data, false);
+        if (httpStatus != 404 && result instanceof Failure failure && "NOT_FOUND_PAYMENT".equals(failure.code())) {
+            return new Failure(FailureType.CHECK_REQUIRED, null);
+        }
+        return result;
+    }
+
     /** 승인 거절만 바로 실패다. 조회·취소 오류로는 주문을 끝내지 않는다. */
     static Result read(int httpStatus, JsonNode data, boolean confirm) {
         if (httpStatus != 200) {

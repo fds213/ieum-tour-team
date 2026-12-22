@@ -1,6 +1,7 @@
 package com.ieumtour.reservation.repository;
 
 import com.ieumtour.reservation.entity.CardPaymentAttempt;
+import com.ieumtour.reservation.entity.PaymentStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
@@ -64,4 +65,13 @@ public interface CardPaymentAttemptRepository extends Repository<CardPaymentAtte
 
     /** 앞 주문을 조회하는 동안 끝났을 수 있어 호출 직전에 다시 읽는다. */
     CardPaymentAttempt findById(long id);
+
+    record Target(CardPaymentAttempt attempt, PaymentStatus paymentStatus) {}
+
+    /** 예약이 없을 때와 그 예약에 해당 주문이 없을 때를 구분한다. */
+    @Query("""
+            select a, r.paymentStatus from Reservation r left join CardPaymentAttempt a
+              on a.reservationId = r.id and a.orderId = :orderId where r.id = :reservationId
+            """)
+    Target findForReconciliation(long reservationId, String orderId);
 }

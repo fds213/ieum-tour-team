@@ -136,8 +136,11 @@ class TossCardPaymentGateway implements CardPaymentGateway {
             try (var response = request.execute()) {
                 int status = response.getStatusCode().value();
                 var data = JSON.readTree(response.getBody());
-                var result = TossPaymentResponse.read(status, data, path.equals("confirm") && body != null);
-                if (body != null && path.endsWith("/cancel") && result instanceof Failure error
+                if (body == null) {
+                    return TossPaymentResponse.readLookup(status, data);
+                }
+                var result = TossPaymentResponse.read(status, data, path.equals("confirm"));
+                if (path.endsWith("/cancel") && result instanceof Failure error
                         && CANCEL_REJECTED.getOrDefault(status, Set.of()).contains(error.code())
                         && data.path("message").isString() && !data.path("message").stringValue().isBlank()) {
                     return new Failure(FailureType.FAILED, error.code());

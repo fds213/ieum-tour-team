@@ -216,6 +216,20 @@ class TossCardPaymentGatewayTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"400", "401", "500"})
+    @DisplayName("조회에서 404가 아닌 거래 없음 코드는 종결 근거로 쓰지 않고 승인과 취소는 그대로 판정한다")
+    void notFoundWithout404(int http) {
+        status = http;
+        response = """
+                {"code":"NOT_FOUND_PAYMENT","message":"error-marker"}
+                """;
+        assertThat(gateway.lookup(KEY)).isEqualTo(new Failure(CHECK_REQUIRED, null));
+        assertThat(gateway.confirm(KEY, "ordered", 30000, id))
+                .isEqualTo(new Failure(http == 400 ? FAILED : CHECK_REQUIRED, "NOT_FOUND_PAYMENT"));
+        assertThat(gateway.cancel(KEY, 30000, id, retryKey)).isEqualTo(new Failure(CHECK_REQUIRED, "NOT_FOUND_PAYMENT"));
+    }
+
+    @ParameterizedTest
     @CsvSource({"400,NEW_CODE", "401,INVALID_REQUEST", "503,INVALID_REQUEST", "400,ALREADY_PROCESSED_PAYMENT",
             "409,IDEMPOTENT_REQUEST_PROCESSING", "307,INVALID_REQUEST",
             "400,PROVIDER_ERROR", "400,CARD_PROCESSING_ERROR", "400,INVALID_API_KEY"})
