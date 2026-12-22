@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -109,6 +110,50 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
         db.update("update travel_departure set max_pax=5 where id=4001");
         logoutBeforeController("/api/reservations", ReservationApplyApiTest.VALID, true);
         unchangedBooking();
+    }
+
+    enum BookingCondition { FULL, CLOSED, STOPPED }
+
+    @ParameterizedTest
+    @CsvSource({
+            "FULL, true, 401, UNAUTHORIZED",
+            "CLOSED, true, 401, UNAUTHORIZED",
+            "STOPPED, true, 401, UNAUTHORIZED",
+            "FULL, false, 409, DEPARTURE_NOT_BOOKABLE",
+            "CLOSED, false, 409, DEPARTURE_NOT_BOOKABLE",
+            "STOPPED, false, 404, DEPARTURE_NOT_FOUND"
+    })
+    @DisplayName("출발건 잠금 대기 중 로그아웃하면 만석·마감·판매 중지보다 회원 인증 오류가 먼저다")
+    void bookingAfterWait(BookingCondition condition, boolean logout, int status, String code) throws Exception {
+        if (condition == BookingCondition.FULL) {
+            db.update("update travel_departure set max_pax=5 where id=4001");
+        } else if (condition == BookingCondition.CLOSED) {
+            db.update("update travel_departure set status='CLOSED' where id=4001");
+        }
+        try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build();
+             var blocker = db.getDataSource().getConnection()) {
+            login(browser);
+            blocker.setAutoCommit(false);
+            try (var lock = blocker.createStatement()) {
+                lock.execute("select id from travel_departure where id=4001 for update");
+            }
+            var form = http("/api/reservations", ReservationApplyApiTest.VALID);
+            var pending = browser.sendAsync(form, HttpResponse.BodyHandlers.ofString());
+            awaitBlockedBy(blocker);
+            if (condition == BookingCondition.STOPPED) {
+                // 첫 상품 검사는 통과하고 잠금 뒤 최신 상품을 읽을 때만 판매 중지다.
+                assertThat(db.update("update travel_product set status='STOPPED' where id=401")).isOne();
+            }
+            if (logout) {
+                assertThat(request(browser, LOGOUT, "")).isEqualTo(200);
+            }
+            blocker.rollback();
+            var response = pending.get(10, TimeUnit.SECONDS);
+            assertThat(response.statusCode()).isEqualTo(status);
+            assertThat(mapper.readTree(response.body()).at("/error/code").asString()).isEqualTo(code);
+            assertThat(request(browser, ME, null)).isEqualTo(logout ? 401 : 200);
+            unchangedBooking();
+        }
     }
 
     private void unchangedBooking() {
