@@ -43,7 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
         statements = {"delete from member_social_account", "delete from member"}, executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
 class MemberPasswordResetApiTest {
     static final String RESET = "/api/auth/password-reset";
-    static final String NEXT = " 새 비밀번호 예시 1234! ";
+    static final String NEXT = " Ab~1234567890 ";
     static final String PHONE = "010-1234 5678";
     static final String WRONG = "01000000000";
     @Autowired MockMvc mvc;
@@ -85,6 +85,37 @@ class MemberPasswordResetApiTest {
     /** 해시·판 번호와 함께 실패 횟수나 잠금 시각도 바뀌지 않아야 한다. */
     Map<String, Object> row() {
         return db.queryForMap("select * from member where id=1");
+    }
+
+    @Test
+    @DisplayName("띄어쓰기를 포함한 15자와 72자로 재설정한 뒤 그대로 로그인할 수 있다")
+    void passwordLengths() throws Exception {
+        for (String password : List.of(NEXT, " " + "a".repeat(69) + "~ ")) {
+            mvc.perform(request(RESET, new MemberPasswordResetRequest(email, PHONE, password)))
+                    .andExpect(status().isOk());
+            signIn(email, password, 200);
+        }
+    }
+
+    /** 재설정에서 거절한 새 비밀번호의 칸과 이유를 확인한다. */
+    void invalidPassword(String password, String reason) throws Exception {
+        mvc.perform(request(RESET, new MemberPasswordResetRequest(email, PHONE, password)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("newPassword"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].reason").value(reason));
+    }
+
+    @Test
+    @DisplayName("재설정할 때 한글·이모지·NUL을 먼저 거절하고 14자와 73자도 newPassword 칸에 이유를 알린다")
+    void passwordErrors() throws Exception {
+        for (String value : List.of("한", NEXT + "한", NEXT + "🌊", "abcdefgh\0abcdefgh", "a".repeat(72) + "한")) {
+            invalidPassword(value, "영문, 숫자, 특수문자, 띄어쓰기만 쓸 수 있습니다. 한글은 쓸 수 없습니다.");
+        }
+        invalidPassword(NEXT.substring(1), "15자 이상 입력해 주세요.");
+        invalidPassword("a".repeat(72) + "b", "72자 이하로 입력해 주세요.");
+        verify(encoder, never()).encode(any());
+        verify(members, never()).findByEmailForUpdate(any());
     }
 
     @Test

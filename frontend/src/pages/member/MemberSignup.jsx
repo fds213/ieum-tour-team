@@ -91,7 +91,7 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
           <label>비밀번호<input required type="password" name="password" autoComplete="new-password"
             aria-describedby="password-help" value={password}
             onChange={(e) => { setPassword(e.target.value); clearPasswordError() }} /></label>
-          <small id="password-help">15자 이상, 72바이트 이하로 입력해 주세요. 한글은 한 글자에 3바이트입니다.</small>
+          <small id="password-help">영문, 숫자, 특수문자로 15자 이상 입력해 주세요.</small>
           {password && passwordProblem(password) && <p role="status">{passwordProblem(password)}</p>}
           {errors.password && <p role="alert">{errors.password}</p>}
         </>}

@@ -1,6 +1,9 @@
-// C-20 새 비밀번호는 공백을 포함해 유니코드 글자 수와 UTF-8 바이트 수를 따로 센다.
+// 가입과 재설정에서 띄어쓰기부터 ~까지 허용하고, 앞뒤 띄어쓰기도 길이에 포함한다.
 export function passwordProblem(password) {
-  if ([...password].length < 15) return '비밀번호를 15자 이상 입력해 주세요.'
-  if (new TextEncoder().encode(password).length > 72) return '비밀번호를 72바이트 이하로 줄여 주세요.'
+  if (/[^\x20-\x7E]/.test(password)) {
+    return '영문, 숫자, 특수문자, 띄어쓰기만 쓸 수 있습니다. 한글은 쓸 수 없습니다.'
+  }
+  if (password.length < 15) return '15자 이상 입력해 주세요.'
+  if (password.length > 72) return '72자 이하로 입력해 주세요.'
   return ''
 }

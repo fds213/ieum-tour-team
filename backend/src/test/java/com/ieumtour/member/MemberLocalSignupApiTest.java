@@ -50,7 +50,7 @@ class MemberLocalSignupApiTest {
     private static final String PATH = "/api/members/local";
     private static final String EMAIL = "join.test+one@example.org";
     private static final String MIXED = "  Join.Test+One@Example.ORG ";
-    private static final String PASSWORD = " 가나다1234567890 "; // 양쪽 공백을 포함해 15자
+    private static final String PASSWORD = " Ab~1234567890 "; // 양쪽 공백을 포함해 15자
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired JsonMapper mapper;
@@ -102,11 +102,12 @@ class MemberLocalSignupApiTest {
     }
 
     /** 제출을 거절한 칸을 화면에 알려 준다. */
-    void invalid(Map<String, Object> form, String field) throws Exception {
-        signup(form).andExpect(status().isBadRequest())
+    ResultActions invalid(Map<String, Object> form, String field) throws Exception {
+        var result = signup(form).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value(field));
         assertEmpty();
+        return result;
     }
 
     @Test
@@ -160,7 +161,7 @@ class MemberLocalSignupApiTest {
         sessions.begin(session, Provider.KAKAO, "example");
         var pending = sessions.form(session);
         String before = session.getId();
-        var form = form(EMAIL, "가".repeat(23) + "끝", required);
+        var form = form(EMAIL, PASSWORD, required);
         mvc.perform(request(form).session(session)).andExpect(status().isForbidden());
         assertEmpty();
         doAnswer(call -> {
@@ -224,19 +225,35 @@ class MemberLocalSignupApiTest {
     }
 
     @Test
-    @DisplayName("14자·73바이트·되풀이·이메일과 같은 값·숫자형 비밀번호는 해시 계산 전에 password 칸 오류로 거절한다")
+    @DisplayName("띄어쓰기를 포함해 72자로 가입하면 앞뒤 띄어쓰기도 그대로 저장한다")
+    void maximumLength() throws Exception {
+        String password = " " + "a".repeat(69) + "~ ";
+        signup(form(EMAIL, password, required)).andExpect(status().isOk());
+        String hash = db.queryForObject("select password_hash from member", String.class);
+        assertThat(new BCryptPasswordEncoder().matches(password, hash)).isTrue();
+    }
+
+    @Test
+    @DisplayName("14자·73자·되풀이·이메일과 같은 값·숫자형 비밀번호는 해시 계산 전에 password 칸 오류로 거절한다")
     void invalidPassword() throws Exception {
-        for (Object value : List.of(PASSWORD.substring(1), "가".repeat(24) + "a", "abcd".repeat(4),
-                MIXED, 123456789123456L)) {
+        invalid(form(EMAIL, PASSWORD.substring(1), required), "password")
+                .andExpect(jsonPath("$.error.fieldErrors[0].reason").value("15자 이상 입력해 주세요."));
+        invalid(form(EMAIL, "a".repeat(72) + "b", required), "password")
+                .andExpect(jsonPath("$.error.fieldErrors[0].reason").value("72자 이하로 입력해 주세요."));
+        for (Object value : List.of("abcd".repeat(4), MIXED, 123456789123456L)) {
             invalid(form(EMAIL, value, required), "password");
         }
         verify(encoder, never()).encode(anyString());
     }
 
     @Test
-    @DisplayName("17자라도 중간에 NUL이 있으면 400과 password 칸 오류를 주고 저장하지 않는다")
-    void nulPassword() throws Exception {
-        invalid(form(EMAIL, "abcdefgh\0abcdefgh", required), "password");
+    @DisplayName("가입 비밀번호에 한글·이모지·NUL이 섞이면 길이보다 먼저 password 칸에 이유를 알린다")
+    void unsupportedCharacter() throws Exception {
+        for (String value : List.of("한", PASSWORD + "한", PASSWORD + "🌊", "abcdefgh\0abcdefgh", "a".repeat(72) + "한")) {
+            invalid(form(EMAIL, value, required), "password")
+                    .andExpect(jsonPath("$.error.fieldErrors[0].reason")
+                            .value("영문, 숫자, 특수문자, 띄어쓰기만 쓸 수 있습니다. 한글은 쓸 수 없습니다."));
+        }
         verify(encoder, never()).encode(anyString());
     }
 
