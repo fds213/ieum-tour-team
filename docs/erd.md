@@ -552,11 +552,11 @@ erDiagram
 | approved_at | 일시 | | `APPROVED`일 때만 반드시 채운다 |
 | result_code | `varchar(100)` | | `FAILED`·`CHECK_REQUIRED`에서만 오류 코드를 남길 수 있다 |
 | reconcile_reason, reconciled_by, reconciled_at | `varchar(500)`, FK → ADMIN_USER, 일시 | | 마지막 재조회 사유·관리자·시각. 셋을 함께 채우거나 모두 비운다 |
-| unmatched_cancel_started_at | 일시 | | 입금으로 기록할 수 없는 승인의 취소를 시작한 시각. 5분 뒤 처리를 이어받을 때 갱신하고 늦게 온 응답을 가려낸다 |
-| unmatched_cancel_requested_at | 일시 | | 처음 취소를 요청한 시각. 서버는 처음에 취소 시작 시각과 같은 값을 넣고 이어받아도 바꾸지 않는다. 재시도 기한 15일을 여기서부터 센다 |
+| unmatched_cancel_started_at | 일시 | | 입금으로 기록할 수 없는 승인의 취소를 시작한 시각. 5분 뒤 처리를 이어받거나 분명한 거절을 저장할 때 갱신하고 늦게 온 응답을 가려낸다 |
+| unmatched_cancel_requested_at | 일시 | | 현재 재시도 키의 기준 시각. 첫 취소 직전과 분명한 거절을 저장할 때만 취소 시작 시각과 같은 값으로 채운다. 재시도 기한 15일을 여기서부터 센다 |
 
 - 준비·만료이면 `payment_key`·`request_id`·`confirm_started_at`과 재조회 기록을 비우고 나머지 상태에서는 앞의 셋을 모두 채운다. 승인 완료만 입금으로 기록한다.
-- 맞지 않는 승인 취소의 두 시각은 함께 비우거나 재조회 기록이 있는 `CHECK_REQUIRED`·`FAILED` 주문에만 함께 남긴다. 처음 요청한 시각은 이번 시작 시각보다 늦을 수 없다.
+- 맞지 않는 승인 취소의 두 시각은 함께 비우거나 재조회 기록이 있는 `CHECK_REQUIRED`·`FAILED` 주문에만 함께 남긴다. 재시도 키의 기준 시각은 이번 시작 시각보다 늦을 수 없다.
 - `(reservation_id, id)` 유일 제약은 입금에서 참조하는 키이며 예약별로 끝난 주문까지 찾을 때도 쓴다.
 - 준비·승인 중·확인 필요를 합쳐 예약당 한 건만 둔다(`reservation_id` 부분 유일 색인). 승인 중·확인 필요 주문을 자동으로 조회할 때는 `(status, confirm_started_at)` 부분 색인을 쓴다.
 
@@ -568,8 +568,8 @@ erDiagram
 | payment_id | FK → PAYMENT | ✓ | 취소할 카드 입금 |
 | amount | 금액 | ✓ | 해당 입금에서 취소할 금액. 0보다 크다 |
 | status | 코드 | ✓ | `PENDING`(대기) / `PROCESSING`(처리 중) / `CHECK_REQUIRED`(확인 필요) / `DONE`(완료) |
-| request_id | UUID UK | ✓ | 환불을 등록할 때 만든 취소 재시도 키 |
-| requested_at | 일시 | | 업체에 처음 취소를 요청한 시각. 재시도 기한 15일을 여기서부터 센다 |
+| request_id | UUID UK | ✓ | 환불 등록 때 만든 요청번호. 취소 사유로 보내며 요청 시각과 함께 재시도 키를 만든다 |
+| requested_at | 일시 | | 현재 재시도 키의 기준 시각. 첫 취소 요청 직전에 기록하고 분명한 거절을 저장할 때만 갱신한다. 여기서부터 15일을 센다 |
 | started_at | 일시 | | 이번 처리를 시작한 시각. 5분 뒤 처리를 이어받을 때 갱신하고 늦게 온 응답을 가려낸다 |
 | transaction_key, canceled_at | `varchar(200)` UK, 일시 | | 업체 취소 거래번호와 취소 시각. `DONE`이면 둘 다 채우고 그 외에는 모두 비운다 |
 | result_code | `varchar(100)` | | `CHECK_REQUIRED`와 재처리 중(`PROCESSING`)에만 오류 코드를 남길 수 있다 |

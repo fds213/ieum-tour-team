@@ -1,21 +1,36 @@
 package com.ieumtour.reservation.service;
 
+import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.APPROVED;
+import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.CHECK_REQUIRED;
+import static com.ieumtour.support.AdminLogin.withCsrf;
 import static com.ieumtour.support.FixedClockConfig.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ieumtour.reservation.dto.AdminCardPaymentReconcileRequest;
+import com.ieumtour.reservation.dto.AdminCardPaymentReconcileRequest.Action;
 import com.ieumtour.reservation.service.CardPaymentGateway.Failure;
 import com.ieumtour.reservation.service.CardPaymentGateway.FailureType;
 import com.ieumtour.reservation.service.CardPaymentGateway.Payment;
 import com.ieumtour.support.MovableClockConfig;
 import com.ieumtour.support.MovableClockConfig.MovableClock;
 import com.ieumtour.support.TestcontainersConfig;
+import com.ieumtour.support.WithLoginAdmin;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,13 +38,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @SpringBootTest
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Import({TestcontainersConfig.class, MovableClockConfig.class})
 @Sql(scripts = {"/member/fixtures.sql", "/reservation/apply-fixtures.sql"}, statements = """
         insert into reservation (id, reservation_no, product_id, departure_id, channel, payment_plan, payment_method,
@@ -49,10 +69,12 @@ class ReservationCardPaymentCheckTest {
     private static final String KEY = "test-marker";
     private static final Failure TIMEOUT = new Failure(FailureType.CHECK_REQUIRED, null);
     private static final Failure MISSING = new Failure(FailureType.CHECK_REQUIRED, "NOT_FOUND_PAYMENT");
+    @Autowired ReservationCardPaymentCheckService checks;
     @Autowired ReservationCardPaymentCheckJob job;
     @Autowired ReservationCardPaymentApprovalService approval;
     @Autowired MovableClock clock;
     @Autowired JdbcTemplate db;
+    @Autowired MockMvc mvc;
     @MockitoBean CardPaymentGateway gateway;
 
     /** 승인 시작 시각으로 시계를 돌린다. */
@@ -65,6 +87,60 @@ class ReservationCardPaymentCheckTest {
     /** 주문번호만 바꾸어 다른 거래인 경우도 만든다. */
     private Payment done(String order) {
         return new Payment(order, KEY, "KRW", 100000, 100000, "카드", false, "DONE", NOW, true, List.of());
+    }
+
+    @WithLoginAdmin
+    @ParameterizedTest
+    @ValueSource(strings = {"OTHER_PAYMENT", "SAVE_FAILED", "RESULT_MISMATCH"})
+    @DisplayName("앞선 사유는 응답 누락과 늦은 거절에도 남고, 이번 조회가 거래 없음일 때만 종결한다")
+    void latestLookup(String code) throws Exception {
+        db.update("update card_payment_attempt set status='CHECK_REQUIRED', result_code=? where id=81", code);
+        clock.advance(Duration.ofHours(1));
+        when(gateway.lookup(KEY)).thenReturn(TIMEOUT, TIMEOUT, MISSING);
+        job.run();
+        verify(gateway).lookup(KEY);
+        var late = approval.apply(81, new Failure(FailureType.FAILED, "INVALID_REQUEST"));
+        assertThat(late.status()).isEqualTo(CHECK_REQUIRED);
+        reconcile("CLOSE_NOT_FOUND", "CHECK_REQUIRED");
+        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class)).isEqualTo(code);
+        reconcile("CLOSE_NOT_FOUND", "FAILED");
+        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class)).isEqualTo("NOT_FOUND_PAYMENT");
+        recorded();
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("상점에서 전액 취소한 거래는 담당자가 다시 조회하면 실패로 끝난다")
+    void cancelled() throws Exception {
+        clock.advance(Duration.ofMinutes(2));
+        when(gateway.lookup(KEY)).thenReturn(new Payment("first", KEY, "KRW", 100000, 0, "카드", false,
+                "CANCELED", NOW, true, List.of()));
+        reconcile("CHECK", "FAILED");
+        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class)).isEqualTo("CANCELED");
+        recorded();
+    }
+
+    /** 첫 주문에 대한 관리자 요청을 만든다. */
+    private MockHttpServletRequestBuilder request(long id, String action, String reason) {
+        return post("/api/admin/reservations/{id}/card-payments/first/reconcile", id)
+                .contentType("application/json").content("""
+                        {"action":"%s","reason":"%s"}
+                        """.formatted(action, reason));
+    }
+
+    /** 관리자 조회가 끝났을 때의 주문 상태를 읽는다. */
+    private void reconcile(String action, String state) throws Exception {
+        mvc.perform(withCsrf(mvc, request(71, action, "  확인  "))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value(state))
+                .andExpect(jsonPath("$.data.paymentKey").doesNotExist());
+    }
+
+    /** 조회가 끝난 시각과 조회자, 앞뒤 공백을 지운 사유가 모두 있어야 한다. */
+    private void recorded() {
+        assertThat(db.queryForObject("""
+                select reconciled_at from card_payment_attempt
+                where id=81 and reconciled_by=9001 and reconcile_reason='확인'
+                """, java.sql.Timestamp.class).toInstant()).isEqualTo(clock.instant());
     }
 
     /** 승인 완료와 두 기록이 함께 커밋됐는지 확인한다. */
@@ -108,11 +184,91 @@ class ReservationCardPaymentCheckTest {
     }
 
     @Test
-    @DisplayName("승인 시작 24시간부터는 자동으로 조회하지 않는다")
+    @DisplayName("하루가 지나면 자동 조회는 멈추고 담당자가 확인할 수 있다")
     void afterDay() {
         clock.advance(Duration.ofDays(1));
         job.run();
         verify(gateway, never()).lookup(any());
+        when(gateway.lookup(KEY)).thenReturn(done("first"));
+        var request = new AdminCardPaymentReconcileRequest(Action.CLOSE_NOT_FOUND, "확인");
+        var result = checks.reconcile(71, "first", request, 9001);
+        assertThat(result.status()).isEqualTo(APPROVED);
+        recorded();
+        deposited();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("담당자와 자동 조회가 겹치면 두 승인 또는 늦은 시간 초과 모두 입금은 한 번이며 조회 기록이 남는다")
+    void overlap(boolean timeout) throws Exception {
+        clock.advance(Duration.ofMinutes(2));
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(gateway.lookup(KEY)).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            started.countDown();
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            return timeout ? TIMEOUT : done("first");
+        }).thenAnswer(call -> {
+            if (!timeout) {
+                release.countDown();
+            }
+            return done("first");
+        });
+        var request = new AdminCardPaymentReconcileRequest(Action.CHECK, "확인");
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var admin = pool.submit(() -> checks.reconcile(71, "first", request, 9001));
+            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+            job.run();
+            release.countDown();
+            assertThat(admin.get(10, TimeUnit.SECONDS).status()).isEqualTo(APPROVED);
+        }
+        verify(gateway, times(2)).lookup(KEY);
+        recorded();
+        deposited();
+    }
+
+    @WithLoginAdmin
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("거래 없음과 다른 주문은 한 시간 지난 뒤 담당자가 종결을 요청할 때만 닫는다")
+    void close(boolean missing) throws Exception {
+        when(gateway.lookup(KEY)).thenReturn(missing ? MISSING : done("other"));
+        clock.advance(Duration.ofSeconds(3599));
+        job.run();
+        reconcile("CLOSE_NOT_FOUND", "CHECK_REQUIRED");
+        clock.advance(Duration.ofSeconds(1));
+        job.run();
+        reconcile("CHECK", "CHECK_REQUIRED");
+        reconcile("CLOSE_NOT_FOUND", "FAILED");
+        verify(gateway, times(5)).lookup(KEY);
+        recorded();
+        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class))
+                .isEqualTo(missing ? "NOT_FOUND_PAYMENT" : "OTHER_PAYMENT");
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("앞선 거래 없음만으로는 닫지 않고 취소가 시작된 뒤에도 닫지 않는다")
+    void noClose() throws Exception {
+        clock.advance(Duration.ofHours(1));
+        when(gateway.lookup(KEY)).thenReturn(MISSING).thenThrow(new IllegalStateException())
+                .thenReturn(new Failure(FailureType.CHECK_REQUIRED, "NOT_FOUND_PAYMENT_SESSION"))
+                .thenAnswer(call -> {
+                    db.update("""
+                            update card_payment_attempt set unmatched_cancel_started_at=now(),
+                                unmatched_cancel_requested_at=now() where id=81
+                            """);
+                    return MISSING;
+                });
+        reconcile("CHECK", "CHECK_REQUIRED");
+        clock.advance(Duration.ofSeconds(1));
+        reconcile("CLOSE_NOT_FOUND", "CHECK_REQUIRED");
+        recorded();
+        reconcile("CLOSE_NOT_FOUND", "CHECK_REQUIRED");
+        reconcile("CLOSE_NOT_FOUND", "CHECK_REQUIRED");
+        assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class))
+                .isEqualTo("RESULT_MISMATCH");
     }
 
     @Test
@@ -133,5 +289,81 @@ class ReservationCardPaymentCheckTest {
         calls.verify(gateway).lookup("second");
         assertThat(db.queryForList("select result_code from card_payment_attempt order by id", String.class))
                 .containsExactly("NO_RESPONSE", "NOT_FOUND_PAYMENT");
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("준비·만료·끝난 주문과 2분 전 승인 중에는 키가 없어도 조회와 기록 없이 현재 상태를 돌려준다")
+    void skip() throws Exception {
+        when(gateway.isAvailable()).thenReturn(false);
+        clock.advance(Duration.ofSeconds(119));
+        reconcile("CHECK", "CONFIRMING");
+        db.update("update card_payment_attempt set status='FAILED'");
+        reconcile("CLOSE_NOT_FOUND", "FAILED");
+        db.update("update card_payment_attempt set status='READY', payment_key=null, request_id=null, confirm_started_at=null");
+        reconcile("CHECK", "READY");
+        reconcile("CLOSE_NOT_FOUND", "READY");
+        db.update("update card_payment_attempt set status='EXPIRED'");
+        reconcile("CHECK", "EXPIRED");
+        verifyNoInteractions(gateway);
+        assertThat(db.queryForObject("select reconciled_at is null from card_payment_attempt", Boolean.class)).isTrue();
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("예약과 주문부터 확인하고 조회할 때만 업체 설정을 검사한다. 확인 필요는 즉시 조회할 수 있다")
+    void unavailable() throws Exception {
+        when(gateway.isAvailable()).thenReturn(false);
+        approval.apply(81, TIMEOUT);
+        mvc.perform(withCsrf(mvc, request(73, "CHECK", "확인"))).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("RESERVATION_NOT_FOUND"));
+        mvc.perform(withCsrf(mvc, request(72, "CHECK", "확인"))).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_NOT_FOUND"));
+        mvc.perform(withCsrf(mvc, request(71, "CHECK", "확인"))).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_UNAVAILABLE"));
+        clock.advance(Duration.ofMinutes(3));
+        job.run();
+        verify(gateway, never()).lookup(any());
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("관리자도 CSRF가 필요하고 사유는 공백을 지운 뒤 1–500자여야 한다")
+    void invalid() throws Exception {
+        mvc.perform(request(71, "CHECK", "확인")).andExpect(status().isForbidden());
+        for (String reason : List.of("   ", "\u00a0", "가".repeat(501))) {
+            mvc.perform(withCsrf(mvc, request(71, "CHECK", reason))).andExpect(status().isBadRequest());
+        }
+        mvc.perform(withCsrf(mvc, request(71, "APPROVE", "확인"))).andExpect(status().isBadRequest());
+        mvc.perform(withCsrf(mvc, request(0, "CHECK", "확인"))).andExpect(status().isBadRequest());
+        mvc.perform(withCsrf(mvc, request(71, "1", "확인"))).andExpect(status().isBadRequest());
+        mvc.perform(withCsrf(mvc, request(71, "CHECK", "확인").content("""
+                {"action":1,"reason":"확인"}
+                """))).andExpect(status().isBadRequest());
+        mvc.perform(withCsrf(mvc, request(71, "CHECK", "확인").content("""
+                {"action":"CHECK","reason":123}
+                """))).andExpect(status().isBadRequest());
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("확인 필요 주문은 즉시 조회하고 앞뒤 공백을 지운 500자 사유를 기록한다")
+    void immediate() throws Exception {
+        approval.apply(81, TIMEOUT);
+        when(gateway.lookup(KEY)).thenReturn(TIMEOUT);
+        var reason = "가".repeat(500);
+        mvc.perform(withCsrf(mvc, request(71, "CHECK", " " + reason + " "))).andExpect(status().isOk());
+        verify(gateway).lookup(KEY);
+        assertThat(db.queryForObject("select reconcile_reason from card_payment_attempt", String.class)).isEqualTo(reason);
+    }
+
+    @Test
+    @DisplayName("비회원과 회원은 관리자 조회를 할 수 없다")
+    void denied() throws Exception {
+        mvc.perform(withCsrf(mvc, request(71, "CHECK", "확인"))).andExpect(status().isUnauthorized());
+        mvc.perform(withCsrf(mvc, request(71, "CHECK", "확인")).with(user("member").roles("MEMBER")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(gateway);
     }
 }

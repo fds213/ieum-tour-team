@@ -9,6 +9,8 @@ import com.ieumtour.reservation.dto.CardPaymentResult;
 import com.ieumtour.reservation.entity.*;
 import com.ieumtour.reservation.repository.*;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,22 +33,33 @@ class ReservationCardPaymentApprovalService {
 
     /** 승인 응답과 재조회가 같은 길로 들어온다. 저장 실패 시 롤백을 마친 뒤 다시 잠근다. */
     CardPaymentResult apply(long id, CardPaymentGateway.Result result) {
+        return review(id, result, null).result();
+    }
+
+    record Reconciliation(long adminId, String reason, boolean closeNotFound, CardPaymentAttempt cancelTarget) {}
+
+    record Decision(CardPaymentResult result, Instant startedAt, Instant requestedAt) {}
+
+    /** 담당자가 조회했으면 결과를 저장하는 트랜잭션에 사유와 조회자도 함께 남긴다. */
+    Decision review(long id, CardPaymentGateway.Result result, Reconciliation review) {
         var tx = new TransactionTemplate(manager);
         tx.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
         try {
-            return tx.execute(s -> locked(id, (r, order) -> applyResult(r, order, result)));
+            return tx.execute(s -> locked(id, review, result, (r, order) -> applyResult(r, order, result,
+                    review != null && review.closeNotFound() && order.getUnmatchedCancelStartedAt() == null)));
         } catch (BusinessException e) {
             throw e;
         } catch (RuntimeException e) {
             log.warn("카드 승인 반영 실패 id={} 예외={}", id, e.getClass().getSimpleName());
-            return tx.execute(s -> locked(id, (r, order) -> order.requireCheck(
+            return tx.execute(s -> locked(id, review, null, (r, order) -> order.requireCheck(
                     order.getUnmatchedCancelStartedAt() != null || MISMATCH.equals(order.getResultCode())
                             ? MISMATCH : "SAVE_FAILED")));
         }
     }
 
     /** 먼저 끝낸 요청이 있으면 늦게 도착한 응답이나 저장 실패로 덮어쓰지 않는다. */
-    private CardPaymentResult locked(long id, BiConsumer<Reservation, CardPaymentAttempt> change) {
+    Decision locked(long id, Reconciliation review, CardPaymentGateway.Result lookup,
+            BiConsumer<Reservation, CardPaymentAttempt> change) {
         Long reservationId = attempts.findReservationId(id);
         if (reservationId == null) throw new BusinessException(CARD_PAYMENT_NOT_FOUND);
         var reservation = reservations.findForUpdate(reservationId);
@@ -54,28 +67,51 @@ class ReservationCardPaymentApprovalService {
         if (order == null || reservation == null || order.getReservationId() != reservationId) {
             throw new BusinessException(CARD_PAYMENT_NOT_FOUND);
         }
+        var before = review == null ? null : review.cancelTarget();
+        if (before != null && !Objects.equals(before.getUnmatchedCancelStartedAt(), order.getUnmatchedCancelStartedAt())) {
+            return new Decision(CardPaymentResult.from(order, reservation.getPaymentStatus()), null, null);
+        }
         if (order.getStatus() == CONFIRMING || order.getStatus() == CHECK_REQUIRED) {
             change.accept(reservation, order);
         }
-        return CardPaymentResult.from(order, reservation.getPaymentStatus());
+        var result = CardPaymentResult.from(order, reservation.getPaymentStatus());
+        if (review != null) {
+            var now = clock.instant();
+            order.recordReconciliation(review.adminId(), review.reason(), now);
+            if (before != null && ReservationCardPaymentUnmatchedService.canStart(order, lookup, now)) {
+                order.startUnmatchedCancel(now);
+                return new Decision(result, order.getUnmatchedCancelStartedAt(), order.getUnmatchedCancelRequestedAt());
+            }
+        }
+        return new Decision(result, null, null);
     }
 
     /** 다른 거래의 상태로 주문을 닫지 않는다. 취소를 시작한 뒤에는 전액 취소만 인정한다. */
-    private void applyResult(Reservation r, CardPaymentAttempt order, CardPaymentGateway.Result result) {
+    private void applyResult(Reservation r, CardPaymentAttempt order, CardPaymentGateway.Result result, boolean close) {
         boolean cancelling = order.getUnmatchedCancelStartedAt() != null;
         String prior = order.getResultCode();
         boolean keep = MISMATCH.equals(prior) || "OTHER_PAYMENT".equals(prior) || "SAVE_FAILED".equals(prior);
         if (!(result instanceof CardPaymentGateway.Payment p)) {
             var failure = (CardPaymentGateway.Failure) result;
-            if (cancelling) order.requireCheck(MISMATCH);
-            else if (keep) return;
-            else if (failure != null && failure.type() == CardPaymentGateway.FailureType.FAILED) {
+            if (close && failure != null && "NOT_FOUND_PAYMENT".equals(failure.code())) {
+                order.fail(failure.code());
+            } else if (cancelling) {
+                order.requireCheck(MISMATCH);
+            } else if (keep) {
+                return;
+            } else if (failure != null && failure.type() == CardPaymentGateway.FailureType.FAILED) {
                 order.fail(code(failure.code()));
-            } else order.requireCheck(code(failure == null ? null : failure.code()));
+            } else {
+                order.requireCheck(code(failure == null ? null : failure.code()));
+            }
             return;
         }
         if (!order.getOrderId().equals(p.orderId()) || !order.getPaymentKey().equals(p.paymentKey())) {
-            order.requireCheck(cancelling ? MISMATCH : "OTHER_PAYMENT");
+            if (close) {
+                order.fail("OTHER_PAYMENT");
+            } else {
+                order.requireCheck(cancelling ? MISMATCH : "OTHER_PAYMENT");
+            }
         } else if (p.balanceAmount() == 0 && ("CANCELED".equals(p.status()) || "PARTIAL_CANCELED".equals(p.status()))) {
             order.fail("CANCELED");
         } else if (cancelling) {
