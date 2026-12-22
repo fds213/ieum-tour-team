@@ -1,8 +1,8 @@
 // C-50 머리글·메뉴, C-51 바닥글 — 고객 화면 공통.
 import { useEffect, useRef, useState } from 'react'
-import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { getSiteSettings } from '../api/content.js'
-import { getMemberMe } from '../api/member.js'
+import { getMemberMe, logoutMember } from '../api/member.js'
 import { getCategories, getCollections } from '../api/product.js'
 import { SearchIcon } from '../components/Icons.jsx'
 import { Logo } from '../components/Logo.jsx'
@@ -13,6 +13,8 @@ import { SiteSearch } from './SiteSearch.jsx'
 import { findHomeActivity, HOME_CATEGORY_ID } from '../pages/product/homeCategories.js'
 import { memberReservationLink } from '../pages/member/reservationLinks.js'
 import { CustomerProductNav } from './CustomerProductNav.jsx'
+import { HeaderMenu } from './HeaderMenu.jsx'
+import { useHeaderMenu } from './useHeaderMenu.js'
 import styles from './CustomerLayout.module.css'
 
 const FOOTER_LINKS = [
@@ -81,7 +83,8 @@ function CustomerLayout() {
 // 상품 메뉴와 고객 메뉴, 통합 검색 단추를 배치한다.
 function SiteHeader({ settings, headerRef, categories, collections, previewUpcoming }) {
   const [open, setOpen] = useState(false)
-  const signedIn = useHeaderMember()
+  const menu = useHeaderMenu()
+  const { name, signOut } = useHeaderMember()
   const opener = useRef(null)
   const [params] = useSearchParams()
   function dismiss() {
@@ -92,15 +95,17 @@ function SiteHeader({ settings, headerRef, categories, collections, previewUpcom
     <header ref={headerRef} className={styles.header}>
       <div className={`${styles.inner} ${styles.mainBar}`}>
         <Logo name={settings?.companyName ?? '이음여행'} imageUrl={settings?.logoUrl} />
-        <CustomerProductNav className={styles.productNav} categories={categories}
+        <CustomerProductNav className={styles.productNav} menu={menu} categories={categories}
           cityTourUrl={settings?.cityTourUrl} collections={collections} lodgingEnabled={settings?.lodgingMenuEnabled}
           passEnabled={settings?.passMenuEnabled} previewUpcoming={previewUpcoming} />
         <div className={styles.utility}>
           <button type="button" ref={opener} className={styles.headerSearch} aria-haspopup="dialog" onClick={() => setOpen(true)}><SearchIcon size={17} />통합 검색</button>
-          <SupportMenu />
-          <Link className={styles.accountLink} to={signedIn ? memberReservationLink() : '/login'}>
-            {signedIn ? '마이페이지' : '로그인'}
-          </Link>
+          <nav aria-label="고객 메뉴" className={styles.userNav}>
+            <HeaderMenu menu={menu} id="support" title="고객지원" compact>
+              <ul>{SUPPORT_LINKS.map(([url, label]) => <li key={url}><Link to={url} onClick={menu.select}>{label}</Link></li>)}</ul>
+            </HeaderMenu>
+            <AccountMenu menu={menu} name={name} signOut={signOut} />
+          </nav>
         </div>
       </div>
       {open && <SiteSearch initial={params.get('q') ?? ''} onDismiss={dismiss} />}
@@ -108,20 +113,56 @@ function SiteHeader({ settings, headerRef, categories, collections, previewUpcom
   )
 }
 
+// 이름을 확인하기 전에는 자리만 둔다. 새로고침할 때 회원에게 「로그인」이 잠깐 보이지 않는다.
+function AccountMenu({ menu, name, signOut }) {
+  const [leaving, setLeaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  // 실패하면 로그인이 남아 있으므로 메뉴를 연 채로 알린다.
+  async function leave() {
+    setLeaving(true)
+    setFailed(false)
+    try {
+      await signOut()
+    } catch {
+      setFailed(true)
+    }
+    setLeaving(false)
+  }
+
+  if (name === undefined) return <span className={styles.accountPending} />
+  if (!name) return <Link className={styles.accountLink} to="/login" onPointerEnter={(event) => {
+    if (event.pointerType === 'mouse') menu.close()
+  }}>로그인</Link>
+  return (
+    <HeaderMenu menu={menu} id="account" title={`${name} 님`} compact
+      label={<span className={styles.memberLabel}><span className={styles.memberName}>{name}</span> 님</span>}>
+      <ul>
+        <li><Link to={memberReservationLink()} onClick={menu.select}>마이페이지</Link></li>
+        <li><button type="button" onClick={leave} disabled={leaving}>로그아웃</button></li>
+      </ul>
+      {failed && <p role="alert">로그아웃하지 못했습니다. 다시 시도해 주세요.</p>}
+    </HeaderMenu>
+  )
+}
+
 // 회원 이동과 탭 복귀 시 현재 세션을 확인한다. 목록의 쿼리 변경은 세션 조회를 반복하지 않는다.
+// name 은 확인 전 undefined, 비회원 null 이다.
 function useHeaderMember() {
   const { pathname, key } = useLocation()
+  const navigate = useNavigate()
   const entryKey = /^\/(login|signup)(\/|$)/.test(pathname) ? key : pathname
-  const [signedIn, setSignedIn] = useState(false)
+  const [name, setName] = useState(undefined)
+  const request = useRef(0)
 
   useEffect(() => {
-    let request = 0
+    const requests = request
     function refresh() {
       if (document.hidden) return
-      const current = ++request
+      const current = ++request.current
       getMemberMe().then(
-        (member) => { if (request === current) setSignedIn(Boolean(member?.name?.trim())) },
-        () => { if (request === current) setSignedIn(false) },
+        (member) => { if (request.current === current) setName(member?.name?.trim() || null) },
+        () => { if (request.current === current) setName(null) },
       )
     }
     refresh()
@@ -129,14 +170,22 @@ function useHeaderMember() {
     window.addEventListener('pageshow', refresh)
     document.addEventListener('visibilitychange', refresh)
     return () => {
-      request++
+      requests.current++
       window.removeEventListener('focus', refresh)
       window.removeEventListener('pageshow', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [entryKey])
 
-  return signedIn
+  // 로그아웃 전에 보낸 조회가 늦게 돌아와 이름을 되살리지 않게 한다.
+  async function signOut() {
+    await logoutMember()
+    request.current++
+    setName(null)
+    navigate('/', { replace: true })
+  }
+
+  return { name, signOut }
 }
 
 const SUPPORT_LINKS = [
@@ -145,45 +194,6 @@ const SUPPORT_LINKS = [
   ['/support', '고객센터'],
   ['/reservations/lookup', '예약 조회'],
 ]
-
-// 고객지원은 다른 메뉴로 이동하거나 바깥을 누르면 닫는다.
-function SupportMenu() {
-  const details = useRef(null)
-  const summary = useRef(null)
-  const { key } = useLocation()
-  useEffect(() => { details.current.open = false }, [key])
-  useEffect(() => {
-    function dismiss(event) {
-      if (details.current?.open && !details.current.contains(event.target)) details.current.open = false
-    }
-    // 큰 화면에서는 클릭 없이 마우스만 옮겨도 상품 메뉴가 열린다.
-    function enterProducts(event) {
-      if (details.current?.open && event.pointerType === 'mouse' && window.matchMedia('(min-width: 60.01rem)').matches
-        && event.target.closest?.(`.${styles.productNav}`)) dismiss(event)
-    }
-    document.addEventListener('pointerdown', dismiss)
-    document.addEventListener('focusin', dismiss)
-    document.addEventListener('pointerover', enterProducts)
-    return () => {
-      document.removeEventListener('pointerdown', dismiss)
-      document.removeEventListener('focusin', dismiss)
-      document.removeEventListener('pointerover', enterProducts)
-    }
-  }, [])
-
-  return (
-    <details ref={details} className={styles.supportMenu} onKeyDown={(event) => {
-      if (event.key === 'Escape' && details.current.open) {
-        event.preventDefault()
-        details.current.open = false
-        summary.current.focus()
-      }
-    }}>
-      <summary ref={summary}>고객지원</summary>
-      <ul>{SUPPORT_LINKS.map(([url, label]) => <li key={url}><Link to={url}>{label}</Link></li>)}</ul>
-    </details>
-  )
-}
 
 // 사업자와 상담 정보를 각각 한 줄로 배치한다. 좁은 화면에서는 자연스럽게 줄을 넘긴다.
 function SiteFooter({ settings, home }) {
@@ -225,4 +235,4 @@ function FooterRow({ entries }) {
   return shown.length ? <dl className={styles.footerRow}>{shown.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : null
 }
 
-export { CustomerLayout, SiteHeader }
+export { AccountMenu, CustomerLayout, SiteHeader }

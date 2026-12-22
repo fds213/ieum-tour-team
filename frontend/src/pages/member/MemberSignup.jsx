@@ -4,8 +4,8 @@ import { getTerms } from '../../api/content.js'
 import { signupLocal, signupMember } from '../../api/member.js'
 import { passwordProblem } from './password.js'
 import { RichText } from '../../components/RichText.jsx'
-import { MEMBER_PROVIDER_LABEL } from '../../utils/labels.js'
 import { isValidPhone } from '../../utils/validation.js'
+import { formatPhoneInput, PHONE_DIGITS, reformatInput } from '../reservation/inputFormat.js'
 import { signupRequest, signupTerms } from './signup.js'
 import styles from './Member.module.css'
 
@@ -42,6 +42,14 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
   // 서버는 비밀번호와 이메일도 비교하므로 둘 중 하나가 바뀌면 이전 검사 결과를 지운다.
   function clearPasswordError() {
     if (errors.password) setErrors({ ...errors, password: '', form: '' })
+  }
+
+  // 숫자 11자리까지만 받는다. 번호가 그대로면 본인인증도 그대로 둔다.
+  function changePhone(event) {
+    const next = reformatInput(event.target, formatPhoneInput, PHONE_DIGITS, phone)
+    if (next === phone) return
+    setPhone(next)
+    setVerified('')
   }
 
   // 가입만으로는 로그인되지 않는다. 가입한 방식으로 다시 로그인한다.
@@ -83,30 +91,25 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
   return (
     <form onSubmit={submit} method="post" autoComplete="off">
       <fieldset disabled={saving || leaving}>
-        <legend>{local ? '이메일로 가입' : MEMBER_PROVIDER_LABEL[pending.provider] + ' 계정으로 가입'}</legend>
         {local && <>
-          <label>이메일<input required name="email" inputMode="email" autoComplete="username"
-            value={email} onChange={(e) => { setEmail(e.target.value); clearPasswordError() }} /></label>
+          <input required name="email" aria-label="이메일" placeholder="이메일" inputMode="email" autoComplete="username"
+            value={email} onChange={(e) => { setEmail(e.target.value); clearPasswordError() }} />
           {errors.email && <p role="alert">{errors.email}</p>}
-          <label>비밀번호<input required type="password" name="password" autoComplete="new-password"
+          <input required type="password" name="password" aria-label="비밀번호" placeholder="비밀번호" autoComplete="new-password"
             aria-describedby="password-help" value={password}
-            onChange={(e) => { setPassword(e.target.value); clearPasswordError() }} /></label>
-          <small id="password-help">15자 이상, 72바이트 이하로 입력해 주세요. 한글은 한 글자에 3바이트입니다.</small>
+            onChange={(e) => { setPassword(e.target.value); clearPasswordError() }} />
+          <small id="password-help">영문, 숫자, 특수문자로 8~32자를 입력해 주세요.</small>
           {password && passwordProblem(password) && <p role="status">{passwordProblem(password)}</p>}
           {errors.password && <p role="alert">{errors.password}</p>}
         </>}
-        <label>이름<input required maxLength={50} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <input required aria-label="이름" placeholder="이름" maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
         {errors.name && <p role="alert">{errors.name}</p>}
-        <label>휴대폰 번호<input type="tel" required placeholder="010-0000-0000" value={phone}
-          onChange={(e) => { setPhone(e.target.value); setVerified('') }} /></label>
+        <input type="tel" required aria-label="휴대폰 번호" placeholder="휴대폰 번호 (010-0000-0000)" value={phone}
+          onChange={changePhone} />
         {errors.phone && <p role="alert">{errors.phone}</p>}
-        <small>010으로 시작하는 11자리 번호를 입력해 주세요. 시험용 인증은 문자를 보내지 않고 휴대폰 소유를 확인하지 않습니다.</small>
         <button type="button" disabled={!isValidPhone(phone) || !!verified} onClick={() => setVerified(phone)}>
           {verified ? '본인인증 완료 (시험용)' : '휴대폰 본인인증 (시험용)'}
         </button>
-        {local && <small>이메일은 계정 식별, 로그인, 비밀번호 찾기에 씁니다. 이메일 소유를 확인하지 않아
-          다른 사람이 먼저 가입할 수 있고, 이메일과 휴대폰 번호를 알면 비밀번호를 바꿀 수 있습니다.
-          가짜 정보만 입력해 주세요.</small>}
         {terms.map((term) => (
           <div className={styles.term} key={term.id}>
             <label><input type="checkbox" required={term.required} checked={agreed.includes(term.id)}

@@ -169,7 +169,6 @@ function ReservationList({ result: { content, page } }) {
         </ul>
       )}
       <Pagination page={current} totalPages={page.totalPages} toHref={memberReservationLink} />
-      <Link className={styles.link} to="/login">로그인 정보·로그아웃 <ChevronIcon /></Link>
     </>
   )
 }
