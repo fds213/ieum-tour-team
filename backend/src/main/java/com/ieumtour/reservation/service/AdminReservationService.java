@@ -34,6 +34,7 @@ public class AdminReservationService {
     private final ReservationRepository reservations;
     private final ReservationService reservationService;
     private final PaymentRepository payments;
+    private final ReservationCardPaymentGuard cardPayments;
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
@@ -79,10 +80,13 @@ public class AdminReservationService {
         return reservation;
     }
 
-    /** 상태 충돌을 먼저 알리고, 추가요금까지 정정되지 않은 입금이 하나라도 있으면 환불로 안내한다. */
+    /** 상태와 카드 주문을 확인한 뒤, 추가요금까지 정정되지 않은 입금이 하나라도 있으면 환불로 안내한다. */
     private Reservation cancelOrReject(long id, AdminReservationStatusRequest request, long adminId) {
         Reservation reservation = reservationService.lockForRefund(id);
         ReservationStatusPolicy.requireDirectCancelOrReject(reservation.getStatus(), request.fromStatus(), request.status());
+        if (!cardPayments.closeIfSafe(reservation)) {
+            throw new BusinessException(ReservationErrorCode.CARD_PAYMENT_IN_PROGRESS);
+        }
         if (payments.sumActive(id, true, Payment.Type.EXTRA).signum() > 0) {
             throw new BusinessException(ReservationErrorCode.RESERVATION_REFUND_REQUIRED);
         }

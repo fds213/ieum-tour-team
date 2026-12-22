@@ -12,6 +12,7 @@ import com.ieumtour.reservation.dto.AdminRefundCreateResult;
 import com.ieumtour.reservation.dto.AdminRefundRequest;
 import com.ieumtour.reservation.dto.AdminRefundSummary;
 import com.ieumtour.reservation.entity.Payment;
+import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.PaymentStatus;
 import com.ieumtour.reservation.entity.Refund;
 import com.ieumtour.reservation.entity.RefundStatus;
@@ -37,10 +38,11 @@ public class AdminRefundService {
     private final ReservationService reservationService;
     private final PaymentRepository payments;
     private final RefundRepository refunds;
+    private final ReservationCardPaymentGuard cardPayments;
     private final Clock clock;
 
     /**
-     * 직접 취소·거절과 환불 등록. 출발건 → 예약 순서로 잠근 뒤 상태 → 받은 돈 → 수수료 순으로 확인하고, 하나라도 어긋나면
+     * 직접 취소·거절과 환불 등록. 출발건 → 예약 순서로 잠근 뒤 상태 → 카드 주문 → 받은 돈 → 수수료 순으로 확인하고, 하나라도 어긋나면
      * 예외로 트랜잭션을 되돌려 아무것도 남기지 않는다. 같은 요청을 다시 보내면 예약상태가 이미 바뀌어 상태 확인에서 멈춘다.
      */
     @Transactional
@@ -53,6 +55,9 @@ public class AdminRefundService {
 
         Reservation reservation = reservationService.lockForRefund(reservationId);
         ReservationStatusPolicy.requireDirectCancelOrReject(reservation.getStatus(), request.fromStatus(), request.status());
+        if (!cardPayments.closeIfSafe(reservation)) {
+            throw new BusinessException(ReservationErrorCode.CARD_PAYMENT_IN_PROGRESS);
+        }
 
         long paidTotal = paidTotal(reservationId);
         if (paidTotal != expectedPaidTotal) {
@@ -94,7 +99,10 @@ public class AdminRefundService {
             throw BusinessException.invalidField("status", "대기에서 완료로만 바꿀 수 있습니다.");
         }
         long reservationId = refunds.findReservationId(refundId).orElseThrow(() -> new BusinessException(REFUND_NOT_FOUND));
-        reservationService.lockReservation(reservationId);
+        Reservation reservation = reservationService.lockReservation(reservationId);
+        if (reservation.getPaymentMethod() == PaymentMethod.CARD) {
+            throw new BusinessException(ReservationErrorCode.REFUND_METHOD_MISMATCH);
+        }
         Refund refund = refunds.findById(refundId).orElseThrow(() -> new BusinessException(REFUND_NOT_FOUND));
         if (refund.getStatus() != RefundStatus.PENDING) {
             throw new BusinessException(REFUND_INVALID_STATUS);

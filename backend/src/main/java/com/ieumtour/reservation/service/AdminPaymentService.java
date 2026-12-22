@@ -11,6 +11,7 @@ import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.reservation.dto.AdminPaymentRequest;
 import com.ieumtour.reservation.dto.AdminPaymentResult;
 import com.ieumtour.reservation.entity.Payment;
+import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.PaymentStatus;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatus;
@@ -88,7 +89,8 @@ public class AdminPaymentService {
     private static void checkEditable(Reservation reservation) {
         ReservationStatus status = reservation.getStatus();
         PaymentStatus paymentStatus = reservation.getPaymentStatus();
-        if ((status != ReservationStatus.REQUESTED && status != ReservationStatus.CONFIRMED)
+        if (reservation.getPaymentMethod() == PaymentMethod.CARD
+                || (status != ReservationStatus.REQUESTED && status != ReservationStatus.CONFIRMED)
                 || paymentStatus == PaymentStatus.REFUND_PENDING || paymentStatus == PaymentStatus.REFUNDED) {
             throw new BusinessException(PAYMENT_NOT_EDITABLE);
         }
