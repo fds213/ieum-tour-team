@@ -36,10 +36,22 @@ import org.springframework.test.web.servlet.MockMvc;
         statements = "delete from member where id in (71,72)", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
 abstract class ReservationCardTestSupport {
     static final String NO = "IE-261201-TEST71";
+    static final String BASE = "/api/reservations/" + NO + "/card-payments";
+    static final String TOKEN = "X-Reservation-Token";
+    @Autowired ReservationAccessStore tokens;
+    @Autowired ReservationCardPaymentService cards;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired MovableClockConfig.MovableClock clock;
     @MockitoBean CardPaymentGateway gateway;
+    String token;
+    String order;
+
+    /** 비회원 조회 토큰으로 결제창을 열 수 있는 실제 준비 주문을 만든다. */
+    void prepareGuest() {
+        token = tokens.issue(71).token();
+        order = cards.prepare(NO, token, null).orderId();
+    }
 
     @BeforeEach
     void resetClock() {
