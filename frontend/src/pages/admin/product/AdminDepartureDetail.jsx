@@ -283,12 +283,12 @@ function DepartureDetail({ id }) {
       )}
 
       {message && (
-        <div className={styles.noPrint}>
+        <div className={`${styles.resultNotice} ${styles.noPrint}`}>
           <Notice>{message}</Notice>
         </div>
       )}
       {done && (
-        <div className={styles.noPrint}>
+        <div className={`${styles.resultNotice} ${styles.noPrint}`}>
           <Notice tone="info">{done}</Notice>
         </div>
       )}

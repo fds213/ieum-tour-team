@@ -172,6 +172,14 @@ a.productName:focus-visible {
   color: var(--gray-500);
   font-size: 0.8125rem;
 }
+/* 출발일 목록(A-20)의 검색 조건과 표 사이를 띄우고, 좁은 화면에서는 상품 선택 칸을 상자 안에 맞춘다. */
+.departureFilters {
+  margin-bottom: 1rem;
+}
+.departureFilters .field {
+  max-width: 100%;
+}
+.departureInfo .sub,
 .productName + .sub {
   display: block;
   margin-top: 0.2rem;
