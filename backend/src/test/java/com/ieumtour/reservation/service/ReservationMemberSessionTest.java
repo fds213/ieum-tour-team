@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ieumtour.reservation.ReservationApplyApiTest;
 import com.ieumtour.support.AdminLogin;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -18,14 +20,20 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReservationMemberSessionTest extends ReservationCardTestSupport {
@@ -35,6 +43,28 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
     private final CookieManager cookies = new CookieManager();
     @LocalServerPort int port;
     @Autowired JsonMapper mapper;
+    @Autowired BeforeController beforeController;
+
+    /** 필터를 통과하고 컨트롤러 인자를 읽기 직전에 같은 쿠키로 실제 로그아웃을 마친다. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class BeforeController implements WebMvcConfigurer, HandlerInterceptor {
+        private volatile Callable<Integer> logout;
+
+        @Override
+        public void addInterceptors(InterceptorRegistry registry) {
+            registry.addInterceptor(this);
+        }
+
+        @Override
+        public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
+                throws Exception {
+            if (request.getHeader("X-Test-Logout") != null) {
+                assertThat(request.getAttribute("memberMe")).isNotNull();
+                assertThat(logout.call()).isEqualTo(200);
+            }
+            return true;
+        }
+    }
 
     enum Change { RESET, RESET_LOGIN, LOGIN, LOGOUT, DISABLED, EXPIRED }
 
@@ -59,6 +89,18 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
     void booking(Change change) throws Exception {
         rejectAfterLock(change, "select id from travel_departure where id=4001 for update",
                 "/api/reservations", ReservationApplyApiTest.VALID);
+        unchangedBooking();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("필터 통과 후 로그아웃하면 회원 표시와 관계없이 비회원 신청으로 바꾸지 않는다")
+    void beforeBooking(boolean marked) throws Exception {
+        logoutBeforeController("/api/reservations", ReservationApplyApiTest.VALID, marked);
+        unchangedBooking();
+    }
+
+    private void unchangedBooking() {
         assertThat(db.queryForObject("select reserved_pax from travel_departure where id=4001", Integer.class)).isEqualTo(5);
         assertThat(db.queryForObject("select count(*) from reservation", Integer.class)).isEqualTo(2);
         assertThat(db.queryForObject("select count(*) from terms_agreement", Integer.class)).isZero();
@@ -70,6 +112,31 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
     void prepare(Change change) throws Exception {
         rejectAfterLock(change, "select id from reservation where id=71 for update", MINE, "");
         assertThat(db.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("필터 통과 후 로그아웃하면 회원 주문 준비를 401로 거절한다")
+    void beforePrepare() throws Exception {
+        logoutBeforeController(MINE, "", false);
+        assertThat(db.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
+    }
+
+    private void logoutBeforeController(String path, String body, boolean marked) throws Exception {
+        try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(browser);
+            beforeController.logout = () -> request(browser, LOGOUT, "");
+            var builder = HttpRequest.newBuilder(http(path, body), (name, value) -> true)
+                    .header("X-Test-Logout", "true");
+            if (marked) {
+                builder.header("X-Member-Reservation", "true");
+            }
+            var response = browser.send(builder.build(), HttpResponse.BodyHandlers.discarding());
+            assertThat(request(browser, ME, null)).isEqualTo(401);
+            assertThat(response.statusCode()).isEqualTo(401);
+            counts(0, 0);
+        } finally {
+            beforeController.logout = null;
+        }
     }
 
     @Test
@@ -107,6 +174,13 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
     void waitForKey(Change change) throws Exception {
         String lock = "select pg_advisory_xact_lock(506," + "session-test".hashCode() + ")";
         rejectAfterLock(change, lock, confirmPath(), CONFIRM);
+        assertThat(db.queryForObject("select status from card_payment_attempt", String.class)).isEqualTo("READY");
+    }
+
+    @Test
+    @DisplayName("필터 통과 후 로그아웃하면 회원 승인을 401로 거절하고 준비 주문을 유지한다")
+    void beforeConfirm() throws Exception {
+        logoutBeforeController(confirmPath(), CONFIRM, false);
         assertThat(db.queryForObject("select status from card_payment_attempt", String.class)).isEqualTo("READY");
     }
 
