@@ -25,6 +25,7 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
   const [checked, setChecked] = useState({})
   const form = useRef(null)
   const moveTo = useRef('')
+  const pressed = useRef(false) // 마우스를 누르고 있는 동안 true
 
   // 가입하지 못하면 고칠 칸으로 옮긴다. 보내는 동안 잠긴 칸이 풀린 뒤에 옮기고, 고칠 칸이 없으면 가입 단추로 돌아간다.
   useEffect(() => {
@@ -41,6 +42,16 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
       () => { if (current) setTerms([]) })
     return () => { current = false }
   }, [revision])
+
+  useEffect(() => {
+    const track = (event) => { pressed.current = event.type === 'mousedown' }
+    window.addEventListener('mousedown', track, true)
+    window.addEventListener('mouseup', track, true)
+    return () => {
+      window.removeEventListener('mousedown', track, true)
+      window.removeEventListener('mouseup', track, true)
+    }
+  }, [])
 
   // 판이 바뀌면 선택 동의까지 다시 받는다.
   function reload() {
@@ -61,9 +72,12 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
   })
   const message = (key) => reason(key) && <p id={`signup-${key}-error`} role="alert">{reason(key)}</p>
 
-  // 단추를 누르느라 벗어났으면 그 단추가 검사한다. 여기서 이유를 끼우면 단추가 밀려 눌리지 않는다.
+  // 칸을 벗어나면 이유를 보인다. 누르는 도중에 끼우면 누른 것이 밀려 클릭이 먹지 않으므로 마우스를 뗀 뒤에 보인다.
   function check(key, event) {
-    if (event.target.value && event.relatedTarget?.tagName !== 'BUTTON') setChecked({ ...checked, [key]: true })
+    if (!event.target.value) return
+    const show = () => setChecked((now) => ({ ...now, [key]: true }))
+    if (pressed.current) window.addEventListener('mouseup', () => setTimeout(show), { once: true })
+    else show()
   }
 
   // 고친 칸에 서버가 알렸던 이유를 지운다.
