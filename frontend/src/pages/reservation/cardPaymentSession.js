@@ -1,7 +1,7 @@
 // C-11·C-13 결제창에서 돌아왔을 때 이 탭에서 시작한 주문과 대조한다.
 import { createContext } from 'react'
 
-// 성공·실패 경로를 갖춘 라우터에서만 결제창을 연다.
+// 복귀 화면과 승인·결과 조회 API를 모두 갖춘 앱에서만 켠다. 그 전에는 결제창을 열지 않는다.
 export const CardPaymentReturnReady = createContext(false)
 export const CARD_PAYMENT_SESSION = 'ieum-card-payment'
 

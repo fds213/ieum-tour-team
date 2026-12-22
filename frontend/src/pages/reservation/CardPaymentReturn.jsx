@@ -16,6 +16,18 @@ function single(params, name) {
   return values.length === 1 ? values[0] : null
 }
 
+// 승인을 보낸 주문의 결과만 읽는다. 권한이 끝난 것만 알리고 그 밖의 실패는 예약 상세에서 확인한다.
+async function readResult(access, orderId) {
+  try {
+    return { result: await getCardPaymentResult(access, orderId) }
+  } catch (error) {
+    if (error.status === 401 || error.status === 403) {
+      throw error
+    }
+    return {}
+  }
+}
+
 // 응답을 잃어도 승인을 다시 보내지 않는다. 조회로 알게 된 실패는 카드사 거절과 구별한다.
 async function approve(access, orderId, body) {
   try {
@@ -28,14 +40,7 @@ async function approve(access, orderId, body) {
     if ([400, 404, 409].includes(error.status)) {
       return { unavailable: error.code === CARD_PAYMENT_UNAVAILABLE }
     }
-    try {
-      return { result: await getCardPaymentResult(access, orderId) }
-    } catch (lookupError) {
-      if (lookupError.status === 401 || lookupError.status === 403) {
-        throw lookupError
-      }
-      return {}
-    }
+    return readResult(access, orderId)
   }
 }
 
@@ -50,34 +55,40 @@ async function finishPayment(success) {
     }
   }
   const saved = JSON.parse(sessionStorage.getItem(CARD_PAYMENT_SESSION))
-  if (!saved || saved.returned) {
+  // 승인을 보낸 뒤 새로고침한 화면이면 결과만 이어서 읽는다. 창을 닫고 돌아온 주문은 읽을 결과가 없다.
+  const resumed = success && saved?.requested === true
+  if (!saved || (saved.returned && !resumed)) {
     return null
   }
   const { reservationNo, payBy, orderId, paymentType, amount } = saved
   const member = payBy === 'MEMBER_SESSION'
   const paymentKey = single(params, 'paymentKey')
+  const approving = success && !resumed
   if (typeof reservationNo !== 'string' || !isReservationNo(reservationNo)
       || (!member && payBy !== 'RESERVATION_TOKEN') || !['DEPOSIT', 'FULL', 'BALANCE'].includes(paymentType)
       || typeof orderId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(orderId)
       || !Number.isSafeInteger(amount) || amount < 100
-      || ((success || params.has('orderId')) && single(params, 'orderId') !== orderId)
-      || ((success || params.has('amount')) && single(params, 'amount') !== String(amount))
-      || (success && (!paymentKey?.trim() || paymentKey.length > 200))) {
+      || ((approving || params.has('orderId')) && single(params, 'orderId') !== orderId)
+      || ((approving || params.has('amount')) && single(params, 'amount') !== String(amount))
+      || (approving && (!paymentKey?.trim() || paymentKey.length > 200))) {
     sessionStorage.removeItem(CARD_PAYMENT_SESSION)
     return null
   }
 
-  // 만료 뒤 다시 인증해 연 상세에서도 이 주문과 대조한다. 새 결제창을 열면 새 주문으로 바뀐다.
-  const pending = JSON.stringify({ ...saved, returned: true })
-  sessionStorage.setItem(CARD_PAYMENT_SESSION, pending)
   const access = { reservationNo, payBy }
   if (!member) {
     access.accessToken = readAccess(reservationNo)
-    if (!access.accessToken) {
-      return null
-    }
   }
-  const { result, declined, unavailable } = success ? await approve(access, orderId, { paymentKey, amount }) : {}
+  const allowed = member || Boolean(access.accessToken)
+  // 만료 뒤 다시 인증해 연 상세에서도 이 주문과 대조한다. 새 결제창을 열면 새 주문으로 바뀐다.
+  // 승인을 보내기 직전에 표시해, 응답을 기다리다 새로고침해도 두 번 보내지 않는다.
+  const pending = JSON.stringify({ ...saved, returned: true, requested: resumed || (approving && allowed) })
+  sessionStorage.setItem(CARD_PAYMENT_SESSION, pending)
+  if (!allowed) {
+    return null
+  }
+  const { result, declined, unavailable } = resumed ? await readResult(access, orderId)
+    : approving ? await approve(access, orderId, { paymentKey, amount }) : {}
   if (!result) {
     // 창을 닫았거나 응답을 끝내 못 받았다. 상세까지 읽을 권한이 사라졌으면 두 조회 방법을 안내한다.
     if (member) {
@@ -97,7 +108,7 @@ async function finishPayment(success) {
     sessionStorage.removeItem(CARD_PAYMENT_SESSION)
   } else if (result?.status === 'FAILED' || unavailable) {
     sessionStorage.setItem(CARD_PAYMENT_SESSION, JSON.stringify({
-      ...saved, returned: true, failed: result?.status === 'FAILED', declined, unavailable,
+      ...saved, returned: true, requested: false, failed: result?.status === 'FAILED', declined, unavailable,
     }))
   }
   return member ? memberReservationLink(1, reservationNo) : '/reservations/' + reservationNo
