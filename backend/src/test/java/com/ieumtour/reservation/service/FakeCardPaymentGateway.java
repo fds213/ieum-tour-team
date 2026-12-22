@@ -16,7 +16,11 @@ record FakeCardPaymentGateway(boolean isAvailable, Result confirmation, Result l
     @Override
     public Result lookup(String paymentKey) { return lookup; }
 
+    /** 잔액 전부를 취소한 결과를 돌려준다. */
+    @Override
+    public Result cancelRemaining(String paymentKey, UUID requestId, UUID retryKey) { return cancellation; }
+
     /** 취소 결과를 돌려준다. */
     @Override
-    public Result cancel(String paymentKey, long amount, UUID requestId) { return cancellation; }
+    public Result cancel(String paymentKey, long amount, UUID requestId, UUID retryKey) { return cancellation; }
 }
