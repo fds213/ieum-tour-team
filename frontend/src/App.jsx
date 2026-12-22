@@ -26,6 +26,7 @@ import { ProductDetail } from './pages/product/ProductDetail.jsx'
 import { ProductList } from './pages/product/ProductList.jsx'
 import { PromotionEventDetail, Promotions } from './pages/product/Promotions.jsx'
 import { CardPaymentReturn } from './pages/reservation/CardPaymentReturn.jsx'
+import { CardPaymentReturnReady } from './pages/reservation/cardPaymentSession.js'
 import { ReservationCancel } from './pages/reservation/ReservationCancel.jsx'
 import { ReservationComplete } from './pages/reservation/ReservationComplete.jsx'
 import { ReservationDetail } from './pages/reservation/ReservationDetail.jsx'
@@ -57,7 +58,11 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<CustomerLayout />}>
+        <Route element={
+          <CardPaymentReturnReady value>
+            <CustomerLayout />
+          </CardPaymentReturnReady>
+        }>
           {/* 만든 화면 */}
           <Route path="/" element={<Home />} />
           <Route path="/login/password-reset" element={<PasswordReset />} />
