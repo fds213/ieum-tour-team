@@ -27,6 +27,7 @@ public enum ReservationErrorCode implements ErrorCode {
     PAYMENT_ALREADY_VOIDED(CONFLICT, "이미 정정된 입금입니다."),
     REFUND_NOT_FOUND(HttpStatus.NOT_FOUND, "환불 기록을 찾을 수 없습니다."),
     REFUND_AMOUNT_CHANGED(CONFLICT, "받은 돈이 달라졌습니다. 예약을 다시 확인해 주세요."),
+    CARD_PARTIAL_CANCEL_UNAVAILABLE(CONFLICT, "카드 결제를 부분취소할 수 없습니다. 수수료를 다시 확인해 주세요."),
     REFUND_INVALID_STATUS(CONFLICT, "이미 처리된 환불입니다."),
     REFUND_METHOD_MISMATCH(CONFLICT, "예약의 결제 수단에 맞는 환불 방법을 선택해 주세요."),
     RESERVATION_ACCESS_DENIED(FORBIDDEN, "조회 확인이 끝났습니다. 다시 확인해 주세요.");

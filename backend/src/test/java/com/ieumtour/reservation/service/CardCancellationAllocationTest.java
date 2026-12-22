@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -26,6 +28,7 @@ import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
 import com.ieumtour.support.WithLoginAdmin;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +54,8 @@ class CardCancellationAllocationTest {
             new AdminDepartureCancelRequest(DepartureStatus.OPEN, ReasonType.AGENCY, "2026-12-10");
 
     @Autowired AdminRefundService refunds;
+    @Autowired AdminCardRefundService registration;
+    private String depositKey;
     @Autowired AdminDepartureService departures;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
@@ -70,16 +75,22 @@ class CardCancellationAllocationTest {
         card(7101, 81, "BALANCE", 70_000, 10);
     }
 
-    /** 환불 등록과 행사취소는 카드사에 아무 요청도 보내지 않는다. */
+    /** 부분취소 두 경우만 예약금을 한 번 조회한다. 취소 요청은 어느 경우에도 없다. */
     @AfterEach
-    void noGatewayCall() {
-        verifyNoInteractions(gateway);
+    void verifyGateway() {
+        if (depositKey == null) {
+            verifyNoInteractions(gateway);
+            return;
+        }
+        verify(gateway).isAvailable();
+        verify(gateway).lookup(depositKey);
+        verifyNoMoreInteractions(gateway);
     }
 
     @Test
     @DisplayName("수수료 1만원이면 잔금 전액과 예약금 2만원만 대기로 남기고 건마다 재시도 키를 만든다")
     void newestFirst() {
-        var refund = create(100_000, 10_000);
+        var refund = partialRefund(100_000, 10_000);
         assertThat(refund.refundAmount()).isEqualTo(90_000);
         assertThat(refund.paymentStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
         assertThat(parts()).containsExactly("81:70000", "82:20000");
@@ -111,7 +122,7 @@ class CardCancellationAllocationTest {
     void onlyThisReservationAndCard() {
         anotherReservation();
         bankPayment();
-        create(105_000, 15_000);
+        partialRefund(105_000, 15_000);
         assertThat(parts()).containsExactly("81:70000", "82:20000");
     }
 
@@ -207,11 +218,26 @@ class CardCancellationAllocationTest {
                 .isEqualTo("PROCESSING");
     }
 
-    /** 직접 취소에 화면에서 본 금액과 수수료를 넘긴다. */
+    /** 입금 82번의 승인만 부분취소할 수 있게 한다. */
+    private AdminRefundCreateResult partialRefund(long total, long fee) {
+        depositKey = jdbc.queryForObject("select pg_tid from payment where id = 82", String.class);
+        String orderId = jdbc.queryForObject("select order_id from card_payment_attempt where id = 82", String.class);
+        when(gateway.isAvailable()).thenReturn(true);
+        when(gateway.lookup(depositKey)).thenReturn(new CardPaymentGateway.Payment(orderId, depositKey, "KRW",
+                30_000, 30_000, "카드", false, "DONE", Instant.parse("2026-12-01T00:00:00Z"), true, List.of()));
+        return registration.create(7101, request(total, fee), 9001);
+    }
+
+    /** 부분취소가 없는 기존 등록 경로를 호출한다. */
     private AdminRefundCreateResult create(long total, long fee) {
-        return refunds.create(7101, new AdminRefundRequest.Create(ReservationStatus.REQUESTED,
+        return refunds.create(7101, request(total, fee), 9001);
+    }
+
+    /** 직접 취소에 화면에서 본 금액과 수수료를 넘긴다. */
+    private AdminRefundRequest.Create request(long total, long fee) {
+        return new AdminRefundRequest.Create(ReservationStatus.REQUESTED,
                 ReservationStatus.CANCELLED, ReasonType.CUSTOMER, "고객 요청", BigDecimal.valueOf(total),
-                BigDecimal.valueOf(fee)), 9001);
+                BigDecimal.valueOf(fee));
     }
 
     /** 다른 예약에서 더 늦게 승인한 카드 입금을 넣는다. */
