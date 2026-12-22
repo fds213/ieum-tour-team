@@ -5,6 +5,7 @@ import com.ieumtour.reservation.entity.PaymentStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -39,12 +40,13 @@ public interface CardPaymentAttemptRepository extends Repository<CardPaymentAtte
     /** 새 주문을 넣기 전에 준비 상태를 해제한다. */
     void flush();
 
-    /** 승인 시작 2분부터 24시간 전까지, 서버를 다시 켜도 같은 순서로 찾는다. */
+    /** 앞 묶음의 주문이 사라져도 건너뛰지 않도록 마지막 번호 다음부터 읽는다. */
     @Query("""
             select a.id from CardPaymentAttempt a where a.status in (CONFIRMING, CHECK_REQUIRED)
-              and a.confirmStartedAt > :after and a.confirmStartedAt <= :through order by a.id
+              and a.id > :afterId and a.confirmStartedAt > :after and a.confirmStartedAt <= :through
+            order by a.id
             """)
-    List<Long> findCheckIds(Instant after, Instant through);
+    List<Long> findCheckIds(long afterId, Instant after, Instant through, Pageable batch);
 
     /** 앞 주문을 조회하는 동안 끝났을 수 있어 호출 직전에 다시 읽는다. */
     CardPaymentAttempt findById(long id);
