@@ -2095,7 +2095,7 @@
 | `404 DEPARTURE_NOT_FOUND` | 출발건 목록을 다시 연다 |
 | `409 DEPARTURE_INVALID_STATUS` | 화면을 연 뒤 상태가 바뀌었거나 이미 행사취소됐거나 한국 날짜로 출발일이 어제 또는 그 이전이면 출발건 상세를 다시 읽는다. 여행완료 예약이 섞인 경우(출발 당일 포함)에도 같은 코드를 쓴다. 이때 서버는 “여행완료 예약이 있어 행사취소할 수 없습니다. 출발건 상세에서 예약 목록을 확인해 주세요.”라는 문장을 보낸다. 카드 승인 중이거나 확인이 필요한 주문이 있으면 같은 코드와 “카드 결제를 확인하고 있는 예약이 있어 행사취소할 수 없습니다. 예약 상세에서 결제를 확인해 주세요.”를 보낸다. 화면은 서버 문장을 표시한 뒤 상세를 다시 읽는다 |
 
-일괄 취소는 예약의 `ReservationService.cancelForDeparture`가 한다. 이름·반환값과 잠금 순서를 정한 과정은 [행사취소 메서드 이슈 #253](https://github.com/fds213/ieum-tour-team/issues/253)에 있다. 고객 연락은 별도 업무이며 알림 자동 발송은 P2다. [행사취소 화면](../ui/admin.md) · [취소 처리 흐름](../user-flow.md) · [좌석·환불 표 설계](../erd.md)
+일괄 취소는 예약의 `ReservationService.cancelForDeparture`가 한다. 이름·반환값과 잠금 순서를 정한 과정은 [행사취소 메서드 이슈 #253](https://github.com/fds213/ieum-tour-team/issues/253)에 있다. 행사취소로 새로 취소된 예약마다 저장이 확정된 뒤 취소 알림톡을 모의 발송한다. 고객에게는 담당자가 전화로 안내한다. [행사취소 화면](../ui/admin.md) · [취소 처리 흐름](../user-flow.md) · [좌석·환불 표 설계](../erd.md)
 
 ### A-25 명단 파일 받기 — `GET /api/admin/departures/{id}/roster/file`
 

@@ -9,6 +9,8 @@ spring:
       - optional:file:../.env[.properties]
       - optional:file:.env[.properties]
   datasource:
+    # 유일 제약 위반 시 오류 기록에 결제 식별값 등 실제 칸 값이 남지 않게 한다.
+    hikari.data-source-properties.logServerErrorDetail: false
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:ieumtour}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
