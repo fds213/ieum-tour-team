@@ -203,3 +203,8 @@ test('C-10 1인실 인계 검증, 옵션 금액 전송 및 서버 옵션 오류 
     { options, expectedTotalAmount, expectedDepositAmount }
   )), Array(3).fill({ options: [{ optionId: 12, qty: 1 }], expectedTotalAmount: 230_005, expectedDepositAmount: 75_901 }))
 })
+
+test('C-11·C-13 복귀 경로가 없으면 결제 차단, 준비 오류 여섯 가지, 종류·금액 변경, 회원·비회원 결제창과 탭 보관 값', browserTestOptions, async (t) => {
+  const result = await browserResult(t, 'reservation-card-guide.html')
+  assert.equal(result, '통과')
+})

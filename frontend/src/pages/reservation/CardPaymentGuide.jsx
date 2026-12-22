@@ -1,5 +1,5 @@
 // C-11·C-13 카드 결제 안내. 기한 표시에만 현재 시각을 쓰고 결제 가능 여부는 서버 응답을 따른다.
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   CARD_PAYMENT_CONFLICT, CARD_PAYMENT_EXPIRED, CARD_PAYMENT_IN_PROGRESS, CARD_PAYMENT_NOT_FOUND,
@@ -8,7 +8,7 @@ import {
 import { formatDateTime, formatPrice } from '../../utils/format.js'
 import { PAYMENT_TYPE_LABEL } from '../../utils/labels.js'
 import { memberReservationLink } from '../member/reservationLinks.js'
-import { saveCardPayment } from './cardPaymentSession.js'
+import { CardPaymentReturnReady, saveCardPayment } from './cardPaymentSession.js'
 import { readAccess } from './reservationAccess.js'
 import { loadTossPayments, openCardPayment, TEST_CARD } from './tossPayments.js'
 import styles from './Reservation.module.css'
@@ -19,6 +19,7 @@ const refreshErrors = [CARD_PAYMENT_NOT_FOUND, CARD_PAYMENT_NOT_PAYABLE, CARD_PA
 // 마감 시각과 같은 초까지는 기한 안이다. 뒤로 가기로 결제 전 화면이 복원되면 다시 조회한다.
 export function CardPaymentGuide({ reservation, member, refresh, heading: Heading }) {
   const { reservationNo, cardPayment, nextPayment } = reservation
+  const ready = useContext(CardPaymentReturnReady)
   const [progress, setProgress] = useState('idle')
   const opening = useRef(false)
   const [now, setNow] = useState(Date.now)
@@ -43,7 +44,7 @@ export function CardPaymentGuide({ reservation, member, refresh, heading: Headin
 
   // 화면을 떠나거나 회원 상세가 새로 열리면 앞선 요청으로 결제창을 열지 않는다.
   async function pay(event) {
-    if (opening.current) return
+    if (!ready || opening.current) return
     opening.current = true
     const button = event.currentTarget
     setProgress('opening')
@@ -77,9 +78,11 @@ export function CardPaymentGuide({ reservation, member, refresh, heading: Headin
         <p className={`${styles.paymentAmount} num`}>{PAYMENT_TYPE_LABEL[nextPayment.paymentType]} {formatPrice(nextPayment.amount)}</p>
         <p className={styles.paymentDue}>결제 기한 <strong>{formatDateTime(nextPayment.dueAt)}</strong>
           {now >= cutoff && ' · 기한이 지났습니다.'}</p>
-        <p>{TEST_CARD.name}로만 시험할 수 있습니다. 실제 돈은 나가지 않습니다.</p>
+        {ready && <p>{TEST_CARD.name}로만 시험할 수 있습니다. 실제 돈은 나가지 않습니다.</p>}
         {progress === 'error' && <p role="alert">{unavailable}</p>}
-        {toMember ? (
+        {!ready ? (
+          <p>지금은 카드 결제를 이용할 수 없습니다. 담당자에게 문의해 주세요.</p>
+        ) : toMember ? (
           <Link className={styles.primaryButton} to={memberReservationLink(1, reservationNo)}>내 예약에서 결제</Link>
         ) : (
           <button type="button" className={styles.primaryButton} disabled={progress === 'opening'} onClick={pay}>
