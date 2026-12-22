@@ -15,6 +15,7 @@ server {
         return 200 "$request_uri|$http_host|$http_x_forwarded_host|$http_x_forwarded_proto|$http_x_forwarded_for|$http_x_forwarded_port";
     }
     location / {
+        if ($arg_disconnect) { return 444; }
         if ($arg_limited) { return 429 "backend"; }
         return 200 "$http_x_forwarded_for|$http_x_forwarded_port";
     }
@@ -84,7 +85,27 @@ assert status == 502 and headers["Referrer-Policy"] == "no-referrer"
 client.request("GET", "/login/complete", headers={"Referer": "http://localhost:8081" + callback})
 response = client.getresponse()
 assert response.status == 200 and b"<html" in response.read()
+
+for page in ["success", "fail"]:
+    status, body, headers = request("GET", "/reservations/card-payment/" + page + "?paymentKey=sampleReturn12", 1)
+    assert status == 200 and b"<html" in body
+    assert headers["Referrer-Policy"] == "no-referrer"
+    assert headers["Cache-Control"] == "no-store"
+    assert headers["X-Frame-Options"] == "DENY" and headers["X-Content-Type-Options"] == "nosniff"
+
+for base in ["/api/reservations/", "/api/me/reservations/"]:
+    prepare = base + "sampleReservation12/card-payments"
+    order = prepare + "/sampleOrder12"
+    for method, path in [("POST", prepare), ("POST", order + "/confirm"), ("GET", order)]:
+        assert request(method, path, 1)[0] == 200
+        assert request(method, path + "?disconnect=1", 1)[0] == 502
+for path in ["/api/admin/reservations/12/card-payments/sampleOrder12/reconcile",
+             "/api/admin/refunds/12/card-cancellations"]:
+    assert request("POST", path, 1)[0] == 200
+    assert request("POST", path + "?disconnect=1", 1)[0] == 502
 PY
+# 실제로 읽은 설정에서 카드 요청 자리의 응답 제한만 확인한다.
+docker exec "$id" nginx -T 2>&1 | sed -n '/location .*card-payments/,/^    }/p' | grep -q '^ *proxy_read_timeout 300s;'
 logs=$(docker logs "$id" 2>&1)
 echo "$logs" | grep -q '/files/example'
 echo "$logs" | grep -q '/login/complete'
@@ -94,3 +115,9 @@ if echo "$logs" | grep -Eq 'sampleCode76|sampleState76'; then
     exit 1
 fi
 echo "소셜 로그인·파일·화면 경로, 콜백 성공·오류와 다음 요청 기록 확인"
+echo "$logs" | grep -q '/reservations/card-payment/success'
+if echo "$logs" | grep -Eq 'sampleReturn12|sampleReservation12|sampleOrder12|card-payments|card-cancellations'; then
+    echo "카드 결제 주소나 복귀 값이 nginx 기록에 남았습니다." >&2
+    exit 1
+fi
+echo "결제 복귀 머리글, 카드 요청 300초와 정상·오류 기록 확인"
