@@ -2,12 +2,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { getTerms } from '../../api/content.js'
 import { signupLocal, signupMember } from '../../api/member.js'
-import { passwordProblem } from './password.js'
 import { RichText } from '../../components/RichText.jsx'
 import { isValidPhone } from '../../utils/validation.js'
 import { formatPhoneInput, PHONE_DIGITS, reformatInput } from '../reservation/inputFormat.js'
-import { signupRequest, signupTerms } from './signup.js'
+import { signupProblems, signupRequest, signupTerms } from './signup.js'
 import styles from './Member.module.css'
+
+const ERROR = '[aria-invalid="true"], [data-unverified]'
 
 // 약관만 다시 읽어도 처음 받은 가입 대기 번호는 바뀌지 않는다.
 export function MemberSignup({ pending, login, leaving, saving, setSaving, restart, onSuccess }) {
@@ -21,6 +22,18 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
   const [revision, setRevision] = useState(0)
   const [agreed, setAgreed] = useState([])
   const [errors, setErrors] = useState({})
+  const [checked, setChecked] = useState({})
+  const form = useRef(null)
+  const moveTo = useRef('')
+
+  // 가입하지 못하면 고칠 칸으로 옮긴다. 보내는 동안 잠긴 칸이 풀린 뒤에 옮기고, 고칠 칸이 없으면 가입 단추로 돌아간다.
+  useEffect(() => {
+    if (!moveTo.current || saving || !form.current) return
+    const target = form.current.querySelector(moveTo.current) ?? form.current.querySelector('button:not([type="button"])')
+    moveTo.current = ''
+    target.scrollIntoView({ block: 'center' })
+    target.focus({ preventScroll: true })
+  })
 
   useEffect(() => {
     let current = true
@@ -37,11 +50,25 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
   }
 
   const local = pending ? null : { email, password }
-  const request = signupRequest({ signupId: pending?.signupId, local, name, phone, verified, terms: terms ?? [], agreed })
+  const values = { signupId: pending?.signupId, local, name, phone, verified, terms: terms ?? [], agreed }
+  const problems = signupProblems(values)
 
-  // 서버는 비밀번호와 이메일도 비교하므로 둘 중 하나가 바뀌면 이전 검사 결과를 지운다.
-  function clearPasswordError() {
-    if (errors.password) setErrors({ ...errors, password: '', form: '' })
+  // 서버가 알린 이유를 먼저 보인다. 화면에서 찾은 이유는 칸을 벗어나거나 가입을 누른 뒤에 보인다.
+  const reason = (key) => errors[key] || (checked[key] && problems[key])
+  const invalid = (key, help) => ({
+    'aria-invalid': reason(key) ? true : undefined,
+    'aria-describedby': [help, reason(key) && `signup-${key}-error`].filter(Boolean).join(' ') || undefined,
+  })
+  const message = (key) => reason(key) && <p id={`signup-${key}-error`} role="alert">{reason(key)}</p>
+
+  // 단추를 누르느라 벗어났으면 그 단추가 검사한다. 여기서 이유를 끼우면 단추가 밀려 눌리지 않는다.
+  function check(key, event) {
+    if (event.target.value && event.relatedTarget?.tagName !== 'BUTTON') setChecked({ ...checked, [key]: true })
+  }
+
+  // 고친 칸에 서버가 알렸던 이유를 지운다.
+  function clear(...keys) {
+    if (keys.some((key) => errors[key])) setErrors({ ...errors, ...Object.fromEntries(keys.map((key) => [key, ''])), form: '' })
   }
 
   // 숫자 11자리까지만 받는다. 번호가 그대로면 본인인증도 그대로 둔다.
@@ -50,12 +77,26 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
     if (next === phone) return
     setPhone(next)
     setVerified('')
+    clear('phone')
+  }
+
+  // 번호가 틀렸으면 이유를 보이고 번호 칸으로 돌아간다.
+  function verify() {
+    if (isValidPhone(phone)) return setVerified(phone)
+    setChecked({ ...checked, phone: true })
+    moveTo.current = '[type="tel"]'
   }
 
   // 가입만으로는 로그인되지 않는다. 가입한 방식으로 다시 로그인한다.
   async function submit(event) {
     event.preventDefault()
-    if (!request || submitting.current || saving || leaving) return
+    if (submitting.current || saving || leaving) return
+    if (Object.keys(problems).length) {
+      setChecked(Object.fromEntries(Object.keys(problems).map((key) => [key, true])))
+      moveTo.current = ERROR
+      return
+    }
+    const request = signupRequest(values)
     submitting.current = true
     setSaving(true)
     setErrors({})
@@ -78,6 +119,7 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
         if (fields.agreedTermIds) reload()
         setErrors({ ...fields, form: '입력한 내용과 약관 동의를 다시 확인해 주세요.' })
       } else setErrors({ form: '가입을 마치지 못했습니다. 잠시 후 다시 시도해 주세요.' })
+      moveTo.current = ERROR
       submitting.current = false
       setSaving(false)
     }
@@ -89,38 +131,42 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
     <button type="button" onClick={reload}>약관 다시 불러오기</button>
   </>
   return (
-    <form onSubmit={submit} method="post" autoComplete="off">
+    <form ref={form} onSubmit={submit} method="post" autoComplete="off" noValidate>
       <fieldset disabled={saving || leaving}>
         {local && <>
           <input required name="email" aria-label="이메일" placeholder="이메일" inputMode="email" autoComplete="username"
-            value={email} onChange={(e) => { setEmail(e.target.value); clearPasswordError() }} />
-          {errors.email && <p role="alert">{errors.email}</p>}
+            {...invalid('email')} onBlur={(e) => check('email', e)}
+            value={email} onChange={(e) => { setEmail(e.target.value); clear('email', 'password') }} />
+          {message('email')}
           <input required type="password" name="password" aria-label="비밀번호" placeholder="비밀번호" autoComplete="new-password"
-            aria-describedby="password-help" value={password}
-            onChange={(e) => { setPassword(e.target.value); clearPasswordError() }} />
+            {...invalid('password', 'password-help')} onBlur={(e) => check('password', e)}
+            value={password} onChange={(e) => { setPassword(e.target.value); clear('password') }} />
           <small id="password-help">영문, 숫자, 특수문자로 8~32자를 입력해 주세요.</small>
-          {password && passwordProblem(password) && <p role="status">{passwordProblem(password)}</p>}
-          {errors.password && <p role="alert">{errors.password}</p>}
+          {message('password')}
         </>}
-        <input required aria-label="이름" placeholder="이름" maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
-        {errors.name && <p role="alert">{errors.name}</p>}
-        <input type="tel" required aria-label="휴대폰 번호" placeholder="휴대폰 번호 (010-0000-0000)" value={phone}
-          onChange={changePhone} />
-        {errors.phone && <p role="alert">{errors.phone}</p>}
-        <button type="button" disabled={!isValidPhone(phone) || !!verified} onClick={() => setVerified(phone)}>
+        <input required aria-label="이름" placeholder="이름" maxLength={50} {...invalid('name')} onBlur={(e) => check('name', e)}
+          value={name} onChange={(e) => { setName(e.target.value); clear('name') }} />
+        {message('name')}
+        <input type="tel" required aria-label="휴대폰 번호" placeholder="휴대폰 번호 (010-0000-0000)"
+          {...invalid('phone')} onBlur={(e) => check('phone', e)} value={phone} onChange={changePhone} />
+        {message('phone')}
+        <button type="button" disabled={!!verified} onClick={verify} data-unverified={reason('verified') ? '' : undefined}
+          aria-describedby={reason('verified') ? 'signup-verified-error' : undefined}>
           {verified ? '본인인증 완료 (시험용)' : '휴대폰 본인인증 (시험용)'}
         </button>
+        {message('verified')}
         {terms.map((term) => (
           <div className={styles.term} key={term.id}>
             <label><input type="checkbox" required={term.required} checked={agreed.includes(term.id)}
+              {...(term.required && !agreed.includes(term.id) && invalid('agreedTermIds'))}
               onChange={(e) => setAgreed(e.target.checked ? [...agreed, term.id] : agreed.filter((id) => id !== term.id))} />
               {term.required ? '(필수)' : '(선택)'} {term.title}</label>
             <details><summary>내용 보기</summary><RichText html={term.contentHtml} /></details>
           </div>
         ))}
-        {errors.agreedTermIds && <p role="alert">{errors.agreedTermIds}</p>}
+        {message('agreedTermIds')}
         {errors.form && <p role="alert">{errors.form}</p>}
-        <button className={styles.submit} disabled={!request || saving}>{saving ? '처리 중…' : local ? '회원가입' : '가입하고 로그인'}</button>
+        <button className={styles.submit} disabled={saving}>{saving ? '처리 중…' : local ? '회원가입' : '가입하고 로그인'}</button>
       </fieldset>
     </form>
   )

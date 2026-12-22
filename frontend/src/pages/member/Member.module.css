@@ -32,6 +32,7 @@
 .entry legend { margin-bottom: 1rem; font-weight: bold; }
 .entry label { font-size: .95rem; font-weight: 600; }
 .entry input:not([type="checkbox"]) { margin-top: .3rem; font-size: 1rem; }
+.entry input[aria-invalid="true"] { border-color: var(--accent-500); }
 .term { border-top: 1px solid var(--brand-100); padding-top: .85rem; }
 .term label { display: flex; gap: .5rem; align-items: center; cursor: pointer; }
 .term input { margin: 0; flex: none; width: 1.2rem; height: 1.2rem; accent-color: var(--brand-700); }
