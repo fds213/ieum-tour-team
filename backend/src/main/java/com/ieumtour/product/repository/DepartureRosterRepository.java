@@ -26,8 +26,10 @@ import org.springframework.data.repository.query.Param;
 public interface DepartureRosterRepository extends Repository<Departure, Long> {
 
     /** 인쇄(A-23)와 파일(A-25)의 대상과 순서가 같아야 한다. */
-    String ACTIVE_TRAVELERS = """
+    String TRAVELERS = """
             from ReservationTraveler t join t.reservation r
+            """;
+    String ACTIVE_TRAVELER_FILTER_AND_ORDER = """
             where r.departure.id = :departureId and r.status not in :inactive
             order by r.requestedAt, r.id, t.id
             """;
@@ -36,16 +38,23 @@ public interface DepartureRosterRepository extends Repository<Departure, Long> {
     @Query("""
             select new com.ieumtour.product.dto.AdminDepartureRosterTraveler(
                        r.id, r.reservationNo, t.name, t.ageType, t.birthDate, t.gender)
-            """ + ACTIVE_TRAVELERS)
+            """ + TRAVELERS + ACTIVE_TRAVELER_FILTER_AND_ORDER)
     List<AdminDepartureRosterTraveler> findTravelers(
             @Param("departureId") long departureId, @Param("inactive") Collection<ReservationStatus> inactive);
 
-    /** 파일에는 연락처를 담되 비회원 조회에 쓰이는 예약번호는 읽지 않는다. */
+    /**
+     * 파일에는 연락처를 담되 비회원 조회에 쓰이는 예약번호는 읽지 않는다.
+     * 상품별 1인실과 예약별 해당 옵션은 각각 최대 한 행이다. 지금 숨긴 옵션도 읽고, 선택하지 않은 여행자도 남긴다.
+     */
     @Query("""
             select new com.ieumtour.product.dto.DepartureRosterFileRow(
                        r.id, r.status, t.name, t.ageType, t.birthDate, t.gender, t.phone,
-                       r.bookerName, r.bookerPhone, r.customerRequest)
-            """ + ACTIVE_TRAVELERS)
+                       r.bookerName, r.bookerPhone, r.customerRequest, ro.qty)
+            """ + TRAVELERS + """
+            left join ProductOption po on po.product = r.product
+                and po.optionType = com.ieumtour.product.entity.ProductOptionType.SINGLE_ROOM
+            left join ReservationOption ro on ro.reservationId = r.id and ro.optionId = po.id
+            """ + ACTIVE_TRAVELER_FILTER_AND_ORDER)
     List<DepartureRosterFileRow> findFileTravelers(
             @Param("departureId") long departureId, @Param("inactive") Collection<ReservationStatus> inactive);
 

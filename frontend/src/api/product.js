@@ -396,12 +396,12 @@ function mockRosterCsv(id) {
   const { travelers } = adminDepartureRosterMock(id)
   const reservations = new Map()
   for (let page = 0; ; page++) {
-    const result = adminDepartureReservationsMock(id, { page, size: 100 })
+    const result = adminDepartureReservationsMock(id, { page, size: 100, forRosterFile: true })
     for (const row of result.content) reservations.set(row.id, row)
     if (page + 1 >= result.page.totalPages) break
   }
   const groups = new Map()
-  const lines = ['번호,일행,예약상태,이름,구분,생년월일,성별,휴대폰,예약자,예약자 휴대폰,요청사항,객실']
+  const lines = ['번호,일행,예약상태,이름,구분,생년월일,성별,휴대폰,예약자,예약자 휴대폰,요청사항,객실,1인실']
   for (const [i, t] of travelers.entries()) {
     const r = reservations.get(t.reservationId)
     if (!groups.has(r.id)) groups.set(r.id, groups.size + 1)
@@ -409,7 +409,7 @@ function mockRosterCsv(id) {
     const phone = r.bookerPhone.replace('****', '0000')
     const values = [
       i + 1, groups.get(r.id), RESERVATION_STATUS_LABEL[r.status], t.name, AGE_TYPE_LABEL[t.ageType],
-      t.birthDate, GENDER_LABEL[t.gender], phone, r.bookerName, phone, r.customerRequest, '',
+      t.birthDate, GENDER_LABEL[t.gender], phone, r.bookerName, phone, r.customerRequest, '', r.singleRoomQty,
     ]
     lines.push(values.map(csvValue).join(','))
   }

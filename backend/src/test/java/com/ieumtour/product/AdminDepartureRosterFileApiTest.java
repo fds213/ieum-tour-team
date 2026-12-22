@@ -49,7 +49,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class AdminDepartureRosterFileApiTest {
 
     private static final String URL = "/api/admin/departures/{id}/roster/file";
-    private static final String HEADER = "번호,일행,예약상태,이름,구분,생년월일,성별,휴대폰,예약자,예약자 휴대폰,요청사항,객실";
+    private static final String HEADER = "번호,일행,예약상태,이름,구분,생년월일,성별,휴대폰,예약자,예약자 휴대폰,요청사항,객실,1인실";
     private static final String CSV_HEADER = "\uFEFF" + HEADER + "\r\n";
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -57,8 +57,9 @@ class AdminDepartureRosterFileApiTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("기본 엑셀은 예약번호 없이 12칸에 활성 여행자만 신청 순으로 담고 같은 일행의 번호와 요청사항을 반복한다")
+    @DisplayName("기본 엑셀은 예약번호 없이 13칸에 활성 여행자만 신청 순으로 담고 같은 일행의 번호와 1인실 수량을 반복한다")
     void xlsxRoster() throws Exception {
+        addSingleRooms();
         jdbc.update("update reservation set customer_request = '창가' where id = 8001");
         try (var book = xlsx(1019)) {
             assertThat(book.getNumberOfSheets()).isEqualTo(2);
@@ -68,27 +69,49 @@ class AdminDepartureRosterFileApiTest {
             assertThat(roster.getLastRowNum()).isEqualTo(5);
             assertRow(roster, 0, (Object[]) HEADER.split(","));
             assertRow(roster, 1, 1, 1, "예약확정", "김이음", "성인", LocalDate.parse("1990-03-01"), "여",
-                    "010-1234-5678", "김이음", "010-1234-5678", "창가", null);
+                    "010-1234-5678", "김이음", "010-1234-5678", "창가", null, 2);
             assertRow(roster, 2, 2, 1, "예약확정", "김하늘", "성인", LocalDate.parse("1988-07-15"), "남",
-                    "010-1234-5679", "김이음", "010-1234-5678", "창가", null);
+                    "010-1234-5679", "김이음", "010-1234-5678", "창가", null, 2);
             assertRow(roster, 3, 3, 2, "취소요청", "정요청", "성인", LocalDate.parse("1995-12-12"), "남",
-                    "010-5555-6666", "정요청", "010-5555-6666", null, null);
+                    "010-5555-6666", "정요청", "010-5555-6666", null, null, null);
             assertRow(roster, 4, 4, 3, "예약접수", "이바다", "성인", LocalDate.parse("1985-11-20"), "남",
-                    "010-222-9012", "이바다", "010-222-9012", null, null);
+                    "010-222-9012", "이바다", "010-222-9012", null, null, null);
             assertRow(roster, 5, 5, 3, "예약접수", "이솔", "아동", LocalDate.parse("2018-05-05"), "여",
-                    "010-222-9012", "이바다", "010-222-9012", null, null);
+                    "010-222-9012", "이바다", "010-222-9012", null, null, null);
         }
     }
 
     @Test
-    @DisplayName("CSV는 취소·거절과 다른 출발건을 빼고 같은 12칸과 일행 순서로 BOM부터 마지막 CRLF까지 쓴다")
+    @DisplayName("CSV는 취소·거절과 다른 출발건을 빼고 같은 13칸과 일행 순서로 BOM부터 마지막 CRLF까지 쓴다")
     void csvRoster() throws Exception {
+        addSingleRooms();
         assertThat(csv(1019)).isEqualTo(CSV_HEADER
-                + "1,1,예약확정,김이음,성인,1990-03-01,여,010-1234-5678,김이음,010-1234-5678,,\r\n"
-                + "2,1,예약확정,김하늘,성인,1988-07-15,남,010-1234-5679,김이음,010-1234-5678,,\r\n"
-                + "3,2,취소요청,정요청,성인,1995-12-12,남,010-5555-6666,정요청,010-5555-6666,,\r\n"
-                + "4,3,예약접수,이바다,성인,1985-11-20,남,010-222-9012,이바다,010-222-9012,,\r\n"
-                + "5,3,예약접수,이솔,아동,2018-05-05,여,010-222-9012,이바다,010-222-9012,,\r\n");
+                + "1,1,예약확정,김이음,성인,1990-03-01,여,010-1234-5678,김이음,010-1234-5678,,,2\r\n"
+                + "2,1,예약확정,김하늘,성인,1988-07-15,남,010-1234-5679,김이음,010-1234-5678,,,2\r\n"
+                + "3,2,취소요청,정요청,성인,1995-12-12,남,010-5555-6666,정요청,010-5555-6666,,,\r\n"
+                + "4,3,예약접수,이바다,성인,1985-11-20,남,010-222-9012,이바다,010-222-9012,,,\r\n"
+                + "5,3,예약접수,이솔,아동,2018-05-05,여,010-222-9012,이바다,010-222-9012,,,\r\n");
+    }
+
+    @Test
+    @DisplayName("같은 예약에 다른 상품의 옵션 행이 섞여도 여행자 수와 이 상품의 1인실 수량은 그대로다")
+    void unrelatedOption() throws Exception {
+        addSingleRooms();
+        // 표의 제약만으로는 예약의 상품과 옵션의 상품이 같은지 검사하지 않는다.
+        jdbc.update("""
+                insert into product_option (id, product_id, option_type, name, price)
+                values (902, 102, 'SINGLE_ROOM', '1인실 추가', 30000)
+                """);
+        jdbc.update("""
+                insert into reservation_option (reservation_id, option_id, name, qty, price)
+                values (8001, 902, '1인실 추가', 1, 30000)
+                """);
+        try (var book = xlsx(1019)) {
+            Sheet roster = book.getSheetAt(0);
+            assertThat(roster.getLastRowNum()).isEqualTo(5);
+            assertThat(roster.getRow(1).getCell(12).getNumericCellValue()).isEqualTo(2);
+            assertThat(roster.getRow(2).getCell(12).getNumericCellValue()).isEqualTo(2);
+        }
     }
 
     @Test
@@ -146,7 +169,7 @@ class AdminDepartureRosterFileApiTest {
                 assertText(row.getCell(10), "＝\"가,나\"");
             }
         }
-        assertThat(csv(1019)).contains(",'=1+1,", ",'  =2,", ",\"'\n=3\",", ",\"'＝\"\"가,나\"\"\",\r\n");
+        assertThat(csv(1019)).contains(",'=1+1,", ",'  =2,", ",\"'\n=3\",", ",\"'＝\"\"가,나\"\"\",,\r\n");
     }
 
     @Test
@@ -215,6 +238,20 @@ class AdminDepartureRosterFileApiTest {
         mockMvc.perform(get(URL, 1019).param("format", "csv")).andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    /** 첫 일행과 취소·거절 예약이 고른 1인실이다. 신청 뒤 상품 옵션을 숨기고 이름을 바꾼 경우다. */
+    private void addSingleRooms() {
+        jdbc.update("""
+                insert into product_option (id, product_id, option_type, name, price, visible)
+                values (901, 101, 'SINGLE_ROOM', '독실', 60000, false)
+                """);
+        jdbc.update("""
+                insert into reservation_option (reservation_id, option_id, name, qty, price)
+                values (8001, 901, '1인실 추가', 2, 50000),
+                       (8002, 901, '1인실 추가', 1, 50000),
+                       (8004, 901, '1인실 추가', 1, 50000)
+                """);
     }
 
     /** 형식을 생략한 응답을 엑셀로 다시 연다. */
