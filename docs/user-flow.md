@@ -91,7 +91,7 @@ flowchart TD
 
 ### 2.4 테스트 카드로 내기 (#506)
 
-승인·취소와 화면이 모두 갖춰질 때까지 카드 신청은 꺼 둔다([mvp-scope.md](mvp-scope.md) 0장). 아래는 켰을 때의 순서다. 실제 돈은 오가지 않는다. 세부 규칙은 [예약 명세](api/reservation.md#17-카드결제-테스트-연동) 1.7에 있다.
+[예약 명세 1.7.1](api/reservation.md#171-켜는-조건과-시험용-키)의 조건을 모두 갖출 때까지 카드 신청은 꺼 둔다([mvp-scope.md](mvp-scope.md) 0장). 아래는 켰을 때의 순서다. 실제 돈은 오가지 않는다. 세부 규칙은 [예약 명세](api/reservation.md#17-카드결제-테스트-연동) 1.7에 있다.
 
 ```mermaid
 sequenceDiagram

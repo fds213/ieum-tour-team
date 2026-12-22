@@ -647,7 +647,7 @@ username=admin&password=...
 
 예약 Service가 예약번호와 로그인한 회원 번호로 한 건을 찾는다. 맞으면 기존 `ReservationDetail`을 준다. 연락처 가리기도 같다. 남의 예약·비회원 예약·없는 번호는 모두 `403 RESERVATION_ACCESS_DENIED`다. 이때 화면은 이유를 보이고 내 예약 목록으로 돌아간다. 이 권한으로 취소 요청까지 허용하지 않는다.
 
-**카드 결제(#506)** — 회원 예약의 카드 결제 준비·승인·결과 세 요청(주소 앞부분은 모두 `/api/me/reservations/{reservationNo}/card-payments`)은 위와 같은 로그인 세션과 본인 확인을 쓴다. 모양과 규칙은 [예약 명세](reservation.md#c-11-c-13-카드-결제-준비--post-card-payments)에 있고, 요청마다의 구현 상태는 그 문서 맨 위 표를 따른다. 승인·취소와 화면이 모두 갖춰질 때까지 카드 신청은 꺼 둔다.
+**카드 결제(#506)** — 회원 예약의 카드 결제 준비·승인·결과 세 요청(주소 앞부분은 모두 `/api/me/reservations/{reservationNo}/card-payments`)은 위와 같은 로그인 세션과 본인 확인을 쓴다. 모양과 규칙은 [예약 명세](reservation.md#c-11-c-13-카드-결제-준비--post-card-payments)에 있고, 요청마다의 구현 상태는 그 문서 맨 위 표를 따른다. [예약 명세 1.7.1](reservation.md#171-켜는-조건과-시험용-키)의 조건을 모두 갖출 때까지 카드 신청은 꺼 둔다.
 
 ### 3.6 자체 가입·로그인과 비밀번호 찾기
 
