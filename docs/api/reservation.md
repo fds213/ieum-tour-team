@@ -889,12 +889,13 @@
 | `cashReceiptRequested` | 저장된 현금영수증 신청 여부. 화면에서 `true`는 「신청」, `false`는 「미신청」, `null`은 「기록 없음」으로 표시한다 |
 | `totalAmount`, `depositAmount`, `depositDueAt`, `balanceDueAt`, `options[]` | 금액·기한과 신청 시점 옵션. `FULL`의 잔금 기한은 null. 1인실 옵션은 저장한 `name`, `qty`, `price`, `amount`를 반환한다. 이미 총액에 포함돼 있다 |
 | `paidAmount`, `balanceAmount`, `payments[]` | 실제 받은 돈(정정분 제외, 추가요금 포함), 남은 잔금(0원 이상, 추가요금 제외), 입금 이력. 각 행에는 `id`, `paymentType`, `amount`, `depositorName`, `paidAt`, `voidedAt`, `voidReason`을 담는다. 정정한 행도 이력에 표시한다. 카드 입금은 `depositorName`이 null이고 `paidAt`이 승인 시각이다 |
+| `cardPayments[]` | 승인을 시작한 카드 주문과 재조회 기록. 아래의 카드 주문 설명을 따른다 |
 | `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
 | `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
 
 목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. 1인실 옵션은 신청 시점의 저장값(`RESERVATION_OPTION`)을 `options`로 돌려주며 선택하지 않았으면 `[]`이고 `optionId`는 내보내지 않는다. 메모 쓰기는 이번에 만들지 않아(#357) 지금 `memos`는 늘 빈 배열이다.
 
-[가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모에만 포함한다.
+[가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모와 카드 주문의 재조회 기록에만 포함한다.
 
 ```json
 {
@@ -905,12 +906,28 @@
   "travelers": [{ "name": "김이음", "ageType": "ADULT", "birthDate": "1990-01-01", "gender": "FEMALE", "phone": "01000000000", "email": null, "price": 100000 }],
   "bookerName": "김이음", "bookerPhone": "01000000000", "bookerEmail": "sample@example.com", "customerRequest": null, "cashReceiptRequested": false,
   "totalAmount": 100000, "depositAmount": 30000, "depositDueAt": "2026-12-10T10:00:00+09:00", "balanceDueAt": null, "options": [],
-  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "memos": [], "cancelPolicyHtml": null,
+  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "cardPayments": [], "memos": [], "cancelPolicyHtml": null,
   "statusHistory": [{ "field": "STATUS", "fromValue": null, "toValue": "REQUESTED", "changedByType": "CUSTOMER", "changedById": null, "changedByName": null, "reason": null, "createdAt": "2026-12-08T10:00:00+09:00" }]
 }
 ```
 
-**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`는 아직 구현되지 않아 지금 응답에는 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 또는 업체 코드 누락·100자 초과·공백 포함 `NO_RESPONSE`, 업체 상태로 끝난 실패는 `ABORTED`·`EXPIRED`·`CANCELED`, `READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`와 알 수 없는 상태는 확인 필요로 두고 상태 그대로, 수단·금액이 다르거나 `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. `RESULT_MISMATCH`·`OTHER_PAYMENT`·`SAVE_FAILED`는 조회 실패나 중간 상태(`READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`·알 수 없는 상태)로 지우지 않는다. 이때 늦게 온 승인 거절만으로 주문을 닫지 않고, 뒤늦게 확인한 정상 승인은 1.7.6을 따라 반영한다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
+**카드 주문** — `cardPayments[]`는 승인 시작 시각이 최신인 순서로 보낸다(같은 시각은 ID 역순). 준비(`READY`)와 만료(`EXPIRED`) 주문은 포함하지 않는다. 무통장입금이면 빈 배열이다. 결제 식별값(`paymentKey`)과 재시도 키(`requestId`)는 보내지 않는다.
+
+| 항목 | 내용 |
+|---|---|
+| `orderId`, `paymentType`, `amount` | 주문번호, 결제 구분(`DEPOSIT`·`BALANCE`·`FULL`), 요청 금액 |
+| `status`, `confirmStartedAt` | 주문 상태(`CONFIRMING`·`CHECK_REQUIRED`·`APPROVED`·`FAILED`), 승인 시작 시각 |
+| `approvedAt`, `resultCode` | 승인 시각은 `APPROVED`일 때만, 사유 코드는 `FAILED`·`CHECK_REQUIRED`일 때만 값이 있을 수 있다. 그 외에는 null이다 |
+| `reconciledAt`, `reconciledByName`, `reconcileReason` | 담당자가 다시 조회한 시각, 담당자 이름, 사유. 재조회 기록이 없으면 모두 null이다 |
+
+[제안] 실패하거나 확인이 필요한 이유는 `resultCode`에 업체 오류 코드나 아래 값으로 담는다.
+
+- 응답이 없거나 업체 코드나 상태값이 비어 있거나 100자를 넘거나 공백이 있으면 `NO_RESPONSE`로 적는다.
+- 업체 상태로 실패가 확정되면 `ABORTED`·`EXPIRED`·`CANCELED`를 그대로 적는다. 이때 `EXPIRED`는 승인 요청 뒤 업체가 알려 준 사유다.
+- `READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`와 알 수 없는 상태는 확인 필요로 두고 업체 상태를 그대로 적는다.
+- 수단·금액이 다르거나 `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장에 실패하면 `SAVE_FAILED`로 적는다.
+
+`RESULT_MISMATCH`·`OTHER_PAYMENT`·`SAVE_FAILED`는 조회 실패나 중간 상태(`READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`·알 수 없는 상태)로 지우지 않는다. 이때 늦게 온 승인 거절만으로 주문을 닫지 않고, 뒤늦게 확인한 정상 승인은 1.7.6을 따라 반영한다.
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
