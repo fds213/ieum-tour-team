@@ -139,8 +139,11 @@ public class ReservationCardPaymentService {
         return CardPaymentResult.from(order, reservations.findDetail(id).getPaymentStatus());
     }
 
-    /** 비회원 토큰과 로그인한 회원의 예약을 구분한다. */
+    /** 비회원 토큰과 로그인한 회원의 예약을 구분한다. 필터를 지난 뒤 끝난 로그인이면 예약을 찾기 전에 거절한다. */
     private long ownedId(String reservationNo, String token, LoginMember member) {
+        if (member != null && !sessions.current(member)) {
+            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+        }
         String number = ReservationDetailService.normalize(reservationNo);
         Long id = member == null ? reservations.findGuestReservationId(number)
                 : reservations.findMemberReservationId(member.id(), number);
@@ -152,9 +155,6 @@ public class ReservationCardPaymentService {
 
     /** 권한이 없는 예약을 잠그지 않고, 잠금 뒤 토큰이나 회원 세션이 여전히 유효한지 다시 본다. */
     private Reservation lockOwned(String reservationNo, String token, LoginMember member) {
-        if (member != null && !sessions.current(member)) {
-            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
-        }
         long id = ownedId(reservationNo, token, member);
         var reservation = reservations.findForUpdate(id);
         if (reservation == null || !Objects.equals(reservation.getMemberId(), member == null ? null : member.id())) {

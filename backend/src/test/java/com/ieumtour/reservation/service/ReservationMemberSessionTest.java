@@ -269,6 +269,12 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
     }
 
     @Test
+    @DisplayName("필터 통과 후 로그아웃하면 회원 결과 조회도 401로 거절한다")
+    void beforeResult() throws Exception {
+        logoutBeforeController(confirmPath().replace("/confirm", ""), null, false);
+    }
+
+    @Test
     @DisplayName("승인 요청이 업체에 도착한 뒤 로그아웃해도 입금은 한 번 기록한다")
     void logoutAfterStart() throws Exception {
         try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build()) {

@@ -9,7 +9,6 @@ import com.ieumtour.reservation.dto.CardPaymentResult;
 import com.ieumtour.reservation.service.ReservationCardPaymentConfirmService;
 import com.ieumtour.reservation.service.ReservationCardPaymentService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -64,7 +63,7 @@ public class ReservationCardPaymentController {
     /** 회원 본인의 주문 결과를 읽는다. */
     @GetMapping("/api/me/reservations/{reservationNo}/card-payments/{orderId}")
     public ApiResponse<CardPaymentResult> memberResult(@PathVariable String reservationNo, @PathVariable String orderId,
-            @AuthenticationPrincipal LoginMember member) {
+            @RequestAttribute(MemberSessionFilter.MEMBER_LOGIN) LoginMember member) {
         return ApiResponse.ok(cards.result(reservationNo, null, member, orderId));
     }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -14,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ieumtour.reservation.repository.CardPaymentAttemptRepository;
+import com.ieumtour.reservation.repository.ReservationRepository;
 import com.ieumtour.support.AdminLogin;
 import java.time.Duration;
 import java.util.List;
@@ -34,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -43,6 +46,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class ReservationCardPaymentConfirmTest extends ReservationCardTestSupport {
     @Autowired PostgreSQLContainer postgres;
     @Autowired CardPaymentAttemptRepository attempts;
+    @MockitoSpyBean ReservationRepository reservations;
     private String guest;
     private String mine;
     private Executable during = () -> {};
@@ -330,6 +334,24 @@ class ReservationCardPaymentConfirmTest extends ReservationCardTestSupport {
         db.update("update member set session_version=1 where id=71");
         mvc.perform(get(mine).session(member(71))).andExpect(status().isUnauthorized());
         verifyNoInteractions(gateway);
+    }
+
+    @Test
+    @DisplayName("주문을 읽은 뒤 예약을 읽기 전에 입금이 끝나도 두 상태를 같은 시점으로 보여 준다")
+    void resultSnapshot() throws Exception {
+        doAnswer(call -> {
+            try (var pool = Executors.newSingleThreadExecutor()) {
+                pool.submit(() -> send("between", "30000").andExpect(jsonPath("$.data.status").value("APPROVED")))
+                        .get(10, TimeUnit.SECONDS);
+            }
+            return call.callRealMethod();
+        }).doCallRealMethod().when(reservations).findDetail(71);
+        for (var expected : List.of(List.of("READY", "UNPAID"), List.of("APPROVED", "DEPOSIT_PAID"))) {
+            mvc.perform(get(guest).header(TOKEN, token)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value(expected.get(0)))
+                    .andExpect(jsonPath("$.data.paymentStatus").value(expected.get(1)));
+        }
+        counts(1, 1);
     }
 
     @Test
