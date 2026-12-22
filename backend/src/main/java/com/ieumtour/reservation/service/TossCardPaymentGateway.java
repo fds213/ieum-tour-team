@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,12 +88,29 @@ class TossCardPaymentGateway implements CardPaymentGateway {
         return exchange(UriUtils.encode(paymentKey, StandardCharsets.UTF_8), null, null);
     }
 
-    /** 전액 취소도 취소할 금액을 명시한다. */
+    /** 주문과 맞지 않는 승인은 남은 금액이 달라져도 요청 본문이 같도록 금액을 생략한다. */
     @Override
-    public Result cancel(String paymentKey, long amount, UUID requestId) {
+    public Result cancelRemaining(String paymentKey, UUID requestId, UUID retryKey) {
         return exchange(UriUtils.encode(paymentKey, StandardCharsets.UTF_8) + "/cancel",
-                Map.of("cancelReason", requestId, "cancelAmount", amount), requestId);
+                Map.of("cancelReason", requestId), retryKey);
     }
+
+    /** 환불은 입금별로 배분한 금액을 명시한다. */
+    @Override
+    public Result cancel(String paymentKey, long amount, UUID requestId, UUID retryKey) {
+        return exchange(UriUtils.encode(paymentKey, StandardCharsets.UTF_8) + "/cancel",
+                Map.of("cancelReason", requestId, "cancelAmount", amount), retryKey);
+    }
+
+    // 토스 결제 취소 오류 표(2026-12-22). 일시 오류·앞 요청 처리 중·이미 취소됨은 제외한다.
+    private static final Map<Integer, Set<String>> CANCEL_REJECTED = Map.of(
+            400, Set.of("EXCEED_CANCEL_AMOUNT_DISCOUNT_AMOUNT", "INVALID_REQUEST", "REFUND_REJECTED",
+                    "INVALID_CANCEL_REQUEST_ID", "NOT_MATCHES_REFUNDABLE_AMOUNT"),
+            401, Set.of("UNAUTHORIZED_KEY"),
+            403, Set.of("NOT_CANCELABLE_AMOUNT", "FORBIDDEN_REQUEST", "NOT_CANCELABLE_PAYMENT",
+                    "EXCEED_MAX_REFUND_DUE", "NOT_ALLOWED_PARTIAL_REFUND", "INCORRECT_BASIC_AUTH_FORMAT",
+                    "NOT_CANCELABLE_PAYMENT_FOR_DORMANT_USER", "EXCEED_CANCEL_LIMIT"),
+            404, Set.of("NOT_FOUND_PAYMENT"));
 
     /** 원문이나 경로가 든 예외는 밖으로 넘기지 않는다. */
     private Result exchange(String path, Map<String, Object> body, UUID requestId) {
@@ -116,8 +134,15 @@ class TossCardPaymentGateway implements CardPaymentGateway {
                 });
             }
             try (var response = request.execute()) {
-                return TossPaymentResponse.read(response.getStatusCode().value(),
-                        JSON.readTree(response.getBody()), path.equals("confirm") && body != null);
+                int status = response.getStatusCode().value();
+                var data = JSON.readTree(response.getBody());
+                var result = TossPaymentResponse.read(status, data, path.equals("confirm") && body != null);
+                if (body != null && path.endsWith("/cancel") && result instanceof Failure error
+                        && CANCEL_REJECTED.getOrDefault(status, Set.of()).contains(error.code())
+                        && data.path("message").isString() && !data.path("message").stringValue().isBlank()) {
+                    return new Failure(FailureType.FAILED, error.code());
+                }
+                return result;
             }
         } catch (IOException | RuntimeException ignored) {
             return new Failure(FailureType.CHECK_REQUIRED, null);
