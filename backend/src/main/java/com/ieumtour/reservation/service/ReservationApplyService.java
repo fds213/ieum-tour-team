@@ -87,6 +87,10 @@ public class ReservationApplyService {
     /** 고객 예약 신청(C-10)과 인증한 회원 연결을 좌석·동의·첫 상태 이력과 한 트랜잭션으로 처리한다. */
     @Transactional
     public Applied apply(ReservationCreateRequest request, LoginMember login) {
+        // 본문을 읽는 동안 로그아웃한 회원이면 출발건을 조회하거나 좌석을 잡지 않는다.
+        if (login != null && !sessions.current(login)) {
+            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+        }
         // 오늘부터 보이는 출발건과 판매 중 상품만 좌석 잠금으로 넘긴다. 잠금 뒤 상품을 다시 읽어 최신 값으로 재확인한다.
         LocalDate preLockToday = Instant.now(clock).atZone(KoreaTime.ZONE).toLocalDate();
         Departure departure = reservationRepository.findDeparture(request.departureId());
