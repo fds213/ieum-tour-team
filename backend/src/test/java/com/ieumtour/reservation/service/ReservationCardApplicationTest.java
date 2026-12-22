@@ -34,6 +34,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = {"CARD_PAYMENT_ENABLED=true", "TOSS_TEST_CLIENT_KEY=test_ck_fake",
+        "ieum.card-payment.check-enabled=false",
         "TOSS_TEST_SECRET_KEY=test_sk_fake"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
