@@ -8,6 +8,9 @@ group = 'com.ieumtour'
 version = '0.0.1-SNAPSHOT'
 description = '이음여행 서버'
 
+// RewriteValve 취약점(CVE-2026-118028) 대응. Boot 기본 Tomcat이 11.0.30 이상이면 이 설정을 지운다.
+ext['tomcat.version'] = '11.0.30'
+
 java {
     // 컴퓨터의 기본 Java가 17이어도 이 프로젝트는 21로 빌드한다.
     toolchain {

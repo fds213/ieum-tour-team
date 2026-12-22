@@ -568,8 +568,8 @@ erDiagram
 | payment_id | FK → PAYMENT | ✓ | 취소할 카드 입금 |
 | amount | 금액 | ✓ | 해당 입금에서 취소할 금액. 0보다 크다 |
 | status | 코드 | ✓ | `PENDING`(대기) / `PROCESSING`(처리 중) / `CHECK_REQUIRED`(확인 필요) / `DONE`(완료) |
-| request_id | UUID UK | ✓ | 환불을 등록할 때 만든 취소 재시도 키 |
-| requested_at | 일시 | | 업체에 처음 취소를 요청한 시각. 재시도 기한 15일을 여기서부터 센다 |
+| request_id | UUID UK | ✓ | 환불 등록 때 만든 요청번호. 취소 사유로 보내며 요청 시각과 함께 재시도 키를 만든다 |
+| requested_at | 일시 | | 현재 재시도 키의 기준 시각. 첫 취소 요청 직전에 기록하고 분명한 거절을 저장할 때만 갱신한다. 여기서부터 15일을 센다 |
 | started_at | 일시 | | 이번 처리를 시작한 시각. 5분 뒤 처리를 이어받을 때 갱신하고 늦게 온 응답을 가려낸다 |
 | transaction_key, canceled_at | `varchar(200)` UK, 일시 | | 업체 취소 거래번호와 취소 시각. `DONE`이면 둘 다 채우고 그 외에는 모두 비운다 |
 | result_code | `varchar(100)` | | `CHECK_REQUIRED`와 재처리 중(`PROCESSING`)에만 오류 코드를 남길 수 있다 |
