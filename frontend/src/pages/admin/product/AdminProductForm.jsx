@@ -417,7 +417,7 @@ function ProductFields({ product, categories: initialCategories, onBack, onSaved
 
                 <div className={styles.column}>
                   <div role="group" aria-labelledby="product-deposit" className={styles.group}>
-                    <h3 id="product-deposit">예약금 <span className={styles.assumption}>[가정]</span></h3>
+                    <h3 id="product-deposit">예약금</h3>
                     <fieldset className={styles.deposit} disabled={archived}>
                       <legend>예약금 방식</legend>
                       <div className={styles.radios}>
@@ -436,7 +436,7 @@ function ProductFields({ product, categories: initialCategories, onBack, onSaved
                   </div>
 
                   <div role="group" aria-labelledby="product-balance" className={styles.group}>
-                    <h3 id="product-balance">잔금 기한 <span className={styles.assumption}>[가정]</span></h3>
+                    <h3 id="product-balance">잔금 기한</h3>
                     {inputField('balanceDueDays', '출발 며칠 전까지', integer(0))}
                   </div>
 

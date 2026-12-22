@@ -112,7 +112,7 @@ function AdminProductOptionForm({ productId, onBack, onSaved, locked, onStatusCo
             value={form.price} error={fieldErrors.price} onChange={(event) => changeField('price', event.target.value)} />
         </Field>
         <Field id="product-option-visible" label="고객 화면 노출" error={fieldErrors.visible}
-          hint="고객 예약 화면에 1인실 선택이 연결되면 이 설정이 적용됩니다.">
+          hint="체크하고 저장하면 고객이 상품 상세에서 1인실을 선택할 수 있습니다. 선택한 내용은 예약 신청서에 표시됩니다.">
           <input id="product-option-visible" type="checkbox" checked={form.visible} disabled={locked || saving}
             aria-invalid={fieldErrors.visible ? true : undefined}
             aria-describedby={fieldErrors.visible ? 'product-option-visible-error' : undefined}
