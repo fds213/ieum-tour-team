@@ -220,6 +220,10 @@
   background: var(--brand-50);
   box-shadow: 0 0 0 1px var(--brand-100);
 }
+.stack.cardGuide { gap: 0.75rem; }
+.cardGuide p { margin: 0; line-height: 1.5; }
+.cardGuide [role="alert"] { color: var(--accent-700); }
+.cardGuide button:disabled { cursor: wait; opacity: 0.75; }
 .paymentTitle {
   color: var(--brand-900);
   font-size: 1rem;
