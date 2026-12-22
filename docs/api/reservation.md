@@ -8,7 +8,7 @@
 | [`POST /api/reservations`](#c-10-예약-신청--post-apireservations) | C-10, C-11 | 서버·화면(한 건당 99명 상한 반영) |
 | [`POST /api/reservations/lookup`](#c-12-비회원-예약-조회-확인--post-apireservationslookup) | C-12 | 서버 |
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 서버 |
-| [`POST /api/reservations/{reservationNo}/card-payments`](#c-11-c-13-카드-결제-준비--post-card-payments) · 회원 `POST /api/me/reservations/{reservationNo}/card-payments` | C-11, C-13 | 서버(주문 준비까지, #506) |
+| [`POST /api/reservations/{reservationNo}/card-payments`](#c-11-c-13-카드-결제-준비--post-card-payments) · 회원 `POST /api/me/reservations/{reservationNo}/card-payments` | C-11, C-13 | 서버 |
 | [`POST …/card-payments/{orderId}/confirm`](#c-13-카드-결제-승인--post-card-paymentsorderidconfirm) | C-13 | 서버 |
 | [`GET …/card-payments/{orderId}`](#c-13-카드-결제-결과--get-card-paymentsorderid) | C-13 | 서버 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
