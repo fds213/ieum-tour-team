@@ -10,7 +10,7 @@
 | [`GET /api/reservations/{reservationNo}`](#c-11-c-13-예약-상세--get-apireservationsreservationno) | C-11, C-13, C-14 | 서버 |
 | [`POST /api/reservations/{reservationNo}/card-payments`](#c-11-c-13-카드-결제-준비--post-card-payments) · 회원 `POST /api/me/reservations/{reservationNo}/card-payments` | C-11, C-13 | 서버(주문 준비까지, #506) |
 | [`POST …/card-payments/{orderId}/confirm`](#c-13-카드-결제-승인--post-card-paymentsorderidconfirm) | C-13 | 서버 |
-| [`GET …/card-payments/{orderId}`](#c-13-카드-결제-결과--get-card-paymentsorderid) | C-13 | 명세(#506) |
+| [`GET …/card-payments/{orderId}`](#c-13-카드-결제-결과--get-card-paymentsorderid) | C-13 | 서버 |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
 | [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 서버 |
 | [`GET /api/admin/reservations/{id}`](#a-31-관리자-예약-상세--get-apiadminreservationsid) | A-31 | 서버 |
@@ -23,7 +23,7 @@
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
 | [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 명세(#506) |
 
-카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 신청서의 결제 수단 목록과 신청할 때의 저장·입력 오류(C-10), 예약 상세의 `paymentMethod`·`cardPayment`(C-11·C-13), 관리자 상세의 `paymentMethod`(A-31)와 기존 카드 예약의 주문 준비(C-11·C-13)와 승인(C-13)까지 서버에 구현했다. 새 카드 신청은 서버에서 막는다(1.7.1). 결과 조회·재조회·카드 취소 등 나머지 카드 기능과 관련 오류는 아직 명세 단계다. 실제 돈은 오가지 않는다.
+카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 신청서의 결제 수단 목록과 신청할 때의 저장·입력 오류(C-10), 예약 상세의 `paymentMethod`·`cardPayment`(C-11·C-13), 관리자 상세의 `paymentMethod`(A-31)와 기존 카드 예약의 주문 준비(C-11·C-13), 승인과 결과 조회(C-13)까지 서버에 구현했다. 새 카드 신청은 서버에서 막는다(1.7.1). 재조회·카드 취소 등 나머지 카드 기능과 관련 오류는 아직 명세 단계다. 실제 돈은 오가지 않는다.
 
 약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 회원의 내 예약 목록·상세(`GET /api/me/reservations`, `GET /api/me/reservations/{reservationNo}`)는 [member.md](member.md#35-내-예약-c-10c-23c-13) 3.5에, 관리자 API는 3장에 적는다. 로그인한 회원의 예약 연결(C-10)과 비회원 조회(C-12)의 회원 예약 제외는 #495부터 적용한다.
 
@@ -653,7 +653,7 @@
 
 ### C-11, C-13 카드 결제 준비 — `POST …/card-payments`
 
-**주문 준비와 승인까지 서버 구현(#506)** · 결과 조회는 아직 명세 단계다. 세 요청은 주소 앞부분과 권한이 같다. 쓰기 요청에는 공통 CSRF 머리글을 붙인다.
+**서버** · 세 요청은 주소 앞부분과 권한이 같다. 쓰기 요청에는 공통 CSRF 머리글을 붙인다.
 
 | 예약 | 주소 앞부분 | 권한 |
 |---|---|---|
@@ -725,7 +725,7 @@
 
 ### C-13 카드 결제 결과 — `GET …/card-payments/{orderId}`
 
-**명세(#506)** · 승인 응답을 못 받았거나 `CONFIRMING`·`CHECK_REQUIRED`일 때 이 주문을 시작한 화면이 결과를 다시 읽는다. 주문번호를 모르는 화면(새로 연 상세)은 예약 상세를 다시 읽어 `cardPayment.state`를 본다. 응답은 `CardPaymentResult`다. 저장된 값만 읽고 업체를 부르지 않는다.
+**서버** · 승인 응답을 못 받았거나 `CONFIRMING`·`CHECK_REQUIRED`일 때 이 주문을 시작한 화면이 결과를 다시 읽는다. 주문번호를 모르는 화면(새로 연 상세)은 예약 상세를 다시 읽어 `cardPayment.state`를 본다. 응답은 `CardPaymentResult`다. 저장된 값만 읽고 업체를 부르지 않는다.
 
 ### C-14 취소 요청 — `POST /api/reservations/{reservationNo}/cancel-request`
 

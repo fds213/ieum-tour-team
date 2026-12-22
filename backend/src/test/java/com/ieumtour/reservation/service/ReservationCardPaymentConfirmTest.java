@@ -4,12 +4,16 @@ import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,6 +48,7 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -156,12 +161,19 @@ class ReservationCardPaymentConfirmTest {
             gate.await(10, TimeUnit.SECONDS);
             send("same", "30000").andExpect(status().isOk()).andExpect(jsonPath("$.data.orderId").value(order))
                     .andExpect(jsonPath("$.data.status").value("CONFIRMING"));
+            mvc.perform(get(guest).header(TOKEN, token)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("CONFIRMING"))
+                    .andExpect(jsonPath("$.data.paymentStatus").value("UNPAID"));
             gate.await(10, TimeUnit.SECONDS);
             first.get(10, TimeUnit.SECONDS).andExpect(status().isOk()).andExpect(jsonPath("$.data.orderId").value(order));
         }
         clock.advance(Duration.ofSeconds(601));
         send("same", "30000").andExpect(status().isOk()).andExpect(jsonPath("$.data.orderId").value(order))
                 .andExpect(jsonPath("$.data.status").value("APPROVED"));
+        mvc.perform(get(guest).header(TOKEN, token)).andExpect(status().isOk()).andExpect(content().json("""
+                {"success":true,"error":null,"data":{"orderId":"%s","status":"APPROVED","amount":30000,
+                 "paymentType":"DEPOSIT","approvedAt":"2026-12-01T12:00:00+09:00","paymentStatus":"DEPOSIT_PAID"}}
+                """.formatted(order), JsonCompareMode.STRICT));
         counts(1, 1);
     }
 
@@ -329,5 +341,49 @@ class ReservationCardPaymentConfirmTest {
         mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("APPROVED"));
         mvc.perform(request).andExpect(owner ? status().isUnauthorized() : status().isForbidden());
         counts(1, 1);
+    }
+
+    @Test
+    @DisplayName("조회도 주문이 같은 예약에 속하고 토큰이나 로그인 세션이 본인 것이어야 한다")
+    void resultOwner() throws Exception {
+        String other = cards.prepare("IE-261201-TEST72", tokens.issue(72).token(), null).orderId();
+        clearInvocations(gateway);
+        for (String wrong : List.of(other, "missing")) {
+            mvc.perform(get(BASE + "/" + wrong).header(TOKEN, token))
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_NOT_FOUND"));
+        }
+        mvc.perform(get(mine).session(member(71))).andExpect(status().isForbidden());
+        mvc.perform(get(guest).header(TOKEN, tokens.issue(72).token())).andExpect(status().isForbidden());
+        mvc.perform(get(guest)).andExpect(status().isForbidden());
+        clock.advance(Duration.ofMinutes(31));
+        mvc.perform(get(guest).header(TOKEN, token)).andExpect(status().isForbidden());
+        db.update("update reservation set member_id=71 where id=71");
+        mvc.perform(get(guest).header(TOKEN, tokens.issue(71).token())).andExpect(status().isForbidden());
+        mvc.perform(get(mine).session(member(72))).andExpect(status().isForbidden());
+        mvc.perform(get(mine)).andExpect(status().isUnauthorized());
+        mvc.perform(get(mine).session(AdminLogin.login(mvc, "test-super"))).andExpect(status().isForbidden());
+        mvc.perform(get(mine).session(member(71))).andExpect(status().isOk()).andExpect(content().json("""
+                {"success":true,"error":null,"data":{"orderId":"%s","status":"READY","amount":30000,
+                 "paymentType":"DEPOSIT","approvedAt":null,"paymentStatus":"UNPAID"}}
+                """.formatted(order), JsonCompareMode.STRICT));
+        db.update("update member set session_version=1 where id=71");
+        mvc.perform(get(mine).session(member(71))).andExpect(status().isUnauthorized());
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    @DisplayName("승인 응답을 받지 못한 회원도 업체를 다시 부르지 않고 저장된 확인 필요 상태를 읽는다")
+    void resultPending() throws Exception {
+        db.update("update reservation set member_id=71 where id=71");
+        var session = member(71);
+        mvc.perform(withCsrf(mvc, confirm(mine, "timeout", "30000").session(session)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CHECK_REQUIRED"));
+        counts(1, 0);
+        clearInvocations(gateway);
+        mvc.perform(get(mine).session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.orderId").value(order))
+                .andExpect(jsonPath("$.data.status").value("CHECK_REQUIRED"))
+                .andExpect(jsonPath("$.data.paymentStatus").value("UNPAID"));
+        verifyNoInteractions(gateway);
     }
 }
