@@ -2,11 +2,6 @@ package com.ieumtour.reservation.service;
 
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -38,13 +33,12 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
     @LocalServerPort int port;
     @Autowired JsonMapper mapper;
 
-    enum Change { RESET, RESET_LOGIN, LOGIN, LOGOUT }
+    enum Change { RESET, RESET_LOGIN, LOGIN, LOGOUT, DISABLED, EXPIRED }
 
     @BeforeEach
     void account() {
         db.update("update member set email=?, password_hash=? where id=71", "test@example.org", AdminLogin.PASSWORD_HASH);
         db.update("update reservation set member_id=71 where id=71");
-        when(gateway.isAvailable()).thenReturn(true);
     }
 
     @Test
@@ -108,6 +102,11 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
             if (change == Change.RESET || change == Change.RESET_LOGIN) {
                 db.update("update member set session_version=1 where id=71");
             }
+            if (change == Change.DISABLED) {
+                db.update("update member set status='DISABLED' where id=71");
+            } else if (change == Change.EXPIRED) {
+                clock.advance(Duration.ofHours(12));
+            }
             boolean relogin = change == Change.RESET_LOGIN || change == Change.LOGIN;
             if (relogin) {
                 login(browser);
@@ -120,9 +119,12 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
                 // 판 번호 불일치만으로 401이 나는 경우와 세션이 끝난 경우를 구분한다.
                 db.update("update member set session_version=0 where id=71");
             }
+            if (change == Change.DISABLED) {
+                db.update("update member set status='ACTIVE' where id=71");
+            }
+            clock.reset();
             assertThat(request(browser, ME, null)).isEqualTo(relogin ? 200 : 401);
-            verify(gateway, never()).confirm(any(), any(), anyLong(), any());
-            assertThat(db.queryForObject("select count(*) from payment", Integer.class)).isZero();
+            counts(0, 0);
         }
     }
 

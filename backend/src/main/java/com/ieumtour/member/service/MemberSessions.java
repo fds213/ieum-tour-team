@@ -48,6 +48,7 @@ public class MemberSessions {
         if (auth == null || auth.getPrincipal() != login) {
             return false;
         }
+        // DB 잠금을 잡은 채 로그인 처리를 기다리지 않는다. 세션에 새 인증이 저장되거나 삭제된 시점이 기준이다.
         HttpSession session = currentRequest.getSession(false);
         try {
             return session != null && stored(session, auth);

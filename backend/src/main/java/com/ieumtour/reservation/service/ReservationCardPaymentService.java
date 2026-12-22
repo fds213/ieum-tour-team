@@ -87,15 +87,22 @@ public class ReservationCardPaymentService {
             throw new BusinessException(RESERVATION_ACCESS_DENIED);
         }
         var reservation = reservations.findForUpdate(id);
-        if (reservation == null || !Objects.equals(reservation.getMemberId(), member == null ? null : member.id())
-                || (member == null && !tokens.verify(token, id))) {
+        if (reservation == null || !Objects.equals(reservation.getMemberId(), member == null ? null : member.id())) {
+            throw new BusinessException(RESERVATION_ACCESS_DENIED);
+        }
+        requireCurrent(id, token, member);
+        return reservation;
+    }
+
+    /** 잠금 대기가 끝날 때마다 비회원 토큰이나 현재 회원 인증을 다시 확인한다. */
+    private void requireCurrent(long id, String token, LoginMember member) {
+        if (member == null && !tokens.verify(token, id)) {
             throw new BusinessException(RESERVATION_ACCESS_DENIED);
         }
         if (member != null && (!member.validAt(clock.instant())
                 || members.active(member).isEmpty() || !sessions.current(member))) {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
         }
-        return reservation;
     }
 
     /** 업체에 전달할 이름에는 결제 종류만 넣는다. */
