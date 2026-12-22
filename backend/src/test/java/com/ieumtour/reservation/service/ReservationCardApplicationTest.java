@@ -120,6 +120,11 @@ class ReservationCardApplicationTest {
             assertThat(jdbc.queryForObject("select total_amount from reservation where payment_method = 'CARD'", Long.class))
                     .isEqualTo(total);
             assertThat(jdbc.queryForObject("select price from reservation_option", Long.class)).isEqualTo(room);
+            jdbc.update("update product_option set price = 50000 where id = 4501");
+            var data = mapper.readTree(result.andReturn().getResponse().getContentAsByteArray()).get("data");
+            mvc.perform(withCsrf(mvc, post("/api/reservations/{no}/card-payments", data.get("reservationNo").asString())
+                            .header("X-Reservation-Token", data.get("accessToken").asString())))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.amount").value(100));
         } else {
             result.andExpect(jsonPath("$.error.code").value(expected == 409 ? "RESERVATION_PRICE_CHANGED" : "INVALID_INPUT"));
             if (expected == 400) {
@@ -179,7 +184,7 @@ class ReservationCardApplicationTest {
 
     @ParameterizedTest
     @CsvSource({"FULL,100", "DEPOSIT,200"})
-    @DisplayName("전액과 분납 모두 100원은 카드로 접수하고 키가 없거나 통신이 막히면 결제 불가를 알린다")
+    @DisplayName("전액과 분납 모두 100원은 카드로 접수하고 통신이 막히면 상세는 결제 불가, 주문 준비는 409다")
     void accepts(String plan, long total) throws Exception {
         var data = accepted(plan, total);
         mvc.perform(get("/api/departures/4001")).andExpect(status().isOk())
@@ -194,5 +199,9 @@ class ReservationCardApplicationTest {
         when(methods.clientKey()).thenCallRealMethod();
         when(gateway.isAvailable()).thenReturn(false);
         detail(data).andExpect(jsonPath("$.data.cardPayment.state").value("UNAVAILABLE"));
+        mvc.perform(withCsrf(mvc, post("/api/reservations/{no}/card-payments", data.get("reservationNo").asString())
+                        .header("X-Reservation-Token", data.get("accessToken").asString())))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_UNAVAILABLE"));
+        assertThat(jdbc.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
     }
 }

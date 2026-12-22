@@ -67,7 +67,7 @@ public class ReservationDetailService {
     }
 
     /** 두 상세 경로에 같은 예약번호 규칙을 적용한다. */
-    private static String normalize(String reservationNo) {
+    static String normalize(String reservationNo) {
         String number = reservationNo.strip();
         if (!number.matches("[A-Za-z0-9-]+")) {
             throw new BusinessException(RESERVATION_ACCESS_DENIED);

@@ -405,6 +405,10 @@ public class ReservationApplyApiTest {
         jdbc.update("update reservation set payment_method = 'CARD' where reservation_no = ?", number);
         mockMvc.perform(get("/api/reservations/{no}", number).header("X-Reservation-Token", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.cardPayment.state").value("UNAVAILABLE"));
+        mockMvc.perform(withCsrf(mockMvc, post("/api/reservations/{no}/card-payments", number)
+                        .header("X-Reservation-Token", token)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_UNAVAILABLE"));
+        assertThat(jdbc.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
     }
 
     @Test

@@ -91,6 +91,14 @@ public class ReservationRepository {
         return new PageImpl<>(rows, pageable, total);
     }
 
+    /** 회원에게도 발급하는 신청 직후 토큰으로 회원 예약을 잠그지 않는다. */
+    public Long findGuestReservationId(String reservationNo) {
+        return entityManager.createQuery("""
+                        select r.id from Reservation r where r.memberId is null and r.reservationNo = :reservationNo
+                        """, Long.class)
+                .setParameter("reservationNo", reservationNo).getSingleResultOrNull();
+    }
+
     /** 회원 전용 상세는 그 회원에게 연결된 예약만 찾는다. */
     public Long findMemberReservationId(long memberId, String reservationNo) {
         return entityManager.createQuery("""

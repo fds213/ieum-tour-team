@@ -219,6 +219,8 @@ class MemberReservationApiTest {
     @WithLoginAdmin
     @DisplayName("관리자는 회원 전용 목록과 상세를 열 수 없고 회원으로 신청할 수도 없다")
     void admin() throws Exception {
+        mvc.perform(withCsrf(mvc, post(MINE + "/IE-261201-TESTAA/card-payments")))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
         mvc.perform(get(MINE)).andExpect(status().isForbidden());
         mvc.perform(get(MINE + "/IE-261201-TESTAA")).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
