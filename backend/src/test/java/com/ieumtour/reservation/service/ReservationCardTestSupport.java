@@ -1,5 +1,13 @@
 package com.ieumtour.reservation.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.ieumtour.member.service.MemberService.LoginMember;
 import com.ieumtour.support.MovableClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
@@ -56,6 +64,15 @@ abstract class ReservationCardTestSupport {
     @BeforeEach
     void resetClock() {
         clock.reset();
+        when(gateway.isAvailable()).thenReturn(true);
+    }
+
+    /** DB에 커밋된 입금·이력과 업체 호출 횟수를 함께 본다. */
+    void counts(int calls, int paid) {
+        verify(gateway, times(calls)).confirm(any(), any(), anyLong(), any());
+        verify(gateway, never()).lookup(any());
+        assertThat(db.queryForObject("select count(*) from payment", Integer.class)).isEqualTo(paid);
+        assertThat(db.queryForObject("select count(*) from reservation_status_history", Integer.class)).isEqualTo(paid);
     }
 
     /** 회원 로그인 당시의 세션 판 번호를 저장한다. */
