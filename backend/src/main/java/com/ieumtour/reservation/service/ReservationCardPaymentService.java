@@ -30,6 +30,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -122,14 +123,31 @@ public class ReservationCardPaymentService {
         return new Start(order, null);
     }
 
-    /** 권한이 없는 예약을 잠그지 않고, 잠금 뒤 토큰이나 회원 세션이 여전히 유효한지 다시 본다. */
-    private Reservation lockOwned(String reservationNo, String token, LoginMember member) {
+    /** 승인 반영과 겹쳐도 주문과 예약의 결제상태를 같은 시점으로 읽는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public CardPaymentResult result(String number, String token, LoginMember member, String orderId) {
+        long id = ownedId(number, token, member);
+        var order = attempts.findByReservationIdAndOrderId(id, orderId);
+        if (order == null) {
+            throw new BusinessException(CARD_PAYMENT_NOT_FOUND);
+        }
+        return CardPaymentResult.from(order, reservations.findDetail(id).getPaymentStatus());
+    }
+
+    /** 비회원 토큰과 로그인한 회원의 예약을 구분한다. */
+    private long ownedId(String reservationNo, String token, LoginMember member) {
         String number = ReservationDetailService.normalize(reservationNo);
         Long id = member == null ? reservations.findGuestReservationId(number)
                 : reservations.findMemberReservationId(member.id(), number);
         if (id == null || (member == null && !tokens.verify(token, id))) {
             throw new BusinessException(RESERVATION_ACCESS_DENIED);
         }
+        return id;
+    }
+
+    /** 권한이 없는 예약을 잠그지 않고, 잠금 뒤 토큰이나 회원 세션이 여전히 유효한지 다시 본다. */
+    private Reservation lockOwned(String reservationNo, String token, LoginMember member) {
+        long id = ownedId(reservationNo, token, member);
         var reservation = reservations.findForUpdate(id);
         if (reservation == null || !Objects.equals(reservation.getMemberId(), member == null ? null : member.id())
                 || (member == null && !tokens.verify(token, id))) {

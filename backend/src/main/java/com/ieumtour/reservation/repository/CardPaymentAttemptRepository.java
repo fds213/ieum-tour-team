@@ -37,6 +37,9 @@ public interface CardPaymentAttemptRepository extends Repository<CardPaymentAtte
     @Query("select a from CardPaymentAttempt a where a.reservationId = :reservationId and a.orderId = :orderId")
     CardPaymentAttempt lockOrder(long reservationId, String orderId);
 
+    /** 결과 조회는 잠금 없이 끝난 주문도 읽는다. */
+    CardPaymentAttempt findByReservationIdAndOrderId(long reservationId, String orderId);
+
     /** 다른 주문에 먼저 저장한 결제 식별값은 재사용할 수 없다. */
     boolean existsByPaymentKey(String paymentKey);
 
