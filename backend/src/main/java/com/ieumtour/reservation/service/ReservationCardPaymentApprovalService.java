@@ -94,7 +94,7 @@ class ReservationCardPaymentApprovalService {
         if (!(result instanceof CardPaymentGateway.Payment p)) {
             var failure = (CardPaymentGateway.Failure) result;
             if (close && failure != null && "NOT_FOUND_PAYMENT".equals(failure.code())) {
-                order.fail(failure.code());
+                order.closeNotFound(failure.code());
             } else if (cancelling) {
                 order.requireCheck(MISMATCH);
             } else if (keep) {
@@ -108,7 +108,7 @@ class ReservationCardPaymentApprovalService {
         }
         if (!order.getOrderId().equals(p.orderId()) || !order.getPaymentKey().equals(p.paymentKey())) {
             if (close) {
-                order.fail("OTHER_PAYMENT");
+                order.closeNotFound("OTHER_PAYMENT");
             } else {
                 order.requireCheck(cancelling ? MISMATCH : "OTHER_PAYMENT");
             }
@@ -126,9 +126,10 @@ class ReservationCardPaymentApprovalService {
         }
     }
 
-    /** 업체 코드가 비었거나 이유 칸에 들어갈 수 없으면 응답 없음으로 기록한다. */
+    /** 업체 코드가 비었거나 이유 칸에 들어갈 수 없거나 담당자가 끝냈다는 표시와 겹치면 응답 없음으로 기록한다. */
     private static String code(String value) {
-        return value != null && value.matches("(?U)[^\\s\\x00]{1,100}") ? value : "NO_RESPONSE";
+        return value != null && value.matches("(?U)[^\\s\\x00]{1,100}")
+                && !value.startsWith(CardPaymentAttempt.STORE_CHECKED) ? value : "NO_RESPONSE";
     }
 
     /** 기한은 승인 시작 때 판단했다. 주문과 지금 낼 돈이 여전히 같을 때만 입금한다. */

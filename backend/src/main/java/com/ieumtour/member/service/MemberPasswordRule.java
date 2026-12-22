@@ -8,11 +8,19 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 
 /** 자체 가입과 비밀번호 재설정에서 새 비밀번호를 검사한다(docs/api/member.md 3.6). */
 final class MemberPasswordRule {
+
+    static final int MIN_LENGTH = 8;
+    static final int MAX_LENGTH = 32;
+    private static final String LENGTH = "8자 이상 32자 이하로 입력해 주세요.";
+
+    /** 공백을 포함한 ASCII의 보이는 글자. */
+    private static final Pattern ALLOWED = Pattern.compile("[\\x20-\\x7E]+");
 
     private static final Set<String> COMMON_PASSWORDS = loadCommonPasswords();
 
@@ -20,15 +28,15 @@ final class MemberPasswordRule {
 
     /** 처음 어긴 규칙의 안내 문장을 돌려준다. 원문은 공백까지 그대로 두고 비교할 때만 바꾼다. */
     static Optional<String> problem(String password, String normalizedEmail) {
-        if (password == null || password.codePointCount(0, password.length()) < 15) {
-            return Optional.of("15자 이상 입력해 주세요.");
+        if (password == null || password.isEmpty()) {
+            return Optional.of(LENGTH);
         }
-        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            return Optional.of("너무 깁니다. 영문은 72자, 한글은 24자까지 쓸 수 있습니다.");
+        // 한글 입력 상태로 잘못 친 값과, BCrypt에서 더 짧은 비밀번호와 일치할 수 있는 NUL도 여기서 막는다.
+        if (!ALLOWED.matcher(password).matches()) {
+            return Optional.of("영문, 숫자, 특수문자만 쓸 수 있습니다. 한글은 쓸 수 없습니다.");
         }
-        // NUL이 섞이면 BCrypt에서 더 짧은 비밀번호와 일치할 수 있다.
-        if (password.indexOf('\0') >= 0) {
-            return Optional.of("비밀번호에 NUL 문자는 쓸 수 없습니다.");
+        if (password.length() < MIN_LENGTH || password.length() > MAX_LENGTH) {
+            return Optional.of(LENGTH);
         }
         String lower = password.toLowerCase(Locale.ROOT);
         if (lower.replaceAll("(?U)\\s+", "").equals(normalizedEmail)) {

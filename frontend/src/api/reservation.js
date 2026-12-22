@@ -146,6 +146,45 @@ export function getReservation(reservationNo, accessToken) {
   })
 }
 
+// 카드 결제 준비·승인·결과 조회 공통 오류(C-11·C-13)
+export const CARD_PAYMENT_NOT_FOUND = 'CARD_PAYMENT_NOT_FOUND'
+export const CARD_PAYMENT_NOT_PAYABLE = 'CARD_PAYMENT_NOT_PAYABLE'
+export const CARD_PAYMENT_IN_PROGRESS = 'CARD_PAYMENT_IN_PROGRESS'
+export const CARD_PAYMENT_EXPIRED = 'CARD_PAYMENT_EXPIRED'
+export const CARD_PAYMENT_CONFLICT = 'CARD_PAYMENT_CONFLICT'
+export const CARD_PAYMENT_UNAVAILABLE = 'CARD_PAYMENT_UNAVAILABLE'
+
+// 회원은 로그인 세션으로만, 비회원은 조회 확인을 보낸 예약에서만 결제한다.
+function cardRequest({ reservationNo, payBy, accessToken }) {
+  const member = payBy === 'MEMBER_SESSION'
+  if (isMocked('reservations')) throw new ApiError(409, CARD_PAYMENT_UNAVAILABLE)
+  if (!member && (payBy !== 'RESERVATION_TOKEN' || !accessToken)) {
+    throw new ApiError(403, RESERVATION_ACCESS_DENIED)
+  }
+  return {
+    path: `/api${member ? '/me' : ''}/reservations/${encodeURIComponent(reservationNo)}/card-payments`,
+    options: member ? {} : { headers: { [ACCESS_TOKEN_HEADER]: accessToken } },
+  }
+}
+
+// 낼 금액과 종류는 서버가 다시 정한다.
+export async function prepareCardPayment(access) {
+  const { path, options } = cardRequest(access)
+  return api.post(path, undefined, options)
+}
+
+// 결제창에서 받은 값으로 이 주문의 승인을 요청한다.
+export async function confirmCardPayment(access, orderId, { paymentKey, amount }) {
+  const { path, options } = cardRequest(access)
+  return api.post(`${path}/${encodeURIComponent(orderId)}/confirm`, { paymentKey, amount }, options)
+}
+
+// 승인을 요청한 주문의 결과를 읽는다.
+export async function getCardPaymentResult(access, orderId) {
+  const { path, options } = cardRequest(access)
+  return api.get(`${path}/${encodeURIComponent(orderId)}`, options)
+}
+
 // 취소 요청 서버가 준비될 때까지 가짜 데이터 모드에서만 C-14 화면을 연다.
 export const cancelRequestEnabled = import.meta.env?.MODE === 'mock'
 
@@ -232,4 +271,13 @@ export function registerAdminPayment(id, request) {
 export function voidAdminPayment(id, paymentId, reason) {
   if (isMocked('admin/reservations')) return mockResponse(() => voidAdminPaymentMock(id, paymentId, reason))
   return api.patch(`/api/admin/reservations/${id}/payments/${paymentId}/void`, { reason })
+}
+
+/** A-31 카드 주문을 다시 확인한다. 거래 없음으로 끝낼 때만 시험 상점을 확인했다는 값을 보낸다. 가짜 예약에는 카드 주문이 없다. */
+export function reconcileAdminCardPayment(id, orderId, action, reason, storeChecked) {
+  if (isMocked('admin/reservations')) {
+    return mockResponse(() => { throw new ApiError(404, 'CARD_PAYMENT_NOT_FOUND', '카드 주문을 찾을 수 없습니다.') })
+  }
+  return api.post(`/api/admin/reservations/${id}/card-payments/${encodeURIComponent(orderId)}/reconcile`,
+    { action, reason, storeChecked })
 }

@@ -55,9 +55,7 @@ public class MemberService {
     /** 회원 전용 요청과 좌석을 잡은 직후에 사용 중지와 비밀번호 재설정 여부를 다시 본다. */
     @Transactional(readOnly = true)
     public Optional<MemberMe> active(LoginMember login) {
-        return members.findById(login.id())
-                .filter(member -> member.getStatus() == Member.Status.ACTIVE
-                        && member.getSessionVersion() == login.sessionVersion())
+        return members.findByIdAndStatusAndSessionVersion(login.id(), Member.Status.ACTIVE, login.sessionVersion())
                 .map(member -> new MemberMe(member.getName(), member.getId().toString()));
     }
 }

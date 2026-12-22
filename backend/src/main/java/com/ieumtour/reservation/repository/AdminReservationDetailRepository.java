@@ -1,6 +1,7 @@
 package com.ieumtour.reservation.repository;
 
 import com.ieumtour.reservation.dto.AdminReservationDetailResponse.Traveler;
+import com.ieumtour.reservation.entity.CardPaymentAttempt;
 import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.ReservationStatusHistory;
 import jakarta.persistence.EntityManager;
@@ -37,6 +38,21 @@ public class AdminReservationDetailRepository {
                 .getResultList();
     }
 
+    /** 승인을 시작한 카드 주문과 재조회 담당자를 읽는다. */
+    public List<CardPaymentRow> findCardPayments(long reservationId) {
+        return entityManager.createQuery("""
+                        select c.orderId, c.paymentType, c.amount, c.status, c.confirmStartedAt, c.approvedAt,
+                               c.resultCode, c.reconciledAt, a.name, c.reconcileReason
+                        from CardPaymentAttempt c
+                        left join AdminUser a on a.id = c.reconciledBy
+                        where c.reservationId = :id
+                          and c.status not in (READY, EXPIRED)
+                        order by c.confirmStartedAt desc, c.id desc
+                        """, CardPaymentRow.class)
+                .setParameter("id", reservationId)
+                .getResultList();
+    }
+
     /** 상태 이력과 처리 관리자 이름을 최신순으로 읽는다. */
     public List<HistoryRow> findHistory(long reservationId) {
         return entityManager.createQuery("""
@@ -62,6 +78,11 @@ public class AdminReservationDetailRepository {
 
     public record PaymentRow(long id, Payment.Type type, long amount, String depositorName, Instant paidAt,
                              Instant voidedAt, String voidReason) {}
+
+    public record CardPaymentRow(String orderId, Payment.Type paymentType, long amount,
+                                 CardPaymentAttempt.Status status, Instant confirmStartedAt, Instant approvedAt,
+                                 String resultCode, Instant reconciledAt, String reconciledByName,
+                                 String reconcileReason) {}
 
     public record HistoryRow(ReservationStatusHistory.Field field, String fromValue, String toValue,
                              ReservationStatusHistory.Actor changedByType, Long changedById, String changedByName,

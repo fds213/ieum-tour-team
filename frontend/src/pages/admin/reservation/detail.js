@@ -54,3 +54,10 @@ export function visibleActionNotice(actionNotice, reservation) {
   }
   return null
 }
+
+/** 거래가 없다는 응답은 승인 시작 한 시간 뒤부터 담당자가 직접 확인하고 끝낼 수 있다. */
+export function closeAvailableAt({ status, resultCode, confirmStartedAt }) {
+  if (status !== 'CHECK_REQUIRED' || !['NOT_FOUND_PAYMENT', 'OTHER_PAYMENT'].includes(resultCode)) return null
+  const start = Date.parse(confirmStartedAt)
+  return Number.isFinite(start) ? start + 3_600_000 : null
+}

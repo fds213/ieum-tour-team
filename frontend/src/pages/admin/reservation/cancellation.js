@@ -6,9 +6,14 @@ export function detailState(loaded, retry) {
   return { pending, blocked: pending || !!loaded.error }
 }
 
+/** 입금과 좌석 반환이 엇갈릴 수 있는 주문인지 확인한다. */
+export function checkingCard({ status }) {
+  return status === 'CONFIRMING' || status === 'CHECK_REQUIRED'
+}
+
 /** 예약상태와 조회 상태에 따라 직접 거절·취소 동작을 정한다. */
-export function directActions({ status }, blocked) {
-  if (blocked) return []
+export function directActions({ status, cardPayments }, blocked) {
+  if (blocked || cardPayments?.some(checkingCard)) return []
   if (status === 'REQUESTED') return ['REJECTED', 'CANCELLED']
   return status === 'CONFIRMED' ? ['CANCELLED'] : []
 }

@@ -7,6 +7,7 @@ import com.ieumtour.reservation.dto.AdminRefundCreateResult;
 import com.ieumtour.reservation.dto.AdminRefundRequest;
 import com.ieumtour.reservation.dto.AdminRefundSummary;
 import com.ieumtour.reservation.entity.RefundStatus;
+import com.ieumtour.reservation.service.AdminCardRefundService;
 import com.ieumtour.reservation.service.AdminRefundService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AdminRefundController {
 
+    private final AdminCardRefundService registration;
     private final AdminRefundService service;
 
     /** 직접 취소·거절과 환불 등록. */
@@ -35,7 +37,7 @@ public class AdminRefundController {
             @PathVariable @Positive long id,
             @Valid @RequestBody AdminRefundRequest.Create request,
             @AuthenticationPrincipal LoginAdmin admin) {
-        return ApiResponse.ok(service.create(id, request, admin.getId()));
+        return ApiResponse.ok(registration.create(id, request, admin.getId()));
     }
 
     /** 이체 완료 기록. */
