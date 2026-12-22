@@ -37,6 +37,7 @@ public class ReservationService {
     private final AdminReservationDetailRepository details;
     private final DepartureSeatService departureSeatService;
     private final ReservationRefundService departureRefunds;
+    private final ReservationCardPaymentGuard cardPayments;
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
@@ -119,7 +120,7 @@ public class ReservationService {
 
     /**
      * 상품 서비스가 출발건을 잠그고 CANCELLED로 바꾼 트랜잭션에서 호출한다(A-24).
-     * 여행완료 예약이 있거나 저장에 실패하면 예외를 그대로 올려 출발건 변경까지 되돌린다.
+     * 여행완료나 카드 결제 확인 중인 예약이 있거나 저장에 실패하면 예외를 그대로 올려 출발건 변경까지 되돌린다.
      */
     public ReservationDepartureCancelResult cancelForDeparture(long departureId, ReasonType reasonType, long adminId) {
         ReservationRefundService.requireDepartureReason(reasonType);
@@ -130,17 +131,23 @@ public class ReservationService {
                     "여행완료 예약이 있어 행사취소할 수 없습니다. 출발건 상세에서 예약 목록을 확인해 주세요.");
         }
 
+        var targets = reservations.stream()
+                .filter(r -> r.getStatus() != ReservationStatus.CANCELLED && r.getStatus() != ReservationStatus.REJECTED)
+                .toList();
+        for (Reservation reservation : targets) {
+            if (!cardPayments.closeIfSafe(reservation)) {
+                throw new BusinessException(ProductErrorCode.DEPARTURE_INVALID_STATUS,
+                        "카드 결제를 확인하고 있는 예약이 있어 행사취소할 수 없습니다. 예약 상세에서 결제를 확인해 주세요.");
+            }
+        }
+
         int cancelled = 0;
         int pending = 0;
         int adults = 0;
         int children = 0;
         int infants = 0;
-        for (Reservation reservation : reservations) {
-            ReservationStatus status = reservation.getStatus();
-            if (status == ReservationStatus.CANCELLED || status == ReservationStatus.REJECTED) {
-                continue;
-            }
-            ReservationStatusPolicy.requireAllowed(status, ReservationStatus.CANCELLED,
+        for (Reservation reservation : targets) {
+            ReservationStatusPolicy.requireAllowed(reservation.getStatus(), ReservationStatus.CANCELLED,
                     ReservationStatusHistory.Actor.ADMIN, null);
             changeStatusWithHistory(reservation, ReservationStatus.CANCELLED, reason, adminId);
             cancelled++;
