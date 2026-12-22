@@ -43,7 +43,7 @@ class TossCardPaymentGateway implements CardPaymentGateway {
     TossCardPaymentGateway(String clientKey, String secretKey, String origin, Duration timeout) {
         this.secretKey = secretKey;
         this.paymentsUrl = origin + "/v1/payments/";
-        if (!clientKey.matches("test_ck\\S+") || !secretKey.matches("test_sk\\S+") || !safeClientSettings()) {
+        if (!ReservationPaymentMethods.validTestKeys(clientKey, secretKey) || !safeClientSettings()) {
             this.requests = null;
             return;
         }
