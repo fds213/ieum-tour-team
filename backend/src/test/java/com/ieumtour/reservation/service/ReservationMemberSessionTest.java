@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -57,6 +59,7 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
             if (request.getHeader("X-Test-Logout") != null) {
                 assertThat(request.getAttribute("memberMe")).isNotNull();
                 assertThat(logout.call()).isEqualTo(200);
+                assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
             }
             return true;
         }
@@ -96,6 +99,14 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
         unchangedBooking();
     }
 
+    @Test
+    @DisplayName("필터 통과 직후 로그아웃한 신청은 잔여 좌석 확인 전에 401로 거절한다")
+    void beforeFullDeparture() throws Exception {
+        db.update("update travel_departure set max_pax=5 where id=4001");
+        logoutBeforeController("/api/reservations", ReservationApplyApiTest.VALID, true);
+        unchangedBooking();
+    }
+
     private void unchangedBooking() {
         assertThat(db.queryForObject("select reserved_pax from travel_departure where id=4001", Integer.class)).isEqualTo(5);
         assertThat(db.queryForObject("select count(*) from reservation", Integer.class)).isEqualTo(2);
@@ -117,10 +128,29 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
         assertThat(db.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
     }
 
+    @Test
+    @DisplayName("필터 통과 직후 로그아웃한 주문 준비는 소유자 확인 전에 401로 거절한다")
+    void beforeOtherReservation() throws Exception {
+        logoutBeforeController(MINE.replace(NO, "IE-261201-TEST72"), "", false);
+        assertThat(db.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("필터 통과 직후 로그아웃하면 예약금이 바뀌어도 준비된 주문을 교체하지 않는다")
+    void beforeReplacingOrder() throws Exception {
+        changedDeposit();
+        logoutBeforeController(MINE, "", false);
+        unchangedOrder();
+    }
+
     private void logoutBeforeController(String path, String body, boolean marked) throws Exception {
         try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build()) {
             login(browser);
-            beforeController.logout = () -> request(browser, LOGOUT, "");
+            var calls = new AtomicInteger();
+            beforeController.logout = () -> {
+                calls.incrementAndGet();
+                return request(browser, LOGOUT, "");
+            };
             var builder = HttpRequest.newBuilder(http(path, body), (name, value) -> true)
                     .header("X-Test-Logout", "true");
             if (marked) {
@@ -128,6 +158,7 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
             }
             var response = browser.send(builder.build(), HttpResponse.BodyHandlers.discarding());
             assertThat(request(browser, ME, null)).isEqualTo(401);
+            assertThat(calls.get()).isOne();
             assertThat(response.statusCode()).isEqualTo(401);
             counts(0, 0);
         } finally {
@@ -138,11 +169,19 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
     @Test
     @DisplayName("이미 준비한 카드 주문은 이전 토큰이나 재로그인 전 요청으로 교체할 수 없다")
     void keepReadyOrder() throws Exception {
+        changedDeposit();
+        mvc.perform(withCsrf(mvc, post(BASE).header(TOKEN, token))).andExpect(status().isForbidden());
+        rejectAfterLock(Change.LOGIN, "select id from reservation where id=71 for update", MINE, "");
+        unchangedOrder();
+    }
+
+    private void changedDeposit() {
         db.update("update reservation set member_id=null where id=71");
         prepareGuest();
         db.update("update reservation set member_id=71, deposit_amount=31000 where id=71");
-        mvc.perform(withCsrf(mvc, post(BASE).header(TOKEN, token))).andExpect(status().isForbidden());
-        rejectAfterLock(Change.LOGIN, "select id from reservation where id=71 for update", MINE, "");
+    }
+
+    private void unchangedOrder() {
         assertThat(db.queryForObject("select order_id from card_payment_attempt", String.class)).isEqualTo(order);
         assertThat(db.queryForObject("select amount from card_payment_attempt where status='READY'", Long.class))
                 .isEqualTo(30000L);

@@ -2,6 +2,7 @@ package com.ieumtour.reservation.controller;
 
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.member.service.MemberService.LoginMember;
+import com.ieumtour.member.service.MemberSessionFilter;
 import com.ieumtour.reservation.dto.CardPaymentOrder;
 import com.ieumtour.reservation.service.ReservationCardPaymentService;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +27,7 @@ public class ReservationCardPaymentController {
     /** 회원 주문은 로그인한 회원의 예약에서만 준비한다. */
     @PostMapping("/api/me/reservations/{reservationNo}/card-payments")
     public ApiResponse<CardPaymentOrder> member(@PathVariable String reservationNo,
-            @RequestAttribute("memberLogin") LoginMember member) {
+            @RequestAttribute(MemberSessionFilter.MEMBER_LOGIN) LoginMember member) {
         return ApiResponse.ok(cards.prepare(reservationNo, null, member));
     }
 }

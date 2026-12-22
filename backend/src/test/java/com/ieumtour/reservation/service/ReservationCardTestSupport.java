@@ -32,6 +32,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "ieum.card-payment.check-enabled=false",
         "server.address=127.0.0.1", "TOSS_TEST_CLIENT_KEY=test_ck_fake", "TOSS_TEST_SECRET_KEY=test_sk_fake"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Import({TestcontainersConfig.class, MovableClockConfig.class})
