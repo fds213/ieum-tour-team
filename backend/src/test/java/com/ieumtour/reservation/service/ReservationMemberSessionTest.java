@@ -15,7 +15,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,16 +88,8 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
             login(browser);
             blocker.setAutoCommit(false);
             blocker.createStatement().execute(lock);
-            int pid;
-            try (var query = blocker.createStatement(); var result = query.executeQuery("select pg_backend_pid()")) {
-                result.next();
-                pid = result.getInt(1);
-            }
             var response = browser.sendAsync(http(path, body), HttpResponse.BodyHandlers.discarding());
-            Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> db.queryForObject("""
-                    select exists(select from pg_stat_activity
-                    where datname=current_database() and wait_event_type='Lock' and ?=any(pg_blocking_pids(pid)))
-                    """, Boolean.class, pid));
+            awaitBlockedBy(blocker);
             if (change == Change.RESET || change == Change.RESET_LOGIN) {
                 db.update("update member set session_version=1 where id=71");
             }
