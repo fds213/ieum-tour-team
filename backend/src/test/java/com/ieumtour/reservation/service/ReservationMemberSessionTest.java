@@ -75,6 +75,19 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
         assertThat(db.queryForObject("select count(*) from card_payment_attempt", Integer.class)).isZero();
     }
 
+    @Test
+    @DisplayName("이미 준비한 카드 주문은 이전 토큰이나 재로그인 전 요청으로 교체할 수 없다")
+    void keepReadyOrder() throws Exception {
+        db.update("update reservation set member_id=null where id=71");
+        prepareGuest();
+        db.update("update reservation set member_id=71, deposit_amount=31000 where id=71");
+        mvc.perform(withCsrf(mvc, post(BASE).header(TOKEN, token))).andExpect(status().isForbidden());
+        rejectAfterLock(Change.LOGIN, "select id from reservation where id=71 for update", MINE, "");
+        assertThat(db.queryForObject("select order_id from card_payment_attempt", String.class)).isEqualTo(order);
+        assertThat(db.queryForObject("select amount from card_payment_attempt where status='READY'", Long.class))
+                .isEqualTo(30000L);
+    }
+
     /** 같은 브라우저에서 이전 요청이 실제로 잠금을 기다리는 동안 다른 탭의 동작을 마친다. */
     private void rejectAfterLock(Change change, String lock, String path, String body) throws Exception {
         try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build();
