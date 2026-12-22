@@ -124,4 +124,20 @@ public class CardPaymentAttempt extends BaseTimeEntity {
         reconcileReason = reason;
         reconciledAt = now.truncatedTo(ChronoUnit.MICROS);
     }
+
+    /** 이어받을 때는 늦은 응답을 가려낼 시작 시각만 바꾼다. */
+    public void startUnmatchedCancel(Instant now) {
+        unmatchedCancelStartedAt = now.truncatedTo(ChronoUnit.MICROS);
+        if (unmatchedCancelRequestedAt == null) {
+            unmatchedCancelRequestedAt = unmatchedCancelStartedAt;
+        }
+    }
+
+    /** 분명한 거절을 저장할 때만 다음 요청의 키와 15일 기한을 갱신한다. */
+    public void rejectedUnmatchedCancel(Instant now) {
+        Instant next = now.truncatedTo(ChronoUnit.MICROS);
+        unmatchedCancelStartedAt = next.isAfter(unmatchedCancelStartedAt)
+                ? next : unmatchedCancelStartedAt.plus(1, ChronoUnit.MICROS);
+        unmatchedCancelRequestedAt = unmatchedCancelStartedAt;
+    }
 }
