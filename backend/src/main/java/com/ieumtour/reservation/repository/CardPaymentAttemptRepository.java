@@ -21,6 +21,15 @@ public interface CardPaymentAttemptRepository extends Repository<CardPaymentAtte
     @Query(OPEN)
     CardPaymentAttempt lockOpen(long reservationId);
 
+    /** 예약을 잠그기 전에는 주문 상태를 읽어 두지 않는다. */
+    @Query("select a.reservationId from CardPaymentAttempt a where a.id = :id")
+    Long findReservationId(long id);
+
+    /** 예약을 잠근 뒤 끝난 주문까지 포함해 해당 시도의 현재 상태를 읽는다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from CardPaymentAttempt a where a.id = :id")
+    CardPaymentAttempt lockById(long id);
+
     /** 바뀐 주문을 DB에 반영한다. */
     CardPaymentAttempt save(CardPaymentAttempt attempt);
 

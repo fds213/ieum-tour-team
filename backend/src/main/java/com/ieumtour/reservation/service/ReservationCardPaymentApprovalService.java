@@ -1,0 +1,136 @@
+package com.ieumtour.reservation.service;
+
+import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.CHECK_REQUIRED;
+import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.CONFIRMING;
+import static com.ieumtour.reservation.entity.PaymentStatus.DEPOSIT_PAID;
+import static com.ieumtour.reservation.entity.PaymentStatus.PAID;
+import static com.ieumtour.reservation.entity.PaymentStatus.UNPAID;
+import static com.ieumtour.reservation.service.ReservationErrorCode.CARD_PAYMENT_NOT_FOUND;
+
+import com.ieumtour.common.exception.BusinessException;
+import com.ieumtour.reservation.dto.CardPaymentResult;
+import com.ieumtour.reservation.entity.CardPaymentAttempt;
+import com.ieumtour.reservation.entity.Payment;
+import com.ieumtour.reservation.entity.PaymentMethod;
+import com.ieumtour.reservation.entity.Reservation;
+import com.ieumtour.reservation.entity.ReservationStatusHistory;
+import com.ieumtour.reservation.repository.CardPaymentAttemptRepository;
+import com.ieumtour.reservation.repository.PaymentRepository;
+import com.ieumtour.reservation.repository.ReservationRepository;
+import java.time.Clock;
+import java.util.function.BiConsumer;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+class ReservationCardPaymentApprovalService {
+    private static final String MISMATCH = "RESULT_MISMATCH";
+    private final PlatformTransactionManager manager;
+    private final ReservationRepository reservations;
+    private final CardPaymentAttemptRepository attempts;
+    private final PaymentRepository payments;
+    private final Clock clock;
+    private final ApplicationEventPublisher events;
+
+    /** 승인 응답과 재조회가 같은 길로 들어온다. 저장 실패 시 롤백을 마친 뒤 다시 잠근다. */
+    CardPaymentResult apply(long id, CardPaymentGateway.Result result) {
+        var tx = new TransactionTemplate(manager);
+        tx.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+        try {
+            return tx.execute(s -> locked(id, (r, order) -> applyResult(r, order, result)));
+        } catch (BusinessException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log.warn("카드 승인 반영 실패 id={} 예외={}", id, e.getClass().getSimpleName());
+            return tx.execute(s -> locked(id, (r, order) -> order.requireCheck(
+                    order.getUnmatchedCancelStartedAt() != null || MISMATCH.equals(order.getResultCode())
+                            ? MISMATCH : "SAVE_FAILED")));
+        }
+    }
+
+    /** 먼저 끝낸 요청이 있으면 늦게 도착한 응답이나 저장 실패로 덮어쓰지 않는다. */
+    private CardPaymentResult locked(long id, BiConsumer<Reservation, CardPaymentAttempt> change) {
+        Long reservationId = attempts.findReservationId(id);
+        if (reservationId == null) throw new BusinessException(CARD_PAYMENT_NOT_FOUND);
+        var reservation = reservations.findForUpdate(reservationId);
+        var order = attempts.lockById(id);
+        if (order == null || reservation == null || order.getReservationId() != reservationId) {
+            throw new BusinessException(CARD_PAYMENT_NOT_FOUND);
+        }
+        if (order.getStatus() == CONFIRMING || order.getStatus() == CHECK_REQUIRED) {
+            change.accept(reservation, order);
+        }
+        return CardPaymentResult.from(order, reservation.getPaymentStatus());
+    }
+
+    /** 다른 거래의 상태로 주문을 닫지 않는다. 취소를 시작한 뒤에는 전액 취소만 인정한다. */
+    private void applyResult(Reservation r, CardPaymentAttempt order, CardPaymentGateway.Result result) {
+        boolean cancelling = order.getUnmatchedCancelStartedAt() != null;
+        if (!(result instanceof CardPaymentGateway.Payment p)) {
+            var failure = (CardPaymentGateway.Failure) result;
+            if (cancelling || MISMATCH.equals(order.getResultCode())) {
+                order.requireCheck(MISMATCH);
+            } else if (failure != null && failure.type() == CardPaymentGateway.FailureType.FAILED) {
+                // 재조회에서 다른 거래나 저장 실패를 먼저 확인했다면 늦은 거절로 주문을 닫지 않는다.
+                if (!"OTHER_PAYMENT".equals(order.getResultCode()) && !"SAVE_FAILED".equals(order.getResultCode())) {
+                    order.fail(code(failure.code()));
+                }
+            } else {
+                order.requireCheck(code(failure == null ? null : failure.code()));
+            }
+            return;
+        }
+        if (!order.getOrderId().equals(p.orderId()) || !order.getPaymentKey().equals(p.paymentKey())) {
+            order.requireCheck(cancelling ? MISMATCH : "OTHER_PAYMENT");
+        } else if ("CANCELED".equals(p.status()) && p.balanceAmount() == 0) {
+            order.fail(p.status());
+        } else if (cancelling) {
+            order.requireCheck(MISMATCH);
+        } else {
+            switch (p.status()) {
+                case "ABORTED", "EXPIRED" -> order.fail(p.status());
+                case "DONE" -> deposit(r, order, p);
+                case "PARTIAL_CANCELED", "WAITING_FOR_DEPOSIT" -> order.requireCheck(MISMATCH);
+                default -> order.requireCheck(code(p.status()));
+            }
+        }
+    }
+
+    /** 업체 코드가 비었거나 이유 칸에 들어갈 수 없으면 응답 없음으로 기록한다. */
+    private static String code(String value) {
+        return value != null && value.matches("(?U)[^\\s\\x00]{1,100}") ? value : "NO_RESPONSE";
+    }
+
+    /** 기한은 승인 시작 때 판단했다. 주문과 지금 낼 돈이 여전히 같을 때만 입금한다. */
+    private void deposit(Reservation r, CardPaymentAttempt order, CardPaymentGateway.Payment p) {
+        if (!"KRW".equals(p.currency()) || !"카드".equals(p.method()) || p.easyPay()
+                || p.totalAmount() != order.getAmount() || p.balanceAmount() != order.getAmount()) {
+            order.requireCheck(MISMATCH);
+            return;
+        }
+        long paid = payments.sumActive(r.getId(), false, Payment.Type.EXTRA).longValueExact();
+        var due = ReservationDetailService.nextPayment(r, paid);
+        if (r.getPaymentMethod() != PaymentMethod.CARD || due == null || due.paymentType() != order.getPaymentType()
+                || due.amount() != order.getAmount()) {
+            order.requireCheck("SAVE_FAILED");
+            return;
+        }
+        order.approve(p.approvedAt());
+        payments.save(new Payment(order));
+        var previous = r.getPaymentStatus();
+        long balance = r.getTotalAmount() - Math.addExact(paid, order.getAmount());
+        var next = balance <= 0 ? PAID : DEPOSIT_PAID;
+        r.applyCardPayment(next);
+        reservations.saveHistory(new ReservationStatusHistory(r, previous, next, clock.instant()));
+        events.publishEvent(ReservationAlimtalkMessage.payment(r, order.getAmount()));
+        if (previous == UNPAID && next == DEPOSIT_PAID) {
+            events.publishEvent(ReservationAlimtalkMessage.balance(r, balance));
+        }
+    }
+}

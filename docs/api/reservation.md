@@ -202,7 +202,11 @@
 
 응답을 받지 못했거나 값이 주문과 다르거나 우리 쪽 저장에 실패하면, 별도 트랜잭션에서 주문을 확인 필요로 남긴다. 승인 요청은 다시 보내지 않고, 저장한 `paymentKey`로 [업체에 조회](https://docs.tosspayments.com/reference)해 결말을 정한다. 두 탭에서 인증하면 한 주문번호에 인증이 둘 생길 수 있어, 주문번호로 조회하면 승인을 요청하지 않은 쪽이 나올 수 있다 [제안]. 승인 응답이 오류일 때는 [업체 오류 코드](https://docs.tosspayments.com/reference/error-codes)로 나눈다 [제안].
 
-- **바로 실패** — 업체가 승인 요청을 받지 않았거나 카드사가 거절한 코드다. `INVALID_PAYMENT_KEY`·`NOT_FOUND_PAYMENT`·`NOT_FOUND_PAYMENT_SESSION`·`INVALID_REQUEST`·`FORBIDDEN_REQUEST`·`REJECT_CARD_COMPANY`·`INVALID_REJECT_CARD` 등이며 나머지 카드 거절 코드는 승인 구현 PR에서 더한다. 결제창을 거치지 않고 아무 `paymentKey`나 보낸 요청이 확인 필요로 남으면, 돈을 내지 않은 예약 하나가 출발건의 행사취소를 막는다.
+- **바로 실패** — 업체가 승인 요청을 받지 않았거나 카드사가 거절한 코드다. `INVALID_PAYMENT_KEY`·`NOT_FOUND_PAYMENT`·`NOT_FOUND_PAYMENT_SESSION`·`INVALID_REQUEST`·`FORBIDDEN_REQUEST`·`REJECT_CARD_COMPANY`·`INVALID_REJECT_CARD`와 아래 카드 거절 코드다. 결제창을 거치지 않고 아무 `paymentKey`나 보낸 요청이 확인 필요로 남으면, 돈을 내지 않은 예약 하나가 출발건의 행사취소를 막는다.
+  - `REJECT_CARD_PAYMENT`·`INVALID_CARD_EXPIRATION`·`INVALID_STOPPED_CARD`·`INVALID_CARD_LOST_OR_STOLEN`·`INVALID_CARD_NUMBER`
+  - `INVALID_CARD_INSTALLMENT_PLAN`·`EXCEED_MAX_CARD_INSTALLMENT_PLAN`·`NOT_SUPPORTED_INSTALLMENT_PLAN_CARD_OR_MERCHANT`·`NOT_SUPPORTED_MONTHLY_INSTALLMENT_PLAN`
+  - `NOT_ALLOWED_POINT_USE`·`BELOW_MINIMUM_AMOUNT`·`EXCEED_MAX_DAILY_PAYMENT_COUNT`·`EXCEED_MAX_PAYMENT_AMOUNT`
+  - `EXCEED_MAX_AMOUNT`·`EXCEED_MAX_MONTHLY_PAYMENT_AMOUNT`·`EXCEED_MAX_ONE_DAY_AMOUNT`·`EXCEED_MAX_AUTH_COUNT`·`INVALID_PASSWORD`·`FDS_ERROR`
 - **확인 필요** — 응답 없음, 5xx, 401(키 오류), `ALREADY_PROCESSED_PAYMENT`·`ALREADY_PROCESSING_REQUEST`·`IDEMPOTENT_REQUEST_PROCESSING`, 그리고 위 목록에 없는 모든 코드다.
 
 조회한 결과는 다음과 같이 다룬다.
@@ -904,7 +908,7 @@
 }
 ```
 
-**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`는 아직 구현되지 않아 지금 응답에는 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 `NO_RESPONSE`, 수단·금액이 다르거나 `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. 다음 조회가 실패하면 앞서 저장한 `RESULT_MISMATCH`를 지우지 않는다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
+**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`는 아직 구현되지 않아 지금 응답에는 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 또는 업체 코드 누락·100자 초과·공백 포함 `NO_RESPONSE`, 업체 상태로 끝난 실패는 `ABORTED`·`EXPIRED`·`CANCELED`, `READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`와 알 수 없는 상태는 확인 필요로 두고 상태 그대로, 수단·금액이 다르거나 `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. 다음 조회가 실패하면 앞서 저장한 `RESULT_MISMATCH`를 지우지 않는다. `RESULT_MISMATCH`·`OTHER_PAYMENT`·`SAVE_FAILED`를 기록한 뒤에 도착한 승인 거절만으로 주문을 닫지 않는다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
