@@ -9,31 +9,25 @@ import {
 import { passwordProblem } from '../src/pages/member/password.js'
 import { signupRequest, signupTerms } from '../src/pages/member/signup.js'
 
-const local = { email: ' A.b+1@example.test ', password: ' Ab~1234567890 ' }
+const local = { email: ' A.b+1@example.test ', password: ' ' + 'a'.repeat(15) + ' ' }
 const form = {
   local, name: ' 예시 ', phone: '010-0000-0000', verified: '010-0000-0000',
   terms: signupTerms(termsMock()), agreed: [1, 8],
 }
 
-test('새 비밀번호는 한글·이모지·제어 문자와 일반 띄어쓰기 외의 공백을 길이보다 먼저 거절한다', () => {
-  for (const value of ['한', '한' + local.password, 'a'.repeat(72) + '한', local.password + '🌈',
-    'abcdefgh\0abcdefgh', local.password + '\t', local.password + '\n', local.password + '\x7f', local.password + '\u00a0']) {
-    assert.equal(passwordProblem(value), '영문, 숫자, 특수문자, 띄어쓰기만 쓸 수 있습니다. 한글은 쓸 수 없습니다.')
-  }
-})
-
-test('앞뒤 띄어쓰기도 세고 15자부터 72자까지 받는다', () => {
-  const limit = ' ' + 'a'.repeat(69) + '~ '
-  assert.equal(passwordProblem(local.password.slice(1)), '15자 이상 입력해 주세요.')
-  assert.equal(passwordProblem(local.password), '')
-  assert.equal(passwordProblem(limit), '')
-  assert.equal(passwordProblem(limit + 'b'), '72자 이하로 입력해 주세요.')
+test('새 비밀번호는 영문·숫자·특수문자·공백 8~32자만 받는다', () => {
+  assert.ok(passwordProblem('a'.repeat(7)))
+  assert.equal(passwordProblem('a B1! 2c'), '')
+  assert.equal(passwordProblem('a'.repeat(32)), '')
+  assert.ok(passwordProblem('a'.repeat(33)))
+  assert.match(passwordProblem('가'.repeat(8)), /한글은 쓸 수 없습니다/)
+  assert.ok(passwordProblem('a'.repeat(15) + '🌈'))
 })
 
 test('이메일 가입도 현재 약관 두 판과 인증한 번호가 있어야 하고 비밀번호를 자르지 않는다', () => {
   assert.equal(signupRequest({ ...form, agreed: [1, 6] }), null)
   assert.equal(signupRequest({ ...form, phone: '01000000001' }), null)
-  for (const password of ['한' + local.password, 'a'.repeat(14), 'a'.repeat(73)]) {
+  for (const password of ['a'.repeat(33), '가'.repeat(8), 'a'.repeat(7)]) {
     assert.equal(signupRequest({ ...form, local: { ...local, password } }), null)
   }
   assert.deepEqual(signupRequest({ ...form, signupId: 'social' }), {
