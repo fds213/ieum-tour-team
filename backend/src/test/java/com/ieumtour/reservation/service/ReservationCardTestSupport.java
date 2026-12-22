@@ -11,7 +11,11 @@ import static org.mockito.Mockito.when;
 import com.ieumtour.member.service.MemberService.LoginMember;
 import com.ieumtour.support.MovableClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -65,6 +69,19 @@ abstract class ReservationCardTestSupport {
     void resetClock() {
         clock.reset();
         when(gateway.isAvailable()).thenReturn(true);
+    }
+
+    /** 시험이 잡은 잠금에 실제 요청이 줄을 선 뒤에만 인증을 바꾼다. */
+    void awaitBlockedBy(Connection blocker) throws SQLException {
+        int pid;
+        try (var query = blocker.createStatement(); var result = query.executeQuery("select pg_backend_pid()")) {
+            result.next();
+            pid = result.getInt(1);
+        }
+        Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> db.queryForObject("""
+                select exists(select from pg_stat_activity
+                where datname=current_database() and wait_event_type='Lock' and ?=any(pg_blocking_pids(pid)))
+                """, Boolean.class, pid));
     }
 
     /** DB에 커밋된 입금·이력과 업체 호출 횟수를 함께 본다. */
