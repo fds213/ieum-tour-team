@@ -7,6 +7,7 @@ import com.ieumtour.content.service.SiteSettingService;
 import com.ieumtour.content.service.TermService;
 import com.ieumtour.member.service.MemberService;
 import com.ieumtour.member.service.MemberService.LoginMember;
+import com.ieumtour.member.service.MemberSessions;
 import com.ieumtour.product.dto.SingleRoomOption;
 import com.ieumtour.product.entity.AgeType;
 import com.ieumtour.product.entity.Departure;
@@ -60,6 +61,7 @@ public class ReservationApplyService {
     private final ReservationService reservationService;
     private final TermService termService;
     private final MemberService members;
+    private final MemberSessions sessions;
     private final SiteSettingService siteSettingService;
     private final Clock clock;
     private final ApplicationEventPublisher events;
@@ -85,6 +87,10 @@ public class ReservationApplyService {
     /** 고객 예약 신청(C-10)과 인증한 회원 연결을 좌석·동의·첫 상태 이력과 한 트랜잭션으로 처리한다. */
     @Transactional
     public Applied apply(ReservationCreateRequest request, LoginMember login) {
+        // 본문을 읽는 동안 로그아웃한 회원이면 출발건을 조회하거나 좌석을 잡지 않는다.
+        if (login != null && !sessions.current(login)) {
+            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+        }
         // 오늘부터 보이는 출발건과 판매 중 상품만 좌석 잠금으로 넘긴다. 잠금 뒤 상품을 다시 읽어 최신 값으로 재확인한다.
         LocalDate preLockToday = Instant.now(clock).atZone(KoreaTime.ZONE).toLocalDate();
         Departure departure = reservationRepository.findDeparture(request.departureId());
@@ -107,7 +113,13 @@ public class ReservationApplyService {
             }
         }
         ReservationOptionInput selection = request.selectedOption(adults + children);
-        departureSeatService.occupySeats(departure.getId(), reservationService.occupiedSeats(adults, children, infants));
+        int seats = reservationService.occupiedSeats(adults, children, infants);
+        if (login != null) {
+            // occupySeats는 잠금과 함께 마감·만석도 검사하므로 회원은 같은 행을 먼저 잠그고 인증을 확인한다.
+            departureSeatService.lockDeparture(departure.getId());
+            requireCurrentMember(login, clock.instant());
+        }
+        departureSeatService.occupySeats(departure.getId(), seats);
 
         // 출발건 잠금을 얻은 뒤 상품을 다시 읽어 공개·판매상태와 예약금 규칙을 최신 값으로 맞춘다(#396).
         reservationRepository.refreshProduct(product);
@@ -115,9 +127,9 @@ public class ReservationApplyService {
 
         // 출발건 잠금 뒤 접수 시각 하나로 신청 마감·예약번호·첫 입금 시한과 결제 방식을 정한다.
         Instant requestedAt = Instant.now(clock);
-        // 출발건 잠금을 기다리던 중 만료·중지되면 좌석 확보까지 되돌린다.
-        if (login != null && (!login.validAt(requestedAt) || members.active(login).isEmpty())) {
-            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+        // 좌석 확보와 상품 재확인 중에 인증이 바뀌어도 잡은 좌석까지 되돌린다.
+        if (login != null) {
+            requireCurrentMember(login, requestedAt);
         }
         LocalDate today = requestedAt.atZone(KoreaTime.ZONE).toLocalDate();
         checkBeforeDeadline(departure, requestedAt, today);
@@ -223,6 +235,13 @@ public class ReservationApplyService {
             throw new IllegalStateException("예약에 적용할 1인실 옵션 단가가 범위를 벗어났습니다.");
         }
         return option;
+    }
+
+    /** 로그인 기한, DB의 회원 상태와 판 번호, 세션에 남은 처음 인증을 함께 확인한다. */
+    private void requireCurrentMember(LoginMember login, Instant now) {
+        if (!login.validAt(now) || members.active(login).isEmpty() || !sessions.current(login)) {
+            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+        }
     }
 
     /** 상품이 판매 중이면서 공개 상태인지 확인한다. 아니면 DEPARTURE_NOT_FOUND로 거절한다. */
