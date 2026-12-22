@@ -2,6 +2,9 @@ package com.ieumtour.reservation.service;
 
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +18,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
@@ -230,6 +234,54 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
         assertThat(db.queryForObject("select order_id from card_payment_attempt", String.class)).isEqualTo(order);
         assertThat(db.queryForObject("select amount from card_payment_attempt where status='READY'", Long.class))
                 .isEqualTo(30000L);
+    }
+
+    private static final String CONFIRM = "{\"paymentKey\":\"session-test\",\"amount\":30000}";
+
+    /** 회원의 실제 준비 주문으로 승인 주소를 만든다. */
+    private String confirmPath() throws Exception {
+        mvc.perform(withCsrf(mvc, post(MINE).session(member(71)))).andExpect(status().isOk());
+        return MINE + "/" + db.queryForObject("select order_id from card_payment_attempt", String.class) + "/confirm";
+    }
+
+    @ParameterizedTest
+    @EnumSource(Change.class)
+    @DisplayName("예약 잠금 대기 중 인증이 바뀌면 승인하지 않고 주문은 준비 상태로 남긴다")
+    void confirm(Change change) throws Exception {
+        rejectAfterLock(change, "select id from reservation where id=71 for update", confirmPath(), CONFIRM);
+        assertThat(db.queryForObject("select status from card_payment_attempt", String.class)).isEqualTo("READY");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Change.class)
+    @DisplayName("결제 키 잠금을 기다리다 인증이 바뀌어도 승인 전에 다시 거절한다")
+    void waitForKey(Change change) throws Exception {
+        String lock = "select pg_advisory_xact_lock(506," + "session-test".hashCode() + ")";
+        rejectAfterLock(change, lock, confirmPath(), CONFIRM);
+        assertThat(db.queryForObject("select status from card_payment_attempt", String.class)).isEqualTo("READY");
+    }
+
+    @Test
+    @DisplayName("필터 통과 후 로그아웃하면 회원 승인을 401로 거절하고 준비 주문을 유지한다")
+    void beforeConfirm() throws Exception {
+        logoutBeforeController(confirmPath(), CONFIRM, false);
+        assertThat(db.queryForObject("select status from card_payment_attempt", String.class)).isEqualTo("READY");
+    }
+
+    @Test
+    @DisplayName("승인 요청이 업체에 도착한 뒤 로그아웃해도 입금은 한 번 기록한다")
+    void logoutAfterStart() throws Exception {
+        try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(browser);
+            when(gateway.confirm(any(), any(), anyLong(), any())).thenAnswer(call -> {
+                assertThat(request(browser, LOGOUT, "")).isEqualTo(200);
+                return new CardPaymentGateway.Payment(call.getArgument(1), call.getArgument(0), "KRW", 30000, 30000,
+                        "카드", false, "DONE", clock.instant(), true, List.of());
+            });
+            assertThat(request(browser, confirmPath(), CONFIRM)).isEqualTo(200);
+            assertThat(request(browser, ME, null)).isEqualTo(401);
+            counts(1, 1);
+        }
     }
 
     /** 같은 브라우저에서 이전 요청이 실제로 잠금을 기다리는 동안 다른 탭의 동작을 마친다. */
