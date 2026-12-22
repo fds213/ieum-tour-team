@@ -4,7 +4,6 @@ import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -13,13 +12,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ieumtour.member.service.MemberService.LoginMember;
 import com.ieumtour.reservation.repository.CardPaymentAttemptRepository;
 import com.ieumtour.support.AdminLogin;
-import com.ieumtour.support.MovableClockConfig;
-import com.ieumtour.support.TestcontainersConfig;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -27,55 +24,23 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
-import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextImpl;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.context.jdbc.Sql;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
-@SpringBootTest(properties = {"TOSS_TEST_CLIENT_KEY=test_ck_fake", "TOSS_TEST_SECRET_KEY=test_sk_fake"})
-@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
-@Import({TestcontainersConfig.class, MovableClockConfig.class})
-@Sql(scripts = {"/member/fixtures.sql", "/reservation/apply-fixtures.sql"}, statements = """
-        insert into member (id, name, phone) values (71, '하나', '01000000000'), (72, '둘', '01000000000');
-        insert into reservation (id, reservation_no, product_id, departure_id, channel, payment_plan, payment_method,
-            booker_name, booker_phone, booker_email, pax_adult, pax_child, pax_infant, total_amount, deposit_amount,
-            deposit_due_at, balance_due_at)
-        select n, 'IE-261201-TEST'||n, 401, 4001, 'WEB', 'DEPOSIT', 'CARD', '시험', '01000000000',
-            'test@example.test', 1, 0, 0, 100000, 30000, '2026-12-03 12:00+09', '2026-12-06 23:59:59+09'
-        from generate_series(71,72) n;
-        """)
-@Sql(scripts = {"/product/cleanup.sql", "/reservation/apply-cleanup.sql", "/member/cleanup.sql"},
-        statements = "delete from member where id in (71,72)", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
-class ReservationCardPaymentConfirmTest {
-    private static final String NO = "IE-261201-TEST71";
-    private static final String BASE = "/api/reservations/" + NO + "/card-payments";
-    private static final String TOKEN = "X-Reservation-Token";
-    @Autowired MockMvc mvc;
-    @Autowired JdbcTemplate db;
-    @Autowired MovableClockConfig.MovableClock clock;
-    @Autowired ReservationAccessStore tokens;
-    @Autowired ReservationCardPaymentService cards;
-    @MockitoBean CardPaymentGateway gateway;
-    @MockitoSpyBean CardPaymentAttemptRepository attempts;
-    private String token;
-    private String order;
+class ReservationCardPaymentConfirmTest extends ReservationCardTestSupport {
+    @Autowired PostgreSQLContainer postgres;
+    @Autowired CardPaymentAttemptRepository attempts;
     private String guest;
     private String mine;
     private Executable during = () -> {};
@@ -83,7 +48,6 @@ class ReservationCardPaymentConfirmTest {
     /** 업체가 불릴 때는 다른 연결에서 승인 시작을 읽고 예약을 즉시 잠글 수 있다. */
     @BeforeEach
     void prepare() {
-        clock.reset();
         when(gateway.isAvailable()).thenReturn(true);
         when(gateway.confirm(any(), any(), anyLong(), any())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
@@ -104,24 +68,14 @@ class ReservationCardPaymentConfirmTest {
                         "DONE", clock.instant(), true, List.of());
             };
         });
-        prepareGuest();
+        preparePaths();
     }
 
     /** 시계를 옮긴 뒤에도 유효한 토큰과 실제 준비 주문을 쓴다. */
-    private void prepareGuest() {
-        token = tokens.issue(71).token();
-        order = cards.prepare(NO, token, null).orderId();
+    private void preparePaths() {
+        prepareGuest();
         guest = BASE + "/" + order;
         mine = guest.replace("/api/", "/api/me/");
-    }
-
-    /** 회원 로그인 당시의 세션 판 번호를 저장한다. */
-    private MockHttpSession member(long id) {
-        var session = new MockHttpSession();
-        var auth = UsernamePasswordAuthenticationToken.authenticated(new LoginMember(id, clock.instant(), 0),
-                null, List.of(new SimpleGrantedAuthority("ROLE_MEMBER")));
-        session.setAttribute("SPRING_SECURITY_CONTEXT", new SecurityContextImpl(auth));
-        return session;
     }
 
     /** 결제창에서 받은 값으로 승인 요청을 만든다. */
@@ -173,7 +127,7 @@ class ReservationCardPaymentConfirmTest {
         send("reject", "30000").andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("FAILED"));
         send("wrong", "30000").andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_CONFLICT"));
         send("reject", "30001").andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_CONFLICT"));
-        prepareGuest();
+        preparePaths();
         when(gateway.isAvailable()).thenReturn(false);
         send("reject", "30000").andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_CONFLICT"));
         send("new", "30000").andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_UNAVAILABLE"));
@@ -181,28 +135,42 @@ class ReservationCardPaymentConfirmTest {
         counts(1, 0);
     }
 
-    @Test
-    @DisplayName("두 예약이 같은 키를 동시에 선점해도 한 주문만 승인하고 나머지는 409로 준비 상태를 지킨다")
-    void sameKey() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("같은 해시로 경합하면 키가 다른 두 주문은 모두 승인하고 같은 키만 로그 노출 없이 409로 거절한다")
+    void sameKey(boolean same, CapturedOutput output) throws Exception {
         var otherToken = tokens.issue(72).token();
         String id = cards.prepare("IE-261201-TEST72", otherToken, null).orderId();
-        var gate = new CyclicBarrier(2);
-        doAnswer(call -> {
-            var used = db.queryForObject("select exists(select from card_payment_attempt where payment_key='race')", Boolean.class);
-            gate.await(5, TimeUnit.SECONDS);
-            return used;
-        }).when(attempts).existsByPaymentKey("race");
-        try (var pool = Executors.newSingleThreadExecutor()) {
-            var first = pool.submit(() -> send("race", "30000"));
-            var other = confirm(BASE.replace("71", "72") + "/" + id, "race", "30000").header(TOKEN, otherToken);
-            var second = mvc.perform(withCsrf(mvc, other));
+        String marker = UUID.randomUUID().toString();
+        String key = marker + "Aa";
+        String otherKey = same ? key : marker + "BB";
+        assertThat(otherKey.hashCode()).isEqualTo(key.hashCode());
+        var other = confirm(BASE.replace("71", "72") + "/" + id, otherKey, "30000").header(TOKEN, otherToken);
+        try (var pool = Executors.newFixedThreadPool(2); var blocker = db.getDataSource().getConnection()) {
+            blocker.setAutoCommit(false);
+            blocker.createStatement().execute("select pg_advisory_xact_lock(506," + key.hashCode() + ")");
+            var first = pool.submit(() -> send(key, "30000"));
+            var second = pool.submit(() -> mvc.perform(withCsrf(mvc, other)));
+            Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> db.queryForObject("""
+                    select count(*) = 2 from pg_locks where locktype='advisory' and classid=506 and not granted
+                    """, Boolean.class));
+            blocker.rollback();
             var one = first.get(10, TimeUnit.SECONDS);
+            var two = second.get(10, TimeUnit.SECONDS);
             boolean won = one.andReturn().getResponse().getStatus() == 200;
-            (won ? one : second).andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("APPROVED"));
-            (won ? second : one).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_CONFLICT"));
-            assertThat(attempts.findOpen(won ? 72 : 71).getStatus().name()).isEqualTo("READY");
+            (won ? one : two).andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("APPROVED"));
+            var remaining = won ? two : one;
+            if (same) {
+                remaining.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_CONFLICT"));
+                assertThat(attempts.findOpen(won ? 72 : 71).getStatus().name()).isEqualTo("READY");
+            } else {
+                remaining.andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("APPROVED"));
+            }
         }
-        counts(1, 1);
+        counts(same ? 1 : 2, same ? 1 : 2);
+        assertThat(postgres.getLogs().contains(marker)).as("DB 로그에 키 노출").isFalse();
+        assertThat(output.getAll().contains(marker)).as("서버 로그에 키 노출").isFalse();
     }
 
     @Test
@@ -216,7 +184,7 @@ class ReservationCardPaymentConfirmTest {
         }
         counts(0, 0);
         send("missing", "30000").andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("FAILED"));
-        prepareGuest();
+        preparePaths();
         send("timeout", "30000").andExpect(jsonPath("$.data.status").value("CHECK_REQUIRED"));
         mvc.perform(withCsrf(mvc, post(BASE).header(TOKEN, token))).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("CARD_PAYMENT_IN_PROGRESS"));
@@ -228,7 +196,7 @@ class ReservationCardPaymentConfirmTest {
     @DisplayName("준비 10분과 첫 결제 기한은 같은 초까지 승인하고 1초 뒤에는 만료된다")
     void boundary(long before, long after, boolean payable) throws Exception {
         clock.advance(Duration.ofSeconds(before));
-        prepareGuest();
+        preparePaths();
         clock.advance(Duration.ofSeconds(after).plusMillis(999));
         if (payable) {
             send("limit", "30000").andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("APPROVED"));
@@ -245,9 +213,9 @@ class ReservationCardPaymentConfirmTest {
         db.update("update reservation set status=?, pax_infant=? where id=71",
                 infant ? "REQUESTED" : "CONFIRMED", infant ? 1 : 0);
         clock.advance(Duration.ofDays(7));
-        prepareGuest();
+        preparePaths();
         send("first", "30000").andExpect(jsonPath("$.data.paymentStatus").value("DEPOSIT_PAID"));
-        prepareGuest();
+        preparePaths();
         send("last", "70000").andExpect(jsonPath("$.data.paymentStatus").value("PAID"));
         counts(2, 2);
     }

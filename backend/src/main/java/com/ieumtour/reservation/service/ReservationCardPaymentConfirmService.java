@@ -1,12 +1,9 @@
 package com.ieumtour.reservation.service;
 
-import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.member.service.MemberService.LoginMember;
 import com.ieumtour.reservation.dto.CardPaymentConfirmRequest;
 import com.ieumtour.reservation.dto.CardPaymentResult;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.exception.ConstraintViolationException;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,16 +19,7 @@ public class ReservationCardPaymentConfirmService {
     @Transactional(propagation = Propagation.NEVER)
     public CardPaymentResult confirm(String number, String token, LoginMember member, String orderId,
             CardPaymentConfirmRequest request) {
-        ReservationCardPaymentService.Start start;
-        try {
-            start = cards.start(number, token, member, orderId, request);
-        } catch (DataIntegrityViolationException e) {
-            if (e.getCause() instanceof ConstraintViolationException violation
-                    && "card_payment_attempt_payment_key_key".equals(violation.getConstraintName())) {
-                throw new BusinessException(ReservationErrorCode.CARD_PAYMENT_CONFLICT);
-            }
-            throw e;
-        }
+        var start = cards.start(number, token, member, orderId, request);
         if (start.previous() != null) {
             return start.previous();
         }
