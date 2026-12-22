@@ -22,7 +22,10 @@ export function getAdminRefundsMock({ status = 'PENDING', page = 0, size = 20 } 
   return {
     content: rows.slice(number * pageSize, (number + 1) * pageSize).map((row) => {
       const { reservationNo } = adminReservationDetailMock(row.reservationId)
-      return { ...row, reservationNo, refundAmount: row.paidTotal - row.cancelFee }
+      return {
+        ...row, reservationNo, refundAmount: row.paidTotal - row.cancelFee,
+        paymentMethod: 'BANK_TRANSFER', cardCancellations: [],
+      }
     }),
     page: { size: pageSize, number, totalElements: rows.length, totalPages: Math.ceil(rows.length / pageSize) },
   }

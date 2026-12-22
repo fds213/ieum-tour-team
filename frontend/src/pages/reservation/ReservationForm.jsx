@@ -16,7 +16,7 @@ import { RichText } from '../../components/RichText.jsx'
 import { addDays, isDate, koreaToday } from '../../utils/dates.js'
 import { AGE_TYPES, MAX_TOTAL_AMOUNT } from '../../utils/estimate.js'
 import { formatDate, formatPrice } from '../../utils/format.js'
-import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
+import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_METHOD_LABEL, PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
 import { isValidEmail, isValidPhone, normalizeBirthDate } from '../../utils/validation.js'
 import { estimateBooking } from './bookingEstimate.js'
 import { bookingFailureActions } from './bookingLoad.js'
@@ -31,6 +31,7 @@ import {
   memberSessionChangedMessage,
   readMemberSession,
 } from './memberSession.js'
+import { cardAmountError, cardOffered } from './paymentMethod.js'
 import { fullPaymentOnlyReason } from './paymentPlan.js'
 import { paxSummary } from './paxSummary.js'
 import { saveAccess } from './reservationAccess.js'
@@ -54,6 +55,7 @@ const RENDERED_FIELDS = [
   'bookerEmail',
   'customerRequest',
   'paymentPlan',
+  'paymentMethod',
   'phoneVerification',
   'travelers',
 ]
@@ -93,6 +95,7 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
   const [sameAsBooker, setSameAsBooker] = useState(false)
   const [customerRequest, setCustomerRequest] = useState('')
   const [chosenPlan, setChosenPlan] = useState('FULL')
+  const [method, setMethod] = useState({ value: 'BANK_TRANSFER', reset: false })
   const [cashReceipt, setCashReceipt] = useState(false)
   const [errors, setErrors] = useState({}) // 칸 이름 → 틀린 이유
   const [failure, setFailure] = useState(null) // 서버가 거절한 이유 { code, message, fieldErrors }
@@ -101,6 +104,13 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
     field === 'options' || field === 'options[0].optionId' || field === 'options[0].qty',
   )
   const plan = depositChoosable ? chosenPlan : 'FULL'
+  const showMethods = cardOffered(departure.paymentMethods)
+  const amountError = cardAmountError(plan, estimate)
+  const isCard = method.value === 'CARD'
+  // 방식 변경과 출발건 재조회 모두에 적용한다. 조건이 다시 맞아도 카드를 자동으로 선택하지 않는다.
+  if (isCard && (!showMethods || amountError)) {
+    setMethod({ value: 'BANK_TRANSFER', reset: true })
+  }
   // "예약자와 동일"이면 첫 여행자의 이름·연락처는 예약자 칸을 따라간다
   const travelers = people.map((person, i) =>
     i === 0 && sameAsBooker ? { ...person, name: booker.name, phone: booker.phone, email: booker.email } : person,
@@ -123,7 +133,13 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
   // 결제 방식을 바꾸면 이전 선택에 대한 오류도 지운다
   const selectPlan = (value) => {
     setChosenPlan(value)
-    clearError('paymentPlan')
+    clearError('paymentPlan', 'paymentMethod')
+  }
+  // 카드에서 무통장으로 돌아와도 이전 현금영수증 신청을 되살리지 않는다.
+  const selectMethod = (value) => {
+    setMethod({ value, reset: false })
+    if (value === 'CARD') setCashReceipt(false)
+    clearError('paymentMethod')
   }
   // 여행자 한 명의 칸을 바꾼다
   const updatePerson = (index, patch, key) => {
@@ -203,6 +219,7 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
       departureId: departure.id,
       ...(singleRoom && { options: [{ optionId: singleRoom.optionId, qty: singleRoom.qty }] }),
       paymentPlan: plan,
+      paymentMethod: method.value,
       expectedTotalAmount: estimate.totalAmount,
       // 예약금 방식이면 화면이 본 예약금도 보내 서버 계산과 견준다(명세 C-10). 전액이면 보내지 않는다
       expectedDepositAmount: plan === 'DEPOSIT' ? estimate.depositAmount : null,
@@ -268,7 +285,8 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
       // 결제 방식 자체가 거절된 경우에만 전액으로 돌린다
       if (reloadPlan) setChosenPlan('FULL')
       // 신청서를 연 뒤 바뀐 값은 다시 불러오고 입력한 내용은 둔다(명세 C-10 오류)
-      if (reloadPrice || reloadPlan || reloadTerms) onReload()
+      const reloadMethod = result.status === 400 && Object.hasOwn(byField, 'paymentMethod')
+      if (reloadPrice || reloadPlan || reloadTerms || reloadMethod) onReload()
       submitting.current = false
       setPending(false)
       return
@@ -316,7 +334,7 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
           {err('travelers') && <div id="traveler-count-error"><Notice>{err('travelers')}</Notice></div>}
         </Section>
 
-        <Section title="예약자 정보" description="입금 안내와 예약 조회에 쓰입니다.">
+        <Section title="예약자 정보" description={isCard ? '결제 안내와 예약 조회에 쓰입니다.' : '입금 안내와 예약 조회에 쓰입니다.'}>
           <div className={styles.grid}>
             <TextField
               id="bookerName"
@@ -546,7 +564,9 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
           </Section>
         )}
 
-        <Section title="결제 방식" description="무통장입금입니다. 입금 계좌와 기한은 신청 직후 알려 드립니다.">
+        <Section title="결제 방식" description={isCard
+          ? '테스트 카드로 신청한 뒤 결제를 진행해 주세요.'
+          : '무통장입금입니다. 입금 계좌와 기한은 신청 직후 알려 드립니다.'}>
           <div
             id="field-paymentPlan"
             tabIndex={-1}
@@ -563,18 +583,20 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
               <div className={styles.plans}>
                 <PlanOption
                   selected={plan === 'FULL'}
+                  disabled={showMethods && pending}
                   title={PAYMENT_PLAN_LABEL.FULL}
                   amount={estimate.totalAmount}
-                  note="신청 뒤 총액을 한 번에 입금합니다."
+                  note={isCard ? '신청 뒤 총액을 한 번에 결제합니다.' : '신청 뒤 총액을 한 번에 입금합니다.'}
                   onSelect={() => selectPlan('FULL')}
                 />
                 <PlanOption
                   selected={plan === 'DEPOSIT'}
+                  disabled={showMethods && pending}
                   title={PAYMENT_PLAN_LABEL.DEPOSIT}
                   amount={estimate.depositAmount}
                   note={`잔금 ${formatPrice(estimate.totalAmount - estimate.depositAmount)}은 출발 ${departure.balanceDueDays}일 전인 ${formatDate(
                     addDays(departure.departureDate, -departure.balanceDueDays),
-                  )}까지 입금합니다.`}
+                  )}까지 ${isCard ? '결제' : '입금'}합니다.`}
                   onSelect={() => selectPlan('DEPOSIT')}
                 />
               </div>
@@ -585,11 +607,37 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
               </p>
             )}
           </div>
+          {(showMethods || err('paymentMethod') || method.reset) && (
+            <div id="field-paymentMethod" tabIndex={-1} className={styles.method}
+              role="group" aria-label="결제 수단" aria-describedby={err('paymentMethod') ? 'paymentMethod-error' : undefined}>
+              {showMethods && (
+                <div className={styles.methodOptions}>
+                  <strong>결제 수단</strong>
+                  {['BANK_TRANSFER', 'CARD'].map((value) => (
+                    <label key={value} className={styles.sameAsBooker}>
+                      <input type="radio" name="paymentMethod" value={value}
+                        checked={method.value === value}
+                        disabled={pending || reloading || (value === 'CARD' && Boolean(amountError))}
+                        onChange={() => selectMethod(value)} />
+                      {PAYMENT_METHOD_LABEL[value]}
+                    </label>
+                  ))}
+                </div>
+              )}
+              {err('paymentMethod') && <p id="paymentMethod-error" role="alert" className={styles.fieldError}>
+                {err('paymentMethod')}
+              </p>}
+              {showMethods && amountError && <p>{amountError}</p>}
+              {method.reset && <p role="status">결제 수단을 무통장입금으로 변경했습니다.</p>}
+              {isCard && <p role="status">시험 결제라 실제 돈은 나가지 않습니다. 신청한 뒤에는 수단을 바꿀 수 없습니다.</p>}
+            </div>
+          )}
           {/* 신청 여부만 받는다. 발급은 담당자가 사이트 밖에서 한다(명세 C-10, ui/customer.md C-10) */}
           <label className={`${styles.sameAsBooker} ${styles.cashReceipt}`}>
             <input
               type="checkbox"
               checked={cashReceipt}
+              disabled={isCard || (showMethods && pending)}
               onChange={(event) => setCashReceipt(event.target.checked)}
             />
             현금영수증 신청
@@ -814,8 +862,8 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
             {pending ? '신청하는 중…' : '예약 신청하기'}
           </button>
           <p className={styles.submitNote}>
-            신청 뒤 담당자가 확인하고 예약을 확정해 드립니다. 신청과 동시에 자리가 잡히지만, 입금 기한까지 입금이 확인되지
-            않으면 풀릴 수 있습니다.
+            신청 뒤 담당자가 확인하고 예약을 확정해 드립니다. 신청과 동시에 자리가 잡히지만,{' '}
+            {isCard ? '결제 기한까지 결제가' : '입금 기한까지 입금이'} 확인되지 않으면 풀릴 수 있습니다.
           </p>
         </div>
       </aside>
@@ -850,10 +898,10 @@ function TextField({ id, label, value, error, onChange, className, required = tr
 }
 
 // 결제 방식 하나(전액 / 예약금 먼저). 고른 것은 남색 테두리
-function PlanOption({ selected, title, amount, note, onSelect }) {
+function PlanOption({ selected, disabled, title, amount, note, onSelect }) {
   return (
     <label className={`${styles.plan} ${selected ? styles.planSelected : ''}`}>
-      <input type="radio" name="paymentPlan" checked={selected} onChange={onSelect} className="sr-only" />
+      <input type="radio" name="paymentPlan" checked={selected} disabled={disabled} onChange={onSelect} className="sr-only" />
       <span className={styles.planHead}>
         <span>{title}</span>
         <span className="num">{formatPrice(amount)}</span>
