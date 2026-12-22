@@ -5,11 +5,13 @@ import {
 } from '../../../api/reservation.js'
 import { Field, Notice, TextArea } from '../../../components/FormField.jsx'
 import { formatPrice } from '../../../utils/format.js'
-import { canRegisterRefund, directActions } from './cancellation.js'
+import { canRegisterRefund, checkingCard, directActions } from './cancellation.js'
 import { ReservationRefundForm } from './ReservationRefundForm.jsx'
 import { finishRefundRequest, startRefundRequest, useRefundRequest } from './refundRequests.js'
 import styles from './AdminReservationDetail.module.css'
 import buttons from './AdminReservationList.module.css'
+
+const CARD_NOTICE = '카드 결제를 확인한 뒤 처리할 수 있습니다.'
 
 /** 거절·취소가 끝나거나 충돌하면 상세를 다시 읽고, 자동으로 재전송하지 않는다. */
 export function ReservationCancellation({ reservation, blocked, reload, onResult }) {
@@ -25,7 +27,9 @@ export function ReservationCancellation({ reservation, blocked, reload, onResult
   const { id, status, paidAmount } = reservation
   const request = useRefundRequest(id)
   const posting = request?.pendingId != null
-  const actions = directActions(reservation, blocked || busy || posting || refund?.waiting)
+  const checking = reservation.cardPayments?.some(checkingCard)
+  const waitingForOrders = localError === CARD_NOTICE && !reservation.cardPayments
+  const actions = directActions(reservation, blocked || busy || posting || refund?.waiting || waitingForOrders)
   const result = request?.result
 
   // 응답은 현재 열린 상세에서 처리하고, 서버 상태를 확인할 때까지 이전 화면의 동작을 다시 열지 않는다.
@@ -87,7 +91,9 @@ export function ReservationCancellation({ reservation, blocked, reload, onResult
         return
       }
       let message
-      if (e.code === RESERVATION_REFUND_REQUIRED || e.code === RESERVATION_INVALID_STATUS) {
+      if (e.status === 409 && e.code === 'CARD_PAYMENT_IN_PROGRESS') {
+        message = CARD_NOTICE
+      } else if (e.code === RESERVATION_REFUND_REQUIRED || e.code === RESERVATION_INVALID_STATUS) {
         message = '예약상태나 받은 돈이 바뀌어 처리하지 않았습니다. 최신 내용을 확인해 주세요.'
         if (e.status === 409 && e.code === RESERVATION_REFUND_REQUIRED) {
           setRefund({ target, reservation, waiting: true, reason: trimmed })
@@ -107,7 +113,7 @@ export function ReservationCancellation({ reservation, blocked, reload, onResult
 
   /** 상세가 갱신되어 양식이 바뀌어도 환불 응답을 받을 때까지 제출을 잠근다. */
   async function submitRefund({ reasonType, reason, cancelFee }) {
-    if (blocked || busy || !refund || !startRefundRequest(id, id)) return
+    if (blocked || busy || !refund || !canRegisterRefund(reservation, refund.target) || !startRefundRequest(id, id)) return
     const { target } = refund
     const action = target === 'REJECTED' ? '거절' : '취소'
     setRefundDraft({ target, reservation, reasonType, reason })
@@ -123,14 +129,23 @@ export function ReservationCancellation({ reservation, blocked, reload, onResult
         : '전액 수수료로 처리했습니다. 환불액은 0원입니다.'
       outcome = { notice: { kind: 'success', fromStatus: status, targetStatus: target, text: `예약을 ${action}했습니다. ${result}` } }
     } catch (e) {
-      const message = e.status >= 400 && e.status < 500
+      let message = e.status >= 400 && e.status < 500
         ? e.message
         : '처리 결과를 확인하지 못했습니다. 예약상태와 이력을 확인해 주세요.'
-      outcome = {
-        invalid: e.status === 400,
-        amountChanged: e.status === 409 && e.code === REFUND_AMOUNT_CHANGED,
-        notice: { kind: 'error', activeStatuses: ['REQUESTED', 'CONFIRMED'], text: message },
+      const keepForm = e.status === 409 && ['CARD_PARTIAL_CANCEL_UNAVAILABLE', 'CARD_PAYMENT_UNAVAILABLE'].includes(e.code)
+      if (keepForm) {
+        message = e.code === 'CARD_PARTIAL_CANCEL_UNAVAILABLE'
+          ? '카드 결제를 부분취소할 수 없습니다. 수수료를 다시 확인해 주세요.'
+          : '카드 결제를 확인하지 못했습니다. 잠시 뒤 다시 제출해 주세요.'
+      } else if (e.status === 409 && e.code === 'CARD_PAYMENT_IN_PROGRESS') {
+        message = CARD_NOTICE
       }
+      outcome = {
+        invalid: e.status === 400 || keepForm,
+        amountChanged: e.status === 409 && e.code === REFUND_AMOUNT_CHANGED,
+        notice: { kind: 'error', activeStatuses: ['REQUESTED', 'CONFIRMED'], text: keepForm ? '' : message },
+      }
+      if (keepForm) throw new Error(message, { cause: e })
       if (outcome.invalid) throw e
     } finally {
       finishRefundRequest(id, outcome)
@@ -138,12 +153,13 @@ export function ReservationCancellation({ reservation, blocked, reload, onResult
   }
 
   if (!['REQUESTED', 'CONFIRMED'].includes(status)) return null
+  const notice = checking || waitingForOrders ? CARD_NOTICE : localError === CARD_NOTICE ? '' : localError
   const title = status === 'REQUESTED' ? '거절·취소' : '취소'
   return (
     <section className={styles.card}>
       <h2 className={styles.cardTitle}>예약 {title}</h2>
       <div className={styles.confirmation}>
-        {localError && <Notice>{localError}</Notice>}
+        {notice && <Notice>{notice}</Notice>}
         {refund && !refund.waiting && canRegisterRefund(reservation, refund.target) ? (
           <ReservationRefundForm
             key={`${status}:${paidAmount}`}
