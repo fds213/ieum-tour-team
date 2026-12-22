@@ -334,9 +334,26 @@
   border-top: 1px solid var(--gray-200);
   background: #fff;
 }
+/* 넓은 화면: 출발편을 고른 뒤 인원 선택 칸이 안 보일 때만. 자리는 남겨 두어 화면이 튀지 않게 한다 */
 @media (min-width: 48rem) {
   .bookingBar {
+    justify-content: flex-end;
+    column-gap: 1.5rem;
+  }
+  .bookingBar .bookingBarButton {
+    margin-left: 0;
+  }
+  .bookingBar:not(.chosen) {
     display: none;
+  }
+  .paxInView {
+    visibility: hidden;
+  }
+}
+/* 키보드로 띠 뒤의 단추에 가면 가려지지 않게(좁은 화면은 index.css) */
+@media (min-width: 48rem) and (min-height: 32rem) {
+  html:has(.chosen) {
+    scroll-padding-bottom: 7.5rem;
   }
 }
 /* 화면 높이가 낮으면(가로로 눕히거나 크게 확대했을 때) 띠를 붙이지 않고 내용 끝에 둔다 — 위에 붙은 머리글·내용 바로가기와 함께 본문을 덮지 않게 */

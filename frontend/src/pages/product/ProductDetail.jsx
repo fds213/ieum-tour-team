@@ -129,13 +129,14 @@ function ProductBody({ product, categories }) {
           <Sections product={product} dateRange={dateRange} />
         </div>
       </div>
-      <MobileBookingBar minPrice={product.minPrice} selected={booking.selected} />
+      <BookingBar minPrice={product.minPrice} selected={booking.selected} />
     </div>
   )
 }
 
 /**
- * 좁은 화면(넓은 화면 48rem 아래)의 아래 띠: 가격과 출발일 선택 칸으로 옮겨 가는 링크.
+ * 화면 아래 띠: 가격과 출발일 선택 칸으로 옮겨 가는 링크.
+ * 넓은 화면(48rem 이상)에서는 출발편을 고른 뒤 인원 선택 칸이 보이지 않을 때만 보인다 — 다음 할 일이 화면 밖에 있기 때문이다.
  * 좁은 화면에서는 출발일 선택 칸이 그림·요약 바로 아래에 있어, 긴 일정을 읽은 뒤 위로 되돌아가지 않게 한다.
  * - 출발편을 고르기 전: 「성인 1인 기준」 최저가(0원이면 「성인 1인 최저가」 무료 — minPriceBasis)와 「출발일 고르기」(→ 출발일 선택 칸 #booking)
  * - 고른 뒤: 그 출발편의 날짜·성인 가격과 「예약 계속하기」(→ 인원 선택 칸 #booking-pax) — 이미 골랐는데
@@ -145,13 +146,23 @@ function ProductBody({ product, categories }) {
  * - fixed 가 아니라 화면 내용 끝의 sticky: 띠가 제 높이만큼 자리를 차지해 맨 아래에서 바닥글을 가리지 않는다.
  * - 띠 뒤의 단추에 키보드 초점이 가려지지 않게 전역 CSS(index.css)가 스크롤 여백을 둔다.
  */
-function MobileBookingBar({ minPrice, selected }) {
+function BookingBar({ minPrice, selected }) {
+  const [paxInView, setPaxInView] = useState(false)
+  // 인원 선택 칸이 머리글 아래부터 화면 가운데 사이에 걸치면 보이는 것으로 친다
+  useEffect(() => {
+    const pax = document.getElementById('booking-pax')
+    if (!pax) return
+    const observer = new IntersectionObserver(([entry]) => setPaxInView(entry.isIntersecting), { rootMargin: '-80px 0px -50% 0px' })
+    observer.observe(pax)
+    return () => observer.disconnect()
+  }, [selected?.id])
+
   if (minPrice === null) return null
   // 성인 가격은 언제나 있다(명세 「C-04 출발일」 prices) — 없으면 최저가 쪽으로 돌아간다
   const adult = selected?.prices.find((p) => p.ageType === 'ADULT')
   const chosen = selected && adult ? selected : undefined
   return (
-    <div id="mobile-booking-bar" className={styles.bookingBar}>
+    <div id="mobile-booking-bar" className={`${styles.bookingBar} ${chosen ? styles.chosen : ''} ${paxInView ? styles.paxInView : ''}`}>
       {chosen ? (
         <p className={styles.bookingBarPrice}>
           <span className={`${styles.bookingBarLabel} num`}>
