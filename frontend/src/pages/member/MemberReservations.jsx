@@ -119,7 +119,7 @@ export function ReservationResult({ data, error, page, reservationNo, retry, den
   if (reservationNo) {
     if (settings === undefined) return <Loading />
     // cancelable은 예약 상태만 뜻한다. 회원 조회로는 취소를 요청할 수 없다.
-    return <DetailView reservation={{ ...data, cancelable: false }} bankAccount={settings?.bankAccount ?? null} />
+    return <DetailView member refresh={retry} reservation={{ ...data, cancelable: false }} bankAccount={settings?.bankAccount ?? null} />
   }
   return (
     <>

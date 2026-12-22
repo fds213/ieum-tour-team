@@ -17,7 +17,10 @@ interface CardPaymentGateway {
     Result lookup(String paymentKey);
 
     /** 요청번호를 취소 사유로 남기고 지정 금액만큼 취소한다. */
-    Result cancel(String paymentKey, long amount, UUID requestId);
+    Result cancel(String paymentKey, long amount, UUID requestId, UUID retryKey);
+
+    /** 입금과 맞지 않는 승인은 금액을 지정하지 않고 잔액 전부를 취소한다. */
+    Result cancelRemaining(String paymentKey, UUID requestId, UUID retryKey);
 
     sealed interface Result permits Payment, Failure {}
 
