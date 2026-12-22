@@ -207,16 +207,21 @@ class ReservationCardPaymentUnmatchedTest {
         assertStored(FAILED);
     }
 
-    @Test
-    @DisplayName("분명한 거절 뒤에만 키를 바꾸고 그 응답을 잃으면 조회 후 같은 키로 남은 금액을 취소한다")
-    void retry() {
+    @ParameterizedTest
+    @ValueSource(longs = {0, 3})
+    @DisplayName("분명한 거절 뒤에만 두 시각을 함께 옮겨 키를 바꾸고, 그 응답을 잃으면 조회 후 같은 키로 남은 금액을 취소한다")
+    void retry(long seconds) {
         lookup = () -> payment("PARTIAL_CANCELED", 70000, "sample",
                 new Cancellation("test", "이전 취소", 20000, "DONE", NOW));
-        cancel = () -> REJECTED;
+        cancel = () -> {
+            clock.advance(Duration.ofSeconds(seconds));
+            return REJECTED;
+        };
         review(CANCEL_UNMATCHED, 9001);
         assertStored(CHECK_REQUIRED);
         var next = order().getUnmatchedCancelRequestedAt();
-        assertThat(next).isEqualTo(order().getUnmatchedCancelStartedAt()).isAfter(clock.instant());
+        assertThat(next).isEqualTo(order().getUnmatchedCancelStartedAt())
+                .isEqualTo(clock.instant().truncatedTo(ChronoUnit.MICROS).plus(seconds == 0 ? 1 : 0, ChronoUnit.MICROS));
         review(CANCEL_UNMATCHED, 9002);
         assertThat(keys).hasSize(1);
         clock.advance(WAIT.plusSeconds(1));
@@ -301,6 +306,22 @@ class ReservationCardPaymentUnmatchedTest {
         review(CHECK, 9001);
         assertThat(keys).hasSize(1);
         assertStored(CHECK_REQUIRED);
+    }
+
+    @Test
+    @DisplayName("다른 담당자가 거래 없음으로 먼저 끝낸 주문은 늦게 확인한 승인으로 취소하지 않고 끝낸 기록도 바꾸지 않는다")
+    void closedFirst() {
+        lookup = () -> {
+            lookup = () -> new Failure(FailureType.CHECK_REQUIRED, "NOT_FOUND_PAYMENT");
+            assertThat(review(CLOSE_NOT_FOUND, 9002)).isEqualTo(FAILED);
+            return payment("DONE", 90000, "sample");
+        };
+        assertThat(review(CANCEL_UNMATCHED, 9001)).isEqualTo(FAILED);
+        assertThat(keys).isEmpty();
+        assertThat(order().getUnmatchedCancelStartedAt()).isNull();
+        assertThat(order().getResultCode()).isEqualTo("STORE_CHECKED_NOT_FOUND_PAYMENT");
+        assertThat(order().getReconciledBy()).isEqualTo(9002L);
+        assertThat(order().getReconcileReason()).isEqualTo("확인9002");
     }
 
     @Test
