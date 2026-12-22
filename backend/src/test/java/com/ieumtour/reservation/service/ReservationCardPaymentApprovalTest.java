@@ -12,8 +12,7 @@ import com.ieumtour.support.TestcontainersConfig;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.*;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -148,6 +147,7 @@ class ReservationCardPaymentApprovalTest {
 
     @ParameterizedTest
     @CsvSource({"ABORTED,0,FAILED,ABORTED", "EXPIRED,0,FAILED,EXPIRED", "CANCELED,0,FAILED,CANCELED",
+            "PARTIAL_CANCELED,0,FAILED,CANCELED",
             "CANCELED,1,CHECK_REQUIRED,CANCELED", "PARTIAL_CANCELED,10,CHECK_REQUIRED,RESULT_MISMATCH",
             "WAITING_FOR_DEPOSIT,0,CHECK_REQUIRED,RESULT_MISMATCH", "READY,0,CHECK_REQUIRED,READY",
             "IN_PROGRESS,0,CHECK_REQUIRED,IN_PROGRESS", "NEW,0,CHECK_REQUIRED,NEW"})
@@ -168,24 +168,23 @@ class ReservationCardPaymentApprovalTest {
         unpaid(done("first", KEY, 100000), "FAILED", "FDS_ERROR");
     }
 
-    @Test
-    @DisplayName("늦은 거절이나 응답 누락으로 불일치 기록을 지우지 않고 일치하는 승인으로만 입금한다")
-    void retry() {
-        unpaid(done("other", KEY, 100000), "CHECK_REQUIRED", "OTHER_PAYMENT");
-        unpaid(new Failure(FailureType.FAILED, "INVALID_REQUEST"), "CHECK_REQUIRED", "OTHER_PAYMENT");
-        unpaid(done("first", KEY, 99999), "CHECK_REQUIRED", "RESULT_MISMATCH");
-        unpaid(new Failure(FailureType.CHECK_REQUIRED, null), "CHECK_REQUIRED", "RESULT_MISMATCH");
-        unpaid(new Failure(FailureType.FAILED, "INVALID_REQUEST"), "CHECK_REQUIRED", "RESULT_MISMATCH");
+    @ParameterizedTest
+    @CsvSource({"other,100000,OTHER_PAYMENT", "first,99999,RESULT_MISMATCH", "first,100000,SAVE_FAILED"})
+    @DisplayName("조회 실패와 중간 응답 뒤 늦은 거절로 주문을 닫지 않고 정상 승인은 입금한다")
+    void retry(String order, long amount, String code) {
+        if (code.equals("RESULT_MISMATCH")) unpaid(done("other", KEY, amount), "CHECK_REQUIRED", "OTHER_PAYMENT");
+        if (code.equals("SAVE_FAILED")) db.update("update reservation set total_amount=110000 where id=71");
+        unpaid(done(order, KEY, amount), "CHECK_REQUIRED", code);
+        var rejected = new Failure(FailureType.FAILED, "INVALID_REQUEST");
+        unpaid(rejected, "CHECK_REQUIRED", code);
+        unpaid(new Failure(FailureType.CHECK_REQUIRED, null), "CHECK_REQUIRED", code);
+        unpaid(rejected, "CHECK_REQUIRED", code);
+        states("IN_PROGRESS", 0, "CHECK_REQUIRED", code);
+        unpaid(rejected, "CHECK_REQUIRED", code);
+        db.update("update reservation set total_amount=100000 where id=71");
         assertThat(service.apply(81, done("first", KEY, 100000)).status()).isEqualTo(APPROVED);
         assertThat(db.queryForObject("select result_code from card_payment_attempt", String.class)).isNull();
-    }
-
-    @Test
-    @DisplayName("예약에서 낼 금액이 바뀌면 업체 응답이 맞아도 입금하지 않는다")
-    void changed() {
-        db.update("update reservation set total_amount=110000 where id=71");
-        unpaid(done("first", KEY, 100000), "CHECK_REQUIRED", "SAVE_FAILED");
-        unpaid(new Failure(FailureType.FAILED, "INVALID_REQUEST"), "CHECK_REQUIRED", "SAVE_FAILED");
+        counts(1);
     }
 
     @Test
@@ -205,15 +204,16 @@ class ReservationCardPaymentApprovalTest {
         assertThat(output.getAll()).contains("payment_pg_tid_idx").doesNotContain(KEY);
     }
 
-    @Test
+    @ParameterizedTest
+    @CsvSource({"CANCELED", "PARTIAL_CANCELED"})
     @DisplayName("취소 시작 뒤에는 맞는 승인으로도 입금하지 않고 같은 거래가 전액 취소된 뒤에만 닫는다")
-    void cancelling() {
+    void cancelling(String status) {
         db.update("""
                 update card_payment_attempt set status='CHECK_REQUIRED', reconciled_by=9001, reconciled_at=now(),
                     reconcile_reason='시험', unmatched_cancel_started_at=now(), unmatched_cancel_requested_at=now()
                 """);
         unpaid(done("first", KEY, 100000), "CHECK_REQUIRED", "RESULT_MISMATCH");
         states("EXPIRED", 0, "CHECK_REQUIRED", "RESULT_MISMATCH");
-        states("CANCELED", 0, "FAILED", "CANCELED");
+        states(status, 0, "FAILED", "CANCELED");
     }
 }

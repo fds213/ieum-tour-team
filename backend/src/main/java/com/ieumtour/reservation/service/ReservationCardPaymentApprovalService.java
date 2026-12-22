@@ -1,22 +1,13 @@
 package com.ieumtour.reservation.service;
 
-import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.CHECK_REQUIRED;
-import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.CONFIRMING;
-import static com.ieumtour.reservation.entity.PaymentStatus.DEPOSIT_PAID;
-import static com.ieumtour.reservation.entity.PaymentStatus.PAID;
-import static com.ieumtour.reservation.entity.PaymentStatus.UNPAID;
+import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.*;
+import static com.ieumtour.reservation.entity.PaymentStatus.*;
 import static com.ieumtour.reservation.service.ReservationErrorCode.CARD_PAYMENT_NOT_FOUND;
 
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.reservation.dto.CardPaymentResult;
-import com.ieumtour.reservation.entity.CardPaymentAttempt;
-import com.ieumtour.reservation.entity.Payment;
-import com.ieumtour.reservation.entity.PaymentMethod;
-import com.ieumtour.reservation.entity.Reservation;
-import com.ieumtour.reservation.entity.ReservationStatusHistory;
-import com.ieumtour.reservation.repository.CardPaymentAttemptRepository;
-import com.ieumtour.reservation.repository.PaymentRepository;
-import com.ieumtour.reservation.repository.ReservationRepository;
+import com.ieumtour.reservation.entity.*;
+import com.ieumtour.reservation.repository.*;
 import java.time.Clock;
 import java.util.function.BiConsumer;
 import lombok.RequiredArgsConstructor;
@@ -72,24 +63,21 @@ class ReservationCardPaymentApprovalService {
     /** 다른 거래의 상태로 주문을 닫지 않는다. 취소를 시작한 뒤에는 전액 취소만 인정한다. */
     private void applyResult(Reservation r, CardPaymentAttempt order, CardPaymentGateway.Result result) {
         boolean cancelling = order.getUnmatchedCancelStartedAt() != null;
+        String prior = order.getResultCode();
+        boolean keep = MISMATCH.equals(prior) || "OTHER_PAYMENT".equals(prior) || "SAVE_FAILED".equals(prior);
         if (!(result instanceof CardPaymentGateway.Payment p)) {
             var failure = (CardPaymentGateway.Failure) result;
-            if (cancelling || MISMATCH.equals(order.getResultCode())) {
-                order.requireCheck(MISMATCH);
-            } else if (failure != null && failure.type() == CardPaymentGateway.FailureType.FAILED) {
-                // 재조회에서 다른 거래나 저장 실패를 먼저 확인했다면 늦은 거절로 주문을 닫지 않는다.
-                if (!"OTHER_PAYMENT".equals(order.getResultCode()) && !"SAVE_FAILED".equals(order.getResultCode())) {
-                    order.fail(code(failure.code()));
-                }
-            } else {
-                order.requireCheck(code(failure == null ? null : failure.code()));
-            }
+            if (cancelling) order.requireCheck(MISMATCH);
+            else if (keep) return;
+            else if (failure != null && failure.type() == CardPaymentGateway.FailureType.FAILED) {
+                order.fail(code(failure.code()));
+            } else order.requireCheck(code(failure == null ? null : failure.code()));
             return;
         }
         if (!order.getOrderId().equals(p.orderId()) || !order.getPaymentKey().equals(p.paymentKey())) {
             order.requireCheck(cancelling ? MISMATCH : "OTHER_PAYMENT");
-        } else if ("CANCELED".equals(p.status()) && p.balanceAmount() == 0) {
-            order.fail(p.status());
+        } else if (p.balanceAmount() == 0 && ("CANCELED".equals(p.status()) || "PARTIAL_CANCELED".equals(p.status()))) {
+            order.fail("CANCELED");
         } else if (cancelling) {
             order.requireCheck(MISMATCH);
         } else {
@@ -97,7 +85,7 @@ class ReservationCardPaymentApprovalService {
                 case "ABORTED", "EXPIRED" -> order.fail(p.status());
                 case "DONE" -> deposit(r, order, p);
                 case "PARTIAL_CANCELED", "WAITING_FOR_DEPOSIT" -> order.requireCheck(MISMATCH);
-                default -> order.requireCheck(code(p.status()));
+                default -> { if (!keep) order.requireCheck(code(p.status())); }
             }
         }
     }
