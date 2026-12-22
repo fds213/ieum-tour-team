@@ -30,6 +30,14 @@ public interface CardPaymentAttemptRepository extends Repository<CardPaymentAtte
     @Query("select a from CardPaymentAttempt a where a.id = :id")
     CardPaymentAttempt lockById(long id);
 
+    /** 승인할 때 본인 예약에 속한 주문만 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from CardPaymentAttempt a where a.reservationId = :reservationId and a.orderId = :orderId")
+    CardPaymentAttempt lockOrder(long reservationId, String orderId);
+
+    /** 다른 주문에 먼저 저장한 결제 식별값은 재사용할 수 없다. */
+    boolean existsByPaymentKey(String paymentKey);
+
     /** 바뀐 주문을 DB에 반영한다. */
     CardPaymentAttempt save(CardPaymentAttempt attempt);
 
