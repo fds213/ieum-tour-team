@@ -137,11 +137,13 @@ public class CardPaymentAttempt extends BaseTimeEntity {
         reconciledAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
-    /** 이어받을 때는 늦은 응답을 가려낼 시작 시각만 바꾼다. */
-    public void startUnmatchedCancel(Instant now) {
+    /** 조회한 뒤 일부 취소된 건을 다음에 가려내게 첫 기준 시각은 조회를 시작하기 전으로 남긴다. 이어받을 때는 시작 시각만 바꾼다. */
+    public void startUnmatchedCancel(Instant now, Instant lookupStartedAt) {
         unmatchedCancelStartedAt = now.truncatedTo(ChronoUnit.MICROS);
         if (unmatchedCancelRequestedAt == null) {
-            unmatchedCancelRequestedAt = unmatchedCancelStartedAt;
+            Instant looked = lookupStartedAt.truncatedTo(ChronoUnit.MICROS);
+            // 그사이 서버 시계가 뒤로 갔어도 기준 시각이 시작 시각보다 늦지 않게 한다.
+            unmatchedCancelRequestedAt = looked.isAfter(unmatchedCancelStartedAt) ? unmatchedCancelStartedAt : looked;
         }
     }
 

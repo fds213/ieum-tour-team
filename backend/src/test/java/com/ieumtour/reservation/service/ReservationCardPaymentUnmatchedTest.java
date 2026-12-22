@@ -261,6 +261,41 @@ class ReservationCardPaymentUnmatchedTest {
         assertStored(CHECK_REQUIRED);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("첫 조회와 처리권 저장 사이에 업체에서 일부 취소됐으면 응답을 잃어도 다시 보내지 않고, 잔액이 그대로면 같은 키로 보낸다")
+    void changedBeforeClaim(boolean partial) {
+        var looked = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        var between = new Cancellation("test", "다른 취소", 20000, "DONE",
+                looked.truncatedTo(ChronoUnit.SECONDS).plusSeconds(1));
+        lookup = () -> {
+            clock.advance(Duration.ofSeconds(3));
+            return payment("DONE", 90000, "sample");
+        };
+        review(CANCEL_UNMATCHED, 9001);
+        assertThat(keys).hasSize(1);
+        clock.advance(WAIT);
+        lookup = () -> partial ? payment("PARTIAL_CANCELED", 70000, "sample", between) : payment("DONE", 90000, "sample");
+        review(CANCEL_UNMATCHED, 9002);
+        assertThat(keys).hasSize(partial ? 1 : 2).containsOnly(keys.getFirst());
+        assertThat(order().getUnmatchedCancelRequestedAt()).isEqualTo(looked);
+        assertStored(CHECK_REQUIRED);
+    }
+
+    @Test
+    @DisplayName("조회하는 사이 서버 시계가 뒤로 가도 두 시각의 순서를 지켜 취소를 한 번 요청한다")
+    void clockBack() {
+        lookup = () -> {
+            clock.advance(Duration.ofSeconds(-1));
+            return payment("DONE", 90000, "sample");
+        };
+        cancel = () -> payment("CANCELED", 0, "sample");
+        assertThat(review(CANCEL_UNMATCHED, 9001)).isEqualTo(FAILED);
+        assertThat(keys).hasSize(1);
+        assertThat(order().getUnmatchedCancelRequestedAt()).isEqualTo(order().getUnmatchedCancelStartedAt());
+        assertStored(FAILED);
+    }
+
     @Test
     @DisplayName("승인 16일 뒤에도 첫 취소를 보내고 그때부터 15일이 지나면 조회만 한다")
     void deadline() {

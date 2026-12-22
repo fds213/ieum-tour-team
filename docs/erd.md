@@ -547,16 +547,16 @@ erDiagram
 | expires_at | 일시 | ✓ | 준비 후 10분이 되는 시각. 자동 해제 대상의 첫 결제는 이 시각과 첫 입금 기한 중 이른 쪽 |
 | status | 코드 | ✓ | `READY`(준비) / `CONFIRMING`(승인 중) / `CHECK_REQUIRED`(확인 필요) / `APPROVED`(승인 완료) / `FAILED`(실패) / `EXPIRED`(만료) |
 | payment_key | `varchar(200)` UK | | 승인 요청 전에 저장하는 업체 결제 식별값 |
-| request_id | UUID UK | | 승인 재시도 키. 입금으로 기록할 수 없는 승인을 취소할 때도 같은 키를 쓴다 |
+| request_id | UUID UK | | 승인할 때 만든 요청번호이자 승인 재시도 키. 입금으로 기록할 수 없는 승인을 취소할 때는 취소 사유로 보내고, 취소 재시도 키는 이 값과 `unmatched_cancel_requested_at`으로 따로 만든다 |
 | confirm_started_at | 일시 | | 승인을 시작한 시각 |
 | approved_at | 일시 | | `APPROVED`일 때만 반드시 채운다 |
 | result_code | `varchar(100)` | | `FAILED`·`CHECK_REQUIRED`에서만 오류 코드를 남길 수 있다 |
 | reconcile_reason, reconciled_by, reconciled_at | `varchar(500)`, FK → ADMIN_USER, 일시 | | 마지막 재조회 사유·관리자·시각. 셋을 함께 채우거나 모두 비운다 |
 | unmatched_cancel_started_at | 일시 | | 입금으로 기록할 수 없는 승인의 취소를 시작한 시각. 5분 뒤 처리를 이어받거나 분명한 거절을 저장할 때 갱신하고 늦게 온 응답을 가려낸다 |
-| unmatched_cancel_requested_at | 일시 | | 현재 재시도 키의 기준 시각. 첫 취소 직전과 분명한 거절을 저장할 때만 취소 시작 시각과 같은 값으로 채운다. 재시도 기한 15일을 여기서부터 센다 |
+| unmatched_cancel_requested_at | 일시 | | 현재 취소 재시도 키의 기준 시각. 처음에는 취소하기 전 조회를 시작한 시각으로 채우고, 분명한 거절을 저장할 때만 취소 시작 시각과 같은 값으로 바꾼다. 재시도 기한 15일을 여기서부터 센다 |
 
 - 준비·만료이면 `payment_key`·`request_id`·`confirm_started_at`과 재조회 기록을 비우고 나머지 상태에서는 앞의 셋을 모두 채운다. 승인 완료만 입금으로 기록한다.
-- 맞지 않는 승인 취소의 두 시각은 함께 비우거나 재조회 기록이 있는 `CHECK_REQUIRED`·`FAILED` 주문에만 함께 남긴다. 재시도 키의 기준 시각은 이번 시작 시각보다 늦을 수 없다.
+- 맞지 않는 승인 취소의 두 시각은 함께 비우거나 재조회 기록이 있는 `CHECK_REQUIRED`·`FAILED` 주문에만 함께 남긴다. 취소 재시도 키의 기준 시각은 이번 시작 시각보다 늦을 수 없다.
 - `(reservation_id, id)` 유일 제약은 입금에서 참조하는 키이며 예약별로 끝난 주문까지 찾을 때도 쓴다.
 - 준비·승인 중·확인 필요를 합쳐 예약당 한 건만 둔다(`reservation_id` 부분 유일 색인). 승인 중·확인 필요 주문을 자동으로 조회할 때는 `(status, confirm_started_at)` 부분 색인을 쓴다.
 
