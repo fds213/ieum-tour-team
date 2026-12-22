@@ -78,7 +78,7 @@ function ResetForm() {
         {verified && <>
           <label>새 비밀번호<input required type="password" name="newPassword" autoComplete="new-password"
             aria-describedby="password-help" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></label>
-          <small id="password-help">영문, 숫자, 특수문자로 15자 이상 입력해 주세요.</small>
+          <small id="password-help">영문, 숫자, 특수문자로 8~32자를 입력해 주세요.</small>
           {newPassword && problem && <p role="status">{problem}</p>}
           {errors.newPassword && <p role="alert">{errors.newPassword}</p>}
         </>}

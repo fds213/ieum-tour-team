@@ -88,6 +88,37 @@ class MemberPasswordResetApiTest {
     }
 
     @Test
+    @DisplayName("띄어쓰기를 포함한 8자와 32자로 재설정한 뒤 그대로 로그인할 수 있다")
+    void passwordLengths() throws Exception {
+        for (String password : List.of(" ab1234 ", " " + "a".repeat(29) + "~ ")) {
+            mvc.perform(request(RESET, new MemberPasswordResetRequest(email, PHONE, password)))
+                    .andExpect(status().isOk());
+            signIn(email, password, 200);
+        }
+    }
+
+    /** 재설정에서 거절한 새 비밀번호의 칸과 이유를 확인한다. */
+    void invalidPassword(String password, String reason) throws Exception {
+        mvc.perform(request(RESET, new MemberPasswordResetRequest(email, PHONE, password)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("newPassword"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].reason").value(reason));
+    }
+
+    @Test
+    @DisplayName("재설정할 때 한글·이모지·NUL을 먼저 거절하고 7자와 33자도 newPassword 칸에 이유를 알린다")
+    void passwordErrors() throws Exception {
+        for (String value : List.of("한", NEXT + "한", NEXT + "🌊", "abcdefgh\0abcdefgh", "a".repeat(32) + "한")) {
+            invalidPassword(value, "영문, 숫자, 특수문자만 쓸 수 있습니다. 한글은 쓸 수 없습니다.");
+        }
+        invalidPassword(" ab123 ", "8자 이상 32자 이하로 입력해 주세요.");
+        invalidPassword("a".repeat(32) + "b", "8자 이상 32자 이하로 입력해 주세요.");
+        verify(encoder, never()).encode(any());
+        verify(members, never()).findByEmailForUpdate(any());
+    }
+
+    @Test
     @DisplayName("공백·대소문자만 다른 6건이 겹쳐도 해시는 6번, 회원 조회와 변경은 5번만 하고 10분 뒤 다시 받는다")
     void concurrent() throws Exception {
         var start = new CyclicBarrier(6);

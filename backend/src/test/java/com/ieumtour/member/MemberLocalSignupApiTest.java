@@ -102,11 +102,12 @@ class MemberLocalSignupApiTest {
     }
 
     /** 제출을 거절한 칸을 화면에 알려 준다. */
-    void invalid(Map<String, Object> form, String field) throws Exception {
-        signup(form).andExpect(status().isBadRequest())
+    ResultActions invalid(Map<String, Object> form, String field) throws Exception {
+        var result = signup(form).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value(field));
         assertEmpty();
+        return result;
     }
 
     @Test
@@ -234,10 +235,26 @@ class MemberLocalSignupApiTest {
     }
 
     @Test
-    @DisplayName("17자라도 중간에 NUL이 있으면 400과 password 칸 오류를 주고 저장하지 않는다")
-    void nulPassword() throws Exception {
-        invalid(form(EMAIL, "abcdefgh\0abcdefgh", required), "password");
+    @DisplayName("가입 비밀번호에 한글·이모지·NUL이 섞이면 길이보다 먼저, 7자와 33자는 길이를 password 칸에 알린다")
+    void passwordReasons() throws Exception {
+        for (String value : List.of("한", PASSWORD + "한", PASSWORD + "🌊", "abcdefgh\0abcdefgh", "a".repeat(32) + "한")) {
+            invalid(form(EMAIL, value, required), "password").andExpect(jsonPath("$.error.fieldErrors[0].reason")
+                    .value("영문, 숫자, 특수문자만 쓸 수 있습니다. 한글은 쓸 수 없습니다."));
+        }
+        for (String value : List.of(PASSWORD.substring(1), "a".repeat(32) + "b")) {
+            invalid(form(EMAIL, value, required), "password")
+                    .andExpect(jsonPath("$.error.fieldErrors[0].reason").value("8자 이상 32자 이하로 입력해 주세요."));
+        }
         verify(encoder, never()).encode(anyString());
+    }
+
+    @Test
+    @DisplayName("띄어쓰기를 포함해 32자로 가입하면 앞뒤 띄어쓰기도 그대로 저장한다")
+    void maximumLength() throws Exception {
+        String password = " " + "a".repeat(29) + "~ ";
+        signup(form(EMAIL, password, required)).andExpect(status().isOk());
+        String hash = db.queryForObject("select password_hash from member", String.class);
+        assertThat(new BCryptPasswordEncoder().matches(password, hash)).isTrue();
     }
 
     /** 한 칸씩 JSON 문자열이 아닌 값으로 바꾼다. */
