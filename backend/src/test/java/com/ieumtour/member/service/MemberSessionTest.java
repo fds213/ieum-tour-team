@@ -16,7 +16,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.*;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -155,11 +154,10 @@ class MemberSessionTest {
 
     /** 세션에 남은 로그인으로 요청하여 필터를 지났는지 확인한다. */
     private int check(MemberService.LoginMember login, String method, String path) throws Exception {
-        SecurityContextHolder.getContext().setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(login, null, List.of()));
         var request = new MockHttpServletRequest(method, path);
         request.setSession(session);
         var response = new MockHttpServletResponse();
+        MemberSessions.start(request, response, login);
         var filter = new MemberSessionFilter(members, sessions, clock, (res, e) -> res.setStatus(e.status().value()), false);
         filter.doFilter(request, response, (req, res) -> response.setStatus(204));
         return response.getStatus();

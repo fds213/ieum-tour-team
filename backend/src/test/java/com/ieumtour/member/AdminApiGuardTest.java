@@ -115,10 +115,12 @@ class AdminApiGuardTest {
         List<Endpoint> unlisted = endpoints().stream()
                 .filter(e -> e.isWrite() && !e.isAdminPath())
                 .filter(e -> !PUBLIC_WRITE_ENDPOINTS.contains(e.route()))
-                // 두 주문 경로의 본인 확인과 CSRF는 ReservationCardOrderTest가 검사한다.
+                // 주문 준비와 승인은 ReservationCardOrderTest와 ReservationCardPaymentConfirmTest가 검사한다.
                 .filter(e -> !(e.controller() == ReservationCardPaymentController.class && Set.of(
                         "POST /api/reservations/{reservationNo}/card-payments",
-                        "POST /api/me/reservations/{reservationNo}/card-payments").contains(e.route())))
+                        "POST /api/me/reservations/{reservationNo}/card-payments",
+                        "POST /api/reservations/{reservationNo}/card-payments/{orderId}/confirm",
+                        "POST /api/me/reservations/{reservationNo}/card-payments/{orderId}/confirm").contains(e.route())))
                 // 가입 대기와 CSRF 검사는 MemberLoginApiTest에서 확인한다.
                 .filter(e -> !(e.controller() == MemberController.class && e.route().equals("POST /api/members")))
                 // 기본 차단과 허용 조건, CSRF는 MemberPasswordResetClosedTest와 MemberPasswordResetApiTest에서 확인한다.

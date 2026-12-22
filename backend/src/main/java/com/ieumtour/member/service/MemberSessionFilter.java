@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -17,11 +18,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @RequiredArgsConstructor
 public class MemberSessionFilter extends OncePerRequestFilter {
+    public static final String MEMBER_LOGIN = "memberLogin";
     private static final RequestMatcher ME = PathPatternRequestMatcher.withDefaults().matcher("/api/me/**");
     private static final RequestMatcher BOOKING = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/reservations");
     private static final RequestMatcher CARD_ORDER = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/me/reservations/{reservationNo}/card-payments");
+    private static final RequestMatcher CARD_CONFIRM = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/me/reservations/{reservationNo}/card-payments/{orderId}/confirm");
     private static final RequestMatcher SIGNUP = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/members");
     private static final RequestMatcher RESET = PathPatternRequestMatcher.withDefaults()
@@ -57,17 +61,20 @@ public class MemberSessionFilter extends OncePerRequestFilter {
             }
             required = true;
         }
+        Authentication auth = null;
         if (required || booking) {
-            var auth = SecurityContextHolder.getContext().getAuthentication();
+            auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth != null && auth.getPrincipal() instanceof LoginMember login) {
                 if (login.validAt(clock.instant())) {
                     members.active(login).ifPresent(me -> request.setAttribute("memberMe", me));
                 }
                 if (request.getAttribute("memberMe") == null) {
-                    AdminSessions.end(request);
+                    MemberSessions.endIfCurrent(request, auth);
                     errors.write(response, CommonErrorCode.UNAUTHORIZED);
                     return;
                 }
+                // 로그아웃은 공유 SecurityContext의 인증도 지운다. 예약에는 여기서 확인한 회원을 넘긴다.
+                request.setAttribute(MEMBER_LOGIN, login);
             } else if (required) {
                 errors.write(response, CommonErrorCode.UNAUTHORIZED);
                 return;
@@ -76,8 +83,8 @@ public class MemberSessionFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
         // 좌석이나 예약 잠금을 기다리다 만료·사용 중지·비밀번호 재설정으로 거절된 세션도 끝낸다.
         if (response.getStatus() == 401 && request.getAttribute("memberMe") != null
-                && (booking || CARD_ORDER.matches(request))) {
-            AdminSessions.end(request);
+                && (booking || CARD_ORDER.matches(request) || CARD_CONFIRM.matches(request))) {
+            MemberSessions.endIfCurrent(request, auth);
         }
     }
 }
