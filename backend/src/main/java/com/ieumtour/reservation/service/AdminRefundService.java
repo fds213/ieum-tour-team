@@ -7,10 +7,12 @@ import static com.ieumtour.reservation.service.ReservationErrorCode.RESERVATION_
 
 import com.ieumtour.common.exception.BusinessException;
 import com.ieumtour.common.util.KoreaTime;
+import com.ieumtour.reservation.dto.AdminCardCancellation;
 import com.ieumtour.reservation.dto.AdminRefundCompleteResult;
 import com.ieumtour.reservation.dto.AdminRefundCreateResult;
 import com.ieumtour.reservation.dto.AdminRefundRequest;
 import com.ieumtour.reservation.dto.AdminRefundSummary;
+import com.ieumtour.reservation.entity.CardCancellation;
 import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.PaymentStatus;
@@ -18,16 +20,23 @@ import com.ieumtour.reservation.entity.Refund;
 import com.ieumtour.reservation.entity.RefundStatus;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatus;
+import com.ieumtour.reservation.repository.CardCancellationRepository;
 import com.ieumtour.reservation.repository.PaymentRepository;
 import com.ieumtour.reservation.repository.RefundRepository;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 관리자 환불(A-35): 직접 취소·거절과 환불 등록, 이체 완료 기록, 목록. 트랜잭션은 이 서비스가 연다. */
@@ -36,6 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminRefundService {
 
     private final ReservationService reservationService;
+    private final ReservationRefundService reservationRefunds;
+    private final CardCancellationRepository cancellations;
     private final PaymentRepository payments;
     private final RefundRepository refunds;
     private final ReservationCardPaymentGuard cardPayments;
@@ -78,7 +89,8 @@ public class AdminRefundService {
         long refundAmount = paidTotal - cancelFee;
         Refund refund = null;
         if (refundAmount > 0) {
-            refund = refunds.save(new Refund(reservationId, request.reasonType(), paidTotal, cancelFee, adminId));
+            refund = reservationRefunds.save(new Refund(reservationId, request.reasonType(), paidTotal, cancelFee, adminId),
+                    reservation.getPaymentMethod());
         }
         // 환불 행이 없으면(전액 수수료) 결제상태는 그대로다 — 다시 계산하지 않는다
         PaymentStatus paymentStatus = refund == null
@@ -114,16 +126,37 @@ public class AdminRefundService {
                 KoreaTime.toApi(refund.getRefundedAt()), paymentStatus);
     }
 
-    /** 환불 목록. 대기는 생성 순, 완료는 완료 시각이 늦은 순(같으면 번호가 큰 순)이다. */
-    @Transactional(readOnly = true)
+    /** 환불과 카드 취소 목록을 같은 시점에서 읽는다. 대기는 생성 순, 완료는 완료 시각이 늦은 순이다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<AdminRefundSummary> list(RefundStatus status, Pageable pageable) {
         Sort sort = status == RefundStatus.PENDING
                 ? Sort.by("id")
                 : Sort.by(Sort.Order.desc("refundedAt"), Sort.Order.desc("id"));
-        return refunds.findList(status, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort))
-                .map(row -> new AdminRefundSummary(row.id(), row.reservationId(), row.reservationNo(),
-                        row.reasonType(), row.paidTotal(), row.cancelFee(), row.refundAmount(), row.status(),
-                        KoreaTime.toApi(row.refundedAt())));
+        var page = refunds.findList(status, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort));
+        var cardIds = page.stream().filter(row -> row.paymentMethod() == PaymentMethod.CARD)
+                .map(RefundRepository.Row::id).toList();
+        var byRefund = cardCancellations(cardIds);
+        return page.map(row -> new AdminRefundSummary(row.id(), row.reservationId(), row.reservationNo(),
+                row.reasonType(), row.paidTotal(), row.cancelFee(), row.refundAmount(), row.status(),
+                KoreaTime.toApi(row.refundedAt()), row.paymentMethod(), byRefund.getOrDefault(row.id(), List.of())));
+    }
+
+    /** 처리 시작 후 5분이 된 건은 저장 상태를 바꾸지 않고 목록에서만 확인 필요로 보낸다. */
+    private Map<Long, List<AdminCardCancellation>> cardCancellations(List<Long> refundIds) {
+        if (refundIds.isEmpty()) {
+            return Map.of();
+        }
+        Instant cutoff = clock.instant().minus(5, ChronoUnit.MINUTES);
+        Map<Long, List<AdminCardCancellation>> byRefund = new HashMap<>();
+        for (var row : cancellations.findList(refundIds)) {
+            var status = row.status();
+            if (status == CardCancellation.Status.PROCESSING && !row.startedAt().isAfter(cutoff)) {
+                status = CardCancellation.Status.CHECK_REQUIRED;
+            }
+            byRefund.computeIfAbsent(row.refundId(), id -> new ArrayList<>()).add(new AdminCardCancellation(
+                    row.paymentType(), row.amount(), status, KoreaTime.toApi(row.canceledAt()), row.resultCode()));
+        }
+        return byRefund;
     }
 
     /** 정정되지 않은 입금의 합. 추가요금(EXTRA)도 받은 돈이므로 포함한다. */
