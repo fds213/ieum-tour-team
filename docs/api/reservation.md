@@ -998,8 +998,17 @@
 
 **서버** · 관리자 세션과 CSRF 머리글. 승인 중이거나 확인이 필요한 주문을 담당자가 바로 다시 조회한다.
 
+본문에는 아래 동작 가운데 하나를 보낸다.
+
 ```json
 { "action": "CHECK", "reason": "고객이 결제창을 닫았다고 해서 다시 확인합니다." }
+```
+
+```json
+{ "action": "CANCEL_UNMATCHED", "reason": "주문 금액과 다르게 승인돼 취소합니다." }
+```
+
+```json
 { "action": "CLOSE_NOT_FOUND", "storeChecked": true, "reason": "시험 상점에 이 주문번호의 거래가 없습니다." }
 ```
 
