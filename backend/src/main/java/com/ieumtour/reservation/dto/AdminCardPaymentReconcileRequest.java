@@ -9,7 +9,7 @@ import tools.jackson.databind.JsonNode;
 
 public record AdminCardPaymentReconcileRequest(@NotNull Action action,
         @NotBlank @Size(max = 500) @Pattern(regexp = "[^\\x00]*") String reason) {
-    public enum Action { CHECK, CLOSE_NOT_FOUND }
+    public enum Action { CHECK, CLOSE_NOT_FOUND, CANCEL_UNMATCHED }
 
     /** 숫자 1이나 문자열 "1"이 종결 요청으로 읽히지 않도록 이름만 받는다. 시험 상점을 확인하지 않은 종결은 받지 않는다. */
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)

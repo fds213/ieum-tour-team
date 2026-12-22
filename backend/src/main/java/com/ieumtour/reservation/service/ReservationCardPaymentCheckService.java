@@ -1,5 +1,6 @@
 package com.ieumtour.reservation.service;
 
+import static com.ieumtour.reservation.dto.AdminCardPaymentReconcileRequest.Action.CANCEL_UNMATCHED;
 import static com.ieumtour.reservation.dto.AdminCardPaymentReconcileRequest.Action.CLOSE_NOT_FOUND;
 import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.CHECK_REQUIRED;
 import static com.ieumtour.reservation.entity.CardPaymentAttempt.Status.CONFIRMING;
@@ -24,6 +25,7 @@ public class ReservationCardPaymentCheckService {
     private final CardPaymentAttemptRepository attempts;
     private final CardPaymentGateway gateway;
     private final ReservationCardPaymentApprovalService approval;
+    private final ReservationCardPaymentUnmatchedService unmatched;
     private final Clock clock;
 
     /** 앞선 조회가 길어졌다면 그사이 끝났거나 하루가 지난 주문은 건너뛴다. */
@@ -48,7 +50,9 @@ public class ReservationCardPaymentCheckService {
         var now = clock.instant();
         boolean due = order.getStatus() == CONFIRMING
                 && !now.isBefore(order.getConfirmStartedAt().plus(Duration.ofMinutes(2)));
-        if (!due && order.getStatus() != CHECK_REQUIRED) {
+        boolean cancel = request.action() == CANCEL_UNMATCHED;
+        if ((!due && order.getStatus() != CHECK_REQUIRED)
+                || (cancel && ReservationCardPaymentUnmatchedService.busy(order, now))) {
             return CardPaymentResult.from(order, target.paymentStatus());
         }
         if (!gateway.isAvailable()) {
@@ -56,7 +60,9 @@ public class ReservationCardPaymentCheckService {
         }
         boolean close = request.action() == CLOSE_NOT_FOUND
                 && !now.isBefore(order.getConfirmStartedAt().plus(Duration.ofHours(1)));
-        return approval.apply(order.getId(), lookup(order), new Reconciliation(adminId, request.reason(), close));
+        var review = new Reconciliation(adminId, request.reason(), close, cancel ? order : null);
+        var decision = approval.review(order.getId(), lookup(order), review);
+        return decision.startedAt() == null ? decision.result() : unmatched.cancel(order, decision);
     }
 
     /** 조회가 예외로 끝나도 응답이 없는 주문으로 기록한다. */
