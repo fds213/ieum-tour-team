@@ -131,8 +131,10 @@ class CardCancellationTest {
         }).when(gateway).lookup("DEPOSIT");
         replies.addAll(List.of(payment("BALANCE", 0), payment("BALANCE", 70000), LOST));
         var result = service.cancel(91, 9001);
-        assertThat(calls).contains("DEPOSIT");
         assertThat(keys).isEmpty();
+        assertThat(calls).containsExactly("BALANCE", "DEPOSIT");
+        assertThat(result.cardCancellations().getFirst().status().name()).isEqualTo("CHECK_REQUIRED");
+        assertThat(result.cardCancellations().getLast().status().name()).isEqualTo("PENDING");
         assertThat(result.status()).isEqualTo(RefundStatus.PENDING);
         assertThat(result.cardCancellations().getFirst().resultCode())
                 .isEqualTo(lost ? "NO_RESPONSE" : "CARD_PARTIAL_CANCEL_UNAVAILABLE");
@@ -258,5 +260,68 @@ class CardCancellationTest {
         send().andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("REFUND_METHOD_MISMATCH"));
         assertThat(db.queryForObject("select count(started_at) from card_cancellation", Integer.class)).isZero();
         assertThat(calls).isEmpty();
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("배분이 비어 있으면 환불 완료를 막고 업체를 부르지 않는다")
+    void noRows() throws Exception {
+        db.update("delete from card_cancellation where refund_id=91");
+        send().andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("REFUND_AMOUNT_CHANGED"));
+        assertThat(calls).isEmpty();
+        assertThat(db.queryForObject("select status from refund where id=91", String.class)).isEqualTo("PENDING");
+    }
+
+    @Test
+    @WithLoginAdmin
+    @DisplayName("이미 완료한 취소만 있어도 합계가 다르면 환불을 완료하지 않는다")
+    void allDoneWrongTotal() throws Exception {
+        db.update("update card_cancellation set status='DONE', amount=amount-1, started_at=now(), canceled_at=now(), "
+                + "transaction_key='tx-'||id, processed_by=9001 where refund_id=91");
+        send().andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("REFUND_AMOUNT_CHANGED"));
+        assertThat(calls).isEmpty();
+        assertThat(db.queryForObject("select status from refund where id=91", String.class)).isEqualTo("PENDING");
+        assertThat(db.queryForObject("select count(*) from reservation_status_history where reservation_id=7101",
+                Integer.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("앞선 잔금 취소 응답을 잃어도 조회에서 찾은 예약금 취소는 바로 저장한다")
+    void recoverEvenWhenBalanceFails() {
+        replies.addAll(List.of(payment("BALANCE", 0), payment("DEPOSIT", 20000, false), LOST));
+        var result = service.cancel(91, 9001);
+        assertThat(result.status()).isEqualTo(RefundStatus.PENDING);
+        assertThat(result.cardCancellations().getLast().status().name()).isEqualTo("DONE");
+        replies.add(payment("BALANCE", 70000));
+        assertThat(service.cancel(91, 9002).status()).isEqualTo(RefundStatus.DONE);
+        assertThat(calls).containsExactly("BALANCE", "DEPOSIT", "BALANCE70000", "BALANCE");
+    }
+
+    @Test
+    @DisplayName("예약금 취소 거래번호가 다른 환불에 쓰였으면 잔금도 취소하지 않는다")
+    void duplicateTransactionBlocksAll() {
+        db.update("update reservation set payment_method='CARD' where id=7105");
+        db.update("""
+                insert into card_payment_attempt (id,reservation_id,order_id,payment_type,amount,due_at,expires_at,
+                    status,payment_key,request_id,confirm_started_at,approved_at)
+                values (83,7105,'OTHER','DEPOSIT',20000,now(),now(),'APPROVED','OTHER',gen_random_uuid(),now(),now())
+                """);
+        db.update("""
+                insert into payment (id,reservation_id,payment_type,method,amount,paid_at,pg_tid,card_payment_attempt_id)
+                values (83,7105,'DEPOSIT','CARD',20000,now(),'OTHER',83)
+                """);
+        db.update("insert into refund (id,reservation_id,reason_type,paid_total,cancel_fee,refund_amount,status) "
+                + "values (92,7105,'CUSTOMER',20000,0,20000,'PENDING')");
+        db.update("""
+                insert into card_cancellation (refund_id,payment_id,amount,status,request_id,started_at,
+                                               transaction_key,canceled_at,processed_by)
+                values (92,83,20000,'DONE',gen_random_uuid(),now(),'tx-marker-DEPOSIT',now(),9002)
+                """);
+        replies.addAll(List.of(payment("BALANCE", 0), payment("DEPOSIT", 20000, false), payment("BALANCE", 70000)));
+        var result = service.cancel(91, 9001);
+        assertThat(keys).isEmpty();
+        assertThat(calls).containsExactly("BALANCE", "DEPOSIT");
+        assertThat(result.status()).isEqualTo(RefundStatus.PENDING);
+        assertThat(result.cardCancellations().getFirst().resultCode()).isEqualTo("RESULT_MISMATCH");
     }
 }

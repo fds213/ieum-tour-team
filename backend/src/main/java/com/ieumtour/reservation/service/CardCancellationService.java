@@ -19,10 +19,7 @@ import java.math.BigInteger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -56,10 +53,9 @@ public class CardCancellationService {
     @Transactional(propagation = Propagation.NEVER)
     public AdminCardRefundResult cancel(long id, long adminId) {
         var work = tx.execute(status -> start(lock(id), adminId, true));
-        Map<UUID, Outcome> recovered = new HashMap<>();
         while (work.result() == null) {
             var current = work.pending().getFirst();
-            var outcome = process(work.pending(), recovered);
+            var outcome = process(work.pending());
             work = tx.execute(status -> finish(lock(id), current.item(), outcome, adminId));
         }
         return work.result();
@@ -75,8 +71,10 @@ public class CardCancellationService {
         }
         var refund = entities.find(Refund.class, id, LockModeType.PESSIMISTIC_WRITE);
         var items = cancellations.findByRefundIdOrderById(id);
-        var total = items.stream().map(c -> BigInteger.valueOf(c.getAmount())).reduce(BigInteger.ZERO, BigInteger::add);
-        if (items.isEmpty() || !total.equals(BigInteger.valueOf(refund.getRefundAmount()))) {
+        var total = items.stream().map(c -> BigInteger.valueOf(c.getAmount()))
+                .reduce(BigInteger.ZERO, BigInteger::add);
+        if (refund.getStatus() == RefundStatus.PENDING
+                && (items.isEmpty() || !total.equals(BigInteger.valueOf(refund.getRefundAmount())))) {
             throw new BusinessException(ReservationErrorCode.REFUND_AMOUNT_CHANGED, "입금별 취소 금액의 합계가 환불액과 다릅니다.");
         }
         return new Locked(reservation, refund, items);
@@ -101,7 +99,7 @@ public class CardCancellationService {
             pending.getFirst().item().start(adminId, now);
             return new Work(pending, null);
         }
-        if (!state.items().isEmpty() && state.refund().getStatus() == RefundStatus.PENDING) {
+        if (state.refund().getStatus() == RefundStatus.PENDING) {
             state.refund().completeCard(adminId, now);
             reservations.refreshPaymentStatus(state.reservation().getId(), adminId, null);
         }
@@ -109,15 +107,12 @@ public class CardCancellationService {
     }
 
     /** 조회 결과와 첫 요청 시각을 모두 확인한 뒤에만 취소를 보낸다. */
-    private Outcome process(List<Target> pending, Map<UUID, Outcome> recovered) {
+    private Outcome process(List<Target> pending) {
         var work = pending.getFirst();
         var item = work.item();
         var card = work.charge();
         if (card == null || item.getAmount() > card.amount()) {
             return MISMATCH;
-        }
-        if (recovered.containsKey(item.getRequestId())) {
-            return recovered.get(item.getRequestId());
         }
         Outcome found = inspect(work, gateway.lookup(card.paymentKey()), true);
         Instant requestedAt = item.getRequestedAt();
@@ -127,7 +122,7 @@ public class CardCancellationService {
         if (found != null) {
             return found;
         }
-        var blocked = checkPartials(pending, recovered);
+        var blocked = checkPartials(pending);
         if (blocked != null) {
             return blocked;
         }
@@ -142,8 +137,8 @@ public class CardCancellationService {
         return inspect(work, gateway.cancel(card.paymentKey(), item.getAmount(), item.getRequestId(), key), false);
     }
 
-    /** 앞 입금을 취소하기 전에 뒤의 부분취소를 확인한다. 이미 성공했다면 그 순서에서 저장만 한다. */
-    private Outcome checkPartials(List<Target> pending, Map<UUID, Outcome> recovered) {
+    /** 앞 입금을 취소하기 전에 뒤의 부분취소를 확인한다. 이미 성공했다면 다른 입금을 취소하기 전에 복구한다. */
+    private Outcome checkPartials(List<Target> pending) {
         var current = pending.getFirst().item();
         for (var next : pending.subList(1, pending.size())) {
             var card = next.charge();
@@ -151,21 +146,39 @@ public class CardCancellationService {
             if (card == null || item.getAmount() > card.amount()) {
                 return MISMATCH;
             }
-            if (item.getAmount() == card.amount() || recovered.containsKey(item.getRequestId())) {
+            if (item.getAmount() == card.amount()) {
                 continue;
             }
             if (tx.execute(status -> lock(current.getRefundId()).owned(current)) == null) {
                 return MISMATCH;
             }
             var check = inspect(next, gateway.lookup(card.paymentKey()), true);
-            if (check != null) {
-                if (check.done() == null) {
-                    return check;
-                }
-                recovered.put(item.getRequestId(), check);
+            if (check == null) {
+                continue;
+            }
+            if (check.done() == null) {
+                return check;
+            }
+            if (!tx.execute(status -> recover(current, item, check.done()))) {
+                return MISMATCH;
             }
         }
         return null;
+    }
+
+    /** 현재 건을 맡은 요청만 사전 조회에서 찾은 성공을 저장할 수 있다. */
+    private boolean recover(CardCancellation current, CardCancellation previous, CardPaymentGateway.Cancellation done) {
+        var state = lock(current.getRefundId());
+        var item = state.items().stream().filter(c -> c.getRequestId().equals(previous.getRequestId()))
+                .findFirst().orElse(null);
+        if (state.owned(current) == null || item == null || item.getStatus() == Status.DONE
+                || item.getAmount() != previous.getAmount() || item.getPaymentId() != previous.getPaymentId()
+                || cancellations.existsByTransactionKey(done.transactionKey())) {
+            return false;
+        }
+        item.start(current.getProcessedBy(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+        item.finish(done.transactionKey(), done.canceledAt());
+        return true;
     }
 
     /** null은 조회에서 미처리가 확인된 경우뿐이다. 부분취소도 있어 전체 결제 상태로 판정하지 않는다. */
