@@ -103,12 +103,7 @@ public class ReservationCardPaymentService {
         }
         // 예약 → 주문 → 키 순서다. 기다린 뒤의 시각으로 기한을 보고, 원문 중복은 별도 조회로 판단한다.
         attempts.lockPaymentKey(request.paymentKey().hashCode());
-        if (member != null && !sessions.current(member)) {
-            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
-        }
-        if (member == null && !tokens.verify(token, id)) {
-            throw new BusinessException(RESERVATION_ACCESS_DENIED);
-        }
+        requireCurrent(id, token, member);
         Instant now = clock.instant();
         Instant second = now.truncatedTo(ChronoUnit.SECONDS);
         if (order.getStatus() != CardPaymentAttempt.Status.READY || second.isAfter(order.getExpiresAt())) {

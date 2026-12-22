@@ -4,9 +4,6 @@ import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,7 +45,6 @@ class ReservationCardPaymentConfirmTest extends ReservationCardTestSupport {
     /** 업체가 불릴 때는 다른 연결에서 승인 시작을 읽고 예약을 즉시 잠글 수 있다. */
     @BeforeEach
     void prepare() {
-        when(gateway.isAvailable()).thenReturn(true);
         when(gateway.confirm(any(), any(), anyLong(), any())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             String key = call.getArgument(0);
@@ -87,14 +83,6 @@ class ReservationCardPaymentConfirmTest extends ReservationCardTestSupport {
     /** 비회원의 승인 요청을 보낸다. */
     private ResultActions send(String key, String amount) throws Exception {
         return mvc.perform(withCsrf(mvc, confirm(guest, key, amount).header(TOKEN, token)));
-    }
-
-    /** DB에 커밋된 입금·이력과 업체 호출 횟수를 함께 본다. */
-    private void counts(int calls, int paid) {
-        verify(gateway, times(calls)).confirm(any(), any(), anyLong(), any());
-        verify(gateway, never()).lookup(any());
-        assertThat(db.queryForObject("select count(*) from payment", Integer.class)).isEqualTo(paid);
-        assertThat(db.queryForObject("select count(*) from reservation_status_history", Integer.class)).isEqualTo(paid);
     }
 
     @Test
@@ -258,23 +246,28 @@ class ReservationCardPaymentConfirmTest extends ReservationCardTestSupport {
         counts(0, 0);
     }
 
-    @Test
-    @DisplayName("예약 잠금 대기 중 재설정된 회원은 401로 세션이 끝나고 주문은 준비 상태다")
-    void resetWaiting() throws Exception {
-        db.update("update reservation set member_id=71 where id=71");
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("잠금 대기 중 재설정된 회원과 만료된 비회원 토큰은 거절하고 주문은 준비 상태다")
+    void resetWaiting(boolean owner) throws Exception {
+        db.update("update reservation set member_id=? where id=71", owner ? 71 : null);
         var session = member(71);
         try (var pool = Executors.newSingleThreadExecutor(); var blocker = db.getDataSource().getConnection()) {
             blocker.setAutoCommit(false);
-            blocker.createStatement().execute("select id from reservation where id=71 for update");
-            var request = withCsrf(mvc, confirm(mine, "key", "30000").session(session));
+            blocker.createStatement().execute(owner ? "select id from reservation where id=71 for update"
+                    : "select pg_advisory_xact_lock(506," + "key".hashCode() + ")");
+            var request = access(owner ? mine : guest).session(session).header(TOKEN, token);
             var response = pool.submit(() -> mvc.perform(request));
-            Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> db.queryForObject(
-                    "select exists(select from pg_stat_activity where wait_event_type='Lock' and query like '%reservation%')", Boolean.class));
-            db.update("update member set session_version=1 where id=71");
+            awaitBlockedBy(blocker);
+            if (owner) {
+                db.update("update member set session_version=1 where id=71");
+            } else {
+                clock.advance(Duration.ofMinutes(31));
+            }
             blocker.rollback();
-            response.get(10, TimeUnit.SECONDS).andExpect(status().isUnauthorized());
+            response.get(10, TimeUnit.SECONDS).andExpect(owner ? status().isUnauthorized() : status().isForbidden());
         }
-        assertThat(session.isInvalid()).isTrue();
+        assertThat(session.isInvalid()).isEqualTo(owner);
         assertThat(attempts.findOpen(71).getStatus().name()).isEqualTo("READY");
         counts(0, 0);
     }

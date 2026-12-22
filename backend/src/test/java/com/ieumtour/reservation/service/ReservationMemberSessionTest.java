@@ -2,6 +2,9 @@ package com.ieumtour.reservation.service;
 
 import static com.ieumtour.support.AdminLogin.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -99,6 +102,15 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
         assertThat(db.queryForObject("select status from card_payment_attempt", String.class)).isEqualTo("READY");
     }
 
+    @ParameterizedTest
+    @EnumSource(Change.class)
+    @DisplayName("결제 키 잠금을 기다리다 인증이 바뀌어도 승인 전에 다시 거절한다")
+    void waitForKey(Change change) throws Exception {
+        String lock = "select pg_advisory_xact_lock(506," + "session-test".hashCode() + ")";
+        rejectAfterLock(change, lock, confirmPath(), CONFIRM);
+        assertThat(db.queryForObject("select status from card_payment_attempt", String.class)).isEqualTo("READY");
+    }
+
     @Test
     @DisplayName("승인 요청이 업체에 도착한 뒤 로그아웃해도 입금은 한 번 기록한다")
     void logoutAfterStart() throws Exception {
@@ -110,9 +122,8 @@ class ReservationMemberSessionTest extends ReservationCardTestSupport {
                         "카드", false, "DONE", clock.instant(), true, List.of());
             });
             assertThat(request(browser, confirmPath(), CONFIRM)).isEqualTo(200);
-            verify(gateway).confirm(any(), any(), anyLong(), any());
             assertThat(request(browser, ME, null)).isEqualTo(401);
-            assertThat(db.queryForObject("select count(*) from payment", Integer.class)).isOne();
+            counts(1, 1);
         }
     }
 
