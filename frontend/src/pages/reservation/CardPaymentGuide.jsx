@@ -1,4 +1,4 @@
-// C-11·C-13 카드 결제 안내. 기한 표시에만 현재 시각을 쓰고 결제 가능 여부는 서버 응답을 따른다.
+// C-11·C-13 카드 결제 안내. 복귀 경로를 연결한 뒤 서버가 허용한 예약만 결제한다. 현재 시각은 기한 표시에만 쓴다.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
