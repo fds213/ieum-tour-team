@@ -5,7 +5,7 @@ import { Notice } from '../../components/FormField.jsx'
 import { RichText } from '../../components/RichText.jsx'
 import { AGE_TYPES } from '../../utils/estimate.js'
 import { formatBirthDate, formatDateOfDateTime, formatDateTime, formatPrice } from '../../utils/format.js'
-import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_PLAN_LABEL, PAYMENT_TYPE_LABEL } from '../../utils/labels.js'
+import { AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_METHOD_LABEL, PAYMENT_PLAN_LABEL, PAYMENT_TYPE_LABEL } from '../../utils/labels.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
 import { DepartureSummary } from './DepartureSummary.jsx'
 import { PaymentGuide } from './PaymentGuide.jsx'
@@ -35,7 +35,7 @@ function ReservationDetail() {
       {access.status !== 'ready' || settings === undefined ? (
         <ReservationNotReady access={access} />
       ) : (
-        <DetailView reservation={access.reservation} bankAccount={settings?.bankAccount ?? null} />
+        <DetailView reservation={access.reservation} refresh={access.retry} bankAccount={settings?.bankAccount ?? null} />
       )}
     </div>
   )
@@ -43,7 +43,7 @@ function ReservationDetail() {
 
 // 한 장 안에서 예약번호 · 신청 현황 · 여행 정보 · 금액 · 여행자 · 예약자 · 취소 규정 순으로 읽는다.
 // 입금 내역(#372)은 금액 줄 안에서 늘어난다.
-function DetailView({ reservation, bankAccount }) {
+function DetailView({ reservation, member, refresh, bankAccount }) {
   return (
     <div className={detailStyles.stack}>
       <div className={detailStyles.sheet}>
@@ -62,13 +62,7 @@ function DetailView({ reservation, bankAccount }) {
             {reservation.confirmedAt && ` · 확정 ${formatDateTime(reservation.confirmedAt)}`}
           </p>
           <StatusNotice reservation={reservation} />
-          <PaymentGuide
-            requestedAt={reservation.requestedAt}
-            heading="h3"
-            nextPayment={reservation.nextPayment}
-            bankAccount={bankAccount}
-            depositorName={reservation.bookerName}
-          />
+          <PaymentGuide reservation={reservation} member={member} refresh={refresh} heading="h3" bankAccount={bankAccount} />
         </Row>
 
         <Row title="여행 정보">
@@ -194,6 +188,10 @@ function AmountTable({ reservation }) {
         <div>
           <dt>결제 방식</dt>
           <dd>{PAYMENT_PLAN_LABEL[reservation.paymentPlan]}</dd>
+        </div>
+        <div>
+          <dt>결제 수단</dt>
+          <dd>{PAYMENT_METHOD_LABEL[reservation.paymentMethod]}</dd>
         </div>
         {reservation.paymentPlan === 'DEPOSIT' && (
           <>
