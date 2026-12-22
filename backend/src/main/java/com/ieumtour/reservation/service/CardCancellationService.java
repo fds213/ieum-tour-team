@@ -15,10 +15,14 @@ import com.ieumtour.reservation.repository.CardCancellationRepository.Charge;
 import com.ieumtour.reservation.repository.RefundRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.math.BigInteger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -44,16 +48,18 @@ public class CardCancellationService {
                     && c.getStartedAt().equals(previous.getStartedAt())).findFirst().orElse(null);
         }
     }
-    private record Work(CardCancellation item, Charge charge, AdminCardRefundResult result) {}
+    private record Target(CardCancellation item, Charge charge) {}
+    private record Work(List<Target> pending, AdminCardRefundResult result) {}
     private record Outcome(CardPaymentGateway.Cancellation done, String fallbackCode, boolean rejected) {}
 
     /** 업체 호출 사이에만 짧게 잠근다. 한 건을 마치면 다음 건을 같은 트랜잭션에서 맡는다. */
     @Transactional(propagation = Propagation.NEVER)
     public AdminCardRefundResult cancel(long id, long adminId) {
         var work = tx.execute(status -> start(lock(id), adminId, true));
+        Map<UUID, Outcome> recovered = new HashMap<>();
         while (work.result() == null) {
-            Work current = work;
-            var outcome = process(current);
+            var current = work.pending().getFirst();
+            var outcome = process(work.pending(), recovered);
             work = tx.execute(status -> finish(lock(id), current.item(), outcome, adminId));
         }
         return work.result();
@@ -68,7 +74,12 @@ public class CardCancellationService {
             throw new BusinessException(ReservationErrorCode.REFUND_METHOD_MISMATCH);
         }
         var refund = entities.find(Refund.class, id, LockModeType.PESSIMISTIC_WRITE);
-        return new Locked(reservation, refund, cancellations.findByRefundIdOrderById(id));
+        var items = cancellations.findByRefundIdOrderById(id);
+        var total = items.stream().map(c -> BigInteger.valueOf(c.getAmount())).reduce(BigInteger.ZERO, BigInteger::add);
+        if (items.isEmpty() || !total.equals(BigInteger.valueOf(refund.getRefundAmount()))) {
+            throw new BusinessException(ReservationErrorCode.REFUND_AMOUNT_CHANGED, "입금별 취소 금액의 합계가 환불액과 다릅니다.");
+        }
+        return new Locked(reservation, refund, items);
     }
 
     /** 최초 진입에서만 완료 여부와 설정을 검사한다. */
@@ -84,10 +95,11 @@ public class CardCancellationService {
         if (state.items().stream().anyMatch(c -> c.getStatus() == Status.PROCESSING && c.getStartedAt().isAfter(cutoff))) {
             return response(state);
         }
-        var item = state.items().stream().filter(c -> c.getStatus() != Status.DONE).findFirst().orElse(null);
-        if (item != null) {
-            item.start(adminId, now);
-            return new Work(item, cancellations.charge(state.reservation().getId(), item.getPaymentId()), null);
+        var pending = state.items().stream().filter(c -> c.getStatus() != Status.DONE)
+                .map(c -> new Target(c, cancellations.charge(state.reservation().getId(), c.getPaymentId()))).toList();
+        if (!pending.isEmpty()) {
+            pending.getFirst().item().start(adminId, now);
+            return new Work(pending, null);
         }
         if (!state.items().isEmpty() && state.refund().getStatus() == RefundStatus.PENDING) {
             state.refund().completeCard(adminId, now);
@@ -97,11 +109,15 @@ public class CardCancellationService {
     }
 
     /** 조회 결과와 첫 요청 시각을 모두 확인한 뒤에만 취소를 보낸다. */
-    private Outcome process(Work work) {
+    private Outcome process(List<Target> pending, Map<UUID, Outcome> recovered) {
+        var work = pending.getFirst();
         var item = work.item();
         var card = work.charge();
         if (card == null || item.getAmount() > card.amount()) {
             return MISMATCH;
+        }
+        if (recovered.containsKey(item.getRequestId())) {
+            return recovered.get(item.getRequestId());
         }
         Outcome found = inspect(work, gateway.lookup(card.paymentKey()), true);
         Instant requestedAt = item.getRequestedAt();
@@ -110,6 +126,10 @@ public class CardCancellationService {
         }
         if (found != null) {
             return found;
+        }
+        var blocked = checkPartials(pending, recovered);
+        if (blocked != null) {
+            return blocked;
         }
         Instant time = tx.execute(status -> {
             var owned = lock(item.getRefundId()).owned(item);
@@ -122,8 +142,34 @@ public class CardCancellationService {
         return inspect(work, gateway.cancel(card.paymentKey(), item.getAmount(), item.getRequestId(), key), false);
     }
 
+    /** 앞 입금을 취소하기 전에 뒤의 부분취소를 확인한다. 이미 성공했다면 그 순서에서 저장만 한다. */
+    private Outcome checkPartials(List<Target> pending, Map<UUID, Outcome> recovered) {
+        var current = pending.getFirst().item();
+        for (var next : pending.subList(1, pending.size())) {
+            var card = next.charge();
+            var item = next.item();
+            if (card == null || item.getAmount() > card.amount()) {
+                return MISMATCH;
+            }
+            if (item.getAmount() == card.amount() || recovered.containsKey(item.getRequestId())) {
+                continue;
+            }
+            if (tx.execute(status -> lock(current.getRefundId()).owned(current)) == null) {
+                return MISMATCH;
+            }
+            var check = inspect(next, gateway.lookup(card.paymentKey()), true);
+            if (check != null) {
+                if (check.done() == null) {
+                    return check;
+                }
+                recovered.put(item.getRequestId(), check);
+            }
+        }
+        return null;
+    }
+
     /** null은 조회에서 미처리가 확인된 경우뿐이다. 부분취소도 있어 전체 결제 상태로 판정하지 않는다. */
-    private Outcome inspect(Work work, CardPaymentGateway.Result result, boolean lookup) {
+    private Outcome inspect(Target work, CardPaymentGateway.Result result, boolean lookup) {
         if (result instanceof CardPaymentGateway.Failure error) {
             return new Outcome(null, error.code(), !lookup && error.type() == CardPaymentGateway.FailureType.FAILED);
         }
@@ -135,6 +181,9 @@ public class CardCancellationService {
             var matches = payment.cancels().stream()
                     .filter(c -> item.getRequestId().toString().equals(c.cancelReason())).toList();
             if (lookup && matches.isEmpty() && payment.balanceAmount() == card.amount()) {
+                if (item.getAmount() < card.amount() && !payment.partialCancelable()) {
+                    return new Outcome(null, "CARD_PARTIAL_CANCEL_UNAVAILABLE", false);
+                }
                 return null;
             }
             if (matches.size() == 1 && payment.balanceAmount() == card.amount() - item.getAmount()) {
@@ -171,7 +220,7 @@ public class CardCancellationService {
         var refund = state.refund();
         var rows = cancellations.findList(List.of(refund.getId())).stream().map(row -> new AdminCardCancellation(
                 row.paymentType(), row.amount(), row.status(), KoreaTime.toApi(row.canceledAt()), row.resultCode())).toList();
-        return new Work(null, null, new AdminCardRefundResult(refund.getId(), refund.getStatus(),
+        return new Work(List.of(), new AdminCardRefundResult(refund.getId(), refund.getStatus(),
                 KoreaTime.toApi(refund.getRefundedAt()), state.reservation().getPaymentStatus(), rows));
     }
 }

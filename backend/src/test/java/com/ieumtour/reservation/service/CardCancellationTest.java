@@ -31,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -103,9 +105,13 @@ class CardCancellationTest {
 
     /** 예약금은 2만원만 취소하므로 1만원이 남는다. */
     private Payment payment(String type, long canceled) {
+        return payment(type, canceled, true);
+    }
+
+    private Payment payment(String type, long canceled, boolean partialCancelable) {
         long total = type.equals("BALANCE") ? 70000 : 30000;
         return new Payment(type, type, "KRW", total, total - canceled, "카드", false, "PARTIAL_CANCELED",
-                clock.instant(), true, canceled == 0 ? List.of() : List.of(new Cancellation(
+                clock.instant(), partialCancelable, canceled == 0 ? List.of() : List.of(new Cancellation(
                 "tx-marker-" + type, (type.equals("BALANCE") ? balance : deposit).toString(), canceled, "DONE", clock.instant())));
     }
 
@@ -114,18 +120,62 @@ class CardCancellationTest {
         return mvc.perform(withCsrf(mvc, post(URL, 91)));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("예약금 부분취소가 불가능하거나 조회가 실패하면 앞선 잔금도 취소하지 않는다")
+    void blockedPartial(boolean lost) {
+        org.mockito.Mockito.doAnswer(i -> {
+            assertThat(isActualTransactionActive()).isFalse();
+            calls.add("DEPOSIT");
+            return lost ? LOST : payment("DEPOSIT", 0, false);
+        }).when(gateway).lookup("DEPOSIT");
+        replies.addAll(List.of(payment("BALANCE", 0), payment("BALANCE", 70000), LOST));
+        var result = service.cancel(91, 9001);
+        assertThat(calls).contains("DEPOSIT");
+        assertThat(keys).isEmpty();
+        assertThat(result.status()).isEqualTo(RefundStatus.PENDING);
+        assertThat(result.cardCancellations().getFirst().resultCode())
+                .isEqualTo(lost ? "NO_RESPONSE" : "CARD_PARTIAL_CANCEL_UNAVAILABLE");
+        assertThat(db.queryForObject("select count(requested_at) from card_cancellation", Integer.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("예약금 취소가 이미 성공했으면 부분취소 불가 응답이어도 잔금만 보내고 환불을 완료한다")
+    void partialAlreadyDone() {
+        replies.addAll(List.of(payment("BALANCE", 0), payment("DEPOSIT", 20000, false), payment("BALANCE", 70000)));
+        assertThat(service.cancel(91, 9001).status()).isEqualTo(RefundStatus.DONE);
+        assertThat(calls).containsExactly("BALANCE", "DEPOSIT", "BALANCE70000");
+    }
+
+    @ParameterizedTest
+    @WithLoginAdmin
+    @ValueSource(ints = {10000, 30000})
+    @DisplayName("9만원 환불에 8만원이나 10만원을 배분하면 업체를 부르지 않고 환불과 결제상태를 유지한다")
+    void wrongTotal(int amount) throws Exception {
+        db.update("update card_cancellation set amount=? where payment_id=81", amount);
+        replies.addAll(List.of(payment("BALANCE", 0), payment("BALANCE", 70000),
+                payment("DEPOSIT", 0), payment("DEPOSIT", amount)));
+        var result = send();
+        assertThat(calls).isEmpty();
+        result.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("REFUND_AMOUNT_CHANGED"));
+        assertThat(db.queryForObject("select status from refund where id=91", String.class)).isEqualTo("PENDING");
+        assertThat(db.queryForObject("select payment_status from reservation where id=7101", String.class))
+                .isEqualTo("REFUND_PENDING");
+        assertThat(db.queryForObject("select count(started_at) from card_cancellation", Integer.class)).isZero();
+    }
+
     @Test
     @WithLoginAdmin
     @DisplayName("7만원과 2만원을 차례로 취소하고 두 번째 응답을 잃으면 조회로만 완료해 이력을 한 번 남긴다")
     void recover(CapturedOutput output) throws Exception {
-        replies.addAll(List.of(payment("BALANCE", 0), payment("BALANCE", 70000), payment("DEPOSIT", 0),
+        replies.addAll(List.of(payment("BALANCE", 0), payment("DEPOSIT", 0), payment("BALANCE", 70000), payment("DEPOSIT", 0),
                 LOST, payment("DEPOSIT", 20000)));
         send().andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.paymentStatus").value("REFUND_PENDING"));
         var body = send().andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DONE"))
                 .andExpect(jsonPath("$.data.paymentStatus").value("REFUNDED")).andReturn().getResponse().getContentAsString();
         assertThat(body + output.getAll()).doesNotContain("tx-marker");
-        assertThat(calls).containsExactly("BALANCE", "BALANCE70000", "DEPOSIT", "DEPOSIT20000", "DEPOSIT");
+        assertThat(calls).containsExactly("BALANCE", "DEPOSIT", "BALANCE70000", "DEPOSIT", "DEPOSIT20000", "DEPOSIT");
         assertThat(db.queryForList("select from_value||to_value from reservation_status_history where reservation_id=7101",
                 String.class)).containsExactly("REFUND_PENDINGREFUNDED");
         send().andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("REFUND_INVALID_STATUS"));
@@ -135,8 +185,9 @@ class CardCancellationTest {
     @DisplayName("거절하면 새 키, 그 답이 없으면 같은 키로 보낸다. 잔액이나 취소 금액이 다르면 다시 보내지 않는다")
     void retry() {
         var before = payment("BALANCE", 0);
-        replies.addAll(List.of(before, new Failure(FailureType.FAILED, "NOT_CANCELABLE_AMOUNT"),
-                before, LOST, before, LOST, payment("BALANCE", 20000)));
+        var partial = payment("DEPOSIT", 0);
+        replies.addAll(List.of(before, partial, new Failure(FailureType.FAILED, "NOT_CANCELABLE_AMOUNT"),
+                before, partial, LOST, before, partial, LOST, payment("BALANCE", 20000)));
         for (int i = 0; i < 4; i++) {
             assertThat(service.cancel(91, 9001).status()).isEqualTo(RefundStatus.PENDING);
             clock.advance(Duration.ofMinutes(6));
@@ -152,13 +203,13 @@ class CardCancellationTest {
     @DisplayName("등록 후 16일에도 첫 취소는 보낸다. 첫 조회 실패는 기한을 시작하지 않고 요청 후 16일에는 조회만 한다")
     void deadline() {
         clock.advance(Duration.ofDays(16));
-        replies.addAll(List.of(LOST, payment("BALANCE", 0), LOST, payment("BALANCE", 0)));
+        replies.addAll(List.of(LOST, payment("BALANCE", 0), payment("DEPOSIT", 0), LOST, payment("BALANCE", 0)));
         service.cancel(91, 9001);
         assertThat(db.queryForObject("select count(requested_at) from card_cancellation", Integer.class)).isZero();
         service.cancel(91, 9001);
         clock.advance(Duration.ofDays(16));
         service.cancel(91, 9001);
-        assertThat(calls).containsExactly("BALANCE", "BALANCE", "BALANCE70000", "BALANCE");
+        assertThat(calls).containsExactly("BALANCE", "BALANCE", "DEPOSIT", "BALANCE70000", "BALANCE");
     }
 
     @Test
