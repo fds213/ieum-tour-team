@@ -12,6 +12,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 
 public interface MemberRepository extends JpaRepository<Member, Long> {
+    /** 잠금 뒤에도 DB의 최신 상태와 판 번호로 거른다. 같은 트랜잭션에서 앞서 읽은 회원만으로 판단하지 않는다. */
+    Optional<Member> findByIdAndStatusAndSessionVersion(long id, Member.Status status, int sessionVersion);
+
     /** 소셜 계정은 이메일·휴대폰으로 찾지 않는다. */
     @Query("""
             select m from Member m join MemberSocialAccount a on a.memberId = m.id
