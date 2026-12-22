@@ -18,6 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @RequiredArgsConstructor
 public class MemberSessionFilter extends OncePerRequestFilter {
+    public static final String MEMBER_LOGIN = "memberLogin";
     private static final RequestMatcher ME = PathPatternRequestMatcher.withDefaults().matcher("/api/me/**");
     private static final RequestMatcher BOOKING = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/reservations");
@@ -73,7 +74,7 @@ public class MemberSessionFilter extends OncePerRequestFilter {
                     return;
                 }
                 // 로그아웃은 공유 SecurityContext의 인증도 지운다. 예약에는 여기서 확인한 회원을 넘긴다.
-                request.setAttribute("memberLogin", login);
+                request.setAttribute(MEMBER_LOGIN, login);
             } else if (required) {
                 errors.write(response, CommonErrorCode.UNAUTHORIZED);
                 return;

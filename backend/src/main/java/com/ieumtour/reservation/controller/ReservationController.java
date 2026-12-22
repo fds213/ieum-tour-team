@@ -3,6 +3,7 @@ package com.ieumtour.reservation.controller;
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.member.service.MemberService.LoginMember;
+import com.ieumtour.member.service.MemberSessionFilter;
 import com.ieumtour.reservation.dto.ReservationAccess;
 import com.ieumtour.reservation.dto.ReservationBookingDeparture;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
@@ -47,7 +48,7 @@ public class ReservationController {
     @PostMapping("/api/reservations")
     public ApiResponse<ReservationCreated> apply(
             @Valid @RequestBody ReservationCreateRequest request,
-            @RequestAttribute(name = "memberLogin", required = false) LoginMember login) {
+            @RequestAttribute(name = MemberSessionFilter.MEMBER_LOGIN, required = false) LoginMember login) {
         if (login == null) {
             applyService.verifyBookerPhone(request.bookerPhone());
         }

@@ -152,6 +152,9 @@ public class ReservationCardPaymentService {
 
     /** 권한이 없는 예약을 잠그지 않고, 잠금 뒤 토큰이나 회원 세션이 여전히 유효한지 다시 본다. */
     private Reservation lockOwned(String reservationNo, String token, LoginMember member) {
+        if (member != null && !sessions.current(member)) {
+            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+        }
         long id = ownedId(reservationNo, token, member);
         var reservation = reservations.findForUpdate(id);
         if (reservation == null || !Objects.equals(reservation.getMemberId(), member == null ? null : member.id())) {
