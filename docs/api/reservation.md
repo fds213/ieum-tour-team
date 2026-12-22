@@ -21,7 +21,7 @@
 | [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 서버 |
 | [`POST /api/admin/reservations/{id}/refunds`](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) | A-35 | 서버 |
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
-| [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 명세(#506) |
+| [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 서버 |
 
 카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 신청서의 결제 수단 목록과 신청할 때의 저장·입력 오류(C-10), 예약 상세의 `paymentMethod`·`cardPayment`(C-11·C-13), 관리자 상세의 `paymentMethod`(A-31)와 기존 카드 예약의 주문 준비(C-11·C-13)까지 서버에 구현했다. 새 카드 신청은 서버에서 막는다(1.7.1). 승인·결과 조회·재조회·카드 취소 등 나머지 카드 기능과 관련 오류는 아직 명세 단계다. 실제 돈은 오가지 않는다.
 
@@ -1165,10 +1165,13 @@ MVP에서는 이체 담당을 한 명으로 정한다. 지정된 담당자가 �
 
 ### A-35 테스트 카드 취소 — `POST /api/admin/refunds/{id}/card-cancellations`
 
-**명세(#506)** · 관리자 세션과 CSRF 머리글. 본문은 없다. 환불 대기인 카드 환불에서 아직 끝나지 않은 취소를 차례로 처리한다. 자동으로 환불하지 않는다.
+**서버** · 관리자 세션과 CSRF 머리글. 본문은 없다. 환불 대기인 카드 환불에서 아직 끝나지 않은 취소를 차례로 처리한다. 자동으로 환불하지 않는다.
 
 1. 예약 → 환불 → 취소 건 순으로 잠근다. 무통장입금 환불이면 `409 REFUND_METHOD_MISMATCH`, 이미 완료한 환불이면 `409 REFUND_INVALID_STATUS`, 키가 없거나 맞지 않으면 `409 CARD_PAYMENT_UNAVAILABLE`이고 아무것도 바꾸지 않는다. 처리 중인 지 5분이 안 된 건이 있으면 업체를 부르지 않고 지금 상태를 돌려준다 [제안]. 없으면 끝나지 않은 첫 건을 처리 중으로 바꾸고 시작 시각을 저장해 커밋한다. 동시에 온 요청 가운데 하나만 이 단계를 지난다.
+   - 대기 중인 환불을 잠글 때마다 완료 건까지 포함한 배분 합계를 환불액과 대조한다. 배분이 없거나 합계가 다르면 `409 REFUND_AMOUNT_CHANGED`다. 업체를 부르거나 환불을 완료하지 않는다.
 2. 잠금 없이 그 건을 업체에 조회한다. 취소 사유에 우리 요청번호가 있고 금액·성공 상태·취소 거래번호·남은 금액이 모두 맞는 취소가 이미 있으면 요청하지 않고 4번에서 완료로 저장한다.
+   - 새 취소를 보내기 전에 뒤에 남은 부분취소 건도 먼저 조회한다. 이미 성공한 취소를 찾으면 같은 순서로 다시 잠그고 처리권과 거래번호 중복 여부를 확인한 뒤 바로 완료로 저장한다. 그 뒤 앞 입금의 취소가 실패해도 이 기록은 남는다.
+   - 아직 취소되지 않은 건(현재 건 포함)의 부분취소가 불가능하거나, 조회에 실패하거나, 다른 취소에 쓴 거래번호가 오면 새 취소를 보내지 않고 현재 처리 중인 건을 `CHECK_REQUIRED`로 둔다. `resultCode`는 부분취소 불가 시 `CARD_PARTIAL_CANCEL_UNAVAILABLE`, 조회 실패 시 업체 오류 코드나 `NO_RESPONSE`, 거래번호 중복 등 내역 불일치 시 `RESULT_MISMATCH`다.
 3. 우리 취소가 없고 남은 금액이 취소 전 그대로일 때만 같은 금액과 사유(요청번호)로 취소를 요청한다. 다시 보낼 때도 먼저 조회한다.
    - 조회 뒤 같은 순서로 잠그고 처리 시작 시각이 내 것인지 확인한다. 다른 요청이 이어받았으면 보내지 않고 지금 상태를 돌려준다. 첫 요청이면 지금 시각을 마이크로초로 잘라 `requested_at`에 저장하고 커밋한 뒤 보낸다. 재시도 키는 요청번호와 이 시각으로 만든 UUID다. 환불 등록일과 관계없이 이 시각부터 [15일](https://docs.tosspayments.com/reference/using-api/authorization)이 지나면 조회만 한다. 완료를 확인하지 못하면 확인 필요로 두고 앞의 오류 코드(없으면 `NO_RESPONSE`)를 유지한다.
    - 업체가 취소 요청을 분명히 거절한 경우에만 결과를 저장하면서 기준 시각을 지금으로 바꾼다(마이크로초 단위로 이전 값보다 적어도 1마이크로초 뒤). 다음 요청은 새 키로 보낸다. 거절을 저장한 때부터 15일을 다시 세므로 새 키를 아직 쓰지 않았어도 기한이 지날 수 있다. [결제 취소 오류 표](https://docs.tosspayments.com/reference/error-codes)에서 잘못된 요청이나 금액, 권한 부족, 환불 거절 등 처리가 거부된 4xx만 인정한다(2026-12-22 확인, 목록은 `TossCardPaymentGateway`).
