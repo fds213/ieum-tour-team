@@ -1,5 +1,6 @@
 package com.ieumtour.reservation.service;
 
+import static com.ieumtour.reservation.service.ReservationErrorCode.CARD_PARTIAL_CANCEL_UNAVAILABLE;
 import static com.ieumtour.reservation.service.ReservationErrorCode.REFUND_AMOUNT_CHANGED;
 import static com.ieumtour.reservation.service.ReservationErrorCode.REFUND_INVALID_STATUS;
 import static com.ieumtour.reservation.service.ReservationErrorCode.REFUND_NOT_FOUND;
@@ -13,6 +14,7 @@ import com.ieumtour.reservation.dto.AdminRefundCreateResult;
 import com.ieumtour.reservation.dto.AdminRefundRequest;
 import com.ieumtour.reservation.dto.AdminRefundSummary;
 import com.ieumtour.reservation.entity.CardCancellation;
+import com.ieumtour.reservation.entity.CardPaymentAttempt;
 import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.PaymentStatus;
@@ -21,8 +23,13 @@ import com.ieumtour.reservation.entity.RefundStatus;
 import com.ieumtour.reservation.entity.Reservation;
 import com.ieumtour.reservation.entity.ReservationStatus;
 import com.ieumtour.reservation.repository.CardCancellationRepository;
+import com.ieumtour.reservation.repository.CardCancellationRepository.Charge;
+import com.ieumtour.reservation.repository.CardPaymentAttemptRepository;
 import com.ieumtour.reservation.repository.PaymentRepository;
 import com.ieumtour.reservation.repository.RefundRepository;
+import com.ieumtour.reservation.repository.ReservationRepository;
+import com.ieumtour.reservation.service.AdminCardRefundService.CheckedPartial;
+import com.ieumtour.reservation.service.ReservationRefundService.Allocation;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -30,6 +37,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -50,23 +58,34 @@ public class AdminRefundService {
     private final PaymentRepository payments;
     private final RefundRepository refunds;
     private final ReservationCardPaymentGuard cardPayments;
+    private final ReservationRepository reservations;
+    private final CardPaymentAttemptRepository attempts;
     private final Clock clock;
 
-    /**
-     * 직접 취소·거절과 환불 등록. 출발건 → 예약 순서로 잠근 뒤 상태 → 카드 주문 → 받은 돈 → 수수료 순으로 확인하고, 하나라도 어긋나면
-     * 예외로 트랜잭션을 되돌려 아무것도 남기지 않는다. 같은 요청을 다시 보내면 예약상태가 이미 바뀌어 상태 확인에서 멈춘다.
-     */
-    @Transactional
-    public AdminRefundCreateResult create(long reservationId, AdminRefundRequest.Create request, long adminId) {
+    /** 등록 전에 한 시점의 자료로 확인한다. 준비 주문을 닫거나 행을 잠그지 않는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    Partial prepare(long reservationId, AdminRefundRequest.Create request) {
+        return validate(reservationId, request, false).partial();
+    }
+
+    private record Registration(Reservation reservation, long paidTotal, long cancelFee, Partial partial) {}
+
+    /** 잠그기 전과 후 모두 전이 → 카드 주문 → 받은 돈 → 수수료 순서로 확인한다. */
+    private Registration validate(long reservationId, AdminRefundRequest.Create request, boolean lock) {
         if (request.reasonType() == Refund.ReasonType.MIN_PAX_NOT_MET) {
             throw BusinessException.invalidField("reasonType", "직접 처리에서 고를 수 없는 사유입니다.");
         }
         long expectedPaidTotal = request.expectedPaidTotal().longValueExact();
         long cancelFee = request.cancelFee().longValueExact();
 
-        Reservation reservation = reservationService.lockForRefund(reservationId);
+        Reservation reservation = lock
+                ? reservationService.lockForRefund(reservationId)
+                : reservations.findDetail(reservationId);
+        if (reservation == null) {
+            throw new BusinessException(RESERVATION_NOT_FOUND);
+        }
         ReservationStatusPolicy.requireDirectCancelOrReject(reservation.getStatus(), request.fromStatus(), request.status());
-        if (!cardPayments.closeIfSafe(reservation)) {
+        if (lock ? !cardPayments.closeIfSafe(reservation) : hasPendingApproval(reservation)) {
             throw new BusinessException(ReservationErrorCode.CARD_PAYMENT_IN_PROGRESS);
         }
 
@@ -82,6 +101,66 @@ public class AdminRefundService {
         if (feeFree && cancelFee != 0) {
             throw BusinessException.invalidField("cancelFee", "거절과 여행사 사정 취소는 수수료를 받을 수 없습니다.");
         }
+
+        return new Registration(reservation, paidTotal, cancelFee, partial(reservation, paidTotal, cancelFee));
+    }
+
+    /** 승인 중이거나 확인이 필요한 주문은 잠금 전에도 환불을 막는다. */
+    private boolean hasPendingApproval(Reservation reservation) {
+        if (reservation.getPaymentMethod() != PaymentMethod.CARD) {
+            return false;
+        }
+        var order = attempts.findOpen(reservation.getId());
+        return order != null && order.getStatus() != CardPaymentAttempt.Status.READY;
+    }
+
+    record Partial(List<Allocation> allocations, Charge charge) {
+        /** 결제 식별값을 로그에 남기지 않는다. */
+        @Override
+        public String toString() {
+            return "Partial";
+        }
+    }
+
+    /** 최근 입금부터 배분하므로 마지막 한 건만 입금의 일부를 돌려줄 수 있다. */
+    private Partial partial(Reservation reservation, long paidTotal, long fee) {
+        long amount = paidTotal - fee;
+        if (reservation.getPaymentMethod() != PaymentMethod.CARD || fee == 0 || amount == 0) {
+            return null;
+        }
+        long id = reservation.getId();
+        var allocations = reservationRefunds.allocate(id, amount);
+        var last = allocations.getLast();
+        var payment = payments.findByReservationIdAndId(id, last.paymentId())
+                .orElseThrow(() -> new BusinessException(REFUND_AMOUNT_CHANGED));
+        if (last.amount() == payment.getAmount()) {
+            return null;
+        }
+        // 승인 주문과 맞지 않는 입금은 취소를 실행할 때도 거절된다
+        var charge = cancellations.charge(id, last.paymentId());
+        if (charge == null) {
+            throw new BusinessException(CARD_PARTIAL_CANCEL_UNAVAILABLE);
+        }
+        return new Partial(List.copyOf(allocations), charge);
+    }
+
+    /** 업체 확인이 없는 호출은 부분취소가 필요하지 않을 때만 등록한다. */
+    @Transactional
+    public AdminRefundCreateResult create(long reservationId, AdminRefundRequest.Create request, long adminId) {
+        return create(reservationId, request, adminId, null);
+    }
+
+    /** 출발건 → 예약 → 주문 순서로 잠그고, 조회한 입금·승인 주문·배분이 그대로일 때만 등록한다. */
+    @Transactional
+    AdminRefundCreateResult create(long reservationId, AdminRefundRequest.Create request, long adminId,
+            CheckedPartial checked) {
+        Registration registration = validate(reservationId, request, true);
+        if (!Objects.equals(registration.partial(), checked == null ? null : checked.partial)) {
+            throw new BusinessException(REFUND_AMOUNT_CHANGED);
+        }
+        Reservation reservation = registration.reservation();
+        long paidTotal = registration.paidTotal();
+        long cancelFee = registration.cancelFee();
 
         // 모든 확인이 끝난 뒤에만 상태·이력·좌석을 바꾼다(changeForRefund 안의 전이 확인은 A-31 같은 다른 호출자를 위한 것이다)
         reservationService.changeForRefund(reservation, request.fromStatus(), request.status(), request.reason(), adminId);

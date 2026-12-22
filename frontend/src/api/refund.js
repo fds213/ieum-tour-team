@@ -12,3 +12,8 @@ export function completeAdminRefund(id, request) {
   if (isMocked('admin/refunds')) return mockResponse(() => completeAdminRefundMock(id, request))
   return api.patch(`/api/admin/refunds/${id}`, request)
 }
+
+/** A-35에서 선택한 환불의 미완료 카드 건을 순서대로 취소한다. */
+export function cancelAdminRefundCards(id) {
+  return api.post(`/api/admin/refunds/${id}/card-cancellations`)
+}

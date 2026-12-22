@@ -272,3 +272,12 @@ export function voidAdminPayment(id, paymentId, reason) {
   if (isMocked('admin/reservations')) return mockResponse(() => voidAdminPaymentMock(id, paymentId, reason))
   return api.patch(`/api/admin/reservations/${id}/payments/${paymentId}/void`, { reason })
 }
+
+/** A-31 카드 주문을 다시 확인한다. 거래 없음으로 끝낼 때만 시험 상점을 확인했다는 값을 보낸다. 가짜 예약에는 카드 주문이 없다. */
+export function reconcileAdminCardPayment(id, orderId, action, reason, storeChecked) {
+  if (isMocked('admin/reservations')) {
+    return mockResponse(() => { throw new ApiError(404, 'CARD_PAYMENT_NOT_FOUND', '카드 주문을 찾을 수 없습니다.') })
+  }
+  return api.post(`/api/admin/reservations/${id}/card-payments/${encodeURIComponent(orderId)}/reconcile`,
+    { action, reason, storeChecked })
+}

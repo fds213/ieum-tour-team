@@ -35,6 +35,18 @@ test('이메일 가입도 현재 약관 두 판과 인증한 번호가 있어야
   })
 })
 
+test('한글·이모지·제어 문자와 일반 띄어쓰기 외의 공백을 길이보다 먼저 알리고, 앞뒤 띄어쓰기도 길이에 센다', () => {
+  for (const value of ['한', 'a'.repeat(32) + '한', local.password + '🌈', 'abcd\0efgh', 'abcdefgh\t', 'abcdefgh\n',
+    'abcdefgh\x7f', 'abcdefgh\u00a0']) {
+    assert.equal(passwordProblem(value), '영문, 숫자, 특수문자만 쓸 수 있습니다. 한글은 쓸 수 없습니다.')
+  }
+  const limit = ' ' + 'a'.repeat(29) + '~ '
+  assert.equal(passwordProblem(' ab123 '), '비밀번호를 8자 이상 입력해 주세요.')
+  assert.equal(passwordProblem(' ab1234 '), '')
+  assert.equal(passwordProblem(limit), '')
+  assert.equal(passwordProblem(limit + 'b'), '비밀번호를 32자 이하로 입력해 주세요.')
+})
+
 test('중복 가입은 거절하고 로그인 전과 로그아웃 후에는 이름을 보여 주지 않는다', () => {
   const request = signupRequest(form)
   const { id } = signupLocalMock(request)

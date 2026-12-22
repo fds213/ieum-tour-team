@@ -2,11 +2,16 @@ package com.ieumtour.member.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
 
 class MemberPasswordRuleTest {
 
@@ -65,6 +70,32 @@ class MemberPasswordRuleTest {
     @DisplayName("일부만 되풀이하면 받는다")
     void partialRepeat() {
         assertThat(MemberPasswordRule.problem("passwordpassword!", EMAIL)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("길이가 맞지 않아도 허용하지 않는 문자를 먼저 알린다. 제어 문자와 일반 띄어쓰기 외의 공백도 거절한다")
+    void charactersBeforeLength() {
+        for (String password : List.of("한", "a".repeat(32) + "한", "abcdefgh\n", "abcdefgh\u007f", "abcdefgh\u00a0")) {
+            assertThat(MemberPasswordRule.problem(password, EMAIL)).contains(CHARACTERS);
+        }
+    }
+
+    @Test
+    @DisplayName("가장 짧은 8자도 이메일과 같거나 한 글자로 채우면 거절한다")
+    void shortestRejected() {
+        assertThat(MemberPasswordRule.problem("A@bc.com", "a@bc.com")).contains("이메일과 다른 비밀번호를 입력해 주세요.");
+        assertThat(MemberPasswordRule.problem("11111111", EMAIL)).contains(COMMON);
+    }
+
+    @Test
+    @DisplayName("흔한 비밀번호 368개는 겹치지 않고 모두 8~32자이며 대문자로 바꿔도 거절한다")
+    void commonPasswordList() throws IOException {
+        List<String> values = new ClassPathResource("member/common-passwords.txt")
+                .getContentAsString(StandardCharsets.UTF_8).lines().filter(line -> !line.startsWith("#")).toList();
+        assertThat(values).hasSize(368).doesNotHaveDuplicates().allSatisfy(value -> {
+            assertThat(value).hasSizeBetween(8, 32);
+            assertThat(MemberPasswordRule.problem(value.toUpperCase(Locale.ROOT), EMAIL)).contains(COMMON);
+        });
     }
 
     @Test

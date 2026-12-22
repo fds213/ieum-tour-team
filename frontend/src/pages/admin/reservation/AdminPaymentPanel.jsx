@@ -7,13 +7,14 @@ import {
 } from '../../../api/reservation.js'
 import { Field, Notice, TextArea, TextInput } from '../../../components/FormField.jsx'
 import { formatDateTime, formatPrice } from '../../../utils/format.js'
-import { PAYMENT_TYPE_LABEL } from '../../../utils/labels.js'
+import { PAYMENT_METHOD_LABEL, PAYMENT_TYPE_LABEL } from '../../../utils/labels.js'
 import { useMountedRef } from '../../../utils/mounted.js'
 import {
   clearPendingPayment, lastPayment, markPaymentConflict, paymentAmount, paymentRequestId, paymentTime, PAYMENT_TYPES,
   readPendingPayment, savePendingPayment, unconfirmedPayment, withPaymentLock,
 } from './pendingPayment.js'
 import { totalBreakdown } from './detail.js'
+import { AdminCardPayments } from './AdminCardPayments.jsx'
 import { Table } from './Table.jsx'
 import styles from './AdminReservationDetail.module.css'
 import buttons from './AdminReservationList.module.css'
@@ -55,11 +56,12 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker, cla
   const [editing, setEditing] = useState(null)
   const [reasonError, setReasonError] = useState('')
   const target = r.payments.find((p) => p.id === editing)
-  const editable = ['REQUESTED', 'CONFIRMED'].includes(r.status) && !['REFUND_PENDING', 'REFUNDED'].includes(r.paymentStatus)
+  const card = r.paymentMethod === 'CARD'
+  const editable = !card && ['REQUESTED', 'CONFIRMED'].includes(r.status) && !['REFUND_PENDING', 'REFUNDED'].includes(r.paymentStatus)
   const disabled = busy || blocked
   const extra = r.payments.filter((p) => !p.voidedAt && p.paymentType === 'EXTRA').reduce((sum, p) => sum + p.amount, 0)
   const breakdown = totalBreakdown(r)
-  const columns = ['유형', '금액', '입금자', '입금일시', ...(editable ? ['정정'] : [])]
+  const columns = card ? ['유형', '승인 금액', '수단', '승인 시각'] : ['유형', '금액', '입금자', '입금일시', ...(editable ? ['정정'] : [])]
   if (draft.paymentType && draft.marker !== marker) {
     setDraft({})
     setErrors({})
@@ -248,7 +250,7 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker, cla
                   <tr>
                     <td>{typeLabel}{p.id === settled && <span className={panel.settled}>방금 처리</span>}</td>
                     <td>{p.voidedAt ? <del>{formatPrice(p.amount)}</del> : formatPrice(p.amount)}</td>
-                    <td className={styles.wrap}>{p.depositorName || '–'}</td>
+                    <td className={styles.wrap}>{card ? PAYMENT_METHOD_LABEL.CARD : p.depositorName || '–'}</td>
                     <td className={styles.wrap}>{formatDateTime(p.paidAt)}</td>
                     {editable && <td>{!p.voidedAt && (
                       <button disabled={disabled} aria-label={`${typeLabel} ${formatPrice(p.amount)} 정정`}
@@ -270,10 +272,12 @@ export function AdminPaymentPanel({ reservation: r, blocked, reload, marker, cla
           onSubmit={(reason) => run({ reason }, target)} onError={setReasonError}
           onClose={() => { setEditing(null); opener.current?.focus() }} />
       )}
-      {!editable && <p className={panel.hint}>{r.status === 'COMPLETED'
+      {!card && !editable && <p className={panel.hint}>{r.status === 'COMPLETED'
         ? '여행완료한 예약은 입금을 등록하거나 정정할 수 없습니다. 완료한 날에는 예약확정으로 되돌린 뒤 처리할 수 있습니다.'
         : '취소·환불 등이 진행된 예약이라 입금을 등록하거나 정정할 수 없습니다.'}</p>}
-      {pending ? (
+      {card ? (
+        <AdminCardPayments reservation={r} blocked={blocked} reload={reload} />
+      ) : pending ? (
         <Notice>
           <strong>등록 결과를 확인하지 못했습니다.</strong>
           <p>{paymentText(pending)}</p>

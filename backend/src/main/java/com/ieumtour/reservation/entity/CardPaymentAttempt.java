@@ -23,6 +23,9 @@ import lombok.NoArgsConstructor;
 public class CardPaymentAttempt extends BaseTimeEntity {
     public enum Status { READY, CONFIRMING, CHECK_REQUIRED, APPROVED, FAILED, EXPIRED }
 
+    /** 담당자가 시험 상점을 확인하고 끝낸 주문의 결과 코드 앞에만 붙인다. */
+    public static final String STORE_CHECKED = "STORE_CHECKED_";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")
@@ -112,9 +115,25 @@ public class CardPaymentAttempt extends BaseTimeEntity {
         resultCode = code;
     }
 
+    /** 담당자가 시험 상점을 확인하고 끝낸 사실을 결과 코드에 남긴다. 앞선 조회 기록은 비우고 끝낸 사람의 것으로 다시 채운다. */
+    public void closeNotFound(String code) {
+        fail(STORE_CHECKED + code);
+        reconciledBy = null;
+        reconcileReason = null;
+        reconciledAt = null;
+    }
+
     /** 입금 여부가 불확실한 동안 새 주문을 막는다. */
     public void requireCheck(String code) {
         status = Status.CHECK_REQUIRED;
         resultCode = code;
+    }
+
+    /** 다른 요청이 먼저 주문을 끝냈어도 담당자가 마지막으로 조회한 기록은 남긴다. 거래 없음으로 끝낸 사람의 기록은 바꾸지 않는다. */
+    public void recordReconciliation(long adminId, String reason, Instant now) {
+        if (reconciledAt != null && resultCode != null && resultCode.startsWith(STORE_CHECKED)) return;
+        reconciledBy = adminId;
+        reconcileReason = reason;
+        reconciledAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 }

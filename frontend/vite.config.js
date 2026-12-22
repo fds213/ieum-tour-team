@@ -6,9 +6,33 @@ import { defineConfig } from 'vite'
 // 환경변수가 없으면 기존 로컬 실행 값(http://localhost:8080)을 그대로 쓴다.
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET || 'http://localhost:8080'
 
+// 결제창에서 돌아온 조회 문자열은 브라우저만 쓴다. 개발 서버에도 경로만 넘긴다.
+function protectCardReturn(server) {
+  server.middlewares.use((req, res, next) => {
+    const path = req.url.split('?')[0]
+    if (/^\/reservations\/card-payment\/(success|fail)\/?$/i.test(path)) {
+      req.url = path
+      res.setHeader('Referrer-Policy', 'no-referrer')
+      // Vite가 HTML에 no-cache를 지정한 뒤, 실제로 보내기 직전에 저장을 막는다.
+      const writeHead = res.writeHead.bind(res)
+      res.writeHead = (...args) => {
+        res.setHeader('Cache-Control', 'no-store')
+        return writeHead(...args)
+      }
+    }
+    next()
+  })
+}
+
+const cardReturn = {
+  name: 'card-payment-return',
+  configureServer: protectCardReturn,
+  configurePreviewServer: protectCardReturn,
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), cardReturn],
   server: {
     // 화면 주소는 http://localhost:5173 으로 고정한다. 다른 프로그램이 5173을 쓰고 있으면 다른 번호로 바꾸지 않고 멈춘다.
     port: 5173,
