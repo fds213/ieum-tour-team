@@ -18,6 +18,7 @@ public class ReservationUnpaidReleaseService {
     private final ReservationRepository repository;
     private final PaymentRepository payments;
     private final ApplicationEventPublisher events;
+    private final ReservationCardPaymentGuard cardPayments;
     private final Clock clock;
 
     /** 출발건 → 예약 순으로 잠근 뒤 다시 판단하고 상태·이력·좌석을 한 건씩 함께 저장한다. */
@@ -28,7 +29,9 @@ public class ReservationUnpaidReleaseService {
         if (!ReservationStatusPolicy.canReleaseUnpaid(reservation, now, payments.existsByReservationId(reservationId))) {
             return;
         }
-        // 카드 연동(#506) 때 여기서 주문을 잠그고 승인 중·확인 필요면 건너뛰며 준비 주문만 닫는다.
+        if (!cardPayments.closeIfSafe(reservation)) {
+            return;
+        }
         reservation.cancelUnpaid();
         repository.saveHistory(ReservationStatusHistory.unpaidRelease(reservation, now.toInstant()));
         events.publishEvent(ReservationAlimtalkMessage.cancelled(reservation));
