@@ -56,7 +56,9 @@ for (const View of [CompleteView, DetailView]) {
   test(View.name + ' 회원의 신청 직후에는 내 예약 링크만 보이고 내 예약에서는 결제한다', () => {
     const data = { ...reservation, cardPayment: { state: 'PAYABLE', payBy: 'MEMBER_SESSION' } }
     for (const screen of [View, ReservationResult]) {
-      assert.doesNotMatch(render(screen, data, false), /<button[^>]*>테스트 결제|내 예약에서 결제/)
+      const blocked = render(screen, data, false)
+      assert.ok(blocked.includes('지금은 카드 결제를 이용할 수 없습니다. 담당자에게 문의해 주세요.'))
+      assert.doesNotMatch(blocked, /<button[^>]*>테스트 결제|내 예약에서 결제/)
     }
     assert.match(render(View, data), /href="\/me\/reservations\/IE-DEMO-0011"[^>]*>내 예약에서 결제/)
     assert.doesNotMatch(render(View, data), /<button[^>]*>테스트 결제/)
