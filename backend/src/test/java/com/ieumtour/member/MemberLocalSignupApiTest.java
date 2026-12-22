@@ -50,7 +50,7 @@ class MemberLocalSignupApiTest {
     private static final String PATH = "/api/members/local";
     private static final String EMAIL = "join.test+one@example.org";
     private static final String MIXED = "  Join.Test+One@Example.ORG ";
-    private static final String PASSWORD = " 가나다1234567890 "; // 양쪽 공백을 포함해 15자
+    private static final String PASSWORD = " ab1234 "; // 양쪽 공백을 포함해 8자
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired JsonMapper mapper;
@@ -160,7 +160,7 @@ class MemberLocalSignupApiTest {
         sessions.begin(session, Provider.KAKAO, "example");
         var pending = sessions.form(session);
         String before = session.getId();
-        var form = form(EMAIL, "가".repeat(23) + "끝", required);
+        var form = form(EMAIL, "a".repeat(31) + "b", required);
         mvc.perform(request(form).session(session)).andExpect(status().isForbidden());
         assertEmpty();
         doAnswer(call -> {
@@ -224,9 +224,9 @@ class MemberLocalSignupApiTest {
     }
 
     @Test
-    @DisplayName("14자·73바이트·되풀이·이메일과 같은 값·숫자형 비밀번호는 해시 계산 전에 password 칸 오류로 거절한다")
+    @DisplayName("7자·33자·한글·되풀이·이메일과 같은 값·숫자형 비밀번호는 해시 계산 전에 password 칸 오류로 거절한다")
     void invalidPassword() throws Exception {
-        for (Object value : List.of(PASSWORD.substring(1), "가".repeat(24) + "a", "abcd".repeat(4),
+        for (Object value : List.of(PASSWORD.substring(1), "a".repeat(32) + "b", "비밀번호여덟글자", "abcd".repeat(4),
                 MIXED, 123456789123456L)) {
             invalid(form(EMAIL, value, required), "password");
         }

@@ -43,7 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
         statements = {"delete from member_social_account", "delete from member"}, executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
 class MemberPasswordResetApiTest {
     static final String RESET = "/api/auth/password-reset";
-    static final String NEXT = " 새 비밀번호 예시 1234! ";
+    static final String NEXT = " New Example 1234! ";
     static final String PHONE = "010-1234 5678";
     static final String WRONG = "01000000000";
     @Autowired MockMvc mvc;
