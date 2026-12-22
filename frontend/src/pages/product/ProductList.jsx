@@ -1,12 +1,12 @@
 // C-02 상품 목록(카테고리), C-03 검색 결과 — 같은 화면이다. 명세: docs/api/product.md 「C-02 상품 목록·검색」
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { getCategories, getCollections, getProducts, usesProductMock } from '../../api/product.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
 import { Loading } from '../../components/Loading.jsx'
 import { Pagination } from '../../components/Pagination.jsx'
 import { ProductCard } from '../../components/ProductCard.jsx'
-import { addMonths, isDate, isMonth, koreaThisMonth } from '../../utils/dates.js'
+import { isDate, isMonth } from '../../utils/dates.js'
 import { formatCount, formatMonth, formatShortDate } from '../../utils/format.js'
 import { PRODUCT_TYPE_LABEL } from '../../utils/labels.js'
 import { idParam, intParam, linkWith } from '../../utils/query.js'
@@ -42,6 +42,7 @@ const SORT_OPTIONS = [
 // 상품 목록 화면
 function ProductList() {
   const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
   const { key: historyKey } = useLocation()
   const navigationType = useNavigationType()
   const [initialOpen] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 64rem)').matches)
@@ -148,12 +149,17 @@ function ProductList() {
   const collectionName = collections?.find(({ id }) => id === idParam(collectionId))?.name
   const productTitle = q ? `'${q}' 검색 결과` : soon ? '곧 출발하는 여행' : (selected?.name ?? PRODUCT_TYPE_LABEL[productType] ?? (categoryId !== undefined ? '여행 상품' : '전체 상품'))
   const title = inCollection ? (collectionName ?? '기획전 상품') : productTitle
-  // 출발월 고르기: 이번 달부터 6달
-  const thisMonth = koreaThisMonth()
-  const months = Array.from({ length: 6 }, (_, i) => addMonths(thisMonth, i))
-  const domestic = (parent ?? selected)?.id === HOME_CATEGORY_ID.domestic && selected?.id !== HOME_CATEGORY_ID.activity
+  const domestic = (parent ?? selected)?.id === HOME_CATEGORY_ID.domestic
   const isFiltered = Boolean(theme || days || month || guaranteed || soon || origin || trip || departure || arrival || pax || seat)
   const canReset = isFiltered || q || productType || categoryId !== undefined || sort || page > 1
+  const legacyConditions = [
+    days && [DAYS_OPTIONS.find(({ value }) => value === days).label, { days: undefined }],
+    month && [formatMonth(month), { month: undefined }],
+    departure && [`출발 ${formatShortDate(departure)}`, { date: undefined, departure: undefined }],
+    arrival && [`귀환 ${formatShortDate(arrival)}`, { returnDate: undefined, arrival: undefined }],
+    trip && [trip === 'round' ? '왕복' : '편도', { trip: undefined }],
+    theme && ['테마여행', { theme: undefined }],
+  ].filter(Boolean)
 
   return (
     <div className={styles.container}>
@@ -171,61 +177,46 @@ function ProductList() {
         <details ref={panelRef} className={styles.filterDisclosure} open={initialOpen}>
           <summary>검색 조건</summary>
           <div className={styles.filterContent}>
-          {canReset && <Link to={resetLink} className={styles.reset}>조건 초기화</Link>}
-      <CategoryChips
-        categories={categories ?? []}
-        parent={parent}
-        selected={selected}
-        toHref={(id) => filterLink({ categoryId: id })}
-      />
-
-      <div className={styles.filters}>
-        {categoryId !== undefined && <Link to={filterLink({ categoryId: undefined })}>지역 조건 지우기</Link>}
-        {trip && <Link to={filterLink({ trip: undefined })}>{trip === 'round' ? '왕복' : '편도'} 조건 지우기</Link>}
-        <FilterRow label={domestic ? '여행 형태' : '상품 유형'}>
-          <Chip to={filterLink({ productType: undefined, theme: undefined })} active={!productType && !theme}>전체</Chip>
-          {Object.entries(PRODUCT_TYPE_LABEL).filter(([type]) => !domestic || type !== 'ACTIVITY').map(([type, label]) => (
-            <Chip key={type} to={filterLink({ productType: type, theme: undefined })} active={productType === type && !theme}>{domestic && type === 'FREE' ? '자유여행(에어카텔·KTX 등)' : label}</Chip>
-          ))}
-          {(domestic || theme) && <Chip to={filterLink({ productType: undefined, theme: theme ? undefined : '1' })} active={theme}>
-            {theme ? '테마여행 해제 ×' : '테마여행'}
-          </Chip>}
-        </FilterRow>
-        <FilterRow label="여행 기간">
-          <Chip to={filterLink({ days: undefined })} active={!days}>
-            전체
-          </Chip>
-          {DAYS_OPTIONS.map((option) => (
-            <Chip key={option.value} to={filterLink({ days: option.value })} active={days === option.value}>
-              {option.label}
-            </Chip>
-          ))}
-        </FilterRow>
-        <FilterRow label={departure || arrival ? '여행 일정' : '출발월'}>
-          <Chip to={filterLink({ month: undefined, date: undefined, departure: undefined, returnDate: undefined, arrival: undefined })} active={!month && !departure && !arrival}>
-            전체
-          </Chip>
-          {departure && <Chip to={filterLink({ date: undefined, departure: undefined })} active>출발 {formatShortDate(departure)} ×</Chip>}
-          {arrival && <Chip to={filterLink({ returnDate: undefined, arrival: undefined })} active>귀환 {formatShortDate(arrival)} ×</Chip>}
-          {months.map((m, i) => (
-            <Chip key={m} to={filterLink({ month: m, date: undefined, departure: undefined, returnDate: undefined, arrival: undefined })} active={month === m && !departure && !arrival}>
-              {/* 첫 칸과 해가 바뀌는 1월에만 해를 붙인다: 2026년 12월 · 2027년 1월 · 2월 … */}
-              {i === 0 || m.endsWith('-01') ? formatMonth(m) : `${Number(m.slice(5))}월`}
-            </Chip>
-          ))}
-        </FilterRow>
-        <FilterRow label="출발 상태">
-          <Chip to={filterLink({ soon: soon ? undefined : '1' })} active={soon}>곧 출발</Chip>
-          <Chip to={filterLink({ guaranteed: guaranteed ? undefined : '1' })} active={guaranteed}>
-            출발확정만 보기
-          </Chip>
-        </FilterRow>
-      </div>
-
+            <RegionFilter categories={categories ?? []} parent={parent} selected={selected}
+              categoryId={categoryId} toHref={(id) => filterLink({ categoryId: id })} />
+            <fieldset className={styles.filterGroup}>
+              <legend>상품 유형</legend>
+              {Object.entries(PRODUCT_TYPE_LABEL).map(([type, label]) => (
+                <label key={type} className={styles.checkRow}>
+                  <input type="checkbox" checked={productType === type && !theme}
+                    onChange={(event) => navigate(filterLink({ productType: event.target.checked ? type : undefined, theme: undefined }))} />
+                  {label}
+                </label>
+              ))}
+              {domestic && !theme && <Link className={styles.secondaryFilter} to={filterLink({ productType: undefined, theme: '1' })}>테마여행 검색</Link>}
+            </fieldset>
+            <fieldset className={styles.filterGroup}>
+              <legend>출발 상태</legend>
+              <label className={styles.switchRow}>
+                출발 확정만 보기
+                <input type="checkbox" role="switch" checked={guaranteed}
+                  onChange={(event) => navigate(filterLink({ guaranteed: event.target.checked ? '1' : undefined }))} />
+              </label>
+              <label className={styles.switchRow}>
+                곧 출발
+                <input type="checkbox" role="switch" checked={soon}
+                  onChange={(event) => navigate(filterLink({ soon: event.target.checked ? '1' : undefined }))} />
+              </label>
+            </fieldset>
           </div>
         </details>
+        {canReset
+          ? <Link to={resetLink} className={styles.reset}>↻ 초기화</Link>
+          : <span className={styles.reset} aria-disabled="true">↻ 초기화</span>}
       </aside>
       <div className={styles.results}>
+      {legacyConditions.length > 0 && (
+        <nav aria-label="적용된 검색 조건" className={styles.appliedConditions}>
+          {legacyConditions.map(([label, changes]) => (
+            <Link key={label} to={filterLink(changes)} aria-label={`${label} 조건 지우기`}>{label} <span aria-hidden="true">×</span></Link>
+          ))}
+        </nav>
+      )}
       <div className={styles.toolbar}>
         <p className={styles.count}>
           {result && (
@@ -264,7 +255,7 @@ function ProductList() {
         <div className={styles.empty}>
           <p className={styles.emptyTitle}>조건에 맞는 상품이 없습니다.</p>
           <p className={styles.emptyHint}>
-            {isFiltered ? '조건을 줄이거나 다른 달을 골라 보세요.' : '다른 검색어나 카테고리로 찾아보세요.'}
+            {isFiltered ? '검색 조건을 줄여 다시 찾아보세요.' : '다른 검색어나 카테고리로 찾아보세요.'}
           </p>
           {(isFiltered || q || productType || categoryId !== undefined || inCollection) && (
             <Link
@@ -333,45 +324,36 @@ function findCategory(categories, id) {
   return { parent: undefined, selected: undefined }
 }
 
-// 카테고리 고르기: 상위를 골랐으면 그 하위들, 하위를 골랐으면 형제들, 아무것도 안 골랐으면 상위들
-function CategoryChips({ categories, parent, selected, toHref }) {
-  const group = parent ?? (selected?.children.length ? selected : undefined)
-  const items = group ? group.children : selected ? [] : categories
-  if (items.length === 0) return null
+// 전체·국내·해외를 고르고 공개 하위 지역과 기존 독립 카테고리도 열 수 있다.
+function RegionFilter({ categories, parent, selected, categoryId, toHref }) {
+  const regionIds = [HOME_CATEGORY_ID.domestic, HOME_CATEGORY_ID.overseas]
+  const region = parent ?? selected
+  const regions = [[undefined, '전체'], ...regionIds.map((id, index) => [
+    categories.find((category) => category.id === id)?.id,
+    index === 0 ? '국내' : '해외',
+  ]).filter(([id]) => id !== undefined)]
+  const items = region && regionIds.includes(region.id)
+    ? region.children
+    : region?.children.length ? region.children : categories.filter(({ id }) => !regionIds.includes(id))
+
   return (
-    <nav aria-label="카테고리" className={styles.categoryChips}>
-      <Chip to={toHref(group?.id)} active={selected?.id === group?.id} large>
-        {group ? `${group.name} 전체` : '전체'}
-      </Chip>
-      {items.map((category) => (
-        <Chip key={category.id} to={toHref(category.id)} active={selected?.id === category.id} large>
-          {category.name}
-        </Chip>
-      ))}
+    <nav aria-label="지역 구분" className={styles.filterGroup}>
+      <p className={styles.regionTitle}>지역 구분</p>
+      <div className={styles.segments}>
+        {regions.map(([id, label]) => (
+          <Link key={label} to={toHref(id)} aria-current={(id === undefined ? categoryId === undefined : region?.id === id) ? 'true' : undefined}>
+            {label}
+          </Link>
+        ))}
+      </div>
+      {items.length > 0 && (
+        <ul className={styles.subregions}>
+          {items.map(({ id, name }) => (
+            <li key={id}><Link to={toHref(id)} aria-current={selected?.id === id ? 'true' : undefined}>{name}</Link></li>
+          ))}
+        </ul>
+      )}
     </nav>
-  )
-}
-
-// 조건 한 줄: 이름 + 고를 칸들
-function FilterRow({ label, children }) {
-  return (
-    <div className={styles.filterRow}>
-      <span className={styles.filterLabel}>{label}</span>
-      <div className={styles.chips}>{children}</div>
-    </div>
-  )
-}
-
-// 고를 수 있는 칸 하나(링크). active 면 골라진 모양
-function Chip({ to, active, large = false, children }) {
-  return (
-    <Link
-      to={to}
-      aria-current={active ? 'true' : undefined}
-      className={`${styles.chip} ${large ? styles.chipLarge : ''} ${active ? styles.chipActive : ''}`}
-    >
-      {children}
-    </Link>
   )
 }
 
