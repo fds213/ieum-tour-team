@@ -448,6 +448,7 @@ erDiagram
 | booker_phone | 문자열 | ✓ | 숫자만 저장(`01`로 시작하는 10–11자리). 조회 확인에 쓴다 |
 | booker_email | 문자열 | ✓ | 예약자 이메일. 고객 API에서는 가려서 보낸다 |
 | pax_adult, pax_child, pax_infant | 정수 | ✓ | 각각 0 이상, 전체 1명 이상. 여행자 행의 연령 구분 개수와 같게 저장한다 |
+| occupied_seats | 정수 | | 예약이 실제로 확보한 좌석 수. 0 이상이며, `null`은 미기록을 뜻한다 |
 | total_amount | 금액 | ✓ | 신청 때는 여행자 `price`의 합(+옵션 [조건부]). 관리자가 금액을 고치면(A-34) 그 값 |
 | deposit_amount | 금액 | ✓ | 예약금 규칙으로 계산한 값. `FULL`이어도 저장한다 |
 | amount_adjusted_reason | 긴 글 | | 관리자가 금액을 고칠 때 사유(A-34) |
@@ -465,6 +466,7 @@ erDiagram
 - 금액·기한은 서버가 계산한다. 계산 규칙은 reservation.md 1.5에 있고 여기에 다시 적지 않는다.
 - 새 신청은 언제나 `REQUESTED` + `UNPAID`. 두 값은 DB 기본값으로도 둔다.
 - [22_reservation_cash_receipt_requested.sql](../db/22_reservation_cash_receipt_requested.sql)은 현금영수증 신청 여부 칸을 기본값 없이 추가한다. 기존 예약은 `null`로 둔다.
+- [30_reservation_occupied_seats.sql](../db/30_reservation_occupied_seats.sql)은 확보 좌석 수 칸을 기본값 없이 추가한다. 기존 예약의 좌석 수는 이번 스크립트에서 채우지 않는다(#450).
 - [24_member_tables.sql](../db/24_member_tables.sql)에서 `member_id`와 내 예약 조회용 색인 `(member_id, requested_at DESC, id DESC)`을 더한다. 회원 번호가 있는 예약만 색인에 넣는다.
 - A-30의 최신순 조회에는 `requested_at` 내림차순, 같은 시각이면 `id` 내림차순 인덱스를 쓴다. 상품·출발건별 조회 인덱스도 둔다.
 
@@ -879,6 +881,8 @@ erDiagram
 ### 5.2 예약인원과 초과 예약 막기
 - 좌석을 잡는 예약 = `status`가 `REQUESTED`·`CONFIRMED`·`CANCEL_REQUESTED`·`COMPLETED`인 예약. **신청하는 순간 잡는다**(예약 인원에 바로 보여야 한다). 여행완료도 세는 것은 지난 출발건의 예약 인원(A-20·A-23)이 0으로 떨어지지 않게 하려는 것이다.
 - 한 예약이 잡는 좌석 = 성인 + 아동 (+ 유아: 사이트 설정 `infant_occupies_seat`, 기본 포함 [가정]).
+  - 확보 좌석 수 저장을 연결하면, 신청에서 실제 확보한 수를 `occupied_seats`에 같은 트랜잭션으로 기록한다. 취소·거절·환불·행사취소와 미입금 해제는 기록된 수를 반환에 사용한다(#450·#494).
+  - 기존 예약의 이행 기준 [제안·#450]: 당시 실제 확보한 수를 신뢰할 수 있는 기록으로 확인한 건만 검토 후 별도로 채운다. 확인할 수 없는 건은 `null`을 유지한다. 현재 유아 좌석 설정이나 출발건 합계(`reserved_pax`)만으로는 예약별 수를 추정하지 않는다. `0`은 실제 확보한 좌석이 없었던 경우에 쓴다. 미기록 건의 좌석 반환 기준과 재계산을 확정할 때까지 A-49의 유아 좌석 설정은 읽기 전용으로 둔다.
 - `reserved_pax` = 그 출발건에서 좌석을 잡는 예약의 좌석 합. 조회를 빠르게 하는 캐시라서 **예약 생성·상태 변경·인원 수정(A-34)과 같은 트랜잭션 안에서만** 고친다. `infant_occupies_seat`를 바꾸면 출발일이 지나지 않은 출발건의 `reserved_pax`를 다시 계산한다.
 - 고객 화면은 지금 유아를 포함한 인원으로 남은 자리를 막는다(기본값과 같다). 이 설정을 끌 일이 생기면 고객 API에 그 값을 보내는 칸부터 명세에 더한다 [미확정].
 - 고객에게는 실제 인원만 보인다.
