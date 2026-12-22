@@ -10,6 +10,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* 미리 보기 옆의 24rem 카드에서는 입력 칸을 한 줄에 두 개씩 놓는다. */
+@media (width > 1200px) {
+  .layout .details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .weekdays {
   display: flex;
   flex-wrap: wrap;
