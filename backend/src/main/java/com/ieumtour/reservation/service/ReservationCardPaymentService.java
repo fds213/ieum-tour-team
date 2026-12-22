@@ -1,6 +1,9 @@
 package com.ieumtour.reservation.service;
 
+import static com.ieumtour.reservation.service.ReservationErrorCode.CARD_PAYMENT_CONFLICT;
+import static com.ieumtour.reservation.service.ReservationErrorCode.CARD_PAYMENT_EXPIRED;
 import static com.ieumtour.reservation.service.ReservationErrorCode.CARD_PAYMENT_IN_PROGRESS;
+import static com.ieumtour.reservation.service.ReservationErrorCode.CARD_PAYMENT_NOT_FOUND;
 import static com.ieumtour.reservation.service.ReservationErrorCode.CARD_PAYMENT_NOT_PAYABLE;
 import static com.ieumtour.reservation.service.ReservationErrorCode.CARD_PAYMENT_UNAVAILABLE;
 import static com.ieumtour.reservation.service.ReservationErrorCode.RESERVATION_ACCESS_DENIED;
@@ -10,7 +13,10 @@ import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.member.service.MemberService;
 import com.ieumtour.member.service.MemberService.LoginMember;
+import com.ieumtour.reservation.dto.CardPaymentConfirmRequest;
 import com.ieumtour.reservation.dto.CardPaymentOrder;
+import com.ieumtour.reservation.dto.CardPaymentResult;
+import com.ieumtour.reservation.dto.ReservationDetail.CardPayment.State;
 import com.ieumtour.reservation.entity.CardPaymentAttempt;
 import com.ieumtour.reservation.entity.Payment;
 import com.ieumtour.reservation.entity.PaymentMethod;
@@ -74,6 +80,46 @@ public class ReservationCardPaymentService {
             attempts.flush();
         }
         return order(attempts.save(new CardPaymentAttempt(id, next.paymentType(), next.amount(), due, expires)));
+    }
+
+    record Start(CardPaymentAttempt order, CardPaymentResult previous) {}
+
+    /** 예약과 해당 예약의 주문을 차례로 잠근다. 재전송은 기한이나 현재 청구 내용보다 먼저 판별한다. */
+    @Transactional(noRollbackFor = NotPayable.class)
+    Start start(String number, String token, LoginMember member, String orderId, CardPaymentConfirmRequest request) {
+        var reservation = lockOwned(number, token, member);
+        long id = reservation.getId();
+        var order = attempts.lockOrder(id, orderId);
+        if (order == null) {
+            throw new BusinessException(CARD_PAYMENT_NOT_FOUND);
+        }
+        if (order.getPaymentKey() != null) {
+            if (!order.getPaymentKey().equals(request.paymentKey()) || order.getAmount() != request.amount()) {
+                throw new BusinessException(CARD_PAYMENT_CONFLICT);
+            }
+            return new Start(null, CardPaymentResult.from(order, reservation.getPaymentStatus()));
+        }
+        Instant now = clock.instant();
+        Instant second = now.truncatedTo(ChronoUnit.SECONDS);
+        if (order.getStatus() != CardPaymentAttempt.Status.READY || second.isAfter(order.getExpiresAt())) {
+            throw new BusinessException(CARD_PAYMENT_EXPIRED);
+        }
+        long regular = payments.sumActive(id, false, Payment.Type.EXTRA).longValueExact();
+        var next = ReservationDetailService.nextPayment(reservation, regular);
+        var state = policy.evaluate(reservation, next, order, second).state();
+        if (reservation.getPaymentMethod() != PaymentMethod.CARD || state == State.NONE || state == State.CLOSED
+                || !order.reusable(next.paymentType(), next.amount(), next.dueAt().toInstant(), second, order.getExpiresAt())) {
+            order.expire();
+            throw new NotPayable();
+        }
+        if (request.amount() != order.getAmount() || attempts.existsByPaymentKey(request.paymentKey())) {
+            throw new BusinessException(CARD_PAYMENT_CONFLICT);
+        }
+        if (state == State.UNAVAILABLE) {
+            throw new BusinessException(CARD_PAYMENT_UNAVAILABLE);
+        }
+        order.startConfirmation(request.paymentKey(), now);
+        return new Start(order, null);
     }
 
     /** 권한이 없는 예약을 잠그지 않고, 잠금 뒤 토큰이나 회원 세션이 여전히 유효한지 다시 본다. */

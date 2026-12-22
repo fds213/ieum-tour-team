@@ -22,6 +22,8 @@ public class MemberSessionFilter extends OncePerRequestFilter {
             .matcher(HttpMethod.POST, "/api/reservations");
     private static final RequestMatcher CARD_ORDER = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/me/reservations/{reservationNo}/card-payments");
+    private static final RequestMatcher CARD_CONFIRM = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/me/reservations/{reservationNo}/card-payments/{orderId}/confirm");
     private static final RequestMatcher SIGNUP = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/members");
     private static final RequestMatcher RESET = PathPatternRequestMatcher.withDefaults()
@@ -76,7 +78,7 @@ public class MemberSessionFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
         // 좌석이나 예약 잠금을 기다리다 만료·사용 중지·비밀번호 재설정으로 거절된 세션도 끝낸다.
         if (response.getStatus() == 401 && request.getAttribute("memberMe") != null
-                && (booking || CARD_ORDER.matches(request))) {
+                && (booking || CARD_ORDER.matches(request) || CARD_CONFIRM.matches(request))) {
             AdminSessions.end(request);
         }
     }
