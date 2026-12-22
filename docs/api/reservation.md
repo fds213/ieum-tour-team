@@ -21,7 +21,7 @@
 | [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 서버 |
 | [`POST /api/admin/reservations/{id}/refunds`](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) | A-35 | 서버 |
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
-| [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 명세(#506) |
+| [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 서버 |
 
 카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 신청서의 결제 수단 목록과 신청할 때의 저장·입력 오류(C-10), 예약 상세의 `paymentMethod`·`cardPayment`(C-11·C-13), 관리자 상세의 `paymentMethod`(A-31)와 기존 카드 예약의 주문 준비(C-11·C-13)까지 서버에 구현했다. 새 카드 신청은 서버에서 막는다(1.7.1). 승인·결과 조회·재조회·카드 취소 등 나머지 카드 기능과 관련 오류는 아직 명세 단계다. 실제 돈은 오가지 않는다.
 
@@ -331,13 +331,13 @@
 
 **하는 일·업무 규칙**
 - 예약 한 건을 만든다. 예약자 1명 + 여행자 N명, 선택한 옵션(있는 경우), 그리고 동의한 약관.
-- 서버가 하는 일(한 트랜잭션): 예약할 수 있는지 확인한다 → 좌석을 잡는다(최대 인원을 둔 출발건은 남은 자리 확인과 한 번에. 방식은 1.6) → 상품을 최신 값으로 다시 확인하고 로그인한 회원이면 회원 상태(사용 중지 여부)와 로그인 기한(12시간), 세션 판 번호(비밀번호 재설정 여부)를 다시 확인한다 → 선택한 옵션이 있으면 `ProductOptionService.findSingleRoomOption(productId)`로 해당 상품의 노출 중인 1인실 옵션을 잠금 없이 읽어 검증한다 → 금액과 예약금을 계산한다(1.5) → 예약(로그인한 회원이면 `member_id` 포함)·여행자별 가격·선택한 옵션(`RESERVATION_OPTION`, 신청 시점 `option_id`·`name`·`qty`·`price` 스냅샷)을 저장한다 → 약관 동의를 기록한다(`TERMS_AGREEMENT`) → 상태 이력을 남긴다. 예약은 `REQUESTED` + `UNPAID`, 예약 경로 `channel`은 `WEB`이다. 검증이나 금액 비교에 실패하면 트랜잭션을 되돌려 잡은 좌석도 함께 반환한다.
+- 서버는 한 트랜잭션에서 출발건과 상품을 먼저 확인한다 → 출발건을 잠그고 회원 신청이면 먼저 인증을 다시 확인한다 → 마감 여부와 남은 자리를 확인하고 좌석을 잡는다(1.6) → 상품을 최신 값으로 다시 확인하고 회원 신청이면 접수 시각 기준으로 인증을 한 번 더 확인한다 → 선택한 옵션이 있으면 `ProductOptionService.findSingleRoomOption(productId)`로 해당 상품의 노출 중인 1인실 옵션을 잠금 없이 읽어 검증한다 → 금액과 예약금을 계산한다(1.5) → 예약(로그인한 회원이면 `member_id` 포함)·여행자별 가격·선택한 옵션(`RESERVATION_OPTION`, 신청 시점 `option_id`·`name`·`qty`·`price` 스냅샷)을 저장한다 → 약관 동의를 기록한다(`TERMS_AGREEMENT`) → 상태 이력을 남긴다. 예약은 `REQUESTED` + `UNPAID`, 예약 경로 `channel`은 `WEB`이다. 검증이나 금액 비교에 실패하면 트랜잭션을 되돌려 잡은 좌석도 함께 반환한다.
 - **회원 예약 연결(`member_id`)**: 로그인한 회원이 신청하면 서버가 인증 정보에서 읽은 회원 번호를 예약 저장과 같은 트랜잭션에서 `reservation.member_id`에 기록한다. 화면이 보낸 회원 번호나 예약자 휴대폰번호로 회원을 정하지 않는다. 비회원이면 `member_id`를 비워 둔다. 예약자 연락처는 회원 가입 때 등록한 번호와 달라도 허용하며, 예약 약관 동의(`TERMS_AGREEMENT`)는 회원이라도 예약 번호로만 기록한다. 과거 비회원 예약은 회원에게 소급 연결하지 않는다.
 - **회원 신청 표시(`X-Member-Reservation`)**: 회원으로 신청서를 연 화면은 요청 머리글 `X-Member-Reservation: true`를 함께 보낸다. 이 머리글은 회원으로 신청하겠다는 뜻만 전하며 권한을 주지 않는다.
   - CSRF 검사 뒤 본문 검사 전에 확인한다. 값이 `true`가 아니거나 머리글이 중복되면 `400 INVALID_INPUT`이다.
   - 머리글이 있는데 유효한 회원 인증이 없으면(미로그인·세션 만료·가입 대기·관리자 세션) 좌석을 잡기 전에 `401 UNAUTHORIZED`로 거절해 비회원 예약으로 저장되지 않게 한다. 가입 대기나 관리자 세션은 끝내지 않는다.
   - 머리글이 없어도 로그인한 회원이면 본인 예약으로 저장하고, 비회원이면 `member_id`를 비워 둔다.
-  - 로그인한 회원 요청은 머리글과 관계없이 본문 검사 전에 회원 상태와 로그인 기한, 세션 판 번호를 확인하고, 하나라도 맞지 않으면 좌석을 잡지 않고 세션을 끝내며 `401 UNAUTHORIZED`로 거절한다. 출발건 잠금을 얻은 뒤에는 예약 신청 트랜잭션 안에서 셋을 다시 확인한다. 잠금을 기다리는 사이 비밀번호가 재설정돼 판 번호가 달라졌거나, 사용 중지되거나 기한이 지났으면 잡은 좌석까지 되돌리고 기존 세션을 끝낸 뒤 `401 UNAUTHORIZED`를 돌려준다. 두 경우 모두 회원 예약으로도 비회원 예약으로도 저장하지 않고 예약 약관 동의(`TERMS_AGREEMENT`)도 남기지 않는다.
+  - 로그인한 회원 요청은 머리글과 관계없이 본문 검사 전에 회원 상태와 로그인 기한, 세션 판 번호를 확인하고, 하나라도 맞지 않으면 좌석을 잡지 않고 `401 UNAUTHORIZED`로 거절한다. 출발건을 조회하기 전에 요청 시작 때의 인증이 세션에 남아 있는지 확인한다. 출발건 잠금을 얻으면 마감·좌석 검사와 상품 재확인에 앞서 회원 상태, 로그인 기한(12시간), 세션 판 번호, 처음 인증이 세션에 남아 있는지를 다시 검사한다. 좌석을 잡고 상품을 다시 확인한 뒤에도 같은 검사를 한다. 비밀번호 재설정·사용 중지·기한 만료·로그아웃·재로그인으로 이전 인증을 쓸 수 없으면 `401 UNAUTHORIZED`를 돌려준다. 요청 시작 때의 인증이 그대로 남은 세션만 끝낸다. 이미 잡은 좌석은 되돌리고 회원·비회원 예약과 예약 약관 동의(`TERMS_AGREEMENT`)를 남기지 않는다.
 - **작성 중 계정 변경**: 서버는 `X-Member-Reservation` 값으로 계정을 구별하지 않는다. 화면은 신청서를 회원·비회원 어느 쪽으로 열었는지와 관계없이 열 때와 제출 직전에 `GET /api/me`로 로그인 상태를 확인한다. 두 번 모두 회원이면 `data.accountKey`를 숫자로 바꾸지 않고 문자열 그대로 비교해 이름이 같은 다른 계정도 구별한다(이름은 표시에만 쓴다). 회원과 비회원 사이에 바뀌거나 `accountKey`가 달라지면 제출을 멈춘다. 처음 조회하거나 재확인할 때 회원 응답에 `accountKey`가 없거나 10진수 문자열 형식에 맞지 않으면(빈 값 포함) 비회원으로 처리하지 않고 멈추며, 재확인 실패도 마찬가지다. 이때 현재 계정을 확인하고 신청서를 다시 열도록 안내하며 자동으로 재신청하지 않는다. `accountKey`는 신청서를 열어 둔 동안만 기억하고 신청 본문이나 머리글에 보내지 않으며, `X-Member-Reservation: true` 머리글은 회원으로 신청서를 열었을 때만 보낸다. 예약이 저장되지 않는 경우는 서버가 `401`로 거절했거나 화면이 변경·확인 실패를 확인해 제출을 멈춘 경우로 한정된다. 한계: 재확인 직후 계정이 바뀐 요청은 요청 시점에 로그인한 회원에게 연결될 수 있다.
 - **현금영수증은 신청 여부만 받는다**(`cashReceiptRequested`). 번호 같은 발급용 값은 받지 않고, 발급은 담당자가 사이트 밖에서 따로 한다(requirements.md 4.3).
 - **여행자 수는 `travelers` 목록의 길이다.** 예약자 정보로 한 명을 더하지 않는다. 연령 구분별 인원은 `travelers[].ageType`의 개수다. 따로 보내지 않는다.
@@ -436,7 +436,7 @@
 | 상태 | 코드 | 언제 · 화면이 하는 일 |
 |---|---|---|
 | 400 | `INVALID_INPUT` | 입력값이 틀렸다(`X-Member-Reservation` 머리글의 잘못된 값·중복, `options` 개수 초과·형식 오류·수량 범위 초과, 신청서를 연 사이 옵션이 내려갔거나(`visible=false`) 없거나 다른 상품의 옵션인 경우 등 변조 포함 — 항목 형식 오류만 `options[0].optionId`·`options[0].qty`, 수량 초과·숨김·미존재·타 상품 등 서비스 검증 실패는 `options`로 통일) · `fieldErrors`를 칸 옆에 보이고(칸이 없는 것은 알림에 모두 보인다) 화면에서 가장 위에 있는 틀린 칸으로 옮긴다. `paymentPlan`·`paymentMethod` 오류면 출발건을 다시 불러오고, `agreedTermIds` 오류면 약관을 다시 불러와 입력은 그대로 두고 바뀐 판에 다시 동의받게 하고(신청서를 연 사이 새 판이 시행된 경우), 옵션 칸 오류면 메시지를 보이고 상세(C-04)로 돌아가 다시 고르게 한다 |
-| 401 | `UNAUTHORIZED` | 회원 신청 표시(`X-Member-Reservation: true`)가 있는데 유효한 회원 인증이 없거나(미로그인·가입 대기·관리자 세션), 로그인한 회원의 세션이 만료·사용 중지됐거나 비밀번호가 재설정돼 세션 판 번호가 달라졌다(출발건 잠금을 기다리는 사이에 바뀐 경우 포함) · 기존 회원 세션을 끝내고, 잠금을 기다리는 사이에 바뀌었으면 확보한 좌석도 되돌린다. 회원·비회원 예약과 예약 동의 기록은 남지 않으며, 다시 로그인을 안내하고 자동으로 재신청하지 않는다 |
+| 401 | `UNAUTHORIZED` | 회원 신청 표시(`X-Member-Reservation: true`)가 있는데 유효한 회원 인증이 없거나(미로그인·가입 대기·관리자 세션), 로그인한 회원의 세션이 만료·사용 중지됐거나 비밀번호 재설정·로그아웃·재로그인으로 이전 인증을 쓸 수 없다(출발건 잠금을 기다리는 사이에 바뀐 경우 포함) · 출발건 잠금을 기다리는 동안 인증이 바뀌면 마감·만석·상품 판매 중지보다 401이 먼저다. 요청 시작 때의 회원 인증이 남은 세션만 끝내고 이미 잡은 좌석은 되돌린다. 회원·비회원 예약과 예약 동의 기록은 남지 않으며, 다시 로그인을 안내하고 자동으로 재신청하지 않는다 |
 | 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없거나 보이지 않는다 · 메시지와 상품 목록으로 가는 링크를 보인다 |
 | 409 | `DEPARTURE_FULL` | 정원이 있는 출발건에 자리가 남았지만 필요한 좌석 수(1.6)보다 적다 · 메시지를 보이고 출발일·인원을 다시 고르게 상세로 보낸다 |
 | 409 | `DEPARTURE_NOT_BOOKABLE` | 그 사이 마감됐거나 마감일시가 지났거나 최대 인원을 둔 출발건의 남은 자리가 0이 됐다(`bookable`이 거짓) · 메시지를 보이고 상세로 보낸다 |
@@ -663,7 +663,7 @@
 | 회원 예약 | `/api/me/reservations/{reservationNo}/card-payments` | 본인의 로그인 세션([회원 명세](member.md#35-내-예약-c-10c-23c-13) 3.5) |
 
 - 회원 예약을 비회원 주소로 부르면 신청 직후 받은 토큰이 유효해도 `403 RESERVATION_ACCESS_DENIED`다. 그 토큰은 상세를 읽는 데만 쓴다. 회원 주소에서는 남의 예약·비회원 예약·없는 번호가 모두 같은 403이고, 로그인이 없거나 끝났으면 `401 UNAUTHORIZED`다. 비밀번호를 재설정해 세션 판 번호가 달라진 로그인도 끝난 것으로 본다.
-- 권한은 준비·승인·결과에서 매번 다시 확인한다. 회원의 준비와 승인은 예약을 잠근 뒤에도 회원 상태와 로그인 기한, 세션 판 번호를 다시 본다. 잠금을 기다리는 사이 사용 중지됐거나 기한이 지났거나 비밀번호가 재설정됐으면 주문을 만들거나 바꾸지 않고 승인도 시작하지 않으며, 기존 세션을 끝낸 뒤 `401 UNAUTHORIZED`를 돌려준다. 승인을 시작한 뒤 토큰이나 세션이 끝나도 서버는 처리를 마친다. 그래서 승인·결과 요청이 `403`·`401`로 거절돼도 화면은 결제되지 않았다고 알리지 않고, 결과를 확인할 수 없으니 예약 상세를 보라고 안내한다([화면 설명](../ui/customer.md#카드-결제-c-11c-13)).
+- 권한은 준비·승인·결과에서 매번 다시 확인한다. 회원의 준비와 승인은 예약을 잠근 뒤에도 회원 상태와 로그인 기한, 세션 판 번호와 요청 시작 때의 인증이 세션에 남아 있는지 다시 본다. 기다리는 사이 사용 중지·기한 만료·비밀번호 재설정·로그아웃·재로그인으로 이전 인증을 쓸 수 없으면 주문을 만들거나 바꾸지 않고 승인도 시작하지 않는다. 요청 시작 때의 인증이 그대로 남은 세션만 끝내고 `401 UNAUTHORIZED`를 돌려준다. 승인을 시작한 뒤 토큰이나 세션이 끝나도 서버는 처리를 마친다. 그래서 승인·결과 요청이 `403`·`401`로 거절돼도 화면은 결제되지 않았다고 알리지 않고, 결과를 확인할 수 없으니 예약 상세를 보라고 안내한다([화면 설명](../ui/customer.md#카드-결제-c-11c-13)).
 
 **준비 요청** — 본문은 없다. 금액과 종류는 서버가 정한다(1.7.4). 유효한 준비 주문이 있고 종류·금액·기한이 그대로면 같은 주문을 돌려준다. 만료됐거나 값이 바뀌었으면 그 주문을 닫고 새로 만든다.
 
@@ -889,12 +889,13 @@
 | `cashReceiptRequested` | 저장된 현금영수증 신청 여부. 화면에서 `true`는 「신청」, `false`는 「미신청」, `null`은 「기록 없음」으로 표시한다 |
 | `totalAmount`, `depositAmount`, `depositDueAt`, `balanceDueAt`, `options[]` | 금액·기한과 신청 시점 옵션. `FULL`의 잔금 기한은 null. 1인실 옵션은 저장한 `name`, `qty`, `price`, `amount`를 반환한다. 이미 총액에 포함돼 있다 |
 | `paidAmount`, `balanceAmount`, `payments[]` | 실제 받은 돈(정정분 제외, 추가요금 포함), 남은 잔금(0원 이상, 추가요금 제외), 입금 이력. 각 행에는 `id`, `paymentType`, `amount`, `depositorName`, `paidAt`, `voidedAt`, `voidReason`을 담는다. 정정한 행도 이력에 표시한다. 카드 입금은 `depositorName`이 null이고 `paidAt`이 승인 시각이다 |
+| `cardPayments[]` | 승인을 시작한 카드 주문과 재조회 기록. 아래의 카드 주문 설명을 따른다 |
 | `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
 | `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
 
 목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. 1인실 옵션은 신청 시점의 저장값(`RESERVATION_OPTION`)을 `options`로 돌려주며 선택하지 않았으면 `[]`이고 `optionId`는 내보내지 않는다. 메모 쓰기는 이번에 만들지 않아(#357) 지금 `memos`는 늘 빈 배열이다.
 
-[가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모에만 포함한다.
+[가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모와 카드 주문의 재조회 기록에만 포함한다.
 
 ```json
 {
@@ -905,12 +906,28 @@
   "travelers": [{ "name": "김이음", "ageType": "ADULT", "birthDate": "1990-01-01", "gender": "FEMALE", "phone": "01000000000", "email": null, "price": 100000 }],
   "bookerName": "김이음", "bookerPhone": "01000000000", "bookerEmail": "sample@example.com", "customerRequest": null, "cashReceiptRequested": false,
   "totalAmount": 100000, "depositAmount": 30000, "depositDueAt": "2026-12-10T10:00:00+09:00", "balanceDueAt": null, "options": [],
-  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "memos": [], "cancelPolicyHtml": null,
+  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "cardPayments": [], "memos": [], "cancelPolicyHtml": null,
   "statusHistory": [{ "field": "STATUS", "fromValue": null, "toValue": "REQUESTED", "changedByType": "CUSTOMER", "changedById": null, "changedByName": null, "reason": null, "createdAt": "2026-12-08T10:00:00+09:00" }]
 }
 ```
 
-**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`는 아직 구현되지 않아 지금 응답에는 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 또는 업체 코드 누락·100자 초과·공백 포함 `NO_RESPONSE`, 업체 상태로 끝난 실패는 `ABORTED`·`EXPIRED`·`CANCELED`, `READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`와 알 수 없는 상태는 확인 필요로 두고 상태 그대로, 수단·금액이 다르거나 `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. `RESULT_MISMATCH`·`OTHER_PAYMENT`·`SAVE_FAILED`는 조회 실패나 중간 상태(`READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`·알 수 없는 상태)로 지우지 않는다. 이때 늦게 온 승인 거절만으로 주문을 닫지 않고, 뒤늦게 확인한 정상 승인은 1.7.6을 따라 반영한다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
+**카드 주문** — `cardPayments[]`는 승인 시작 시각이 최신인 순서로 보낸다(같은 시각은 ID 역순). 준비(`READY`)와 만료(`EXPIRED`) 주문은 포함하지 않는다. 무통장입금이면 빈 배열이다. 결제 식별값(`paymentKey`)과 재시도 키(`requestId`)는 보내지 않는다.
+
+| 항목 | 내용 |
+|---|---|
+| `orderId`, `paymentType`, `amount` | 주문번호, 결제 구분(`DEPOSIT`·`BALANCE`·`FULL`), 요청 금액 |
+| `status`, `confirmStartedAt` | 주문 상태(`CONFIRMING`·`CHECK_REQUIRED`·`APPROVED`·`FAILED`), 승인 시작 시각 |
+| `approvedAt`, `resultCode` | 승인 시각은 `APPROVED`일 때만, 사유 코드는 `FAILED`·`CHECK_REQUIRED`일 때만 값이 있을 수 있다. 그 외에는 null이다 |
+| `reconciledAt`, `reconciledByName`, `reconcileReason` | 담당자가 다시 조회한 시각, 담당자 이름, 사유. 재조회 기록이 없으면 모두 null이다 |
+
+[제안] 실패하거나 확인이 필요한 이유는 `resultCode`에 업체 오류 코드나 아래 값으로 담는다.
+
+- 응답이 없거나 업체 코드나 상태값이 비어 있거나 100자를 넘거나 공백이 있으면 `NO_RESPONSE`로 적는다.
+- 업체 상태로 실패가 확정되면 `ABORTED`·`EXPIRED`·`CANCELED`를 그대로 적는다. 이때 `EXPIRED`는 승인 요청 뒤 업체가 알려 준 사유다.
+- `READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`와 알 수 없는 상태는 확인 필요로 두고 업체 상태를 그대로 적는다.
+- 수단·금액이 다르거나 `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장에 실패하면 `SAVE_FAILED`로 적는다.
+
+`RESULT_MISMATCH`·`OTHER_PAYMENT`·`SAVE_FAILED`는 조회 실패나 중간 상태(`READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`·알 수 없는 상태)로 지우지 않는다. 이때 늦게 온 승인 거절만으로 주문을 닫지 않고, 뒤늦게 확인한 정상 승인은 1.7.6을 따라 반영한다.
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
@@ -1148,10 +1165,13 @@ MVP에서는 이체 담당을 한 명으로 정한다. 지정된 담당자가 �
 
 ### A-35 테스트 카드 취소 — `POST /api/admin/refunds/{id}/card-cancellations`
 
-**명세(#506)** · 관리자 세션과 CSRF 머리글. 본문은 없다. 환불 대기인 카드 환불에서 아직 끝나지 않은 취소를 차례로 처리한다. 자동으로 환불하지 않는다.
+**서버** · 관리자 세션과 CSRF 머리글. 본문은 없다. 환불 대기인 카드 환불에서 아직 끝나지 않은 취소를 차례로 처리한다. 자동으로 환불하지 않는다.
 
 1. 예약 → 환불 → 취소 건 순으로 잠근다. 무통장입금 환불이면 `409 REFUND_METHOD_MISMATCH`, 이미 완료한 환불이면 `409 REFUND_INVALID_STATUS`, 키가 없거나 맞지 않으면 `409 CARD_PAYMENT_UNAVAILABLE`이고 아무것도 바꾸지 않는다. 처리 중인 지 5분이 안 된 건이 있으면 업체를 부르지 않고 지금 상태를 돌려준다 [제안]. 없으면 끝나지 않은 첫 건을 처리 중으로 바꾸고 시작 시각을 저장해 커밋한다. 동시에 온 요청 가운데 하나만 이 단계를 지난다.
+   - 대기 중인 환불을 잠글 때마다 완료 건까지 포함한 배분 합계를 환불액과 대조한다. 배분이 없거나 합계가 다르면 `409 REFUND_AMOUNT_CHANGED`다. 업체를 부르거나 환불을 완료하지 않는다.
 2. 잠금 없이 그 건을 업체에 조회한다. 취소 사유에 우리 요청번호가 있고 금액·성공 상태·취소 거래번호·남은 금액이 모두 맞는 취소가 이미 있으면 요청하지 않고 4번에서 완료로 저장한다.
+   - 새 취소를 보내기 전에 뒤에 남은 부분취소 건도 먼저 조회한다. 이미 성공한 취소를 찾으면 같은 순서로 다시 잠그고 처리권과 거래번호 중복 여부를 확인한 뒤 바로 완료로 저장한다. 그 뒤 앞 입금의 취소가 실패해도 이 기록은 남는다.
+   - 아직 취소되지 않은 건(현재 건 포함)의 부분취소가 불가능하거나, 조회에 실패하거나, 다른 취소에 쓴 거래번호가 오면 새 취소를 보내지 않고 현재 처리 중인 건을 `CHECK_REQUIRED`로 둔다. `resultCode`는 부분취소 불가 시 `CARD_PARTIAL_CANCEL_UNAVAILABLE`, 조회 실패 시 업체 오류 코드나 `NO_RESPONSE`, 거래번호 중복 등 내역 불일치 시 `RESULT_MISMATCH`다.
 3. 우리 취소가 없고 남은 금액이 취소 전 그대로일 때만 같은 금액과 사유(요청번호)로 취소를 요청한다. 다시 보낼 때도 먼저 조회한다.
    - 조회 뒤 같은 순서로 잠그고 처리 시작 시각이 내 것인지 확인한다. 다른 요청이 이어받았으면 보내지 않고 지금 상태를 돌려준다. 첫 요청이면 지금 시각을 마이크로초로 잘라 `requested_at`에 저장하고 커밋한 뒤 보낸다. 재시도 키는 요청번호와 이 시각으로 만든 UUID다. 환불 등록일과 관계없이 이 시각부터 [15일](https://docs.tosspayments.com/reference/using-api/authorization)이 지나면 조회만 한다. 완료를 확인하지 못하면 확인 필요로 두고 앞의 오류 코드(없으면 `NO_RESPONSE`)를 유지한다.
    - 업체가 취소 요청을 분명히 거절한 경우에만 결과를 저장하면서 기준 시각을 지금으로 바꾼다(마이크로초 단위로 이전 값보다 적어도 1마이크로초 뒤). 다음 요청은 새 키로 보낸다. 거절을 저장한 때부터 15일을 다시 세므로 새 키를 아직 쓰지 않았어도 기한이 지날 수 있다. [결제 취소 오류 표](https://docs.tosspayments.com/reference/error-codes)에서 잘못된 요청이나 금액, 권한 부족, 환불 거절 등 처리가 거부된 4xx만 인정한다(2026-12-22 확인, 목록은 `TossCardPaymentGateway`).

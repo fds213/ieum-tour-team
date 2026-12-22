@@ -3,6 +3,7 @@ package com.ieumtour.reservation.controller;
 import com.ieumtour.common.response.ApiResponse;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.member.service.MemberService.LoginMember;
+import com.ieumtour.member.service.MemberSessionFilter;
 import com.ieumtour.reservation.dto.ReservationAccess;
 import com.ieumtour.reservation.dto.ReservationBookingDeparture;
 import com.ieumtour.reservation.dto.ReservationCreateRequest;
@@ -18,11 +19,11 @@ import com.ieumtour.reservation.service.ReservationDetailService;
 import com.ieumtour.reservation.service.ReservationLookupService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -47,7 +48,7 @@ public class ReservationController {
     @PostMapping("/api/reservations")
     public ApiResponse<ReservationCreated> apply(
             @Valid @RequestBody ReservationCreateRequest request,
-            @AuthenticationPrincipal LoginMember login) {
+            @RequestAttribute(name = MemberSessionFilter.MEMBER_LOGIN, required = false) LoginMember login) {
         if (login == null) {
             applyService.verifyBookerPhone(request.bookerPhone());
         }

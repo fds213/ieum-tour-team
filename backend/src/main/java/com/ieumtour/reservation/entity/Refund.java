@@ -78,4 +78,9 @@ public class Refund extends BaseTimeEntity {
         this.processedBy = adminId;
         this.updatedBy = adminId;
     }
+
+    /** 카드 취소가 모두 끝나면 계좌 없이 완료한다. */
+    public void completeCard(long adminId, Instant now) {
+        complete(null, null, null, adminId, now);
+    }
 }
