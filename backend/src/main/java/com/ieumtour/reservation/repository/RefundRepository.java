@@ -1,5 +1,6 @@
 package com.ieumtour.reservation.repository;
 
+import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.reservation.entity.Refund;
 import com.ieumtour.reservation.entity.RefundStatus;
 import java.time.Instant;
@@ -25,7 +26,7 @@ public interface RefundRepository extends Repository<Refund, Long> {
     @Query(value = """
             select new com.ieumtour.reservation.repository.RefundRepository$Row(
                 r.id, r.reservationId, v.reservationNo, r.reasonType, r.paidTotal, r.cancelFee, r.refundAmount,
-                r.status, r.refundedAt)
+                r.status, r.refundedAt, v.paymentMethod)
             from Refund r join Reservation v on v.id = r.reservationId
             where r.status = :status
             """,
@@ -34,5 +35,5 @@ public interface RefundRepository extends Repository<Refund, Long> {
 
     /** 목록의 한 줄. */
     record Row(long id, long reservationId, String reservationNo, Refund.ReasonType reasonType, long paidTotal,
-               long cancelFee, long refundAmount, RefundStatus status, Instant refundedAt) {}
+               long cancelFee, long refundAmount, RefundStatus status, Instant refundedAt, PaymentMethod paymentMethod) {}
 }
