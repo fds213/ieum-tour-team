@@ -10,7 +10,7 @@ import { safeReturnPath } from '../../../layouts/adminAuth.js'
 import { koreaToday } from '../../../utils/dates.js'
 import { formatBirthDate, formatDate, formatDateTime, formatPhone, formatPrice } from '../../../utils/format.js'
 import {
-  ADMIN_DEPARTURE_STATUS_LABEL, AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_STATUS_LABEL,
+  ADMIN_DEPARTURE_STATUS_LABEL, AGE_TYPE_LABEL, GENDER_LABEL, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL,
   RESERVATION_CHANNEL_LABEL, RESERVATION_STATUS_LABEL,
 } from '../../../utils/labels.js'
 import { idParam } from '../../../utils/query.js'
@@ -199,6 +199,8 @@ function Summary({ reservation: r }) {
         <div className={styles.summaryGroup}>
           <h3 className={styles.groupTitle}>결제 방식·기한</h3>
           <dl className={styles.metaList}>
+            <dt>결제 수단</dt>
+            <dd>{PAYMENT_METHOD_LABEL[r.paymentMethod ?? 'BANK_TRANSFER'] ?? r.paymentMethod}</dd>
             {schedule.map(({ label, value, numeric }) => (
               <div key={label} className={styles.metaRow}>
                 <dt>{label}</dt>
