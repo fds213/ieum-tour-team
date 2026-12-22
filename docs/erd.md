@@ -1,9 +1,8 @@
 # 데이터 모델
 
 > - 기준: 설계 v0.2(2026-11-23). 팀 저장소로 옮겼다(2026-12-02). DB는 PostgreSQL이고, 아래 타입은 PostgreSQL 타입이다.
-> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 지금 있는 표는 상품 영역 여섯 표(3.1–3.6, `db/01_product_tables.sql`), 관리자 계정(3.21, `db/03_admin_account.sql`), 약관·사이트 설정(3.15·3.20, `db/04_content_tables.sql`), 예약·여행자·상태 이력(3.7·3.8·3.11, `db/05_reservation_tables.sql`)이다. 출발건의 `naver_quota`와 가격의 `list_price`는 `db/06_departure_quota_price.sql`에서, 관리자 계정의 `temporary_password_expires_at`은 `db/07_admin_temporary_password_expiry.sql`에서 더했다. 약관 동의 기록(3.16)은 `db/08_terms_agreement.sql`에서 만든다. 출발건의 `max_pax`와 상품의 `default_max_pax`는 `db/09_max_pax_nullable.sql`에서, 여행자 이메일은 `db/10_reservation_traveler_email_nullable.sql`에서 비울 수 있게 했다. 공지(3.17)는 `db/11_notice_table.sql`에서 만든다. 상품 임시저장(3.23)은 `db/12_product_draft.sql`에서, 상품 묶음(3.24)은 `db/13_product_collection_table.sql`에서 만든다. FAQ(3.18)·회사 연혁(3.19)은 `db/15_content_faq_history_table.sql`에서 만든다. 입금(3.9)은 `db/17_reservation_payment_table.sql`에서 만들고 `db/18_reservation_payment_request_id.sql`에서 요청 키를 더했다. 환불(3.10)은 `db/20_reservation_refund_table.sql`에서 만든다. 회원·소셜 연결과 예약·약관 동의의 회원 번호는 [24_member_tables.sql](../db/24_member_tables.sql)에서 더한다. 상품 옵션(3.25)은 [25_product_option_table.sql](../db/25_product_option_table.sql)에서 만든다. [27_card_payment_tables.sql](../db/27_card_payment_tables.sql)에서 예약에 결제 수단을 더하고 입금 제약을 바꾸며 카드 주문·취소 표(3.10.1·3.10.2)를 만든다. 나머지 표는 그 영역을 만들 때 새 번호의 스크립트로 더한다. 상품 여섯 표의 `created_by`·`updated_by` FK는 `db/03_admin_account.sql`에서 걸었다. 새로 만드는 표는 그 표의 스크립트에서 건다.
+> - 표는 저장소 맨 위 `db/`의 번호 붙은 SQL 스크립트로 만든다(DB 컨테이너를 처음 만들 때 차례로 돈다 — [AGENTS.md](../AGENTS.md) 「DB」). 칸 타입과 길이·기본값·키·색인·검사 제약은 그 스크립트가 원본이다. 어느 표를 어느 파일에서 만들고 바꿨는지는 파일 이름과 파일 맨 위 주석에 있고, 파일은 번호 차례로 돈다(지금 `01`–`29`). 이름이 `_sample.sql`로 끝나는 파일은 개발용 예시 데이터다. 1장의 표 가운데 `RESERVATION_MEMO`·`POINT_HISTORY`·`REVIEW`·`INQUIRY`·`BANNER`·`WAITLIST`와 번역 표는 아직 스크립트가 없고, 만들 때 새 번호의 스크립트로 더한다. `created_by`·`updated_by` FK는 그 표의 스크립트에서 건다(상품 여섯 표만 `db/03_admin_account.sql`에서 걸었다).
 > - 칸 이름은 snake_case다. API의 칸 이름은 이것을 camelCase로 바꾼 것이다([api/README.md](api/README.md) 3.4). 참/거짓 칸에는 `is_`를 붙이지 않는다(`visible`, `pinned`).
-> - [26_signup_terms_type.sql](../db/26_signup_terms_type.sql)에서 가입용 개인정보 동의(3.15)를 약관 종류에 더한다. [28_member_local_account.sql](../db/28_member_local_account.sql)에서 회원 표(3.22)에 자체 가입과 로그인 잠금, 세션 확인에 필요한 칸과 제약을 더한다. [29_reservation_option.sql](../db/29_reservation_option.sql)에서 예약 옵션(3.26)을 만든다.
 > - 상태 코드의 뜻과 바뀌는 순서는 [user-flow.md](user-flow.md) 4장, API 모양은 [api/](api/README.md)의 영역 명세가 기준이다. 이 문서와 명세가 다르면 명세를 따르고 이 문서를 고친다.
 > - 표기: **[가정]** 확인 전에 정해 둔 것 / **[미확정]** 아직 정하지 않은 것 / **[조건부]** 필요하다고 확인되면 더하는 것 / 단계 MVP·P2·P3
 
@@ -54,7 +53,7 @@
 | CARD_PAYMENT_ATTEMPT | MVP | 테스트 카드 주문과 승인 시도 | C-11, C-13, A-31 |
 | CARD_CANCELLATION | MVP | 환불 한 건에서 입금별로 취소할 금액과 결과 | A-24, A-35 |
 | RESERVATION_STATUS_HISTORY | MVP | 예약상태·결제상태가 바뀐 이력 | C-14, A-31 |
-| RESERVATION_MEMO | MVP | 예약별 관리자 메모 | A-31 |
+| RESERVATION_MEMO | MVP | 예약별 관리자 메모. 표를 아직 만들지 않았다([mvp-scope.md](mvp-scope.md) 0장 「시간 되면」) | A-31 |
 | TERMS | MVP | 약관 판 | C-10, C-20, C-41, A-42 · [content.md](api/content.md) |
 | TERMS_AGREEMENT | MVP | 예약·가입 약관 동의 기록 | C-10, C-20 |
 | NOTICE | MVP | 공지 | C-01, C-30, A-40 · content.md |
@@ -338,7 +337,7 @@ erDiagram
 |---|---|---|---|
 | product_code | 문자열 UK | ✓ | 관리자가 입력(예: `JJ-001`). 자동으로 만들지는 [미확정] |
 | category_id | FK → CATEGORY | ✓ | 한 상품은 한 카테고리. 여러 카테고리가 필요하면 연결 표 [조건부] |
-| name | 문자열 | ✓ | |
+| name | 문자열 | ✓ | 상품 이름 |
 | summary | 문자열 | | 한 줄 소개 |
 | product_type | 코드 | ✓ | `PACKAGE`(패키지) / `FREE`(자유여행) / `ACTIVITY`(체험). 시티투어는 상품으로 두지 않는다(5.8) |
 | region_type | 코드 | ✓ | `DOMESTIC` / `OVERSEAS`. 둘 다 판다 |
@@ -398,7 +397,7 @@ erDiagram
 |---|---|---|---|
 | product_id | FK | ✓ | |
 | departure_code | 문자열 | | 표시용 행사코드 |
-| departure_date | 날짜 | ✓ | |
+| departure_date | 날짜 | ✓ | 출발일(한국 날짜) |
 | return_date | 날짜 | ✓ | 당일 상품은 출발일과 같다(출발일보다 앞설 수 없다) |
 | start_time | 시각 | | 시작 시각(선택) [가정]. 체험은 시간 회차 없이 날짜로 예약한다([requirements.md](requirements.md) 4.3) |
 | departure_place | 문자열 | | 출발지(김포·인천 …) [미확정: 출발지별로 모객을 합산하는지] |
@@ -416,7 +415,7 @@ erDiagram
 
 - **일괄 등록 재시도**([db/19_departure_bulk_request.sql](../db/19_departure_bulk_request.sql)): `bulk_` 세 칸은 셋 다 비거나 셋 다 차 있고, (`bulk_request_id`, `bulk_seq`)가 유일하다. 같은 키가 다시 오면 지문이 같을 때만 처음 만든 출발건을 돌려주고, 다르면 409다([product.md](api/product.md) A-22).
 - **마감**: 정원이 차거나 마감일시가 지나 닫히는 것은 상태를 바꾸지 않고 계산으로 막는다("예약할 수 있는 출발건", product.md 1장). `CLOSED`는 관리자가 일찍 닫은 것이다. 다시 열려면 `CLOSED` → `OPEN` 또는 `GUARANTEED`로 바꾼다(관리자가 고른다 — 닫기 전 상태는 저장하지 않는다). 정원·마감일시로 닫힌 것은 정원·마감일시를 고친다.
-- **`DEPARTED`**: 출발일이 지나고 칸 값이 `OPEN`·`GUARANTEED`·`CLOSED`인 출발건은 출발완료로 본다. `READY`·`CANCELLED`는 떠난 적이 없으므로 칸 값 그대로 본다(고객 화면은 "출발일이 오늘 이후" 조건으로 이미 걸러 낸다). 칸 값을 정기 작업으로 `DEPARTED`로 바꿀지는 서버를 만들 때 정한다 [미확정].
+- **`DEPARTED`**: 출발일이 지나고 칸 값이 `OPEN`·`GUARANTEED`·`CLOSED`인 출발건은 출발완료로 본다. `READY`·`CANCELLED`는 떠난 적이 없으므로 칸 값 그대로 본다(고객 화면은 "출발일이 오늘 이후" 조건으로 이미 걸러 낸다). 서버는 이 값을 칸에 저장하지 않는다. 출발일 목록·출발건 조회(A-20·A-21·A-23)는 읽을 때 계산해 보이고(`AdminDepartureService.statusOn`), 예약 상세(A-31)는 저장된 값을 그대로 보인다.
 - 같은 날 항공편이 다른 출발건이 있을 수 있어 (상품, 출발일) 유일 제약을 두지 않는다. 체험은 날짜당 출발건 하나로 운영하되 등록을 막지는 않는다 [가정]([#240 출발건 담당 리뷰](https://github.com/fds213/ieum-tour-team/pull/240#pullrequestreview-6255721089)).
 - **고객 신청 한도**: 최대 인원에 홈페이지에서 받을 인원을 넣는다 [가정](requirements.md 4.3). 고객 신청은 `max_pax`가 있을 때만 `reserved_pax + 신청 인원 ≤ max_pax`일 때 받고, 비어 있으면 인원을 견주지 않는다. `reserved_pax`에는 대리 등록(네이버 경로 포함)까지 자리를 잡는 모든 예약을 세므로(#110), 네이버 예약을 대신 등록하면 홈페이지 남은 자리도 준다 — 고객 신청 한도에 어느 경로의 예약까지 셀지 [미확정]. 관리자 대리 등록은 최대 인원을 넘길 수 있다(5.2).
 
@@ -447,7 +446,7 @@ erDiagram
 | payment_method | 코드 | ✓ | `BANK_TRANSFER`(무통장입금, 기존 예약과 기본값) / `CARD`(테스트 카드). 카드는 `WEB`이면서 `cash_receipt_requested`가 참이 아닐 때만 허용한다 |
 | booker_name | 문자열 | ✓ | 1–50자 |
 | booker_phone | 문자열 | ✓ | 숫자만 저장(`01`로 시작하는 10–11자리). 조회 확인에 쓴다 |
-| booker_email | 문자열 | ✓ | |
+| booker_email | 문자열 | ✓ | 예약자 이메일. 고객 API에서는 가려서 보낸다 |
 | pax_adult, pax_child, pax_infant | 정수 | ✓ | 각각 0 이상, 전체 1명 이상. 여행자 행의 연령 구분 개수와 같게 저장한다 |
 | total_amount | 금액 | ✓ | 신청 때는 여행자 `price`의 합(+옵션 [조건부]). 관리자가 금액을 고치면(A-34) 그 값 |
 | deposit_amount | 금액 | ✓ | 예약금 규칙으로 계산한 값. `FULL`이어도 저장한다 |
@@ -476,7 +475,7 @@ erDiagram
 | reservation_id | FK | ✓ | |
 | age_type | 코드 | ✓ | 가격 구분. 생년월일과 어긋나도 막지 않고 담당자가 확인한다 [가정] |
 | name | 문자열 | ✓ | 1–50자. 고객이 쓴 철자 그대로 |
-| birth_date | 날짜 | ✓ | |
+| birth_date | 날짜 | ✓ | 여행자 생년월일. 연령 구분과 어긋나도 막지 않는다 |
 | gender | 코드 | ✓ | `MALE` / `FEMALE` |
 | phone | 문자열 | ✓ [가정] | 숫자만 저장(`01`로 시작하는 10–11자리) |
 | email | 문자열 | | 입력하지 않으면 `null` ([db/10_reservation_traveler_email_nullable.sql](../db/10_reservation_traveler_email_nullable.sql)) |
@@ -598,6 +597,8 @@ erDiagram
 
 ### 3.12 RESERVATION_MEMO (MVP)
 
+이 표는 아직 만들지 않았다. 메모 쓰기(A-31)를 만들 때 새 번호의 스크립트로 더한다.
+
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | reservation_id | FK | ✓ | |
@@ -614,7 +615,7 @@ erDiagram
 ### 3.14 비회원 조회 실패 횟수 (MVP)
 
 - 정규화한 예약번호를 키로 연속 실패 횟수·잠금 만료 시각·마지막 실패 시각을 서버 메모리에 저장한다(3.13과 같은 전제). 존재하지 않는 예약번호도 같은 방식으로 센다.
-- 같은 예약번호의 잠금 확인·휴대폰 확인·실패 횟수 갱신 또는 초기화는 한 번에 하나씩 처리한다. 5회 연속 실패하면 10분 동안 잠그고, 잠금이 풀린 뒤 실패하면 1부터 센다 [가정].
+- 잠금 확인과 실패 횟수 갱신·초기화는 한 번에 하나씩 처리하고, 휴대폰 확인은 겹칠 수 있다. 같은 예약번호는 지금까지 틀린 횟수와 확인 중인 요청을 합쳐 5회까지만 받는다. 5회 연속 실패하면 10분 동안 잠그고, 잠금이 풀린 뒤 실패하면 1부터 센다 [가정].
 - 조회에 성공하면 해당 기록을 지운다. 마지막 실패에서 하루가 지난 기록은 주기적으로 지운다 [가정].
 - 메모리에는 실패 기록과 아직 기록이 없는 확인 중 예약번호를 합쳐 최대 10,000개를 둔다. 상한에서 새 번호를 받으면 확인 중이 아니면서 마지막 실패 후 24시간이 지난 기록을 먼저 정리한다. 그래도 자리가 없으면 휴대폰 확인 전에 429를 반환한다. 상한을 이유로 만료 전 기록이나 확인 중인 기록을 지우지 않는다.
 
@@ -653,8 +654,8 @@ erDiagram
 
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| title | 문자열 | ✓ | |
-| content_html | HTML | ✓ | |
+| title | 문자열 | ✓ | 공지 제목 |
+| content_html | HTML | ✓ | 공지 본문. 저장할 때 허용한 태그만 남긴다 |
 | pinned | 참/거짓 | ✓ | 상단고정 |
 | visible | 참/거짓 | ✓ | 숨긴 공지는 고객에게 없는 것과 같다(404) |
 | created_at | 일시 | ✓ | 등록 시각. 상단고정 다음 정렬 기준 |
@@ -669,10 +670,10 @@ erDiagram
 | 칸 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | category | 문자열 | ✓ | 분류 이름을 글로 적는다("예약·결제"). 분류 표를 따로 두지 않고, A-41에서 기존 분류를 고르거나 새로 적는다 |
-| question | 문자열 | ✓ | |
-| answer_html | HTML | ✓ | |
+| question | 문자열 | ✓ | 질문 |
+| answer_html | HTML | ✓ | 답. 저장할 때 허용한 태그만 남긴다 |
 | display_order | 정수 | ✓ | 오름차순. 분류와 상관없이 전체 FAQ에 하나의 순서다 — 분류의 순서는 분류마다 가장 앞 FAQ의 자리로 정해진다. 같은 값이면 `id` 순 |
-| visible | 참/거짓 | ✓ | |
+| visible | 참/거짓 | ✓ | 숨기면 고객 FAQ에 나오지 않는다 |
 
 - [15_content_faq_history_table.sql](../db/15_content_faq_history_table.sql)에서 만든다. 분류는 50자, 질문은 300자까지다 [가정]. 0.2의 `created_at`·`updated_at`·`created_by`·`updated_by`도 둔다. 개발용 예시(보이는 FAQ 셋·숨긴 FAQ 하나)는 `db/15_content_faq_history_values_sample.sql`이다.
 - 관리자는 A-41에서 쓰고 고친다([content.md](api/content.md) A-41). 새 FAQ는 가장 큰 `display_order` + 1로 맨 뒤에 붙는다. 수정·삭제 충돌은 `updated_at`(초까지 — 저장마다 앞으로만 바뀌게 적는다)을 견주어 막는다. FAQ는 운영 데이터가 아니라(5.3) 지울 때 행을 지운다.
@@ -706,14 +707,14 @@ erDiagram
 |---|---|---|---|
 | login_id | 문자열 UK | ✓ | 사용 중지된 계정의 아이디도 다시 쓰지 않는다 |
 | password_hash | 문자열 | ✓ | BCrypt 해시. 원문 비밀번호는 어디에도 남기지 않는다. 꼴(`$2a$`·`$2b$`·`$2y$`, 비용 04–31)은 검사 제약으로 막는다 — DB를 직접 고쳐 복구할 때 틀린 값이 들어가지 않게 |
-| name | 문자열 | ✓ | |
+| name | 문자열 | ✓ | 관리자 이름 |
 | role | 코드 | ✓ | `SUPER` / `PRODUCT` / `RESERVATION`. MVP는 모두 `SUPER` [가정: user-flow.md 1.1] |
 | status | 코드 | ✓ | `ACTIVE` / `DISABLED` |
 | password_change_required | 참/거짓 | ✓ | 임시 비밀번호(계정 추가·비밀번호 초기화)면 참. 참이면 비밀번호를 바꾸기 전까지 다른 관리자 API를 막는다. 기본 참 |
 | temporary_password_expires_at | 일시 | | 임시 비밀번호의 기간이 끝나는 시각 — 이 시각부터 그 임시 비밀번호로 로그인할 수 없다. 계정 추가·비밀번호 초기화 때 서버가 그때부터 24시간 뒤로 넣고, 자기 비밀번호를 바꾸면 비운다. `password_change_required`가 참인데 비었으면 지난 것으로 본다(로그인할 수 없다 — DB에 직접 넣은 행이 빠뜨려도 기간 없는 임시 비밀번호가 생기지 않게. 기존 행을 직접 초기화할 때는 예전 값이 남지 않게 함께 바꾼다 — [api/member.md](api/member.md) 1.3 끝) |
 | failed_login_count | 정수 | ✓ | 로그인·비밀번호 바꾸기에서 틀린 횟수. 기본 0 |
 | locked_until | 일시 | | 로그인 실패 잠금이 풀리는 시각. 잠금은 `status`가 아니라 이 칸으로 정한다 |
-| last_login_at | 일시 | | |
+| last_login_at | 일시 | | 마지막으로 로그인한 시각. 첫 로그인 전에는 비운다 |
 | session_version | 정수 | ✓ | 세션 판 번호. 사용 중지·비밀번호 초기화·자기 비밀번호 바꾸기 때 1 올린다. 서버는 관리자 API 요청마다 세션이 가진 번호와 견주어 다르면 그 세션을 끝낸다([api/member.md](api/member.md) 1.5). 다시 사용으로 바꿔도 내리지 않는다. 기본 0 |
 
 - 잠금·임시 비밀번호(24시간 기간 포함)의 규칙은 [api/member.md](api/member.md) 1.3·1.4다. 아이디·이름 길이와 잠금 횟수·시간 같은 [가정] 숫자는 서버가 지키고 표에는 걸지 않는다.
@@ -881,7 +882,7 @@ erDiagram
 - `reserved_pax` = 그 출발건에서 좌석을 잡는 예약의 좌석 합. 조회를 빠르게 하는 캐시라서 **예약 생성·상태 변경·인원 수정(A-34)과 같은 트랜잭션 안에서만** 고친다. `infant_occupies_seat`를 바꾸면 출발일이 지나지 않은 출발건의 `reserved_pax`를 다시 계산한다.
 - 고객 화면은 지금 유아를 포함한 인원으로 남은 자리를 막는다(기본값과 같다). 이 설정을 끌 일이 생기면 고객 API에 그 값을 보내는 칸부터 명세에 더한다 [미확정].
 - 고객에게는 실제 인원만 보인다.
-- 동시 신청: 예약을 만들 때 **출발건 행을 잠그고(`SELECT … FOR UPDATE`)** 남은 자리를 확인한 뒤 넣는다. 또는 `UPDATE … SET reserved_pax = reserved_pax + n WHERE id = ? AND (max_pax IS NULL OR reserved_pax + n <= max_pax)`의 영향 행 수로 가른다(`max_pax`가 비면 견주지 않는다). 어느 쪽으로 할지는 예약 담당이 정해 PR에 쓴다([AGENTS.md](../AGENTS.md) 「핵심 로직(예약·좌석·결제·로그인)」).
+- 동시 신청: 예약을 만들 때 **출발건 행을 잠그고(`SELECT … FOR UPDATE`)** 남은 자리를 확인한 뒤 넣는다(`max_pax`가 비면 견주지 않는다). 비관적 잠금으로 정했다(`DepartureRepository.findByIdForUpdate`, [AGENTS.md](../AGENTS.md) 「핵심 로직(예약·좌석·결제·로그인)」).
 - 관리자 대리 등록도 같은 길(출발건 행 잠금)을 탄다. 고객 신청은 `max_pax`까지만 받고(비면 제한 없음, 3.5), 관리자 대리 등록·인원 늘리기는 정원을 견주지 않고 최대 인원을 넘겨 받을 수 있다 — 행사취소한 출발건만 거절한다(requirements.md 4.3 R6, #110).
 
 ### 5.3 삭제 정책

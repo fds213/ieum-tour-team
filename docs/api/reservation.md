@@ -13,10 +13,10 @@
 | [`GET …/card-payments/{orderId}`](#c-13-카드-결제-결과--get-card-paymentsorderid) | C-13 | 명세(#506) |
 | [`POST /api/reservations/{reservationNo}/cancel-request`](#c-14-취소-요청--post-apireservationsreservationnocancel-request) | C-14 | 명세 [보류] |
 | [`GET /api/admin/reservations`](#a-30-예약-목록--get-apiadminreservations) | A-30 | 서버 |
-| [`GET /api/admin/reservations/{id}`](#a-31-관리자-예약-상세--get-apiadminreservationsid) | A-31 | 명세 [제안] |
+| [`GET /api/admin/reservations/{id}`](#a-31-관리자-예약-상세--get-apiadminreservationsid) | A-31 | 서버 |
 | [`PATCH /api/admin/reservations/{id}/status`](#a-31-예약-상태-변경--patch-apiadminreservationsidstatus) | A-31 | 서버(예약 확정·직접 거절·취소·여행완료·당일 되돌리기) |
-| [`POST /api/admin/reservations/{id}/payments`](#a-32-입금-등록--post-apiadminreservationsidpayments) | A-32 | 명세 [제안] |
-| [`PATCH /api/admin/reservations/{id}/payments/{paymentId}/void`](#a-32-입금-정정--patch-apiadminreservationsidpaymentspaymentidvoid) | A-32 | 명세 [제안] |
+| [`POST /api/admin/reservations/{id}/payments`](#a-32-입금-등록--post-apiadminreservationsidpayments) | A-32 | 서버 |
+| [`PATCH /api/admin/reservations/{id}/payments/{paymentId}/void`](#a-32-입금-정정--patch-apiadminreservationsidpaymentspaymentidvoid) | A-32 | 서버 |
 | [`POST /api/admin/reservations/{id}/card-payments/{orderId}/reconcile`](#a-31-카드-결제-재조회--post-apiadminreservationsidcard-paymentsorderidreconcile) | A-31 | 명세(#506) |
 | [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 서버 |
 | [`POST /api/admin/reservations/{id}/refunds`](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) | A-35 | 서버 |
@@ -135,7 +135,7 @@
   - 카드 예약은 예약 다음에 카드 주문까지 잠근다. 승인 중이거나 확인이 필요한 주문이 있으면 건너뛰고, 준비만 한 주문은 같은 트랜잭션에서 닫는다(1.7.5). 지금 자동 해제 코드에는 이 검사가 없고, 카드 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))을 구현할 때 넣는다.
 - 점유 인원의 기준은 [erd.md](../erd.md) 5.2다. 유아도 좌석을 차지하는지는 사이트 설정이고 기본은 차지한다 [가정: [product.md](product.md) 「C-04 출발일」과 같다].
 - 1인실 옵션은 객실 배정용 추가 요금이므로 선택한 옵션 수량(`qty`)은 점유 좌석 수(`reserved_pax`) 계산과 좌석 잡기·풀기에 포함하지 않는다.
-- 최대 인원을 둔 출발건은 신청을 저장하는 순간에 서버가 남은 자리 확인과 좌석 점유를 한 번에 한다 — 조건부 UPDATE 또는 비관적 잠금 중 예약 담당이 고른다([erd.md](../erd.md) 5.2). 화면에 보인 남은 자리를 믿지 않는다.
+- 최대 인원을 둔 출발건은 신청을 저장하는 순간에 서버가 남은 자리 확인과 좌석 점유를 한 번에 한다 — 출발건 행을 비관적 잠금(`SELECT … FOR UPDATE`)으로 잠그고 확인한다([erd.md](../erd.md) 5.2). 화면에 보인 남은 자리를 믿지 않는다.
 - 최대 인원이 빈 출발건은 여러 예약을 합한 좌석 수에 제한이 없다. `remainingPax`는 `null`(정원이 있고 자리가 없으면 `0`)이며, 정원 검사만 생략하고 한 건당 여행자 수 상한은 적용한다. 공개·예약 가능 상태·출발일·마감 조건과 신청 때 `occupySeats`에서 잠근 뒤의 재확인은 그대로 유지한다. 출발건을 잠근 뒤에는 상품의 공개·판매상태와 예약금 규칙을 최신 값으로 다시 읽어 확인하고, 그 뒤 확정한 접수 시각과 한국 날짜로 출발일·마감일시도 다시 확인한다.
 - 취소 요청(`CANCEL_REQUESTED`) 중인 예약은 관리자가 처리하기 전까지 자리를 잡고 있다.
 
@@ -450,7 +450,7 @@
 - **회원 예약은 제외한다.** `member_id`가 있는 회원 예약은 예약번호와 예약자 휴대폰번호가 모두 맞아도 없는 예약과 같은 `404 RESERVATION_LOOKUP_FAILED`로 응답한다. 실패 횟수 누적과 `429 RESERVATION_LOOKUP_LIMITED` 시도 제한도 똑같이 적용한다.
 - 휴대폰번호 형식 검사에는 1.3의 `010` + 숫자 8자리 규칙을 신청(C-10)과 동일하게 적용한다(별도 완화 없음). `010`이 아닌 번호는 `400 INVALID_INPUT`으로 거절하며, `010`이 아닌 번호로 저장된 예약은 조회되지 않는다.
 - **예약번호가 없는 것·휴대폰번호가 틀린 것·회원 예약인 것을 구별해서 알려 주지 않는다.** 모두 `404 RESERVATION_LOOKUP_FAILED`다. 구별되면 예약번호를 하나씩 넣어 보며 있는 번호나 회원 여부를 찾아낼 수 있다.
-- **시도 횟수를 제한한다**([user-flow.md](../user-flow.md) 2.2, 무차별 대입 방지): 같은 예약번호에서 5번 연속 틀리면 그 예약번호는 10분 동안 조회할 수 없다(`429`). 성공하면 횟수를 지운다. [가정: 횟수·시간, 예약번호별·접속 IP별 중 무엇으로 셀지는 서버를 만들 때 정한다]
+- **시도 횟수를 제한한다**([user-flow.md](../user-flow.md) 2.2, 무차별 대입 방지): 같은 예약번호에서 5번 연속 틀리면 그 예약번호는 10분 동안 조회할 수 없다(`429`). 성공하면 횟수를 지운다. [가정: 횟수·시간] 확인 중인 요청도 함께 세어 5번을 넘기지 않는다. nginx를 거치는 배포에서는 접속 IP도 따로 본다 — 같은 IP의 조회를 처음 20건 뒤에는 10초마다 한 건으로 줄이고, 넘으면 `429 RESERVATION_LOOKUP_LIMITED`를 돌려준다.
 - 마지막 실패로부터 하루가 지난 기록은 휴대폰 확인이 진행 중이지 않을 때 10분 간격으로 정리한다. 새 번호 조회에 필요한 자리가 없으면 같은 기준으로 먼저 정리한다. 정리 후에도 실패 기록과 진행 중인 새 번호의 자리로 1만 건이 차 있으면 휴대폰번호를 확인하기 전에 `429 RESERVATION_LOOKUP_LIMITED`로 응답한다.
 - 취소된 예약(`CANCELLED`)·예약불가(`REJECTED`)도 조회된다. 고객이 결과를 볼 수 있어야 한다.
 
@@ -788,7 +788,7 @@
 - 관리자 목록은 상품 노출 여부·판매 상태와 관계없이 저장된 예약을 조회한다. 서로 다른 필터와 검색어 조건을 모두 만족해야 한다. 같은 이름으로 여러 값을 받은 필터는 그중 하나에 맞으면 된다. 페이지의 전체 건수와 쪽 수는 이 조건을 적용한 결과로 센다.
 - 신청 시각은 서버가 기록한 `requestedAt`을 쓰고 화면에서 경과 시간을 표시한다. 표의 인원은 성인·아동·유아 인원 합계이며, 총액은 저장된 `totalAmount`를 쓴다.
 - 예약자 휴대폰은 서버에서 가려서 돌려준다(1.3). 응답은 목록에 필요한 값으로 한정한다. 관리자 상세(A-31)에서 예약을 식별할 때는 행의 `id`를 쓴다.
-- 결제상태 표시와 필터에는 예약 표의 `payment_status`를 쓴다. 입금 기록이 없는 새 예약도 `UNPAID`로 조회된다. 입금자명 검색은 입금 기록 표(`PAYMENT`)가 만들어진 뒤 추가한다.
+- 결제상태 표시와 필터에는 예약 표의 `payment_status`를 쓴다. 입금 기록이 없는 새 예약도 `UNPAID`로 조회된다. 입금자명 검색은 아직 만들지 않았다.
 - [미확정] 대시보드(A-02)의 입금 기한 경과·잔금 기한 임박에서 A-30을 여는 경우의 필터는 A-02 명세를 정할 때 함께 맞춘다. 이 명세에는 입금·잔금 기한 필터가 없다.
 
 **요청** (주소 뒤 값, 본문 없음)
@@ -866,11 +866,11 @@
 
 ### A-31 관리자 예약 상세 — `GET /api/admin/reservations/{id}`
 
-**명세 [제안]** · 관리자 세션. 목록(A-30)의 예약 `id`를 쓴다. 쓰기 요청에는 공통 CSRF 머리글을 붙인다. 상세 조회와 변경 결과는 공통 응답의 `data`에 담는다.
+**서버** · 관리자 세션. 목록(A-30)의 예약 `id`를 쓴다. 쓰기 요청에는 공통 CSRF 머리글을 붙인다. 상세 조회와 변경 결과는 공통 응답의 `data`에 담는다.
 
 **응답 `data` — `AdminReservationDetailResponse`**
 
-`GET /api/admin/reservations/{id}`. 본문 없이 호출한다. 성공은 200, 없는 예약은 `404 RESERVATION_NOT_FOUND` [제안]이다.
+`GET /api/admin/reservations/{id}`. 본문 없이 호출한다. 성공은 200, 없는 예약은 `404 RESERVATION_NOT_FOUND`다.
 
 | 응답 칸 | 값과 쓰임 |
 |---|---|
@@ -883,7 +883,6 @@
 | `cashReceiptRequested` | 저장된 현금영수증 신청 여부. 화면에서 `true`는 「신청」, `false`는 「미신청」, `null`은 「기록 없음」으로 표시한다 |
 | `totalAmount`, `depositAmount`, `depositDueAt`, `balanceDueAt`, `options[]` | 금액·기한과 신청 시점 옵션. `FULL`의 잔금 기한은 null. 1인실 옵션은 저장한 `name`, `qty`, `price`, `amount`를 반환한다. 이미 총액에 포함돼 있다 |
 | `paidAmount`, `balanceAmount`, `payments[]` | 실제 받은 돈(정정분 제외, 추가요금 포함), 남은 잔금(0원 이상, 추가요금 제외), 입금 이력. 각 행에는 `id`, `paymentType`, `amount`, `depositorName`, `paidAt`, `voidedAt`, `voidReason`을 담는다. 정정한 행도 이력에 표시한다. 카드 입금은 `depositorName`이 null이고 `paidAt`이 승인 시각이다 |
-| `cardPayments[]` | 승인을 시작한 카드 주문. 최신순이고 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 `NO_RESPONSE`, 수단·금액이 다르거나 `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. 다음 조회가 실패하면 앞서 저장한 `RESULT_MISMATCH`를 지우지 않는다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다 |
 | `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
 | `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
 
@@ -900,10 +899,12 @@
   "travelers": [{ "name": "김이음", "ageType": "ADULT", "birthDate": "1990-01-01", "gender": "FEMALE", "phone": "01000000000", "email": null, "price": 100000 }],
   "bookerName": "김이음", "bookerPhone": "01000000000", "bookerEmail": "sample@example.com", "customerRequest": null, "cashReceiptRequested": false,
   "totalAmount": 100000, "depositAmount": 30000, "depositDueAt": "2026-12-10T10:00:00+09:00", "balanceDueAt": null, "options": [],
-  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "cardPayments": [], "memos": [], "cancelPolicyHtml": null,
+  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "memos": [], "cancelPolicyHtml": null,
   "statusHistory": [{ "field": "STATUS", "fromValue": null, "toValue": "REQUESTED", "changedByType": "CUSTOMER", "changedById": null, "changedByName": null, "reason": null, "createdAt": "2026-12-08T10:00:00+09:00" }]
 }
 ```
+
+**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`. 이번에는 만들지 않아 지금 응답에는 이 칸이 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 `NO_RESPONSE`, 수단·금액이 다르거나 `PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. 다음 조회가 실패하면 앞서 저장한 `RESULT_MISMATCH`를 지우지 않는다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
@@ -926,7 +927,7 @@
 - 직접 거절·취소는 A-24 행사취소와 같은 순서로 잠근다. 예약에서 잠금 없이 `departure_id`만 읽고, 상품의 `DepartureSeatService.lockDeparture(long departureId)`로 출발건을 먼저 잠근 다음 예약을 잠근다. 이 메서드는 예약 쪽이 연 트랜잭션에서 실행되며(`MANDATORY`) 반환값은 없다. 출발건이 없으면 요청은 `404 DEPARTURE_NOT_FOUND`로 끝난다. 좌석을 풀 때도 같은 트랜잭션에서 상품의 `releaseSeats`를 호출한다. 메서드 이름과 형식은 [출발건 잠금 메서드 제안](https://github.com/fds213/ieum-tour-team/issues/253#issuecomment-7573888249)에서 확정한다.
 - 직접 거절은 `REQUESTED → REJECTED`, 직접 취소는 `REQUESTED/CONFIRMED → CANCELLED`다. 실제 받은 돈 `paidAmount`(정정분 제외, 추가요금 포함)가 양수면 A-31에서 바로 A-35 양식을 열고, 담당자가 예약 상태 변경과 환불을 한 번에 제출한다. 추가요금 5,000원만 받은 예약도 여기에 해당한다. 0원이면 A-31에서 이 PATCH를 보낸다.
 - 직접 거절·취소 요청을 받으면 출발건 → 예약 순서로 잠근 뒤 `fromStatus`와 허용 전이를 먼저 확인하고 받은 돈을 다시 읽는다. 받은 돈이 양수면 상태·이력·좌석을 그대로 두고 `409 RESERVATION_REFUND_REQUIRED`를 돌려준다. 화면은 상세를 다시 읽는다. 여전히 해당 거절·취소가 가능하고 받은 돈이 양수면 A-35 양식을 열어 최신 `status`와 `paidAmount`를 각각 `fromStatus`와 `expectedPaidTotal`에 쓴다. 담당자가 수수료와 환불액을 확인하고 직접 제출한다. 양식의 요청 칸은 [A-35 환불 등록](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds)에 있다. 해당 전이를 할 수 없거나 받은 돈이 다시 0원이면 최신 상세에서 가능한 동작을 다시 고른다.
-- 카드 예약은 전이를 확인한 다음 받은 돈을 읽기 전에 카드 주문을 본다. 승인 중이거나 확인이 필요한 주문이 있으면 `409 CARD_PAYMENT_IN_PROGRESS`로 끝내고 상태·이력·좌석을 그대로 둔다. 준비만 한 주문은 거절·취소와 같은 트랜잭션에서 닫는다(1.7.5).
+- **명세(#506)** — 이번에는 만들지 않아 지금 서버는 카드 주문을 보지 않는다. 만들 때는 카드 예약의 전이를 확인한 다음 받은 돈을 읽기 전에 카드 주문을 본다. 승인 중이거나 확인이 필요한 주문이 있으면 `409 CARD_PAYMENT_IN_PROGRESS`로 끝내고 상태·이력·좌석을 그대로 둔다. 준비만 한 주문은 거절·취소와 같은 트랜잭션에서 닫는다(1.7.5).
 - 받은 돈이 0원이고 거절·취소가 가능하면 한 트랜잭션에서 예약상태를 바꾸고 상품의 좌석 풀기 메서드를 한 번 부른 뒤 관리자 이력에 사유를 남긴다. 이 사유는 고객에게 보이는 취소 사유와 구분한다. 이 PATCH에서 허용하는 전이는 위의 확정·직접 거절·직접 취소와 아래 여행완료·되돌리기뿐이다. [상태 전이표](../user-flow.md)의 취소요청 처리·철회를 이 주소로 요청하면 `409 RESERVATION_INVALID_STATUS`다.
 - 성공은 200. 예를 들어 확정 뒤 `data`는 `{"id":42,"status":"CONFIRMED","paymentStatus":"UNPAID"}`다. 화면은 상세를 다시 읽는다. 입력 오류는 `400 INVALID_INPUT`, 없는 예약은 `404 RESERVATION_NOT_FOUND`다. 잠근 뒤 예약상태가 `fromStatus`와 다르거나 허용되지 않은 전이여도 `409 RESERVATION_INVALID_STATUS`로 끝내고 최신 상세를 보여 준다.
 
@@ -1001,12 +1002,12 @@
 
 ### A-32 입금 등록 — `POST /api/admin/reservations/{id}/payments`
 
-**명세 [제안]** · 관리자 예약 상세의 입금 패널. 두 요청 모두 관리자 세션과 공통 CSRF 머리글이 필요하다. 입금일시는 실제 입금 시각이며 등록·정정한 관리자는 서버가 세션에서 가져온다.
+**서버** · 관리자 예약 상세의 입금 패널. 두 요청 모두 관리자 세션과 공통 CSRF 머리글이 필요하다. 입금일시는 실제 입금 시각이며 등록·정정한 관리자는 서버가 세션에서 가져온다.
 
 | 동작 | 주소 | 필수 본문 |
 |---|---|---|
-| 입금 등록 | `POST /api/admin/reservations/{id}/payments` | `paymentType`(화면은 `DEPOSIT`·`BALANCE`·`FULL`), `amount`(양의 정수, 원), `depositorName`(공백이 아닌 입금자명 [제안]), `paidAt`(시간대 포함 일시), `requestId`(아래) |
-| 잘못 등록한 입금 정정 [제안] | `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void` | `reason`(정정 사유, 공백 제거 후 1–500자 [제안]) |
+| 입금 등록 | `POST /api/admin/reservations/{id}/payments` | `paymentType`(화면은 `DEPOSIT`·`BALANCE`·`FULL`), `amount`(양의 정수, 원), `depositorName`(공백이 아닌 입금자명), `paidAt`(시간대 포함 일시), `requestId`(아래) |
+| 잘못 등록한 입금 정정 | `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void` | `reason`(정정 사유, 공백 제거 후 1–500자) |
 
 ```json
 { "paymentType": "DEPOSIT", "amount": 30000, "depositorName": "김이음", "paidAt": "2026-12-08T14:10:00+09:00", "requestId": "b90281ff-4732-47c9-9c30-59ad36c060ba" }
@@ -1029,15 +1030,15 @@
 
 **금액과 상태**
 
-- 이 등록과 아래 정정은 무통장입금 예약에만 쓴다. 카드 예약의 수동 등록과 정정은 모두 `409 PAYMENT_NOT_EDITABLE`로 거절한다. 예약을 잠근 뒤 입금 가능 상태를 볼 때 함께 확인한다. 형식 검사가 먼저라 `EXTRA`는 카드 예약에서도 `400 INVALID_INPUT`이다. 카드 입금은 승인으로만 생기고 A-35의 카드 취소로만 되돌린다.
+- 이 등록과 아래 정정은 무통장입금 예약에만 쓴다. **명세(#506)** — 이번에는 만들지 않아 지금 서버는 결제 수단을 보지 않는다. 만들 때는 카드 예약의 수동 등록과 정정을 모두 `409 PAYMENT_NOT_EDITABLE`로 거절한다. 예약을 잠근 뒤 입금 가능 상태를 볼 때 함께 확인한다. 형식 검사가 먼저라 `EXTRA`는 카드 예약에서도 `400 INVALID_INPUT`이다. 카드 입금은 승인으로만 생기고 A-35의 카드 취소로만 되돌린다.
 - 실제 받은 돈 `paidAmount`는 정정되지 않은 모든 입금 합계다. 잔금과 결제상태에는 그중 `EXTRA`를 제외한 금액을 쓴다. 잔금 `balanceAmount`는 총액에서 그 금액을 뺀 값과 0 중 큰 값이다. 기존 추가요금은 상세와 정정 이력에서 구분한다. [제안] 이 POST는 위 세 유형만 받는다. `EXTRA`를 보내면 `400 INVALID_INPUT`이다. 추가요금을 새로 받는 화면과 절차는 [미확정]이다.
 - 유효한 일반 입금이 0원이면 `UNPAID`, 0원보다 많고 총액 미만이면 `DEPOSIT_PAID`, 총액 이상이면 `PAID`다. 일부 입금도 받은 금액대로 기록한다. 환불이 걸린 예약에는 환불 상태가 우선한다([결제상태](../user-flow.md)).
-- [제안] 접수·확정 상태에서 입금을 받거나 정정한다. 취소·거절 또는 환불 진행 뒤 금액이 소급해 달라지는 경우는 `409 PAYMENT_NOT_EDITABLE`로 돌려주고 환불 담당자와 처리 순서를 확인한다. 예약을 잠근 뒤 입금 가능 상태를 확인한다(등록은 위의 요청 키 확인 다음, 처음 보는 키일 때만). A-24도 같은 예약을 잠근 뒤 실제 입금을 읽으므로 먼저 처리된 입금까지 환불에 포함된다. 저장·합계 재계산·결제상태 변경 이력을 같은 트랜잭션에 넣어 동시에 두 건이 들어와도 마지막 합계가 맞게 한다.
+- 접수·확정 상태에서 입금을 받거나 정정한다. 취소·거절 또는 환불 진행 뒤 금액이 소급해 달라지는 경우는 `409 PAYMENT_NOT_EDITABLE`로 돌려주고 환불 담당자와 처리 순서를 확인한다. 예약을 잠근 뒤 입금 가능 상태를 확인한다(등록은 위의 요청 키 확인 다음, 처음 보는 키일 때만). A-24도 같은 예약을 잠근 뒤 실제 입금을 읽으므로 먼저 처리된 입금까지 환불에 포함된다. 저장·합계 재계산·결제상태 변경 이력을 같은 트랜잭션에 넣어 동시에 두 건이 들어와도 마지막 합계가 맞게 한다.
 - 등록 성공 시 `AdminPaymentResult`를 반환한다. 아래 예시와 응답 형식은 정정과 같다. 같은 요청 키 재전송도 같은 형식이다.
 
 ### A-32 입금 정정 — `PATCH /api/admin/reservations/{id}/payments/{paymentId}/void`
 
-**명세 [제안]** · 관리자 세션과 공통 CSRF 머리글. 성공 응답은 `AdminPaymentResult`다.
+**서버** · 관리자 세션과 공통 CSRF 머리글. 성공 응답은 `AdminPaymentResult`다.
 
 - 정정은 원본에 `voidedAt`, `voidedBy`, `voidReason`을 기록한다. 예약 상세의 관리자 이력에는 남기고 합계와 고객 응답에서 제외한다. 정정 요청 예시는 `{"reason":"입금 내역 중복 입력"}`이다. 같은 입금을 다시 정정하면 `409 PAYMENT_ALREADY_VOIDED`로 상세를 다시 읽는다.
 
@@ -1051,15 +1052,15 @@
 
 여기에 기존 추가요금 5,000원이 있으면 받은 돈만 35,000원이 된다. 첫 30,000원을 정정하면 받은 돈 5,000원, 잔금 100,000원, 결제상태 `UNPAID`다. 응답의 `id`는 처리한 입금 ID이고, 정정한 응답에는 서버의 정정 시각이 들어간다.
 
-[제안] 화면 재진입과 전액 정정은 구현 때 다음과 같이 확인한다.
+화면 재진입과 전액 정정은 다음과 같이 확인한다.
 
 - 등록은 저장됐지만 응답이 유실된 뒤 화면을 새로고침하거나 다시 연다. 상세 이력을 읽고 같은 키·입력으로 다시 보내면 원래 입금 ID를 받는다. 새 키로 보낸 POST는 0건이고 입금은 한 건이다.
 - 첫 요청이 서버에 닿기 전에 끊겨 재진입 시 해당 입금이 없으면, 복구한 같은 키와 입력으로 다시 보낸다. 해당 입금은 한 건 생긴다. 네 값이 모두 같은 별개 입금이 이미 있었어도 기존 건과 새로 등록한 건의 ID는 서로 다르다.
 - 총액 100,000원인 확정 예약에 전액 입금 100,000원 한 건만 등록한 뒤 그 건을 정정한다. 정정 응답은 `paymentStatus: UNPAID`, `paidAmount: 0`, `balanceAmount: 100000`이다. 관리자 상세의 `payments[]`에는 원래 입금 ID와 정정 시각이 남고, `statusHistory[]`에는 결제상태 변경(`PAID → UNPAID`)이 한 건 추가된다.
 
-잘못된 유형·0원 이하·필수값 누락은 `400 INVALID_INPUT`이다. 예약이 없으면 `404 RESERVATION_NOT_FOUND`, 입금이 없거나 다른 예약에 속하면 `404 PAYMENT_NOT_FOUND`다. 세부 오류 코드와 정정 경로는 [제안]이다.
+잘못된 유형·0원 이하·필수값 누락은 `400 INVALID_INPUT`이다. 예약이 없으면 `404 RESERVATION_NOT_FOUND`, 입금이 없거나 다른 예약에 속하면 `404 PAYMENT_NOT_FOUND`다.
 
-[제안] 구현 때 넣을 시험: ① 같은 키·같은 입력을 차례로, 또 동시에 두 번 보냄 → 둘 다 200, 같은 ID, 입금 1건 ② 같은 키·다른 입력 → `409 PAYMENT_REQUEST_CONFLICT`, 입금 1건 그대로 ③ 서로 다른 키·같은 금액 → 입금 2건 ④ 저장 뒤 예약 취소 → 같은 키·같은 입력은 기존 ID, 새 키는 `409 PAYMENT_NOT_EDITABLE` ⑤ 저장 뒤 그 입금을 정정 → 같은 키·같은 입력은 기존 ID와 `voidedAt`, 정정 뒤 합계. [입금 패널](../ui/admin.md) · [입금 표 설계](../erd.md)
+서버 시험에서 볼 것: ① 같은 키·같은 입력을 차례로, 또 동시에 두 번 보냄 → 둘 다 200, 같은 ID, 입금 1건 ② 같은 키·다른 입력 → `409 PAYMENT_REQUEST_CONFLICT`, 입금 1건 그대로 ③ 서로 다른 키·같은 금액 → 입금 2건 ④ 저장 뒤 예약 취소 → 같은 키·같은 입력은 기존 ID, 새 키는 `409 PAYMENT_NOT_EDITABLE` ⑤ 저장 뒤 그 입금을 정정 → 같은 키·같은 입력은 기존 ID와 `voidedAt`, 정정 뒤 합계. [입금 패널](../ui/admin.md) · [입금 표 설계](../erd.md)
 
 ### A-35 환불 목록 — `GET /api/admin/refunds`
 
@@ -1071,12 +1072,12 @@
 
 ```json
 {
-  "content": [{ "id": 91, "reservationId": 42, "reservationNo": "IE-261208-K7M3Q9", "reasonType": "CUSTOMER", "paidTotal": 35000, "cancelFee": 5000, "refundAmount": 30000, "status": "PENDING", "refundedAt": null, "paymentMethod": "BANK_TRANSFER", "cardCancellations": [] }],
+  "content": [{ "id": 91, "reservationId": 42, "reservationNo": "IE-261208-K7M3Q9", "reasonType": "CUSTOMER", "paidTotal": 35000, "cancelFee": 5000, "refundAmount": 30000, "status": "PENDING", "refundedAt": null }],
   "page": { "size": 20, "number": 0, "totalElements": 1, "totalPages": 1 }
 }
 ```
 
-`paymentMethod`와 `cardCancellations[]`는 카드 연동 때 더한다(#506). `cardCancellations[]`는 카드로 낸 건마다 얼마를 취소할지이며 취소할 순서대로 `paymentType`, `amount`(취소할 금액), `status`, `canceledAt`, `resultCode`를 담는다. 처리 중인 지 5분이 지난 건은 서버가 멈췄을 수 있어 `CHECK_REQUIRED`로 보낸다. 화면은 이 값을 보고 다시 시도하게 한다. 무통장입금이면 빈 배열이다.
+`paymentMethod`와 `cardCancellations[]`는 카드 연동 때 더할 칸이라 지금 응답에는 없다(#506, 명세). `cardCancellations[]`는 카드로 낸 건마다 얼마를 취소할지이며 취소할 순서대로 `paymentType`, `amount`(취소할 금액), `status`, `canceledAt`, `resultCode`를 담는다. 처리 중인 지 5분이 지난 건은 서버가 멈췄을 수 있어 `CHECK_REQUIRED`로 보낸다. 화면은 이 값을 보고 다시 시도하게 한다. 무통장입금이면 빈 배열이다.
 
 목록 응답에는 계좌 정보를 싣지 않는다. 환불 규정은 관리자 예약 상세의 `cancelPolicyHtml`에서 확인한다.
 
@@ -1102,7 +1103,7 @@ A-31에서 받은 돈(`paidAmount`, 추가요금 포함)이 있는 예약을 직
 2. 정정되지 않은 입금 전체(`EXTRA` 포함)를 합친 `paidTotal`이 `expectedPaidTotal`과 다르면 `409 REFUND_AMOUNT_CHANGED`다. 예를 들어 받은 돈 35,000원에 수수료 30,000원을 입력한 사이 입금이 20,000원으로 줄면 이 오류를 먼저 돌려준다. 화면은 예약 상세를 다시 읽어 바뀐 금액을 보여 주고 수수료를 다시 확인받는다. 입금이 모두 정정돼 0원이면 A-31로 돌아가 직접 취소·거절을 다시 확인받는다.
 3. 두 금액이 일치할 때만 실제 받은 돈을 기준으로 수수료 상한을 확인한다. `cancelFee > paidTotal`이면 `400 INVALID_INPUT`이다. [제안] 거절 또는 `AGENCY` 사유의 수수료가 0원이 아니어도 같은 오류다. 직접 취소·거절의 환불액은 받은 돈에서 수수료를 뺀 금액이다. A-24 행사취소의 환불액은 받은 돈 전액이다.
 
-**카드 예약(#506)** — 요청과 응답은 같다. 환불할 금액을 **최근 승인부터**(`paidAt` 내림차순, 같으면 입금 `id` 내림차순) 나눠 정하고 환불과 함께 저장한다. 예를 들어 예약금 30,000원과 잔금 70,000원을 카드로 받고 수수료가 10,000원이면 잔금 70,000원 전액과 예약금 20,000원을 취소한다. 부분취소는 많아야 한 건이다.
+**카드 예약(#506, 명세)** — 이번에는 만들지 않아 지금 서버는 결제 수단과 관계없이 위 순서대로 처리한다. 만들 때도 요청과 응답은 같다. 환불할 금액을 **최근 승인부터**(`paidAt` 내림차순, 같으면 입금 `id` 내림차순) 나눠 정하고 환불과 함께 저장한다. 예를 들어 예약금 30,000원과 잔금 70,000원을 카드로 받고 수수료가 10,000원이면 잔금 70,000원 전액과 예약금 20,000원을 취소한다. 부분취소는 많아야 한 건이다.
 
 - 1번 다음에 카드 주문을 본다. 승인 중이거나 확인이 필요한 주문이 있으면 `409 CARD_PAYMENT_IN_PROGRESS`, 준비만 한 주문은 같은 트랜잭션에서 닫는다(1.7.5).
 - 부분취소할 건이 있으면 잠금 없이 1번–3번과 카드 주문을 먼저 확인한다. 어긋나면 업체를 부르지 않고 그 오류로 끝낸다. 모두 맞으면 트랜잭션을 열기 전에 업체에 남은 금액과 [부분취소 가능 여부](https://docs.tosspayments.com/reference)를 조회한다. 부분취소할 수 없거나 남은 금액이 우리 기록과 다르면 `409 CARD_PARTIAL_CANCEL_UNAVAILABLE`이고 예약과 좌석은 그대로다. 화면은 수수료를 다시 확인하게 한다. 조회하지 못했으면 `409 CARD_PAYMENT_UNAVAILABLE`이다.
@@ -1131,7 +1132,7 @@ MVP에서는 이체 담당을 한 명으로 정한다. 지정된 담당자가 �
 ```
 
 - [제안] 다섯 칸은 필수다. 은행·예금주는 공백 제거 후 1–50자, 계좌번호는 숫자 6–20자다. 완료 PATCH는 받은 계좌 정보를 저장 전에 가려서 가린 값만 남긴다. 원문은 저장하거나 요청 로그·오류·응답에 싣지 않는다. [미확정] 항목별로 몇 글자를 남길지는 환불 담당과 정한다. 계좌 원문을 다른 담당자에게 넘길 필요가 생기면 저장·열람 방식을 별도로 정한다.
-- 카드 예약의 환불이면 `409 REFUND_METHOD_MISMATCH`다(#506). 계좌로 보낸 것처럼 완료할 수 없고 아래 카드 취소로만 끝낸다.
+- **명세(#506)** — 이번에는 만들지 않아 지금 서버는 결제 수단을 보지 않는다. 만들 때는 카드 예약의 환불이면 `409 REFUND_METHOD_MISMATCH`다. 계좌로 보낸 것처럼 완료할 수 없고 아래 카드 취소로만 끝낸다.
 - 요청 상태 쌍은 `PENDING → DONE`만 허용한다(그 밖의 입력은 400). 서버는 같은 예약의 완료 요청을 예약 잠금으로 직렬화하고, 해당 환불이 여전히 대기인지 확인한다. 이미 완료면 `409 REFUND_INVALID_STATUS`다. 대기라면 완료 시각(서버 시계)과 처리자(세션)를 기록하고 같은 트랜잭션에서 `refreshPaymentStatus`만 호출한다. 예약상태 변경·좌석 반환·환불 행 생성을 되풀이하지 않는다.
 - 같은 예약에 양수 대기가 남으면 결제상태는 `REFUND_PENDING`이다. 양수 환불이 한 건 이상이고 마지막 건까지 완료했을 때만 `REFUNDED`로 바꾸고 결제상태 이력을 남긴다.
 - 성공 예시는 `{"id":91,"status":"DONE","refundedAt":"2026-12-09T14:30:00+09:00","paymentStatus":"REFUNDED"}`다. 이미 완료한 건을 다시 누르면 409로 목록을 새로 읽는다.

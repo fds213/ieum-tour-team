@@ -13,12 +13,12 @@
 | [`GET /api/admin/products`](#a-10-상품-목록--get-apiadminproducts) | A-10 | 서버 |
 | [`PATCH /api/admin/products/{id}/status`](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus) | A-10, A-11 | 서버 [제안] |
 | [`GET /api/admin/products/{id}`](#a-11-상품-편집-조회--get-apiadminproductsid) | A-11, A-12 | 서버 |
-| [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 서버 (`draftId`는 명세) |
-| [`GET /api/admin/product-drafts`](#a-11-임시저장-목록--get-apiadminproduct-drafts) | A-11 | 명세 |
-| [`POST /api/admin/product-drafts`](#a-11-임시저장-만들기--post-apiadminproduct-drafts) | A-11 | 명세 |
-| [`GET /api/admin/product-drafts/{id}`](#a-11-임시저장-열기--get-apiadminproduct-draftsid) | A-11 | 명세 |
-| [`PUT /api/admin/product-drafts/{id}`](#a-11-임시저장-덮어쓰기--put-apiadminproduct-draftsid) | A-11 | 명세 |
-| [`DELETE /api/admin/product-drafts/{id}`](#a-11-임시저장-버리기--delete-apiadminproduct-draftsid) | A-11 | 명세 |
+| [`POST /api/admin/products`](#a-11-상품-등록--post-apiadminproducts) | A-11 | 서버 |
+| [`GET /api/admin/product-drafts`](#a-11-임시저장-목록--get-apiadminproduct-drafts) | A-11 | 서버 |
+| [`POST /api/admin/product-drafts`](#a-11-임시저장-만들기--post-apiadminproduct-drafts) | A-11 | 서버 |
+| [`GET /api/admin/product-drafts/{id}`](#a-11-임시저장-열기--get-apiadminproduct-draftsid) | A-11 | 서버 |
+| [`PUT /api/admin/product-drafts/{id}`](#a-11-임시저장-덮어쓰기--put-apiadminproduct-draftsid) | A-11 | 서버 |
+| [`DELETE /api/admin/product-drafts/{id}`](#a-11-임시저장-버리기--delete-apiadminproduct-draftsid) | A-11 | 서버 |
 | [`PUT /api/admin/products/{id}`](#a-11-상품-수정--put-apiadminproductsid) | A-11 | 서버 |
 | [`PUT /api/admin/products/{id}/detail`](#a-12-상품-상세내용-수정--put-apiadminproductsiddetail) | A-12 | 서버 |
 | [`GET /api/admin/products/{id}/images`](#a-13-이미지-목록--get-apiadminproductsidimages) | A-13 | 서버 [제안] |
@@ -27,6 +27,8 @@
 | [`DELETE /api/admin/products/{id}/images/{imageId}`](#a-13-이미지-지우기--delete-apiadminproductsidimagesimageid) | A-13 | 서버 [제안] |
 | [`GET /api/admin/products/{id}/itineraries`](#a-14-일정-조회--get-apiadminproductsiditineraries) | A-14 | 서버 |
 | [`PUT /api/admin/products/{id}/itineraries`](#a-14-일정-저장--put-apiadminproductsiditineraries) | A-14 | 서버 |
+| [`GET /api/admin/products/{id}/single-room-option`](#a-15-1인실-옵션-조회저장) | A-15 | 서버 |
+| [`PUT /api/admin/products/{id}/single-room-option`](#a-15-1인실-옵션-조회저장) | A-15 | 서버 |
 | [`GET /api/admin/categories`](#a-10-a-16-카테고리--get-apiadmincategories) | A-10, A-16 | 서버 |
 | [`POST /api/admin/categories`](#a-16-카테고리-등록--post-apiadmincategories) | A-16 | 서버 |
 | [`PUT /api/admin/categories/{id}`](#a-16-카테고리-수정--put-apiadmincategoriesid) | A-16 | 서버 |
@@ -37,11 +39,11 @@
 | [`GET /api/admin/departures/{id}`](#a-21-출발건-하나--get-apiadmindeparturesid) | A-21 | 서버 |
 | [`POST /api/admin/departures`](#a-21-출발일-등록--post-apiadmindepartures) | A-21 | 서버 |
 | [`PUT /api/admin/departures/{id}`](#a-21-출발일-수정--put-apiadmindeparturesid) | A-21 | 서버 |
-| [`POST /api/admin/departures/bulk`](#a-22-출발일-일괄-등록--post-apiadmindeparturesbulk) | A-22 | 명세 [제안] |
-| [`GET /api/admin/departures/{id}/roster`](#a-23-출발건-명단합계--get-apiadmindeparturesidroster) | A-23 | 명세 [제안] |
-| [`GET /api/admin/departures/{id}/reservations`](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations) | A-23 | 명세 [제안] |
-| [`POST /api/admin/departures/{id}/cancel`](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel) | A-24 | 명세 [제안] |
-| [`GET /api/admin/departures/{id}/roster/file`](#a-25-명단-파일-받기--get-apiadmindeparturesidrosterfile) | A-25 | 명세 [제안] |
+| [`POST /api/admin/departures/bulk`](#a-22-출발일-일괄-등록--post-apiadmindeparturesbulk) | A-22 | 서버 |
+| [`GET /api/admin/departures/{id}/roster`](#a-23-출발건-명단합계--get-apiadmindeparturesidroster) | A-23 | 서버 |
+| [`GET /api/admin/departures/{id}/reservations`](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations) | A-23 | 서버 |
+| [`POST /api/admin/departures/{id}/cancel`](#a-24-출발건-행사취소--post-apiadmindeparturesidcancel) | A-24 | 서버 |
+| [`GET /api/admin/departures/{id}/roster/file`](#a-25-명단-파일-받기--get-apiadmindeparturesidrosterfile) | A-25 | 서버 |
 
 관리자 API는 관리자 화면을 만들 때마다 3장에 더한다. A-10의 노출순서는 상품 수정(A-11)에서 조정한다. [판매상태 바꾸기](#a-10a-11-판매상태-바꾸기--patch-apiadminproductsidstatus)는 [제안] #227, 복사 방식은 [미확정]이고 복사는 이번에 만들지 않는다(#357).
 
@@ -335,7 +337,7 @@
 
 **하는 일·업무 규칙**
 - 보이는 상품 하나의 내용·이미지·일정과 예약금 규칙, 공개 1인실 옵션(`singleRoomOption`)을 돌려준다. 출발건은 달마다 [`GET /api/products/{id}/departures`](#c-04-출발일--get-apiproductsiddepartures)로 따로 부른다.
-- **1인실**: 해당 상품에 노출 중인 옵션이 있을 때만 `SingleRoomOption`의 번호·이름·단가를 준다. 설정하지 않았거나 노출을 끈 옵션이면 `singleRoomOption: null`이다. 무료 옵션은 객체의 `price`가 `0`이다. A-15에서 저장한 값과 같은 번호를 쓴다([#141](https://github.com/fds213/ieum-tour-team/issues/141)). C-10 신청 연동이 완료된 뒤 고객 화면의 1인실 선택을 공개한다.
+- **1인실**: 해당 상품에 노출 중인 옵션이 있을 때만 `SingleRoomOption`의 번호·이름·단가를 준다. 설정하지 않았거나 노출을 끈 옵션이면 `singleRoomOption: null`이다. 무료 옵션은 객체의 `price`가 `0`이다. A-15에서 저장한 값과 같은 번호를 쓴다([#141](https://github.com/fds213/ieum-tour-team/issues/141)). 고객은 C-04에서 고르고 C-10으로 넘겨 신청과 함께 저장한다.
 - 화면의 탭: 상품정보(`highlightsHtml`·`detailHtml`) / 일정(`itineraries`) / 포함·불포함 / 유의사항 / 취소규정. 후기 탭은 P2.
 - **예약금**은 상품마다 정액 또는 비율이다 [가정]. 표의 칸은 [erd.md](../erd.md) 3.2.
   - `FIXED`: 1인 예약금 `depositAmount`. 한 사람의 예약금은 그 사람의 가격을 넘지 않는다(유아 가격이 예약금보다 싸면 유아 가격). 1인실 추가요금은 정액 예약금에 포함하지 않는다.
@@ -779,7 +781,7 @@
 | HTTP | `error.code` | 화면 동작 |
 |---|---|---|
 | 400 | `INVALID_INPUT` | 필수값·형식·범위, 카테고리 참조, 인원·예약금 조합 오류. `fieldErrors`를 입력칸 아래에 표시한다. |
-| 409 | `PRODUCT_CODE_DUPLICATE` [미확정] | 기존 상품과 코드가 겹친다. 코드 입력칸을 표시하고 다른 코드를 입력할 수 있게 한다. |
+| 409 | `PRODUCT_CODE_DUPLICATE` | 기존 상품과 코드가 겹친다. 코드 입력칸을 표시하고 다른 코드를 입력할 수 있게 한다. |
 | 404 | `PRODUCT_DRAFT_NOT_FOUND` | `draftId`의 임시저장이 없다(그사이 버려짐). 안내를 보인다. 폼의 값은 그대로라 `draftId` 없이 다시 등록할 수 있다. |
 | 409 | `PRODUCT_DRAFT_REGISTERED` | 같은 임시저장으로 이미 등록됐다. [임시저장 열기](#a-11-임시저장-열기--get-apiadminproduct-draftsid)의 `productId`로 그 상품의 수정 화면으로 가는 안내를 보인다. |
 
@@ -824,7 +826,7 @@
 |---|---|---|
 | 400 | `INVALID_INPUT` | 등록과 같은 입력 검증. `fieldErrors`를 입력칸 아래에 표시한다. |
 | 404 | `PRODUCT_NOT_FOUND` | 요청한 상품이 없다는 안내를 표시하고 상품 목록으로 돌아갈 수 있게 한다. |
-| 409 | `PRODUCT_CODE_DUPLICATE` [미확정] | 상품코드가 다른 상품과 겹친다. |
+| 409 | `PRODUCT_CODE_DUPLICATE` | 상품코드가 다른 상품과 겹친다. |
 | 409 | `PRODUCT_INVALID_STATUS` [제안] | 보관 상품이거나 `status`가 현재 상태와 다르다. 오류를 표시하고 수정 폼을 유지한다. |
 
 **첫 주 검증**
@@ -839,7 +841,7 @@
 
 상품 등록 화면(A-11)에서 다 채우지 못한 기본정보를 따로 보관했다가 이어서 쓰고 등록한다([requirements.md](../requirements.md) 4.3, 설계는 #155). 아래 다섯 API가 이 규칙을 따른다.
 
-- **보관하는 곳**: 표 `product_draft`(칸·제약은 #155 1절, [erd.md](../erd.md)에는 상품 표 DB 담당이 더한다). 상품 표(`travel_product`)의 필수 칸·검사와 고객 API는 바꾸지 않는다. 임시저장은 고객에게 보이지 않는다.
+- **보관하는 곳**: 표 `product_draft`([erd.md](../erd.md) 3.23). 상품 표(`travel_product`)의 필수 칸·검사와 고객 API는 바꾸지 않는다. 임시저장은 고객에게 보이지 않는다.
 - **담는 칸**: A-11 기본정보 18칸([A-11 등록 요청](#a-11-상품-등록--post-apiadminproducts)과 같은 칸 이름·형식)이고 모두 비울 수 있다. 상세내용·이미지·일정은 지금처럼 등록한 뒤 탭에서 쓰므로 담지 않는다.
 - **등록 전 / 등록됨**: 임시저장으로 상품을 등록하면([`draftId`](#a-11-상품-등록--post-apiadminproducts)) 만든 상품 번호(`productId`)가 이어진다. 이어진 임시저장은 목록에서 빠지고, 덮어쓰기·버리기를 할 수 없다(`409`). 같은 임시저장으로 상품이 둘 생기지 않는다.
 - **관리자는 모두 같은 임시저장을 본다**(MVP는 권한이 하나 — A-48은 P2).
@@ -870,7 +872,7 @@
 | 404 | `PRODUCT_DRAFT_NOT_FOUND` | 없는 임시저장(그사이 다른 관리자가 버림). 안내를 보이고 목록을 다시 불러온다. |
 | 409 | `PRODUCT_DRAFT_REGISTERED` | 이미 등록된 임시저장. [임시저장 열기](#a-11-임시저장-열기--get-apiadminproduct-draftsid)의 `productId`로 그 상품의 수정 화면으로 가는 안내를 보인다. |
 
-- 서버를 만들 때 넣을 시험은 #155 5절(같은 임시저장 두 번·동시에 두 번 등록, 등록된 건 덮어쓰기·버리기, 먼저 읽은 뒤 잠그기, 저장 검사, 카테고리 삭제).
+- 서버 시험에서 볼 것은 #155 5절(같은 임시저장 두 번·동시에 두 번 등록, 등록된 건 덮어쓰기·버리기, 먼저 읽은 뒤 잠그기, 저장 검사, 카테고리 삭제).
 
 ### A-11 임시저장 목록 — `GET /api/admin/product-drafts`
 
@@ -878,7 +880,7 @@
 |---|---|
 | 화면 | A-11 등록 화면의 「임시저장 불러오기」 창 |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -914,7 +916,7 @@
 |---|---|
 | 화면 | A-11 등록 화면의 「임시저장」(처음 누를 때) |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -972,7 +974,7 @@
 |---|---|
 | 화면 | A-11 등록 화면 — 「임시저장 불러오기」 창에서 고른 뒤 |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -1029,7 +1031,7 @@
 |---|---|
 | 화면 | A-11 등록 화면의 「임시저장」(두 번째부터, 또는 불러온 임시저장에서) |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -1058,7 +1060,7 @@
 |---|---|
 | 화면 | A-11 「임시저장 불러오기」 창의 「버리기」 |
 | 권한 | 관리자 |
-| 상태 | 명세 |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 
@@ -1304,7 +1306,7 @@
 
 저장 트랜잭션에서 먼저 상품 행을 잠그고 보관 상태와 옵션 유무를 확인한다. `PRODUCT_OPTION`의 `(product_id, option_type)` 고유 제약으로 상품당 `SINGLE_ROOM` 한 행을 보장한다. [DB 협의 #141](https://github.com/fds213/ieum-tour-team/issues/141)
 
-상품과 예약 영역은 공개 옵션을 읽을 때 `ProductOptionService.findSingleRoomOption(productId)`를 사용한다. C-04와 C-10에서 선택을 받는 연동은 후속 작업이다.
+상품과 예약 영역은 공개 옵션을 읽을 때 `ProductOptionService.findSingleRoomOption(productId)`를 사용한다. 고객은 C-04에서 고르고, C-10이 넘겨받은 값을 다시 확인해 신청과 함께 저장한다.
 
 ### A-10, A-16 카테고리 — `GET /api/admin/categories`
 
@@ -1481,14 +1483,14 @@
 
 ### A-20 출발일 목록 — `GET /api/admin/departures`
 
-| 화면 | A-20 (출발일관리 — 목록·달력 보기) |
+| 화면 | A-20 (출발일관리 — 목록 보기) |
 |---|---|
 | 권한 | 관리자 |
 | 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 한 상품의 한 달 치 출발건을 **상태와 상관없이 모두**(준비중·행사취소·출발일이 지난 것 포함) 출발일 → 시작 시각(없는 것 먼저) → `id` 순으로 돌려준다.
-- 목록 보기와 달력 보기가 같은 응답을 쓴다. 달력은 날짜 칸마다 출발건의 상태와 `reservedPax`/`maxPax`를 보인다.
+- 화면에는 지금 목록 보기만 있다. 달력 보기를 만들면 같은 응답으로 날짜 칸마다 출발건의 상태와 `reservedPax`/`maxPax`를 보인다.
 - `remainingPax`·`bookable`은 서버가 1장의 규칙으로 계산해 보낸다. 이때 상품의 판매상태·노출은 따지지 않는다(A-10과 같다).
 - **자동 마감 표시**: 상태가 `OPEN`·`GUARANTEED`인데 `bookable`이 거짓이면 화면은 "예약마감"과 그 이유를 보인다. 이유는 `remainingPax`가 0이면 "정원 참 — 자동", 아니면 "마감일시 지남 — 자동"이다. 상태 칸은 바꾸지 않는다([user-flow.md](../user-flow.md) 4.3).
 - **출발완료**: 출발일이 오늘(한국 날짜)보다 앞이고 칸 값이 `OPEN`·`GUARANTEED`·`CLOSED`인 출발건은 `status`를 `DEPARTED`로 보고 거르고 돌려준다([erd.md](../erd.md) 3.5). `READY`·`CANCELLED`는 떠난 적이 없으므로 출발일이 지나도 칸 값 그대로다. 출발완료는 자동 마감보다 먼저 보인다.
@@ -1583,7 +1585,7 @@
 | `GUARANTEED` | `CLOSED` | 마감 |
 | `CLOSED` | `OPEN`, `GUARANTEED` | 다시 열기(관리자가 고른다 — 닫기 전 상태는 저장하지 않는다) |
 
-- `CANCELLED`(행사취소)로는 이 API로 바꾸지 않는다. 소속 예약을 함께 취소해야 하므로 A-24(`POST /api/admin/departures/{id}/cancel`)로만 간다. `DEPARTED`는 출발일이 지나면 저절로 그렇게 본다(칸에 저장할지 [미확정: erd.md 3.5]).
+- `CANCELLED`(행사취소)로는 이 API로 바꾸지 않는다. 소속 예약을 함께 취소해야 하므로 A-24(`POST /api/admin/departures/{id}/cancel`)로만 간다. `DEPARTED`는 칸에 저장하지 않고, 출발일이 지났는지 읽을 때 계산한다([erd.md](../erd.md) 3.5).
 - 출발일이 지난 출발건은 바꿀 수 없다(`409 DEPARTURE_INVALID_STATUS`). 화면에 `READY`·`CANCELLED`로 보이는 지난 출발건도 같다.
 - 출발건을 잠금 조회(`@Lock(PESSIMISTIC_WRITE)`, 좌석 잡기와 같은 조회)로 읽은 뒤, 지금 상태가 `fromStatus`와 같은지와 그 방향으로 갈 수 있는지 확인하고 바꾼다. 다른 관리자가 먼저 바꿨으면 `409`다.
 - 출발확정은 최소인원에 닿아도 자동으로 하지 않고 관리자가 누른다([user-flow.md](../user-flow.md) 3장 [가정]). 최소인원에 못 미쳐도 누를 수 있다 [가정: 제안 — 발권 판단은 사람이 한다].
@@ -1805,14 +1807,13 @@
 |---|---|
 | 와이어프레임(A-21)은 「가는 편」·「오는 편」을 따로 받지만 표([erd.md](../erd.md) 3.5)는 `flight_info` 한 칸이다. 이 명세는 한 칸(자유 글)으로 두었다. 칸을 나눌지 | DB 담당 · 첫 회의 |
 | 예약이 있는 출발건의 출발일·귀국일을 고칠 수 있는지 | 예약 담당(wishufeelthesame·jbjsw0716) |
-| 출발일이 지난 출발건의 칸 값을 `DEPARTED`로 바꿀지 | [erd.md](../erd.md) 3.5 [미확정] |
 
 ### A-22 출발일 일괄 등록 — `POST /api/admin/departures/bulk`
 
 | 화면 | A-22 (출발일 일괄 등록) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 [제안] |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 상품 하나에 출발건 여럿과 그 연령별 가격을 한꺼번에 만든다. 매일·매주 출발하는 상품을 한 시즌씩 넣는 데 쓴다. 성수기·비수기는 기간을 나눠 따로 등록한다(1장).
@@ -1831,7 +1832,7 @@
   4. 같은 키 두 요청이 동시에 와도 하나만 만든다 — 요청 키와 줄 번호의 묶음이 DB에서 유일하다. 늦은 쪽은 유일 제약에 걸려 되돌린 뒤 먼저 만든 출발건의 지문과 3번처럼 비교한다(같으면 그 `id`, 다르면 `409`).
   - 지문은 저장할 때의 요청으로만 만든다. 그 뒤 출발건을 고치거나(A-21), 예약이 들어와 상태가 바뀌어도 같은 재시도는 같다고 판단한다.
   - 같은 날 다른 항공편은 새 미리 보기(새 키)로 그대로 등록할 수 있다. 개별 등록(A-21)은 요청 키를 쓰지 않는다.
-  - 표 칸은 서버를 만들 때 `travel_departure`에 `bulk_request_id`(UUID)·`bulk_seq`(정수)·`bulk_request_hash`(SHA-256 16진 64자)로 더하고, 셋 다 비거나 셋 다 차 있으며 (`bulk_request_id`, `bulk_seq`)가 유일하다 [제안: [erd.md](../erd.md) 3.5·`db/` 스크립트는 구현 PR에서]. 같은 키와 다른 입력을 구분하는 것은 예약 쪽 입금 등록(A-32)과 같다.
+  - 표 칸은 `travel_departure`에 `bulk_request_id`(UUID)·`bulk_seq`(정수)·`bulk_request_hash`(SHA-256 16진 64자)로 두고, 셋 다 비거나 셋 다 차 있으며 (`bulk_request_id`, `bulk_seq`)가 유일하다(`db/19_departure_bulk_request.sql`, [erd.md](../erd.md) 3.5). 같은 키와 다른 입력을 구분하는 것은 예약 쪽 입금 등록(A-32)과 같다.
 
 **요청** (본문): `AdminDepartureBulkRequest`
 
@@ -1905,7 +1906,7 @@
 | 화면 | A-23 (출발건 상세·명단) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 [제안] |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙** (#254에서 출발건 담당 `kddong991121`·예약 담당 `jbjsw0716`이 정했다)
 - A-23은 세 주소를 함께 부른다. 출발건 칸(날짜·교통·인원·상태)은 [A-21 출발건 하나](#a-21-출발건-하나--get-apiadmindeparturesid), 인쇄할 여행자 명단과 금액 합계는 이 주소, 예약 목록은 [A-23 출발건 예약 목록](#a-23-출발건-예약-목록--get-apiadmindeparturesidreservations)(쪽을 나눔)으로 읽는다. A-21 응답은 바꾸지 않는다. 같은 명단을 파일로 받는 것은 [A-25](#a-25-명단-파일-받기--get-apiadmindeparturesidrosterfile)다.
@@ -1976,7 +1977,7 @@
 | 화면 | A-23 (출발건 상세·명단 — 예약 목록) |
 |---|---|
 | 권한 | 관리자 |
-| 상태 | 명세 [제안] |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - 이 출발건의 예약을 쪽으로 나눠 돌려준다. 취소완료·예약불가도 담는다(지난 입금과 처리 이력을 그 줄에서 확인한다). 취소와 새 예약이 쌓이면 정원보다 길어지므로 늘어나는 목록이다([README.md](README.md) 3.5).
@@ -2048,11 +2049,11 @@
 | 400 | `INVALID_INPUT` | `size`가 100을 넘거나 `sort`를 보냈다 |
 | 404 | `DEPARTURE_NOT_FOUND` | 출발건이 없다. 목록(A-20)으로 돌아간다 |
 
-- 서버를 만들 때 넣을 시험(#254, 두 주소 함께): 예약이 없는 출발건, 정정된 입금이 있는 예약(정정분이 빠지는지), 취소·거절 예약(목록에는 있고 명단·합계에서 빠지는지), 여행자 2명·입금 2건인 예약(입금이 두 번 더해지지 않는지), 예약이 한 쪽보다 많을 때 둘째 쪽을 불러도 합계·명단이 출발건 전체인지, 로그인 없이·일반 사용자로 부르면 거절.
+- 서버 시험에서 볼 것(#254, 두 주소 함께): 예약이 없는 출발건, 정정된 입금이 있는 예약(정정분이 빠지는지), 취소·거절 예약(목록에는 있고 명단·합계에서 빠지는지), 여행자 2명·입금 2건인 예약(입금이 두 번 더해지지 않는지), 예약이 한 쪽보다 많을 때 둘째 쪽을 불러도 합계·명단이 출발건 전체인지, 로그인 없이·일반 사용자로 부르면 거절.
 
 ### A-24 출발건 행사취소 — `POST /api/admin/departures/{id}/cancel`
 
-**명세 [제안]** · `POST /api/admin/departures/{id}/cancel`. 관리자 세션과 공통 CSRF 머리글을 쓴다. 관리자 출발건 상세에서 사유와 영향을 확인한 뒤 한 번 호출한다. A-20의 일반 상태 변경과 구분한다.
+**서버** · `POST /api/admin/departures/{id}/cancel`. 관리자 세션과 공통 CSRF 머리글을 쓴다. 관리자 출발건 상세에서 사유와 영향을 확인한 뒤 한 번 호출한다. A-20의 일반 상태 변경과 구분한다.
 
 | 필수 입력 | 뜻 |
 |---|---|
@@ -2094,14 +2095,14 @@
 | `404 DEPARTURE_NOT_FOUND` | 출발건 목록을 다시 연다 |
 | `409 DEPARTURE_INVALID_STATUS` | 화면을 연 뒤 상태가 바뀌었거나 이미 행사취소됐거나 한국 날짜로 출발일이 어제 또는 그 이전이면 출발건 상세를 다시 읽는다. 여행완료 예약이 섞인 경우(출발 당일 포함)에도 같은 코드를 쓴다. 이때 서버는 “여행완료 예약이 있어 행사취소할 수 없습니다. 출발건 상세에서 예약 목록을 확인해 주세요.”라는 문장을 보내고, 화면은 이 문장을 표시한 뒤 상세를 다시 읽는다 |
 
-일괄 취소 메서드의 이름·반환값과 잠금 순서는 상품·예약·환불 담당이 [행사취소 메서드 이슈 #253](https://github.com/fds213/ieum-tour-team/issues/253)에서 맞춘다. 고객 연락은 별도 업무이며 알림 자동 발송은 P2다. [행사취소 화면](../ui/admin.md) · [취소 처리 흐름](../user-flow.md) · [좌석·환불 표 설계](../erd.md)
+일괄 취소는 예약의 `ReservationService.cancelForDeparture`가 한다. 이름·반환값과 잠금 순서를 정한 과정은 [행사취소 메서드 이슈 #253](https://github.com/fds213/ieum-tour-team/issues/253)에 있다. 고객 연락은 별도 업무이며 알림 자동 발송은 P2다. [행사취소 화면](../ui/admin.md) · [취소 처리 흐름](../user-flow.md) · [좌석·환불 표 설계](../erd.md)
 
 ### A-25 명단 파일 받기 — `GET /api/admin/departures/{id}/roster/file`
 
 | 화면 | A-23 (출발건 상세·명단)의 「명단 받기」 단추 |
 |---|---|
 | 권한 | 관리자 (P2에서 역할을 나누면 여행자 개인정보 열람이라 `RESERVATION`·`SUPER` — [user-flow.md](../user-flow.md) 1.1) |
-| 상태 | 명세 [제안] |
+| 상태 | 서버 |
 
 **하는 일·업무 규칙**
 - A-23 여행자 명단을 엑셀 파일(`xlsx`)이나 CSV 파일로 내려받는다. 발권·보험·현지 전달에 쓴다. 주소 하나에서 `format`으로 고른다.
@@ -2136,7 +2137,7 @@
 - **`csv`** 는 「명단」 칸만 담는다(숙소·출발 정보는 `xlsx`에만). UTF-8에 BOM을 붙이고(엑셀에서 한글이 깨지지 않게) 줄바꿈은 CRLF다.
 - 활성 여행자가 없는 출발건(예약이 없거나 취소완료·예약불가뿐)도 오류가 아니다. 「명단」 시트와 CSV는 칸 이름 줄만 있고, `xlsx`의 「출발·숙소」 시트는 그대로 채운다(활성 예약 수·여행자 수는 0).
 - **쓰는 법**: 객실을 적거나 고쳐서 다시 보낼 파일은 `xlsx`를 쓴다. CSV는 다른 프로그램에 넣거나 읽기만 할 때 쓴다 — 엑셀에서 CSV를 고쳐 다시 저장하면 앞에 붙인 `'`가 사라져 수식 막기가 풀릴 수 있다. 화면의 형식 고르기 옆에 이 안내를 한 줄 보인다.
-- 만드는 데 쓸 라이브러리: `xlsx`는 Apache POI(`poi-ooxml`)를 서버 공통 담당이 구현 PR에서 `build.gradle`에 더한다 [제안]. CSV는 라이브러리 없이 위 규칙으로 쓴다.
+- 라이브러리: `xlsx`는 Apache POI(`poi-ooxml`)로 만든다. CSV는 라이브러리 없이 위 규칙으로 쓴다.
 
 **요청**
 
