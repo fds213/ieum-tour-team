@@ -10,6 +10,7 @@ import com.ieumtour.common.exception.CommonErrorCode;
 import com.ieumtour.common.util.KoreaTime;
 import com.ieumtour.member.service.MemberService;
 import com.ieumtour.member.service.MemberService.LoginMember;
+import com.ieumtour.member.service.MemberSessions;
 import com.ieumtour.reservation.dto.CardPaymentOrder;
 import com.ieumtour.reservation.entity.CardPaymentAttempt;
 import com.ieumtour.reservation.entity.Payment;
@@ -32,6 +33,7 @@ public class ReservationCardPaymentService {
     private final ReservationRepository reservations;
     private final ReservationAccessStore tokens;
     private final MemberService members;
+    private final MemberSessions sessions;
     private final PaymentRepository payments;
     private final CardPaymentAttemptRepository attempts;
     private final ReservationCardPolicy policy;
@@ -89,7 +91,8 @@ public class ReservationCardPaymentService {
                 || (member == null && !tokens.verify(token, id))) {
             throw new BusinessException(RESERVATION_ACCESS_DENIED);
         }
-        if (member != null && (!member.validAt(clock.instant()) || members.active(member).isEmpty())) {
+        if (member != null && (!member.validAt(clock.instant())
+                || members.active(member).isEmpty() || !sessions.current(member))) {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
         }
         return reservation;
