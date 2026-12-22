@@ -21,7 +21,7 @@
 | [`GET /api/admin/refunds`](#a-35-환불-목록--get-apiadminrefunds) | A-35 | 서버 |
 | [`POST /api/admin/reservations/{id}/refunds`](#a-35-직접-취소거절과-환불-등록--post-apiadminreservationsidrefunds) | A-35 | 서버 |
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
-| [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 명세(#506) |
+| [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 서버 |
 
 카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 신청서의 결제 수단 목록과 신청할 때의 저장·입력 오류(C-10), 예약 상세의 `paymentMethod`·`cardPayment`(C-11·C-13), 관리자 상세의 `paymentMethod`(A-31)와 기존 카드 예약의 주문 준비(C-11·C-13)와 승인(C-13)까지 서버에 구현했다. 새 카드 신청은 서버에서 막는다(1.7.1). 결과 조회·재조회·카드 취소 등 나머지 카드 기능과 관련 오류는 아직 명세 단계다. 실제 돈은 오가지 않는다.
 
@@ -889,12 +889,13 @@
 | `cashReceiptRequested` | 저장된 현금영수증 신청 여부. 화면에서 `true`는 「신청」, `false`는 「미신청」, `null`은 「기록 없음」으로 표시한다 |
 | `totalAmount`, `depositAmount`, `depositDueAt`, `balanceDueAt`, `options[]` | 금액·기한과 신청 시점 옵션. `FULL`의 잔금 기한은 null. 1인실 옵션은 저장한 `name`, `qty`, `price`, `amount`를 반환한다. 이미 총액에 포함돼 있다 |
 | `paidAmount`, `balanceAmount`, `payments[]` | 실제 받은 돈(정정분 제외, 추가요금 포함), 남은 잔금(0원 이상, 추가요금 제외), 입금 이력. 각 행에는 `id`, `paymentType`, `amount`, `depositorName`, `paidAt`, `voidedAt`, `voidReason`을 담는다. 정정한 행도 이력에 표시한다. 카드 입금은 `depositorName`이 null이고 `paidAt`이 승인 시각이다 |
+| `cardPayments[]` | 승인을 시작한 카드 주문과 재조회 기록. 아래의 카드 주문 설명을 따른다 |
 | `statusHistory[]`, `memos[]` | 이력은 `field`, `fromValue`, `toValue`, `changedByType`, `changedById`, `changedByName`, `reason`, `createdAt`. 메모는 `id`, `adminId`, `adminName`, `content`, `createdAt`. 첫 이력의 이전 값과 시스템·고객 변경의 관리자 번호는 null |
 | `cancelPolicyHtml` | 직접 취소 시 수수료를 정할 때 참고할 상품 규정. 미등록은 null |
 
 목록 값이 없으면 빈 배열을 보낸다. 담당자 메모와 정정된 입금 내역은 관리자용이다. 1인실 옵션은 신청 시점의 저장값(`RESERVATION_OPTION`)을 `options`로 돌려주며 선택하지 않았으면 `[]`이고 `optionId`는 내보내지 않는다. 메모 쓰기는 이번에 만들지 않아(#357) 지금 `memos`는 늘 빈 배열이다.
 
-[가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모에만 포함한다.
+[가정] 이력·메모는 최신순(같은 시각은 ID 역순), 입금은 입금일시 최신순(같으면 ID 역순), 여행자는 C-13의 순서다. 요청사항·기존 입금의 입금자명·정정 전 사유와 시각은 null일 수 있다. 관리자 이름은 관리자 이력·메모와 카드 주문의 재조회 기록에만 포함한다.
 
 ```json
 {
@@ -905,12 +906,28 @@
   "travelers": [{ "name": "김이음", "ageType": "ADULT", "birthDate": "1990-01-01", "gender": "FEMALE", "phone": "01000000000", "email": null, "price": 100000 }],
   "bookerName": "김이음", "bookerPhone": "01000000000", "bookerEmail": "sample@example.com", "customerRequest": null, "cashReceiptRequested": false,
   "totalAmount": 100000, "depositAmount": 30000, "depositDueAt": "2026-12-10T10:00:00+09:00", "balanceDueAt": null, "options": [],
-  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "memos": [], "cancelPolicyHtml": null,
+  "paidAmount": 0, "balanceAmount": 100000, "payments": [], "cardPayments": [], "memos": [], "cancelPolicyHtml": null,
   "statusHistory": [{ "field": "STATUS", "fromValue": null, "toValue": "REQUESTED", "changedByType": "CUSTOMER", "changedById": null, "changedByName": null, "reason": null, "createdAt": "2026-12-08T10:00:00+09:00" }]
 }
 ```
 
-**카드 연동 때 더할 칸(#506, 명세)** — `cardPayments[]`는 아직 구현되지 않아 지금 응답에는 없다. 승인을 시작한 카드 주문을 최신순으로 담고, 무통장입금이면 빈 배열이다. 각 행은 `orderId`, `paymentType`, `amount`, `status`, `confirmStartedAt`, `approvedAt`, `resultCode`(실패·확인 필요의 이유. 업체 오류 코드 또는 우리가 정한 값 [제안]: 응답 없음 또는 업체 코드 누락·100자 초과·공백 포함 `NO_RESPONSE`, 업체 상태로 끝난 실패는 `ABORTED`·`EXPIRED`·`CANCELED`, `READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`와 알 수 없는 상태는 확인 필요로 두고 상태 그대로, 수단·금액이 다르거나 `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장 실패 `SAVE_FAILED`. `RESULT_MISMATCH`·`OTHER_PAYMENT`·`SAVE_FAILED`는 조회 실패나 중간 상태(`READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`·알 수 없는 상태)로 지우지 않는다. 이때 늦게 온 승인 거절만으로 주문을 닫지 않고, 뒤늦게 확인한 정상 승인은 1.7.6을 따라 반영한다), `reconciledAt`, `reconciledByName`, `reconcileReason`을 담는다. 준비만 하고 만료된 주문과 `paymentKey`는 넣지 않는다.
+**카드 주문** — `cardPayments[]`는 승인 시작 시각이 최신인 순서로 보낸다(같은 시각은 ID 역순). 준비(`READY`)와 만료(`EXPIRED`) 주문은 포함하지 않는다. 무통장입금이면 빈 배열이다. 결제 식별값(`paymentKey`)과 재시도 키(`requestId`)는 보내지 않는다.
+
+| 항목 | 내용 |
+|---|---|
+| `orderId`, `paymentType`, `amount` | 주문번호, 결제 구분(`DEPOSIT`·`BALANCE`·`FULL`), 요청 금액 |
+| `status`, `confirmStartedAt` | 주문 상태(`CONFIRMING`·`CHECK_REQUIRED`·`APPROVED`·`FAILED`), 승인 시작 시각 |
+| `approvedAt`, `resultCode` | 승인 시각은 `APPROVED`일 때만, 사유 코드는 `FAILED`·`CHECK_REQUIRED`일 때만 값이 있을 수 있다. 그 외에는 null이다 |
+| `reconciledAt`, `reconciledByName`, `reconcileReason` | 담당자가 다시 조회한 시각, 담당자 이름, 사유. 재조회 기록이 없으면 모두 null이다 |
+
+[제안] 실패하거나 확인이 필요한 이유는 `resultCode`에 업체 오류 코드나 아래 값으로 담는다.
+
+- 응답이 없거나 업체 코드나 상태값이 비어 있거나 100자를 넘거나 공백이 있으면 `NO_RESPONSE`로 적는다.
+- 업체 상태로 실패가 확정되면 `ABORTED`·`EXPIRED`·`CANCELED`를 그대로 적는다. 이때 `EXPIRED`는 승인 요청 뒤 업체가 알려 준 사유다.
+- `READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`와 알 수 없는 상태는 확인 필요로 두고 업체 상태를 그대로 적는다.
+- 수단·금액이 다르거나 `WAITING_FOR_DEPOSIT` 또는 잔액이 남은 `PARTIAL_CANCELED`이면 `RESULT_MISMATCH`, 주문번호·`paymentKey`가 다르면 `OTHER_PAYMENT`, 저장에 실패하면 `SAVE_FAILED`로 적는다.
+
+`RESULT_MISMATCH`·`OTHER_PAYMENT`·`SAVE_FAILED`는 조회 실패나 중간 상태(`READY`·`IN_PROGRESS`·잔액이 남은 `CANCELED`·알 수 없는 상태)로 지우지 않는다. 이때 늦게 온 승인 거절만으로 주문을 닫지 않고, 뒤늦게 확인한 정상 승인은 1.7.6을 따라 반영한다.
 
 ### A-31 예약 상태 변경 — `PATCH /api/admin/reservations/{id}/status`
 
@@ -1148,10 +1165,13 @@ MVP에서는 이체 담당을 한 명으로 정한다. 지정된 담당자가 �
 
 ### A-35 테스트 카드 취소 — `POST /api/admin/refunds/{id}/card-cancellations`
 
-**명세(#506)** · 관리자 세션과 CSRF 머리글. 본문은 없다. 환불 대기인 카드 환불에서 아직 끝나지 않은 취소를 차례로 처리한다. 자동으로 환불하지 않는다.
+**서버** · 관리자 세션과 CSRF 머리글. 본문은 없다. 환불 대기인 카드 환불에서 아직 끝나지 않은 취소를 차례로 처리한다. 자동으로 환불하지 않는다.
 
 1. 예약 → 환불 → 취소 건 순으로 잠근다. 무통장입금 환불이면 `409 REFUND_METHOD_MISMATCH`, 이미 완료한 환불이면 `409 REFUND_INVALID_STATUS`, 키가 없거나 맞지 않으면 `409 CARD_PAYMENT_UNAVAILABLE`이고 아무것도 바꾸지 않는다. 처리 중인 지 5분이 안 된 건이 있으면 업체를 부르지 않고 지금 상태를 돌려준다 [제안]. 없으면 끝나지 않은 첫 건을 처리 중으로 바꾸고 시작 시각을 저장해 커밋한다. 동시에 온 요청 가운데 하나만 이 단계를 지난다.
+   - 대기 중인 환불을 잠글 때마다 완료 건까지 포함한 배분 합계를 환불액과 대조한다. 배분이 없거나 합계가 다르면 `409 REFUND_AMOUNT_CHANGED`다. 업체를 부르거나 환불을 완료하지 않는다.
 2. 잠금 없이 그 건을 업체에 조회한다. 취소 사유에 우리 요청번호가 있고 금액·성공 상태·취소 거래번호·남은 금액이 모두 맞는 취소가 이미 있으면 요청하지 않고 4번에서 완료로 저장한다.
+   - 새 취소를 보내기 전에 뒤에 남은 부분취소 건도 먼저 조회한다. 이미 성공한 취소를 찾으면 같은 순서로 다시 잠그고 처리권과 거래번호 중복 여부를 확인한 뒤 바로 완료로 저장한다. 그 뒤 앞 입금의 취소가 실패해도 이 기록은 남는다.
+   - 아직 취소되지 않은 건(현재 건 포함)의 부분취소가 불가능하거나, 조회에 실패하거나, 다른 취소에 쓴 거래번호가 오면 새 취소를 보내지 않고 현재 처리 중인 건을 `CHECK_REQUIRED`로 둔다. `resultCode`는 부분취소 불가 시 `CARD_PARTIAL_CANCEL_UNAVAILABLE`, 조회 실패 시 업체 오류 코드나 `NO_RESPONSE`, 거래번호 중복 등 내역 불일치 시 `RESULT_MISMATCH`다.
 3. 우리 취소가 없고 남은 금액이 취소 전 그대로일 때만 같은 금액과 사유(요청번호)로 취소를 요청한다. 다시 보낼 때도 먼저 조회한다.
    - 조회 뒤 같은 순서로 잠그고 처리 시작 시각이 내 것인지 확인한다. 다른 요청이 이어받았으면 보내지 않고 지금 상태를 돌려준다. 첫 요청이면 지금 시각을 마이크로초로 잘라 `requested_at`에 저장하고 커밋한 뒤 보낸다. 재시도 키는 요청번호와 이 시각으로 만든 UUID다. 환불 등록일과 관계없이 이 시각부터 [15일](https://docs.tosspayments.com/reference/using-api/authorization)이 지나면 조회만 한다. 완료를 확인하지 못하면 확인 필요로 두고 앞의 오류 코드(없으면 `NO_RESPONSE`)를 유지한다.
    - 업체가 취소 요청을 분명히 거절한 경우에만 결과를 저장하면서 기준 시각을 지금으로 바꾼다(마이크로초 단위로 이전 값보다 적어도 1마이크로초 뒤). 다음 요청은 새 키로 보낸다. 거절을 저장한 때부터 15일을 다시 세므로 새 키를 아직 쓰지 않았어도 기한이 지날 수 있다. [결제 취소 오류 표](https://docs.tosspayments.com/reference/error-codes)에서 잘못된 요청이나 금액, 권한 부족, 환불 거절 등 처리가 거부된 4xx만 인정한다(2026-12-22 확인, 목록은 `TossCardPaymentGateway`).

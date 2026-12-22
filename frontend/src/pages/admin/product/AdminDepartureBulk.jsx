@@ -182,7 +182,7 @@ function BulkEditor({ product }) {
         {/* 기간·요일·공통 값을 바꾸면 미리 보기를 지운다 — 다시 「미리 보기」를 눌러야 등록할 수 있다 */}
         <form className={formStyles.card} onSubmit={handlePreview} onChange={() => setPreview(null)}>
           <fieldset className={formStyles.fields} disabled={busy}>
-            <div className={formStyles.details}>
+            <div className={`${formStyles.details} ${styles.details}`}>
               <Field id="bulk-from" label="시작일" required>
                 <TextInput id="bulk-from" name="from" type="date" required />
               </Field>
@@ -198,7 +198,7 @@ function BulkEditor({ product }) {
                 </label>
               ))}
             </fieldset>
-            <div className={formStyles.details}>
+            <div className={`${formStyles.details} ${styles.details}`}>
               {input('minPax', '최소 인원', { type: 'number', min: 1, step: 1, required: true, defaultValue: product.defaultMinPax })}
               {input('maxPax', '최대 인원', { type: 'number', min: 1, step: 1, hint: '비우면 제한 없음', defaultValue: product.defaultMaxPax ?? '' })}
               {input('ADULT', '성인가', { type: 'number', min: 0, step: 1, required: true })}
@@ -207,8 +207,8 @@ function BulkEditor({ product }) {
               {input('startTime', '시작 시각', { type: 'time' })}
               {input('departurePlace', '출발지', { maxLength: 100 })}
               {input('flightInfo', '항공편', { maxLength: 300, placeholder: '예: 김포 07:30 → 제주 08:40' })}
-              {input('bookingDeadline', '예약 마감 일시', { type: 'datetime-local', hint: '비우면 줄마다 출발 3일 전 23:59:59' })}
             </div>
+            {input('bookingDeadline', '예약 마감 일시', { type: 'datetime-local', hint: '비우면 줄마다 출발 3일 전 23:59:59' })}
             <label className={styles.check}>
               <input type="checkbox" name="openNow" /> 바로 모객 시작 — 끄면 모두 준비중, 켜면 모두 모객중으로 등록
             </label>
