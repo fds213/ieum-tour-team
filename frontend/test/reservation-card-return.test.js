@@ -8,7 +8,7 @@ import { env } from 'node:process'
 import test from 'node:test'
 import { createServer } from 'vite'
 
-// 실제 라우터와 상세를 사용한다. 승인·조회·상세는 브라우저 안에서만 응답한다.
+// 실제 라우터와 상세를 사용한다. 준비·승인·조회·상세는 브라우저 안에서만 응답한다.
 async function exercise(h, StrictMode, createRoot, App, saveAccess, saveCardPayment, storage) {
   const root = createRoot(document.getElementById('root'))
   const order = { reservationNo: 'IE-DEMO-0012', payBy: 'RESERVATION_TOKEN', orderId: 'order-12', paymentType: 'DEPOSIT', amount: 50000 }
@@ -25,10 +25,19 @@ async function exercise(h, StrictMode, createRoot, App, saveAccess, saveCardPaym
       throw new Error(label)
     }
   }
+  async function waitFor(condition) {
+    for (let i = 0; i < 120 && !condition(); i++) {
+      await new Promise(requestAnimationFrame)
+    }
+  }
   document.cookie = 'XSRF-TOKEN=fixture'
   saveAccess({ reservationNo: order.reservationNo, accessToken: 'fixture' })
   window.fetch = async (path, options) => {
     let data = []
+    if (path === '/api' + detail + '/card-payments') {
+      calls.push({ path, ...options })
+      return Response.json({ success: false, error: { code: 'CARD_PAYMENT_UNAVAILABLE' } }, { status: 409 })
+    }
     if (path.includes('/card-payments/')) {
       leaked ||= Boolean(location.search || location.hash)
       calls.push({ path, ...options })
@@ -100,7 +109,18 @@ async function exercise(h, StrictMode, createRoot, App, saveAccess, saveCardPaym
     unknown(notice)
     const main = await open(detail)
     check(main.textContent.includes('테스트 결제') && !main.textContent.includes('다시 결제하기'), '다른 주문은 재결제 없음')
+    const guide = main.querySelector('[aria-labelledby="payment-guide-title"]')
+    const pay = guide.querySelector('button')
+    check(pay?.textContent === '테스트 결제' && !pay.disabled, '복귀 경로 연결 뒤 결제 단추 활성화')
+    pay.click()
+    await waitFor(() => guide.querySelector('[role="alert"]'))
+    check(guide.querySelector('[role="alert"]')?.textContent.includes('지금은 카드로 결제할 수 없습니다.'), '주문 준비 오류 안내')
+    check(calls.length === 1 && calls[0].method === 'POST' && calls[0].path === '/api' + detail + '/card-payments',
+      '단추를 누르면 주문 준비 한 번')
   }
+  const complete = await open(detail + '/complete')
+  const payButton = '[aria-labelledby="payment-guide-title"] button:enabled'
+  check(complete.querySelector(payButton)?.textContent === '테스트 결제', '신청 완료에서도 결제 가능')
   for (const url of [query + '&amount=50000', query + '&paymentKey=duplicate', 'fail?orderId=other']) {
     unknown(await run(url, []))
     check(!calls.length, '중복 값이나 다른 주문은 승인하지 않음')
@@ -132,14 +152,15 @@ async function exercise(h, StrictMode, createRoot, App, saveAccess, saveCardPaym
   const declined = await run(query, ['FAILED'])
   check(declined.textContent.includes('카드 승인이 거절되었습니다.') && declined.textContent.includes('다시 결제하기'), '승인 거절')
   const checking = await run(query, ['FAILED'], { state: 'CONFIRMING' })
+  // 상세를 그린 뒤 효과에서 앞선 주문을 지운다.
+  await waitFor(() => !sessionStorage.getItem(storage))
   check(!checking.textContent.includes('거절') && !sessionStorage.getItem(storage), '다른 승인 확인 중에는 이전 거절 안내 없음')
   const memberDetail = await run('fail', [], { saved: member })
   check(memberDetail.textContent.includes('다시 결제하기'), '회원 재결제')
+  check(memberDetail.querySelector(payButton)?.textContent === '다시 결제하기', '회원 상세에서도 재결제 가능')
   window.dispatchEvent(new Event('focus'))
   check(!memberDetail.querySelector('button'), '회원 상세 재조회 시작')
-  for (let i = 0; i < 120 && !memberDetail.querySelector('button'); i++) {
-    await new Promise(requestAnimationFrame)
-  }
+  await waitFor(() => memberDetail.querySelector('button'))
   check(memberDetail.textContent.includes('다시 결제하기'), '회원 상세 재조회 뒤 같은 결제 안내')
   const changed = await run('fail', [], { saved: { ...order, amount: 45000 } })
   check(!changed.textContent.includes('다시 결제하기') && !changed.textContent.includes('결제가 완료되지 않았습니다.'), '다른 금액')

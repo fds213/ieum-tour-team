@@ -88,16 +88,22 @@ public class ReservationStatusHistory {
         this.createdAt = reservation.getConfirmedAt();
     }
 
-    /** 관리자가 입금을 처리해 바뀐 결제상태를 기록한다. */
-    public ReservationStatusHistory(Reservation reservation, PaymentStatus previous, PaymentStatus next,
-                                    long adminId, Instant now) {
+    /** 카드 승인 이력에는 관리자가 없다. */
+    public ReservationStatusHistory(Reservation reservation, PaymentStatus previous, PaymentStatus next, Instant now) {
         this.reservation = reservation;
         this.field = Field.PAYMENT_STATUS;
         this.fromValue = previous.name();
         this.toValue = next.name();
+        this.changedByType = Actor.SYSTEM;
+        this.createdAt = now;
+    }
+
+    /** 관리자가 입금을 처리해 바뀐 결제상태를 기록한다. */
+    public ReservationStatusHistory(Reservation reservation, PaymentStatus previous, PaymentStatus next,
+                                    long adminId, Instant now) {
+        this(reservation, previous, next, now);
         this.changedByType = Actor.ADMIN;
         this.changedById = adminId;
-        this.createdAt = now;
     }
 
     /** 첫 입금 기한 경과로 취소한 이력에는 관리자 번호를 두지 않는다. */

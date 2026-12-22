@@ -98,7 +98,11 @@ function CompleteView({ reservation, refresh, bankAccount }) {
       <Section title="앞으로의 순서">
         <ol className={completeStyles.steps}>
           <li>담당자가 신청 내용을 확인하고 연락드립니다.</li>
-          <li>{card ? '테스트 결제가 확인되면 예약이 확정됩니다.' : '입금 기한까지 위 계좌로 입금해 주세요. 입금이 확인되면 예약이 확정됩니다.'}</li>
+          <li>
+            {card
+              ? '카드 결제가 승인되면 입금 내역과 결제 상태에 반영됩니다. 예약은 담당자가 확인한 뒤 확정합니다.'
+              : '입금 기한까지 위 계좌로 입금해 주세요. 입금이 확인되면 예약이 확정됩니다.'}
+          </li>
           <li>
             확정 뒤 여권 정보 등 필요한 내용을 담당자가 따로 안내해 드립니다.
             {reservation.balanceDueAt && (card
