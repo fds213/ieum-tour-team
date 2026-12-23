@@ -75,6 +75,9 @@ public class Reservation extends BaseTimeEntity {
     @Column(name = "pax_infant", nullable = false)
     private int paxInfant;
 
+    @Column(name = "occupied_seats")
+    private Integer occupiedSeats;
+
     @Column(name = "total_amount", nullable = false)
     private long totalAmount;
 
@@ -166,6 +169,7 @@ public class Reservation extends BaseTimeEntity {
                 case INFANT -> paxInfant++;
             }
         }
+        this.occupiedSeats = command.occupiedSeats();
         this.totalAmount = command.totalAmount();
         this.depositAmount = command.depositAmount();
         this.depositDueAt = command.depositDueAt();

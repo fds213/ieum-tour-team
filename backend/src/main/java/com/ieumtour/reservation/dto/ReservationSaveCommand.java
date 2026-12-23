@@ -12,11 +12,15 @@ public record ReservationSaveCommand(
         String reservationNo, long departureId, PaymentPlan paymentPlan,
         String bookerName, String bookerPhone, String bookerEmail,
         long totalAmount, long depositAmount, Instant depositDueAt, Instant balanceDueAt,
-        String customerRequest, boolean cashReceiptRequested, List<Traveler> travelers) {
+        String customerRequest, boolean cashReceiptRequested, List<Traveler> travelers,
+        int occupiedSeats) {
 
     /** 저장 도중 인원과 여행자 목록이 달라지지 않게 입력 목록을 복사한다. */
     public ReservationSaveCommand {
         travelers = List.copyOf(travelers);
+        if (occupiedSeats < 0) {
+            throw new IllegalArgumentException("확보 좌석 수는 0 이상이어야 합니다.");
+        }
     }
 
     /** 검증을 마친 여행자 정보와 서버가 계산한 1인 가격. 연락처는 숫자만 남긴다. */

@@ -112,10 +112,18 @@ public class ReservationService {
         releaseSeats(reservation);
     }
 
-    /** 직접 취소·거절과 미입금 자동 해제는 같은 수의 좌석을 돌려준다. */
+    /** 직접 취소·거절과 미입금 자동 해제는 예약에 저장된 확보 좌석 수(미기록 건은 현재 설정 계산값)를 돌려준다. */
     void releaseSeats(Reservation reservation) {
-        departureSeatService.releaseSeats(reservation.getDeparture().getId(), occupiedSeats(
-                reservation.getPaxAdult(), reservation.getPaxChild(), reservation.getPaxInfant()));
+        departureSeatService.releaseSeats(reservation.getDeparture().getId(), seatsToRelease(reservation));
+    }
+
+    /** 예약에 저장된 확보 좌석 수를 돌려준다. 저장값 0도 그대로 쓰고, 미기록(null) 건만 현재 유아 좌석 설정으로 계산한다. */
+    int seatsToRelease(Reservation reservation) {
+        Integer saved = reservation.getOccupiedSeats();
+        if (saved != null) {
+            return saved;
+        }
+        return occupiedSeats(reservation.getPaxAdult(), reservation.getPaxChild(), reservation.getPaxInfant());
     }
 
     /**
@@ -143,24 +151,20 @@ public class ReservationService {
 
         int cancelled = 0;
         int pending = 0;
-        int adults = 0;
-        int children = 0;
-        int infants = 0;
+        int seats = 0;
         for (Reservation reservation : targets) {
             ReservationStatusPolicy.requireAllowed(reservation.getStatus(), ReservationStatus.CANCELLED,
                     ReservationStatusHistory.Actor.ADMIN, null);
             changeStatusWithHistory(reservation, ReservationStatus.CANCELLED, reason, adminId);
             cancelled++;
-            adults += reservation.getPaxAdult();
-            children += reservation.getPaxChild();
-            infants += reservation.getPaxInfant();
+            seats = Math.addExact(seats, seatsToRelease(reservation));
             if (departureRefunds.createDepartureRefund(reservation.getId(), reasonType, adminId).isPresent()) {
                 changePaymentStatusWithHistory(reservation, PaymentStatus.REFUND_PENDING, adminId, reason);
                 pending++;
             }
         }
         if (cancelled > 0) {
-            departureSeatService.releaseSeats(departureId, occupiedSeats(adults, children, infants));
+            departureSeatService.releaseSeats(departureId, seats);
         }
         return new ReservationDepartureCancelResult(cancelled, pending);
     }
@@ -177,8 +181,8 @@ public class ReservationService {
     }
 
     /**
-     * 좌석을 잡는 인원은 성인+아동(+유아: 사이트 설정 infant_occupies_seat, ERD 5.2). 신청(C-10)이 잡을 때와
-     * 환불·취소가 풀 때 같은 값을 써야 한다. 다르면 좌석이 남거나 다른 예약 좌석까지 줄어든다.
+     * 좌석을 잡는 인원은 성인+아동(+유아: 사이트 설정 infant_occupies_seat, ERD 5.2). 신청(C-10)에서 확보 좌석 수를 구할 때와
+     * 확보 좌석 수가 미기록(null)인 기존 예약의 좌석을 반환할 때 쓴다.
      */
     public int occupiedSeats(int adult, int child, int infant) {
         return adult + child + (details.infantOccupiesSeat() ? infant : 0);

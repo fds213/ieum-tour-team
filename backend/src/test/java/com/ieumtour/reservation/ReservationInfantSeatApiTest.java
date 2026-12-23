@@ -107,6 +107,7 @@ class ReservationInfantSeatApiTest {
                             .contentType(MediaType.APPLICATION_JSON).content(ADULT_AND_INFANT)))
                     .andExpect(status().isOk());
             assertThat(reservedPax()).isEqualTo(5 + seats);
+            assertThat(jdbc.queryForObject("select occupied_seats from reservation", Integer.class)).isEqualTo(seats);
 
             if (action.equals("DEPARTURE")) {
                 assertSeatSettingReadOnly(Boolean.parseBoolean(setting));
@@ -138,6 +139,56 @@ class ReservationInfantSeatApiTest {
                                     """)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.reservationStatus").value("REJECTED"));
+            assertThat(reservedPax()).isEqualTo(5);
+        } finally {
+            jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, true, 1, REJECTED", "false, true, 1, CANCELLED", "false, true, 1, REFUND",
+            "false, true, 1, DEPARTURE", "true, false, 2, REJECTED", "true, false, 2, CANCELLED",
+            "true, false, 2, REFUND", "true, false, 2, DEPARTURE"})
+    @WithLoginAdmin
+    @DisplayName("성인 1·유아 1 신청 뒤 유아 좌석 설정이 바뀌어도 직접 취소·거절·환불·행사취소는 저장한 좌석 수만 돌려준다")
+    void returnsSavedSeatsAfterSettingFlip(String before, String after, int seats, String action) throws Exception {
+        jdbc.update("insert into departure_price (departure_id, age_type, price) values (4001, 'INFANT', 0)");
+        jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', ?)", before);
+        try {
+            mockMvc.perform(withCsrf(mockMvc, post("/api/reservations")
+                            .contentType(MediaType.APPLICATION_JSON).content(ADULT_AND_INFANT)))
+                    .andExpect(status().isOk());
+            assertThat(reservedPax()).isEqualTo(5 + seats);
+            assertThat(jdbc.queryForObject("select occupied_seats from reservation", Integer.class)).isEqualTo(seats);
+
+            jdbc.update("update site_setting set setting_value = ? where setting_key = 'infant_occupies_seat'", after);
+
+            if (action.equals("DEPARTURE")) {
+                assertThat(cancelDeparture()).isEqualTo(new ReservationDepartureCancelResult(1, 0));
+                assertThat(reservedPax()).isEqualTo(5);
+                return;
+            }
+            long reservationId = jdbc.queryForObject("select id from reservation", Long.class);
+            if (!action.equals("REFUND")) {
+                mockMvc.perform(withCsrf(mockMvc, patch("/api/admin/reservations/{id}/status", reservationId)
+                                .contentType(MediaType.APPLICATION_JSON).content("""
+                                        {"fromStatus":"REQUESTED","status":"%s","reason":"담당자 확인"}
+                                        """.formatted(action))))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value(action));
+                assertThat(reservedPax()).isEqualTo(5);
+                return;
+            }
+            jdbc.update("""
+                    insert into payment (reservation_id, payment_type, method, amount, paid_at)
+                    values (?, 'DEPOSIT', 'BANK_TRANSFER', 1000, now())
+                    """, reservationId);
+            mockMvc.perform(withCsrf(mockMvc, post("/api/admin/reservations/{id}/refunds", reservationId)
+                            .contentType(MediaType.APPLICATION_JSON).content("""
+                                    {"fromStatus":"REQUESTED","status":"CANCELLED","reasonType":"ETC","reason":"담당자 확인",
+                                     "expectedPaidTotal":1000,"cancelFee":0}
+                                    """)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.reservationStatus").value("CANCELLED"));
             assertThat(reservedPax()).isEqualTo(5);
         } finally {
             jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
