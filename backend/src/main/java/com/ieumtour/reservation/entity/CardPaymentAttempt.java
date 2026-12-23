@@ -66,6 +66,8 @@ public class CardPaymentAttempt extends BaseTimeEntity {
     private Instant unmatchedCancelStartedAt;
     @Column(name = "unmatched_cancel_requested_at")
     private Instant unmatchedCancelRequestedAt;
+    @Column(name = "unmatched_cancel_balance")
+    private Long unmatchedCancelBalance;
 
     /** 예약번호와 관계없는 주문번호를 발급하고, 준비 시점의 청구 내용을 저장한다. */
     public CardPaymentAttempt(long reservationId, Payment.Type type, long amount, Instant dueAt, Instant expiresAt) {
@@ -137,21 +139,21 @@ public class CardPaymentAttempt extends BaseTimeEntity {
         reconciledAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
-    /** 조회한 뒤 일부 취소된 건을 다음에 가려내게 첫 기준 시각은 조회를 시작하기 전으로 남긴다. 이어받을 때는 시작 시각만 바꾼다. */
-    public void startUnmatchedCancel(Instant now, Instant lookupStartedAt) {
+    /** 취소를 정한 조회의 잔액을 처리권과 함께 남긴다. 이어받을 때는 늦은 응답을 가려낼 시작 시각만 바뀐다. */
+    public void startUnmatchedCancel(Instant now, long balance) {
         unmatchedCancelStartedAt = now.truncatedTo(ChronoUnit.MICROS);
         if (unmatchedCancelRequestedAt == null) {
-            Instant looked = lookupStartedAt.truncatedTo(ChronoUnit.MICROS);
-            // 그사이 서버 시계가 뒤로 갔어도 기준 시각이 시작 시각보다 늦지 않게 한다.
-            unmatchedCancelRequestedAt = looked.isAfter(unmatchedCancelStartedAt) ? unmatchedCancelStartedAt : looked;
+            unmatchedCancelRequestedAt = unmatchedCancelStartedAt;
         }
+        unmatchedCancelBalance = balance;
     }
 
-    /** 분명한 거절을 저장할 때만 다음 요청의 키와 15일 기한을 갱신한다. */
+    /** 분명한 거절을 저장할 때만 다음 요청의 키와 15일 기한을 갱신한다. 새 키의 잔액은 처음 쓸 때 남긴다. */
     public void rejectedUnmatchedCancel(Instant now) {
         Instant next = now.truncatedTo(ChronoUnit.MICROS);
         unmatchedCancelStartedAt = next.isAfter(unmatchedCancelStartedAt)
                 ? next : unmatchedCancelStartedAt.plus(1, ChronoUnit.MICROS);
         unmatchedCancelRequestedAt = unmatchedCancelStartedAt;
+        unmatchedCancelBalance = null;
     }
 }
