@@ -170,6 +170,29 @@ class CardPaymentSchemaTest {
     }
 
     @Test
+    @DisplayName("취소를 시작한 주문이 있는 DB에도 취소 잔액 칸을 더하고, 잔액은 취소 키의 기준 시각이 있을 때 0보다 큰 값만 받는다")
+    void unmatchedBalance() throws Exception {
+        sql.executeUpdate("""
+                insert into card_payment_attempt (reservation_id, order_id, payment_type, amount, due_at, expires_at,
+                    status, payment_key, request_id, confirm_started_at, reconcile_reason, reconciled_by, reconciled_at,
+                    unmatched_cancel_started_at, unmatched_cancel_requested_at)
+                values (1, 'started', 'FULL', 100, now(), now(), 'CHECK_REQUIRED', 'key-1', gen_random_uuid(), now(),
+                        '확인', 9001, now(), now(), now()),
+                    (2, 'other', 'FULL', 100, now(), now(), 'CHECK_REQUIRED', 'key-2', gen_random_uuid(), now(),
+                        null, null, null, null, null)
+                """);
+        sql.execute(Files.readString(Path.of("..", "db", "31_card_unmatched_cancel_balance.sql")));
+        String change = "update card_payment_attempt set %s where reservation_id = 1";
+        assertThat(sql.executeUpdate("update card_payment_attempt set amount = 200 where unmatched_cancel_balance is null"))
+                .isEqualTo(2);
+        reject("23514", change.formatted("unmatched_cancel_balance = 0"));
+        reject("23514", "update card_payment_attempt set unmatched_cancel_balance = 1 where reservation_id = 2");
+        assertThat(sql.executeUpdate(change.formatted("unmatched_cancel_balance = 1"))).isOne();
+        reject("23514", change.formatted("unmatched_cancel_started_at = null, unmatched_cancel_requested_at = null"));
+        assertThat(sql.executeUpdate(change.formatted("unmatched_cancel_balance = null"))).isOne();
+    }
+
+    @Test
     @DisplayName("승인 식별값은 중복되지 않고 재조회 기록·승인 시각이 상태에 맞아야 한다")
     void attemptFields() throws SQLException {
         approvedOrders();
