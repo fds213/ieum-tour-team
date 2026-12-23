@@ -171,8 +171,8 @@ test('C-11 완료 화면과 C-13 만료 안내(C-12)는 회원 내 예약과 비
   const completeHtml = render(CompleteView, { reservation })
   assert.match(completeHtml, /href="\/reservations\/lookup"/)
   assert.match(completeHtml, /예약 조회/)
-  assert.match(completeHtml, /href="\/login"/)
-  assert.match(completeHtml, /내 예약/)
+  assert.match(completeHtml, /href="\/me\/reservations"[^>]*>내 예약</)
+  assert.doesNotMatch(completeHtml, /href="\/login"/) // 로그인한 회원이 누르면 홈으로 가 버린다
 
   const expiredHtml = render(
     ReservationLookup,
@@ -181,8 +181,8 @@ test('C-11 완료 화면과 C-13 만료 안내(C-12)는 회원 내 예약과 비
   )
   assert.match(expiredHtml, /예약 조회 확인이 끝났습니다/)
   assert.match(expiredHtml, /비회원 예약/)
-  assert.match(expiredHtml, /href="\/login"/)
-  assert.match(expiredHtml, /내 예약/)
+  assert.equal(expiredHtml.match(/href="\/me\/reservations"/g)?.length, 2) // 만료 안내와 카드 아래
+  assert.doesNotMatch(expiredHtml, /href="\/login"/)
 })
 
 test('C-10 회원 신청서는 본인인증을 숨기고, 체험 회원과 실제 예약 조합에서는 신청을 막는다', () => {

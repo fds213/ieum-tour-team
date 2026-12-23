@@ -3,7 +3,7 @@ import { mock, test } from 'node:test'
 import * as client from '../src/api/client.js'
 import { termsMock } from '../src/mocks/content.js'
 import { memberLoginMock, memberMeMock, memberLogoutMock, signupPendingMock, signupMock } from '../src/mocks/member.js'
-import { signupRequest, signupTerms } from '../src/pages/member/signup.js'
+import { signupProblems, signupRequest, signupTerms } from '../src/pages/member/signup.js'
 
 const terms = signupTerms(termsMock())
 const form = { name: ' 예시 ', phone: '010-0000-0000', verified: '010-0000-0000', signupId: 'first', terms, agreed: [1, 8] }
@@ -23,6 +23,22 @@ test('약관 판이 바뀌면 새 동의, 번호를 고치면 새 인증이 필�
   assert.deepEqual(signupRequest(form), {
     name: '예시', phone: '01000000000', signupId: 'first', agreedTermIds: [1, 8],
   })
+})
+
+test('가입을 막는 칸마다 이유를 알리고, 이유가 없을 때만 가입 요청을 만든다', () => {
+  const local = { ...form, local: { email: ' a.b+1@example.test ', password: 'trip-2026-test' } }
+  const keys = (changes) => Object.keys(signupProblems({ ...local, ...changes }))
+  assert.deepEqual(keys(), [])
+  assert.ok(signupRequest(local))
+  assert.deepEqual(signupProblems(form), {}) // 소셜 가입은 이메일·비밀번호를 받지 않는다
+  for (const email of ['', 'abc', 'a@b', 'a@@b.kr', '가@example.test', 'a b@example.test', 'a@example..test']) {
+    assert.deepEqual(keys({ local: { ...local.local, email } }), ['email'], email)
+  }
+  assert.deepEqual(keys({ local: { ...local.local, password: 'short' } }), ['password'])
+  assert.deepEqual(keys({ name: '  ' }), ['name'])
+  assert.deepEqual(keys({ phone: '011-1234-5678' }), ['phone'])
+  assert.deepEqual(keys({ verified: '' }), ['verified'])
+  assert.deepEqual(keys({ agreed: [1] }), ['agreedTermIds'])
 })
 
 test('다른 탭에서 로그인을 시작했거나 10분이 지나면 이전 양식으로 가입하지 못한다', (t) => {

@@ -1,12 +1,13 @@
 // C-50 고객 상품 내비게이션. 공개 카테고리와 묶음 응답으로 탐색 링크를 만든다.
-import { useEffect, useId, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { getProducts } from '../api/product.js'
 import { CustomerDialog } from '../components/CustomerDialog.jsx'
-import { ChevronIcon, ExternalIcon } from '../components/Icons.jsx'
+import { ChevronIcon } from '../components/Icons.jsx'
 import { ProductImage } from '../components/ProductImage.jsx'
 import { PRODUCT_TYPE_LABEL } from '../utils/labels.js'
 import { linkWith } from '../utils/query.js'
+import { BrowseLinks, HeaderMenu } from './HeaderMenu.jsx'
 import styles from './CustomerProductNav.module.css'
 
 const TRAVEL_FORMS = [
@@ -28,27 +29,6 @@ function productUrl(params) {
 
 function categoryLink({ id, name }, type) {
   return { label: name, to: productUrl({ categoryId: id, productType: type }) }
-}
-
-// 지역은 화살표 없이 탐색하고 별도 메뉴는 기존 표시를 유지한다.
-function BrowseLinks({ items, onSelect, columns = false, compact = false }) {
-  return (
-    <ul className={compact ? styles.areaGrid : columns ? styles.linkColumns : styles.linkList}>
-      {items.map(({ label, to, external, onClick }) => (
-        <li key={to ?? label}>
-          {onClick ? (
-            <button type="button" onClick={onClick}>{label}<small>준비 중</small></button>
-          ) : external ? (
-            <a href={to} target="_blank" rel="noopener noreferrer" onClick={onSelect}>
-              {label}<ExternalIcon size={15} /><span className="sr-only">(새 창)</span>
-            </a>
-          ) : (
-            <Link to={to} onClick={onSelect}>{label}{!compact && <ChevronIcon size={14} />}</Link>
-          )}
-        </li>
-      ))}
-    </ul>
-  )
 }
 
 // 해외 여행 형태를 기존 유형·테마 검색 주소로 연결한다.
@@ -161,20 +141,13 @@ function CategoryPanel({ categories, onSelect }) {
   </div>
 }
 
-// 고객 메뉴와 패널의 열림 상태를 관리한다.
-function CustomerProductNav({ className, categories, cityTourUrl, collections = [], lodgingEnabled, passEnabled, previewUpcoming = import.meta.env.DEV }) {
-  const { key: locationKey } = useLocation()
-  const navRef = useRef(null)
-  const triggerRefs = useRef({})
-  const panelId = useId()
-  const [opened, setOpened] = useState(null)
+// 공개 카테고리와 설정으로 상품 메뉴를 만든다. 열림 상태는 고객지원·회원 메뉴와 함께 쓴다.
+function CustomerProductNav({ className, menu, categories, cityTourUrl, collections = [], lodgingEnabled, passEnabled, previewUpcoming = import.meta.env.DEV }) {
   const [upcoming, setUpcoming] = useState(null)
-  const active = opened?.locationKey === locationKey ? opened : null
-  if (opened && !active) setOpened(null)
   function pendingItem(label, enabled, params) {
     if (enabled) return { label, to: productUrl(params) }
     if (!previewUpcoming) return null
-    return { label, onClick: (event) => { setUpcoming({ label, trigger: event.currentTarget }) } }
+    return { label, note: '준비 중', onClick: (event) => { setUpcoming({ label, trigger: event.currentTarget }) } }
   }
   const domesticCategory = findCategory(categories, '국내여행')
   const overseasCategory = findCategory(categories, '해외여행')
@@ -195,74 +168,22 @@ function CustomerProductNav({ className, categories, cityTourUrl, collections = 
     tours.length > 0 && { id: 'tours', title: '투어·티켓', items: tours },
   ].filter(Boolean)
 
-  useEffect(() => {
-    if (!active || upcoming) return
-    function closeOutside(event) {
-      if (!navRef.current?.contains(event.target) && !event.target.closest?.('dialog')) setOpened(null)
-    }
-    function escape(event) {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      event.preventDefault()
-      triggerRefs.current[active.id]?.focus({ preventScroll: true })
-      setOpened(null)
-    }
-    document.addEventListener('pointerdown', closeOutside)
-    document.addEventListener('focusin', closeOutside)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside)
-      document.removeEventListener('focusin', closeOutside)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [active, upcoming])
-
-  function open(id, mode) {
-    setOpened({ id, mode, locationKey })
-  }
-
-  function select() {
-    triggerRefs.current[active?.id]?.focus({ preventScroll: true })
-    setOpened(null)
-    window.scrollTo(0, 0)
-  }
-
   return (<>
-    <nav aria-label="상품 메뉴" className={className} ref={navRef}
-      onPointerLeave={(event) => {
-        if (!upcoming && event.pointerType === 'mouse' && active?.mode === 'hover' && !document.getElementById(panelId + '-' + active.id)?.contains(document.activeElement)) setOpened(null)
-      }}>
+    <nav aria-label="상품 메뉴" className={className} onPointerLeave={menu.leave}>
       {menus.map(({ id, title, category, items }) => {
-        const expanded = active?.id === id
-        const regionId = panelId + '-' + id
+        const expanded = menu.active?.id === id
         return (
-          <div className={styles.item} key={id} onPointerEnter={(event) => {
-            if (event.pointerType === 'mouse' && !expanded && window.matchMedia('(min-width: 60.01rem)').matches) open(id, 'hover')
-          }}>
-            <button type="button" className={styles.trigger} aria-expanded={expanded} aria-controls={regionId}
-              ref={(element) => { triggerRefs.current[id] = element }}
-              onClick={() => expanded && active.mode === 'explicit' ? setOpened(null) : open(id, 'explicit')}
-              onKeyDown={(event) => {
-                if (event.key !== 'ArrowDown') return
-                event.preventDefault()
-                open(id, 'explicit')
-                requestAnimationFrame(() => document.getElementById(regionId)?.querySelector('button, a')?.focus())
-              }}>
-              {title}<ChevronIcon size={13} direction="down" />
-            </button>
-            <section id={regionId} className={styles.panel} data-menu={id} aria-label={title + ' 메뉴'} hidden={!expanded}>
-              <div className={styles.panelInner}>
-                {id === 'overseas' && <OverseasPanel category={category} onSelect={select} active={expanded} />}
-                {id === 'domestic' && <DomesticPanel category={category} activity={activityCategory} onSelect={select} lodging={lodging} active={expanded} />}
-                {id === 'categories' && <CategoryPanel categories={otherCategories} onSelect={select} />}
-                {items && <BrowseLinks items={items} onSelect={select} columns />}
-              </div>
-            </section>
-          </div>
+          <HeaderMenu key={id} menu={menu} id={id} title={title}>
+            {id === 'overseas' && <OverseasPanel category={category} onSelect={menu.select} active={expanded} />}
+            {id === 'domestic' && <DomesticPanel category={category} activity={activityCategory} onSelect={menu.select} lodging={lodging} active={expanded} />}
+            {id === 'categories' && <CategoryPanel categories={otherCategories} onSelect={menu.select} />}
+            {items && <BrowseLinks items={items} onSelect={menu.select} columns />}
+          </HeaderMenu>
         )
       })}
       {collections.length > 0 && <Link className={styles.trigger} to="/promotions" onPointerEnter={(event) => {
-        if (event.pointerType === 'mouse' && !upcoming) setOpened(null)
-      }} onFocus={() => { if (!upcoming) setOpened(null) }}>
+        if (event.pointerType === 'mouse') menu.close()
+      }}>
         기획전·이벤트<span className={styles.eventBadge} aria-hidden="true">EVENT</span>
       </Link>}
     </nav>

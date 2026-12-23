@@ -60,7 +60,7 @@ public class ReservationCardPaymentCheckService {
         }
         boolean close = request.action() == CLOSE_NOT_FOUND
                 && !now.isBefore(order.getConfirmStartedAt().plus(Duration.ofHours(1)));
-        var review = new Reconciliation(adminId, request.reason(), close, cancel ? order : null);
+        var review = new Reconciliation(adminId, request.reason(), close, cancel ? order : null, now);
         var decision = approval.review(order.getId(), lookup(order), review);
         return decision.startedAt() == null ? decision.result() : unmatched.cancel(order, decision);
     }

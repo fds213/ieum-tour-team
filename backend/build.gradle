@@ -53,6 +53,8 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // 시험이 늘면서 기본값 512MB로는 메모리가 모자라 CI가 실패했다. 다시 모자라면 이 값을 올린다.
+    maxHeapSize = '1g'
     // 실패한 시험의 메시지를 줄이지 않고 보여 준다(CI 로그에서 ArchUnit 시험의 한국어 안내와 어긴 곳을 바로 읽게).
     testLogging {
         exceptionFormat = 'full'

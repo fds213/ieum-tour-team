@@ -7,6 +7,8 @@ import { useMountedRef } from '../../utils/mounted.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
 import { isReservationNo, isValidPhone, normalizeReservationNo } from '../../utils/validation.js'
 import { formatPhoneInput, PHONE_DIGITS, PHONE_MESSAGE, reformatInput } from './inputFormat.js'
+import entryStyles from '../member/Member.module.css'
+import { memberReservationLink } from '../member/reservationLinks.js'
 import styles from './Reservation.module.css'
 import lookupStyles from './ReservationLookup.module.css'
 import { saveAccess } from './reservationAccess.js'
@@ -18,7 +20,7 @@ const LOOKUP_FIELDS = ['reservationNo', 'bookerPhone']
  * 맞으면 조회 확인을 두고(reservationAccess.js) 예약 상세(C-13)로 간다.
  */
 
-// 예약 조회 화면
+// 예약 조회 화면. 로그인 화면(C-21)과 같은 카드 모양을 쓴다
 function ReservationLookup() {
   usePageTitle('예약 조회')
   const [searchParams] = useSearchParams()
@@ -28,15 +30,12 @@ function ReservationLookup() {
   const demo = getLookupDemo() // 가짜 데이터로 돌 때만 시험용 예약, 실제 서버면 null
 
   return (
-    <div className={`${styles.container} ${styles.containerNarrow}`}>
+    <section className={entryStyles.entry} aria-labelledby="lookup-title">
       <meta name="robots" content="noindex, nofollow" />
-      <h1 className={styles.pageTitle}>예약 조회</h1>
-      <p className={`${styles.lead} ${lookupStyles.lead}`}>
-        비회원 예약은 예약번호와 예약자 휴대폰번호로 확인할 수 있습니다. 회원으로 신청한 예약은{' '}
-        <Link to="/login">로그인</Link>한 뒤 내 예약에서 확인해 주세요.
-      </p>
-      <div className={`${styles.pageBodyLoose} ${styles.stack}`}>
-        {expired && (
+      <h1 id="lookup-title">예약 조회</h1>
+      <p>비회원 예약은 예약번호와 예약자 휴대폰번호로 확인할 수 있습니다.</p>
+      {expired && (
+        <div className={lookupStyles.expired}>
           <Notice tone="info">
             <p>예약 조회 확인이 끝났습니다. 안전을 위해 30분 뒤에는 다시 확인해야 합니다.</p>
             <p className={lookupStyles.noticeLine}>
@@ -44,16 +43,20 @@ function ReservationLookup() {
               <a href="#reservationNo" className={styles.noticeLink}>예약 조회</a>해 주세요.
             </p>
             <p className={lookupStyles.noticeLine}>
-              회원으로 신청한 예약은 <Link to="/login" className={styles.noticeLink}>로그인</Link>한 뒤 내 예약에서
-              확인해 주세요. (비회원 예약 조회에서는 조회되지 않습니다.)
+              회원으로 신청한 예약은 로그인한 뒤{' '}
+              <Link to={memberReservationLink()} className={styles.noticeLink}>내 예약</Link>에서 확인해 주세요. (비회원
+              예약 조회에서는 조회되지 않습니다.)
             </p>
           </Notice>
-        )}
-        {/* 주소의 예약번호가 바뀌면 칸을 새로 채운다 */}
-        <LookupForm key={initialReservationNo} initialReservationNo={initialReservationNo} />
-        {demo && <DemoHint demo={demo} />}
-      </div>
-    </div>
+        </div>
+      )}
+      {/* 주소의 예약번호가 바뀌면 칸을 새로 채운다 */}
+      <LookupForm key={initialReservationNo} initialReservationNo={initialReservationNo} />
+      {demo && <DemoHint demo={demo} />}
+      <p className={entryStyles.divider}>회원으로 신청했다면</p>
+      <small>로그인한 뒤 내 예약에서 확인해 주세요.</small>
+      <Link to={memberReservationLink()}>내 예약</Link>
+    </section>
   )
 }
 
@@ -133,6 +136,7 @@ function LookupForm({ initialReservationNo }) {
       )}
       <Field
         id="reservationNo"
+        className={lookupStyles.field}
         label="예약번호"
         required
         hint="신청이 끝났을 때 알려 드린 번호입니다. 예: IE-261124-K7M3Q9"
@@ -143,6 +147,7 @@ function LookupForm({ initialReservationNo }) {
           name="reservationNo"
           error={fieldError('reservationNo')}
           defaultValue={initialReservationNo}
+          placeholder="예약번호"
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}
@@ -153,6 +158,7 @@ function LookupForm({ initialReservationNo }) {
       </Field>
       <Field
         id="bookerPhone"
+        className={lookupStyles.field}
         label="예약자 휴대폰번호"
         required
         hint="예약을 신청할 때 입력한 번호입니다."
@@ -165,14 +171,14 @@ function LookupForm({ initialReservationNo }) {
           inputMode="tel"
           autoComplete="tel"
           error={fieldError('bookerPhone')}
-          placeholder="010-1234-5678"
+          placeholder="예약자 휴대폰번호"
           onChange={(event) => {
             phone.current = reformatInput(event.target, formatPhoneInput, PHONE_DIGITS, phone.current)
           }}
           required
         />
       </Field>
-      <button type="submit" disabled={pending} className={lookupStyles.submit}>
+      <button type="submit" disabled={pending} className={entryStyles.submit}>
         {pending ? '확인하는 중…' : '예약 조회'}
       </button>
     </form>

@@ -36,7 +36,8 @@ class ReservationCardPaymentApprovalService {
         return review(id, result, null).result();
     }
 
-    record Reconciliation(long adminId, String reason, boolean closeNotFound, CardPaymentAttempt cancelTarget) {}
+    record Reconciliation(long adminId, String reason, boolean closeNotFound, CardPaymentAttempt cancelTarget,
+            Instant lookupStartedAt) {}
 
     record Decision(CardPaymentResult result, Instant startedAt, Instant requestedAt) {}
 
@@ -79,7 +80,7 @@ class ReservationCardPaymentApprovalService {
             var now = clock.instant();
             order.recordReconciliation(review.adminId(), review.reason(), now);
             if (before != null && ReservationCardPaymentUnmatchedService.canStart(order, lookup, now)) {
-                order.startUnmatchedCancel(now);
+                order.startUnmatchedCancel(now, review.lookupStartedAt());
                 return new Decision(result, order.getUnmatchedCancelStartedAt(), order.getUnmatchedCancelRequestedAt());
             }
         }

@@ -45,7 +45,7 @@ class ReservationCardPaymentUnmatchedService {
         if (!now.isBefore(requested.plus(Duration.ofDays(15)))) {
             return false;
         }
-        // 주문 금액과 승인 금액이 다를 수 있어 업체의 원금과 요청 전 취소 내역으로 잔액을 대조한다.
+        // 주문 금액과 승인 금액이 다를 수 있어 업체의 원금과 기준 시각 전 취소 내역으로 잔액을 대조한다.
         long balance = p.totalAmount();
         for (var c : p.cancels()) {
             if (order.getRequestId().toString().equals(c.cancelReason()) || !"DONE".equals(c.cancelStatus())

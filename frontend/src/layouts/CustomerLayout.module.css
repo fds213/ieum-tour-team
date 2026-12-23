@@ -4,22 +4,19 @@
 .skipLink { position: absolute; top: -15rem; left: .5rem; z-index: 80; padding: .65rem 1rem; background: white; }
 .skipLink:focus { position: fixed; top: .5rem; }
 .header { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--brand-100); background: white; }
-.mainBar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 1rem; min-height: 4.5rem; align-items: center; }
+.mainBar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); gap: 1rem; min-height: 4.5rem; align-items: center; }
 /* 한 줄에 메뉴가 빠듯할 때는 로고가 남은 너비에 맞게 줄어든다. */
 .mainBar > a { justify-self: start; min-width: 0; max-width: 100%; }
 .mainBar > a img { min-width: 0; }
 .productNav { display: flex; align-self: stretch; gap: clamp(.65rem, 1.35vw, 1.3rem); justify-content: center; align-items: stretch; }
-.utility a:hover, .footer a:hover { color: #2145d7; text-decoration: underline; }
+.accountLink:hover, .footer a:hover { color: #2145d7; text-decoration: underline; }
 .utility { display: flex; justify-self: end; align-items: center; gap: .8rem; font-size: .78rem; white-space: nowrap; color: var(--brand-700); }
 .accountLink { font-weight: 750; color: var(--brand-900); }
 .headerSearch { border: 0; display: inline-flex; justify-content: center; align-items: center; gap: .5rem; min-height: 2.55rem; padding: .4rem .9rem; border-radius: 99rem; background: var(--brand-50); color: var(--brand-800); font-size: .83rem; font-weight: 730; white-space: nowrap; }
-.supportMenu { position: relative; }
-.supportMenu summary { display: flex; align-items: center; gap: .4rem; min-height: 2.4rem; font-weight: 700; cursor: pointer; list-style: none; }
-.supportMenu summary::-webkit-details-marker { display: none; }
-.supportMenu summary::after { content: ''; width: .38rem; height: .38rem; border: solid var(--brand-500); border-width: 0 1px 1px 0; transform: rotate(45deg); }
-.supportMenu[open] summary::after { transform: rotate(225deg); }
-.supportMenu ul { position: absolute; z-index: 2; inset-inline-end: 0; min-width: 8rem; padding: .3rem .6rem; border: 1px solid var(--brand-100); border-radius: .55rem; background: white; box-shadow: 0 .65rem 1.4rem #0d1e3618; }
-.supportMenu a { display: flex; align-items: center; min-height: 2.25rem; padding: .3rem .45rem; }
+.userNav { display: flex; align-items: center; gap: .8rem; }
+.accountLink, .accountPending { display: flex; align-items: center; min-width: 2.5rem; min-height: 2.4rem; }
+.memberLabel { display: flex; gap: .25em; }
+.memberName { overflow: hidden; max-width: 6rem; text-overflow: ellipsis; }
 .headerSearch:hover { background: var(--brand-100); }
 .searchForm { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem; align-items: stretch; min-width: 0; padding: .3rem; border: 1px solid var(--brand-300); border-radius: .7rem; }
 .searchForm:focus-within { border-color: #284ee8; }
@@ -67,8 +64,8 @@
   .mainBar { grid-template-columns: 1fr auto; column-gap: .45rem; }
   .productNav { gap: 0 clamp(.15rem, 1.6vw, .7rem); flex-wrap: wrap; }
   .utility { grid-row: 1; grid-column: 2; gap: .35rem; }
+  .userNav { gap: .35rem; }
+  .memberName { max-width: 3rem; }
   .headerSearch { min-height: 2.3rem; gap: .25rem; padding-inline: .5rem; font-size: .73rem; }
   .footerLinks, .related, .footerRow { gap: .2rem .6rem; }
 }
-
-@media (max-width: 42rem) { .utility > a { white-space: nowrap; } }

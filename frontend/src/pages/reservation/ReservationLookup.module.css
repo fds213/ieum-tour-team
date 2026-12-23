@@ -1,43 +1,47 @@
 /* C-12 비회원 예약 조회(ReservationLookup.jsx)만 쓰는 모양 */
 
-.lead a {
-  color: var(--brand-700);
-  font-weight: 600;
-  text-decoration: underline;
-}
 .noticeLine {
   margin-top: 0.25rem;
 }
 
+.form,
+.expired,
+.demo {
+  text-align: left;
+}
 .form {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 0.85rem;
 }
 /* 예약번호 칸: 적는 대로 대문자로 보인다(보내기 전에 대문자로 바꾼다) */
 .upper {
   text-transform: uppercase;
 }
-.submit {
-  display: flex;
-  width: 100%;
-  height: 3rem;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 0.75rem;
-  background: var(--brand-600);
-  color: #fff;
-  font-size: 1rem;
-  font-weight: 700;
+/* 로그인 화면처럼 이름은 칸 안에 보인다. 이름표는 화면 낭독기가 읽도록 숨기기만 한다 */
+.field label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-.submit:hover {
-  background: var(--brand-700);
+.form .field input::placeholder {
+  color: var(--gray-600);
 }
-.submit:disabled {
-  background: var(--brand-300);
+.form .field input.upper::placeholder {
+  text-transform: none;
 }
-
+/* 로그인 카드의 입력 칸 테두리보다 앞서게 한다 */
+.form .field input[aria-invalid='true'] {
+  border-color: var(--accent-500);
+}
+.form .field p {
+  font-size: 0.75rem;
+}
+.expired a {
+  padding: 0;
+}
 /* 시험용 예약 안내(가짜 데이터일 때만) */
 .demo {
   padding: 1.25rem;

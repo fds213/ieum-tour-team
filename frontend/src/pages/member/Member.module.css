@@ -12,7 +12,6 @@
 .entry form, .entry input { min-width: 0; }
 .entry .divider { display: flex; gap: .75rem; align-items: center; margin-top: .5rem; }
 .divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--brand-100); }
-.logo { width: 9rem; margin: 0 auto; }
 .entry p, .entry small { font-size: .9rem; color: var(--gray-600); }
 .entry [role="alert"] { color: var(--accent-700); font-weight: 700; }
 .note { background: var(--accent-50); border-radius: .5rem; padding: .75rem; }
@@ -28,10 +27,12 @@
 .entry button[data-provider="NAVER"] { background: #03a94d; color: white; }
 .entry .submit { background: var(--brand-700); color: white; }
 .entry button:disabled { cursor: default; background: var(--gray-100); color: var(--gray-600); }
+/* 본인인증을 마친 버튼. 누를 수 없는 회색 버튼과 구분되게 C-10 인증 완료의 남색을 쓰고 바탕은 한 단계 진하게 한다 */
+.entry .verified:disabled { display: flex; gap: .35rem; align-items: center; justify-content: center; border-color: var(--brand-600); background: var(--brand-100); color: var(--brand-800); }
 .entry fieldset { border: 0; padding: 0; margin: 0; min-width: 0; text-align: left; }
-.entry legend { margin-bottom: 1rem; font-weight: bold; }
 .entry label { font-size: .95rem; font-weight: 600; }
-.entry input:not([type="checkbox"]) { margin-top: .3rem; font-size: 1rem; }
+.entry input:not([type="checkbox"]) { margin-top: .3rem; border-color: var(--brand-400); font-size: 1rem; }
+.entry input[aria-invalid="true"] { border-color: var(--accent-500); }
 .term { border-top: 1px solid var(--brand-100); padding-top: .85rem; }
 .term label { display: flex; gap: .5rem; align-items: center; cursor: pointer; }
 .term input { margin: 0; flex: none; width: 1.2rem; height: 1.2rem; accent-color: var(--brand-700); }
