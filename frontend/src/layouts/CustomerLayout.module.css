@@ -14,7 +14,7 @@
 .accountLink { font-weight: 750; color: var(--brand-900); }
 .headerSearch { border: 0; display: inline-flex; justify-content: center; align-items: center; gap: .5rem; min-height: 2.55rem; padding: .4rem .9rem; border-radius: 99rem; background: var(--brand-50); color: var(--brand-800); font-size: .83rem; font-weight: 730; white-space: nowrap; }
 .userNav { display: flex; align-items: center; gap: .8rem; }
-.accountLink, .accountPending { display: flex; align-items: center; min-width: 2.5rem; }
+.accountLink, .accountPending { display: flex; align-items: center; min-width: 2.5rem; min-height: 2.4rem; }
 .memberLabel { display: flex; gap: .25em; }
 .memberName { overflow: hidden; max-width: 6rem; text-overflow: ellipsis; }
 .headerSearch:hover { background: var(--brand-100); }

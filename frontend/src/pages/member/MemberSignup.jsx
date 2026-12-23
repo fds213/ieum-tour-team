@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getTerms } from '../../api/content.js'
 import { signupLocal, signupMember } from '../../api/member.js'
+import { CheckIcon } from '../../components/Icons.jsx'
 import { RichText } from '../../components/RichText.jsx'
 import { isValidPhone } from '../../utils/validation.js'
 import { formatPhoneInput, PHONE_DIGITS, reformatInput } from '../reservation/inputFormat.js'
@@ -165,8 +166,9 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
           {...invalid('phone')} onBlur={(e) => check('phone', e)} value={phone} onChange={changePhone} />
         {message('phone')}
         <button type="button" disabled={!!verified} onClick={verify} data-unverified={reason('verified') ? '' : undefined}
-          aria-describedby={reason('verified') ? 'signup-verified-error' : undefined}>
-          {verified ? '본인인증 완료 (시험용)' : '휴대폰 본인인증 (시험용)'}
+          aria-describedby={reason('verified') ? 'signup-verified-error' : undefined}
+          className={verified ? styles.verified : undefined}>
+          {verified ? <><CheckIcon size={18} />본인인증 완료 (시험용)</> : '휴대폰 본인인증 (시험용)'}
         </button>
         {message('verified')}
         {terms.map((term) => (

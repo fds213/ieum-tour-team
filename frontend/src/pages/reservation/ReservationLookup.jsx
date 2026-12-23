@@ -33,8 +33,7 @@ function ReservationLookup() {
     <section className={entryStyles.entry} aria-labelledby="lookup-title">
       <meta name="robots" content="noindex, nofollow" />
       <h1 id="lookup-title">예약 조회</h1>
-      <img className={entryStyles.logo} src="/brand/logo-horizontal.svg" alt="이음여행" />
-      <p className={entryStyles.note}>비회원 예약은 예약번호와 예약자 휴대폰번호로 확인할 수 있습니다.</p>
+      <p>비회원 예약은 예약번호와 예약자 휴대폰번호로 확인할 수 있습니다.</p>
       {expired && (
         <div className={lookupStyles.expired}>
           <Notice tone="info">
