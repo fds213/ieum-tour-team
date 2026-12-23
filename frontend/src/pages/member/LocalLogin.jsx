@@ -8,7 +8,7 @@ export function LocalLogin({ saving, setSaving, onSuccess }) {
   const [error, setError] = useState('')
   const submitting = useRef(false)
 
-  // 로그인 응답에는 이름이 없다. 완료 화면에서 새 세션으로 내 정보를 확인한다.
+  // 로그인 응답에는 이름이 없다. /login/complete 에서 새 세션으로 내 정보를 확인한다.
   async function submit(event) {
     event.preventDefault()
     if (submitting.current) return
@@ -31,9 +31,8 @@ export function LocalLogin({ saving, setSaving, onSuccess }) {
   return (
     <form onSubmit={submit} method="post">
       <fieldset disabled={saving}>
-        <legend>이메일로 로그인</legend>
-        <label>이메일<input name="email" required inputMode="email" autoComplete="username" /></label>
-        <label>비밀번호<input name="password" required type="password" autoComplete="current-password" /></label>
+        <input name="email" aria-label="이메일" placeholder="이메일" required inputMode="email" autoComplete="username" />
+        <input name="password" aria-label="비밀번호" placeholder="비밀번호" required type="password" autoComplete="current-password" />
         {error && <p role="alert">{error}</p>}
         <button className={styles.submit}>{saving ? '로그인 중…' : '로그인'}</button>
       </fieldset>

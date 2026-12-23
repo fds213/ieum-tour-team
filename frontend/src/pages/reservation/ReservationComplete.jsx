@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { formatDateTime, formatPrice } from '../../utils/format.js'
 import { PAYMENT_PLAN_LABEL } from '../../utils/labels.js'
 import { usePageTitle } from '../../utils/pageTitle.js'
+import { memberReservationLink } from '../member/reservationLinks.js'
 import { DepartureSummary } from './DepartureSummary.jsx'
 import { reservationPaxSummary } from './paxSummary.js'
 import { PaymentGuide } from './PaymentGuide.jsx'
@@ -70,8 +71,8 @@ function CompleteView({ reservation, refresh, bankAccount }) {
           <Link to="/reservations/lookup">예약 조회</Link>에서 확인할 수 있습니다.
         </p>
         <p className={completeStyles.numberNote}>
-          회원으로 신청한 예약은 <Link to="/login">로그인</Link>한 뒤 내 예약에서 확인할 수 있으며, 비회원 예약
-          조회에서는 조회되지 않습니다. 번호를 적어 두세요.
+          회원으로 신청한 예약은 로그인한 뒤 <Link to={memberReservationLink()}>내 예약</Link>에서 확인할 수 있으며,
+          비회원 예약 조회에서는 조회되지 않습니다. 번호를 적어 두세요.
         </p>
       </section>
 

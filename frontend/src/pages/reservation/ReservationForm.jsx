@@ -317,7 +317,8 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
         {initialMember.signedIn && (previewMemberBlocked ? (
           <Notice>
             <p>{MEMBER_PREVIEW_BLOCKED_MESSAGE}</p>
-            <Link to="/login" className={styles.failureLink}>로그아웃·계정 확인</Link>
+            <p>로그아웃은 화면 위쪽 {initialMember.name ? `「${initialMember.name} 님」` : '회원 이름'} 메뉴에서 할 수 있습니다.
+              로그아웃하면 홈으로 이동하고 작성한 내용은 남지 않으니 입력하기 전에 로그아웃해 주세요.</p>
           </Notice>
         ) : (
           <Notice tone="info">
@@ -823,8 +824,9 @@ function ReservationForm({ departure, pax, singleRoom, terms, backHref, initialM
                 )}
                 {accountChanged && (
                   <div className={styles.failureActions}>
-                    <Link to="/login" className={styles.failureLink}>
-                      계정 확인·로그인
+                    {/* 로그인되어 있으면 /login 은 홈으로 간다. 작성 중인 신청서를 잃지 않게 새 창으로 연다 */}
+                    <Link to="/login" target="_blank" className={styles.failureLink}>
+                      계정 확인·로그인 (새 창)
                     </Link>
                     <button
                       type="button"

@@ -1,11 +1,10 @@
-// C-20 회원가입 · C-21 로그인과 로그아웃 · C-25 소셜 로그인
+// C-20 회원가입 · C-21 로그인 · C-25 소셜 로그인
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { getMemberMe, getSignupPending, logoutMember, memberLoginPath, memberPreview, passwordResetEnabled } from '../../api/member.js'
 import { MEMBER_PROVIDER_LABEL } from '../../utils/labels.js'
 import { MemberSignup } from '../member/MemberSignup.jsx'
 import { LocalLogin } from '../member/LocalLogin.jsx'
-import { memberReservationLink } from '../member/reservationLinks.js'
 import styles from '../member/Member.module.css'
 
 const PROVIDER_ICON = {
@@ -14,7 +13,7 @@ const PROVIDER_ICON = {
   NAVER: (<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4 4h5.4l5.2 8V4H20v16h-5.4l-5.2-8v8H4z"/></svg>),
 }
 
-// 로그인 결과는 주소가 아니라 서버 세션으로 확인한다.
+// 로그인 결과는 주소가 아니라 서버 세션으로 확인한다. 로그인되어 있으면 홈으로 보낸다.
 export function MemberEntry({ signup, pending, complete }) {
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -22,7 +21,6 @@ export function MemberEntry({ signup, pending, complete }) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [leaving, setLeaving] = useState(false)
-  const [local, setLocal] = useState(false)
   const active = useRef(false)
   const failed = params.get('error') === 'social'
   useEffect(() => {
@@ -81,38 +79,31 @@ export function MemberEntry({ signup, pending, complete }) {
     }
   }
 
+  if (session?.name) return <Navigate to="/" replace />
   return (
     <section className={styles.entry} aria-labelledby="member-title">
-      <h1 id="member-title">{session?.name ? '로그인 완료' : pending || signup ? '회원가입' : '로그인'}</h1>
-      <img className={styles.logo} src="/brand/logo-horizontal.svg" alt="이음여행" />
+      <h1 id="member-title">{signup || pending ? '회원가입' : '로그인'}</h1>
       {memberPreview && <p className={styles.note}>체험 화면입니다. 예시 정보만 입력해 주세요. 실제 가입이나 로그인은 되지 않습니다.</p>}
-      {!memberPreview && session && !session.name && !complete && (
+      {!memberPreview && session && !complete && (
         <p className={styles.note}>{pending
-          ? '이름과 휴대폰 번호는 예시 정보만 입력해 주세요.'
+          ? `${MEMBER_PROVIDER_LABEL[session.provider]} 계정으로 가입합니다. 이름과 휴대폰 번호는 예시 정보만 입력해 주세요.`
           : '시험용 서비스입니다. 가짜 정보와 시험용 비밀번호만 입력해 주세요.'}</p>
       )}
       {failed && <p role="alert">소셜 로그인에 실패했습니다. 다시 시도해 주세요.</p>}
       {error && <p role="alert">{error}</p>}
       {!session && (error ? <Link to="/login" reloadDocument>다시 로그인</Link> : <p role="status">확인 중입니다.</p>)}
-      {session?.name && <>
-        <p>{session.name} 님, 반갑습니다.</p>
-        {!leaving && <Link to={memberReservationLink()}>내 예약 보기</Link>}
-        <Link to="/">홈으로</Link>
-      </>}
       {pending && session && <MemberSignup pending={session} login={login} restart={restart}
         leaving={leaving} saving={saving} setSaving={setSaving} />}
-      {(session?.name || (pending && session)) && (
-        <button type="button" disabled={leaving || saving} onClick={leave}>{pending ? '가입 취소' : '로그아웃'}</button>
+      {pending && session && (
+        <button type="button" disabled={leaving || saving} onClick={leave}>가입 취소</button>
       )}
-      {session && complete && !session.name && <Link to="/login">다시 로그인</Link>}
-      {session && !pending && !complete && !session.name && <>
-        {signup ? local
+      {session && complete && <Link to="/login">다시 로그인</Link>}
+      {session && !pending && !complete && <>
+        {signup
           ? <MemberSignup saving={saving} setSaving={setSaving} onSuccess={finishLocal} />
-          : <button className={styles.submit} type="button" onClick={() => setLocal(true)}>이메일로 가입</button>
           : <LocalLogin saving={saving} setSaving={setSaving} onSuccess={finishLocal} />}
         {!signup && !saving && passwordResetEnabled && <Link to="/login/password-reset">비밀번호 찾기</Link>}
         <p className={styles.divider}>또는 소셜 계정으로 {signup ? '가입' : '로그인'}</p>
-        <small>연락처가 같아도 계정마다 예약 내역이 따로 보입니다.</small>
         <div className={styles.providers}>
           {Object.entries(MEMBER_PROVIDER_LABEL).map(([provider, label]) => (
             <button type="button" key={provider} data-provider={provider} onClick={() => login(provider)} disabled={saving}
@@ -121,7 +112,7 @@ export function MemberEntry({ signup, pending, complete }) {
             </button>
           ))}
         </div>
-        {!saving && <Link to={signup ? '/login' : '/signup'}>{signup ? '로그인' : '회원가입'}</Link>}
+        {!saving && <Link to={signup ? '/login' : '/signup'}>{signup ? '이미 회원이신가요? 로그인' : '회원가입'}</Link>}
         <Link to="/reservations/lookup">비회원 예약 조회</Link>
       </>}
     </section>
