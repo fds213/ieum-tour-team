@@ -9,8 +9,8 @@ import { closeAvailableAt } from './detail.js'
 import panel from './AdminPaymentPanel.module.css'
 import buttons from './AdminReservationList.module.css'
 
-// 서버가 맞지 않는 승인 취소(CANCEL_UNMATCHED)를 받으면 true로 바꾼다.
-const UNMATCHED_CANCEL_ENABLED = false
+// false로 바꾸면 「맞지 않는 승인 취소」 단추를 숨기고 시험 상점에서 취소하도록 안내한다.
+const UNMATCHED_CANCEL_ENABLED = true
 
 /** 상세 응답의 최신순을 유지하고, 한 번에 한 주문만 다시 조회한다. */
 export function AdminCardPayments({ reservation, blocked, reload }) {

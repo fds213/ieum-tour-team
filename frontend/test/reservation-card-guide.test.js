@@ -19,7 +19,7 @@ const { nextPayment } = reservation
 function render(View, data, ready = true) {
   const props = View === ReservationResult ? { data, reservationNo: data.reservationNo, settings: null } : { reservation: data }
   const view = h(MemoryRouter, null, h(View, props))
-  return renderToStaticMarkup(ready ? h(CardPaymentReturnReady, { value: true }, view) : view)
+  return renderToStaticMarkup(ready ? view : h(CardPaymentReturnReady, { value: false }, view))
 }
 
 for (const View of [CompleteView, DetailView]) {

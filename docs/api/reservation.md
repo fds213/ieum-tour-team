@@ -23,7 +23,7 @@
 | [`PATCH /api/admin/refunds/{id}`](#a-35-이체-완료-기록--patch-apiadminrefundsid) | A-35 | 서버 |
 | [`POST /api/admin/refunds/{id}/card-cancellations`](#a-35-테스트-카드-취소--post-apiadminrefundsidcard-cancellations) | A-35 | 서버 |
 
-카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))의 공통 규칙은 1.7에 모았다. 신청서의 결제 수단 목록과 신청할 때의 저장·입력 오류(C-10), 예약 상세의 `paymentMethod`·`cardPayment`(C-11·C-13), 관리자 상세의 `paymentMethod`·`cardPayments`(A-31)와 기존 카드 예약의 주문 준비(C-11·C-13), 승인과 결과 조회(C-13), 서버의 자동 조회(1.7.6), 테스트 카드 취소(A-35)까지 서버에 구현했다. 새 카드 신청은 서버에서 막는다(1.7.1). 담당자가 요청하는 재조회(A-31)와 환불 등록 전의 부분취소 가능 여부 조회(A-35)는 따로 만들고, 구현 상태는 위 표와 해당 절에 적는다. 실제 돈은 오가지 않는다.
+카드결제 테스트 연동([#506](https://github.com/fds213/ieum-tour-team/issues/506))은 신청과 결제 안내(C-10·C-11·C-13), 결제 준비·승인·결과 조회, 관리자 재조회와 카드 취소(A-31·A-35)까지 구현했다. 새 카드 신청은 기본으로 꺼져 있다. 켜는 조건은 1.7.1을 따른다. 실제 돈은 오가지 않는다.
 
 약관 목록(`GET /api/terms`)은 신청서의 약관 동의에 쓰며 [content.md](content.md)에 있다. 회원의 내 예약 목록·상세(`GET /api/me/reservations`, `GET /api/me/reservations/{reservationNo}`)는 [member.md](member.md#35-내-예약-c-10c-23c-13) 3.5에, 관리자 API는 3장에 적는다. 로그인한 회원의 예약 연결(C-10)과 비회원 조회(C-12)의 회원 예약 제외는 #495부터 적용한다.
 
@@ -145,9 +145,10 @@
 
 #### 1.7.1 켜는 조건과 시험용 키
 
-- 지금은 `CARD_PAYMENT_ENABLED=true`와 시험용 키 한 쌍을 설정해도 신청서에는 무통장입금만 보낸다. 다른 조건을 만족해도 `CARD`로 신청하면 `400 INVALID_INPUT`으로 거절한다. [회원 예약 연결 #492](https://github.com/fds213/ieum-tour-team/issues/492), 승인·취소 처리, 관리자 수동 입금·환불의 결제 수단 검사와 화면 보호 장치를 모두 갖춘 뒤에만 카드 신청을 허용한다.
-- 키는 `.env`의 `TOSS_TEST_CLIENT_KEY`(`test_ck`로 시작)와 `TOSS_TEST_SECRET_KEY`(`test_sk`로 시작)다. 결제창과 맞는 [API 개별 연동 키](https://docs.tosspayments.com/reference/using-api/api-keys)만 받는다. 하나라도 없거나 시작 글자가 다르면 업체에 요청하지 않는다. `.env.example`에는 이름과 빈칸만 둔다. 화면에는 클라이언트 키만 보낸다.
-- 신규 신청을 막아도 기존 카드 예약의 결제 가능 여부는 따로 판단한다. 시험용 키나 통신 설정 때문에 `CardPaymentGateway.isAvailable()`이 거짓이면 새 결제를 시작하지 않는다. 승인·취소까지 연결한 뒤에는 진행 중인 카드 건이 있는 동안 다른 시험 상점의 키로 바꾸지 않는다. 키나 통신 설정에 문제가 생기면 결제와 취소를 멈추고 담당자에게 알린다. 가짜 승인으로 대신하지 않는다.
+- 새 카드 신청을 켜려면 서버의 `.env`에 `CARD_PAYMENT_ENABLED=true`와 아래 시험용 키 한 쌍을 넣고 서버를 다시 시작한다. Docker Compose로 실행한다면 변경한 설정으로 해당 서버 컨테이너를 다시 만든다. 끌 때는 `CARD_PAYMENT_ENABLED=false`로 바꾸거나 설정을 지우고 같은 순서로 적용한다.
+- 키는 `.env`의 `TOSS_TEST_CLIENT_KEY`(`test_ck`로 시작)와 `TOSS_TEST_SECRET_KEY`(`test_sk`로 시작)다. 결제창과 맞는 [API 개별 연동 키](https://docs.tosspayments.com/reference/using-api/api-keys)만 받는다. 키에는 공백과 콜론(`:`)을 제외한 출력 가능한 ASCII 문자만 쓴다. 특히 시크릿 키 끝의 콜론은 요청을 보낼 때 서버가 붙인다. `.env.example`에는 이름과 빈칸만 둔다. 화면에는 클라이언트 키만 보낸다.
+- 설정이 `true`이고 두 키의 형식이 맞고 통신 설정상 업체에 요청할 수 있을 때만 출발건의 `paymentMethods`에 `CARD`를 더한다. 그 밖에는 무통장입금만 안내하고 카드 신청은 `400 INVALID_INPUT`으로 거절한다. 목록을 만들 때 업체에 접속하지 않으므로 키의 유효성은 실제 요청 때 확인된다.
+- 신규 신청을 막아도 기존 카드 예약의 결제 가능 여부는 따로 판단한다. 시험용 키나 통신 설정 때문에 `CardPaymentGateway.isAvailable()`이 거짓이면 새 결제를 시작하지 않는다. 진행 중인 카드 건이 있는 동안 다른 시험 상점의 키로 바꾸지 않는다. 키나 통신 설정에 문제가 생기면 결제와 취소를 멈추고 담당자에게 알린다. 가짜 승인으로 대신하지 않는다.
 - 서버는 인터페이스 `CardPaymentGateway`로만 업체를 부른다. 시험 코드는 이것을 가짜 구현으로 바꾼다. 업체 요청은 모두 DB 트랜잭션 밖에서 하고 응답은 60초까지 기다린다 [제안].
 
 #### 1.7.2 신청할 때
