@@ -31,9 +31,9 @@ class ReservationCardPaymentUnmatchedService {
     }
 
     /** 입금 판정을 먼저 마친 뒤 이번에 조회한 같은 거래의 남은 금액만 취소한다. */
-    static boolean canStart(CardPaymentAttempt order, Result lookup, Instant now) {
+    static boolean canStart(CardPaymentAttempt order, Payment p, Instant now) {
         if (order.getStatus() != CHECK_REQUIRED || !"RESULT_MISMATCH".equals(order.getResultCode())
-                || busy(order, now) || !(lookup instanceof Payment p) || !same(order, p)
+                || busy(order, now) || !same(order, p)
                 || !("DONE".equals(p.status()) || "WAITING_FOR_DEPOSIT".equals(p.status())
                 || "PARTIAL_CANCELED".equals(p.status())) || p.balanceAmount() <= 0) {
             return false;
@@ -45,16 +45,13 @@ class ReservationCardPaymentUnmatchedService {
         if (!now.isBefore(requested.plus(Duration.ofDays(15)))) {
             return false;
         }
-        // 주문 금액과 승인 금액이 다를 수 있어 업체의 원금과 기준 시각 전 취소 내역으로 잔액을 대조한다.
-        long balance = p.totalAmount();
-        for (var c : p.cancels()) {
-            if (order.getRequestId().toString().equals(c.cancelReason()) || !"DONE".equals(c.cancelStatus())
-                    || c.canceledAt().getEpochSecond() >= requested.getEpochSecond() || c.cancelAmount() > balance) {
-                return false;
-            }
-            balance -= c.cancelAmount();
+        if (p.cancels().stream().anyMatch(c -> order.getRequestId().toString().equals(c.cancelReason())
+                || !"DONE".equals(c.cancelStatus()))) {
+            return false;
         }
-        return balance == p.balanceAmount();
+        // 분명히 거절된 뒤에는 새 키를 아직 쓰지 않아 대조할 잔액이 없다.
+        var balance = order.getUnmatchedCancelBalance();
+        return balance == null || balance == p.balanceAmount();
     }
 
     /** 처리권을 커밋한 요청만 업체를 부르고, 결과를 저장할 때 시작 시각으로 이어받은 요청을 구분한다. */

@@ -239,7 +239,7 @@ class ReservationCardPaymentUnmatchedTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"식별값 다름", "잔액 남음", "응답 없음"})
-    @DisplayName("취소 결과가 불확실할 때 바로 다시 보내지 않고 이후 우리 취소나 잔액 변경이 보이면 멈춘다")
+    @DisplayName("취소 결과가 불확실할 때 바로 다시 보내지 않고 이후 우리 취소나 미완료 취소, 잔액 변경이 보이면 멈춘다")
     void uncertain(String reason) {
         cancel = () -> switch (reason) {
             case "식별값 다름" -> payment("CANCELED", 0, "other");
@@ -248,13 +248,12 @@ class ReservationCardPaymentUnmatchedTest {
         };
         review(CANCEL_UNMATCHED, 9001);
         assertStored(CHECK_REQUIRED);
-        var second = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         clock.advance(WAIT);
-        for (var item : List.of(new Cancellation("test", requestId.toString(), 10000, "DONE", NOW),
-                new Cancellation("test", "다른 취소", 10000, "DONE", second),
-                new Cancellation("test", "처리 중", 10000, "IN_PROGRESS", NOW),
-                new Cancellation("test", "잔액 불일치", 20000, "DONE", NOW))) {
-            lookup = () -> payment("PARTIAL_CANCELED", 80000, "sample", item);
+        for (var result : List.of(
+                payment("PARTIAL_CANCELED", 90000, "sample", new Cancellation("test", requestId.toString(), 10000, "DONE", NOW)),
+                payment("PARTIAL_CANCELED", 90000, "sample", new Cancellation("test", "처리 중", 10000, "IN_PROGRESS", NOW)),
+                payment("PARTIAL_CANCELED", 80000, "sample", new Cancellation("test", "다른 취소", 10000, "DONE", NOW)))) {
+            lookup = () -> result;
             review(CANCEL_UNMATCHED, 9002);
         }
         assertThat(keys).hasSize(1);
@@ -262,38 +261,52 @@ class ReservationCardPaymentUnmatchedTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("첫 조회와 처리권 저장 사이에 업체에서 일부 취소됐으면 응답을 잃어도 다시 보내지 않고, 잔액이 그대로면 같은 키로 보낸다")
-    void changedBeforeClaim(boolean partial) {
-        var looked = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        var between = new Cancellation("test", "다른 취소", 20000, "DONE",
-                looked.truncatedTo(ChronoUnit.SECONDS).plusSeconds(1));
+    @ValueSource(strings = {"부분취소 없음", "첫 조회에 포함", "첫 조회 뒤", "첫 조회 뒤 · 서버 시계가 2초 빠름"})
+    @DisplayName("첫 취소의 응답을 잃으면 그때 저장한 잔액과 지금 잔액이 같을 때만 같은 키로 다시 보낸다")
+    void storedBalance(String partial) {
+        // 조회를 시작하고 1초 뒤에 취소됐다. 서버 시계가 2초 빠르면 업체에는 조회를 시작하기 1초 전으로 남는다.
+        var canceledAt = clock.instant().truncatedTo(ChronoUnit.SECONDS).plusSeconds(partial.endsWith("빠름") ? -1 : 1);
+        var before = payment("DONE", 90000, "sample");
+        var after = payment("PARTIAL_CANCELED", 70000, "sample",
+                new Cancellation("test", "다른 취소", 20000, "DONE", canceledAt));
+        var first = partial.equals("첫 조회에 포함") ? after : before;
+        var next = partial.equals("부분취소 없음") ? before : after;
         lookup = () -> {
             clock.advance(Duration.ofSeconds(3));
-            return payment("DONE", 90000, "sample");
+            return first;
         };
         review(CANCEL_UNMATCHED, 9001);
         assertThat(keys).hasSize(1);
         clock.advance(WAIT);
-        lookup = () -> partial ? payment("PARTIAL_CANCELED", 70000, "sample", between) : payment("DONE", 90000, "sample");
+        lookup = () -> next;
         review(CANCEL_UNMATCHED, 9002);
-        assertThat(keys).hasSize(partial ? 1 : 2).containsOnly(keys.getFirst());
-        assertThat(order().getUnmatchedCancelRequestedAt()).isEqualTo(looked);
+        assertThat(keys).hasSize(first == next ? 2 : 1).containsOnly(keys.getFirst());
+        assertThat(order().getUnmatchedCancelBalance()).isEqualTo(first.balanceAmount());
         assertStored(CHECK_REQUIRED);
     }
 
     @Test
-    @DisplayName("조회하는 사이 서버 시계가 뒤로 가도 두 시각의 순서를 지켜 취소를 한 번 요청한다")
-    void clockBack() {
-        lookup = () -> {
-            clock.advance(Duration.ofSeconds(-1));
-            return payment("DONE", 90000, "sample");
-        };
-        cancel = () -> payment("CANCELED", 0, "sample");
-        assertThat(review(CANCEL_UNMATCHED, 9001)).isEqualTo(FAILED);
-        assertThat(keys).hasSize(1);
-        assertThat(order().getUnmatchedCancelRequestedAt()).isEqualTo(order().getUnmatchedCancelStartedAt());
-        assertStored(FAILED);
+    @DisplayName("분명히 거절되면 저장한 잔액을 비우고, 새 키를 처음 쓸 때 조회한 잔액이 그대로일 때만 그 키로 다시 보낸다")
+    void balanceAfterRejection() {
+        cancel = () -> REJECTED;
+        review(CANCEL_UNMATCHED, 9001);
+        assertThat(order().getUnmatchedCancelBalance()).isNull();
+        clock.advance(WAIT.plusSeconds(1));
+        cancel = () -> LOST;
+        var used = new Cancellation("test", "다른 취소", 20000, "DONE", clock.instant());
+        lookup = () -> payment("PARTIAL_CANCELED", 70000, "sample", used);
+        for (long admin : List.of(9002L, 9001L)) {
+            review(CANCEL_UNMATCHED, admin);
+            assertThat(order().getUnmatchedCancelBalance()).isEqualTo(70000L);
+            clock.advance(WAIT);
+        }
+        assertThat(keys).hasSize(3);
+        assertThat(keys.get(1)).isNotEqualTo(keys.get(0)).isEqualTo(keys.get(2));
+        lookup = () -> payment("PARTIAL_CANCELED", 60000, "sample", used,
+                new Cancellation("test", "또 다른 취소", 10000, "DONE", NOW));
+        review(CANCEL_UNMATCHED, 9002);
+        assertThat(keys).hasSize(3);
+        assertStored(CHECK_REQUIRED);
     }
 
     @Test
@@ -313,6 +326,8 @@ class ReservationCardPaymentUnmatchedTest {
     @Test
     @DisplayName("5분 뒤 다른 관리자가 이어받으면 첫 요청의 늦은 성공으로 주문과 기록을 바꾸지 않는다")
     void late() {
+        // 금액은 맞지만 간편결제라 입금하지 않은 승인이, 이어받을 때는 값이 모두 맞게 조회된다.
+        lookup = () -> new Payment("first", "sample", "KRW", 100000, 100000, "카드", true, "DONE", NOW, true, List.of());
         cancel = () -> {
             clock.advance(WAIT);
             lookup = () -> payment("DONE", 100000, "sample");
