@@ -11,10 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ieumtour.reservation.ReservationApplyApiTest;
-import com.ieumtour.reservation.entity.PaymentMethod;
 import com.ieumtour.support.FixedClockConfig;
 import com.ieumtour.support.TestcontainersConfig;
-import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,6 +24,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -47,21 +46,26 @@ class ReservationCardApplicationTest {
     @MockitoSpyBean ReservationPaymentMethods methods;
     @MockitoSpyBean CardPaymentGateway gateway;
 
-    @ParameterizedTest
-    @CsvSource({"false", "true"})
-    @DisplayName("카드 신청 설정과 시험 키가 모두 있어도 무통장만 안내하고 현금영수증 선택과 관계없이 카드 신청을 거절한다")
-    void cardDisabledWithKeys(boolean receipt) throws Exception {
+    @ParameterizedTest(name = "{index}번째 설정")
+    @CsvSource({"false,test_ck_fake,test_sk_fake,true", "true,'',test_sk_fake,true",
+            "true,test_ck_fake,'',true", "true,test_ck_fake,test_sk_fake:,true",
+            "true,wrong,test_sk_fake,true", "true,test_ck_fake,test_sk_fake,false"})
+    @DisplayName("꺼짐·키 누락·형식 오류·통신 차단은 무통장만 안내하고 좌석을 잡지 않는다")
+    void disabled(String flag, String client, String secret, boolean available) throws Exception {
+        when(gateway.isAvailable()).thenReturn(available);
+        var configured = new ReservationPaymentMethods(new MockEnvironment()
+                .withProperty("CARD_PAYMENT_ENABLED", flag)
+                .withProperty("TOSS_TEST_CLIENT_KEY", client)
+                .withProperty("TOSS_TEST_SECRET_KEY", secret), gateway);
+        when(methods.offered()).thenAnswer(call -> configured.offered());
+        for (boolean receipt : new boolean[]{false, true}) {
+            apply("FULL", 500000, 100000, receipt).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.error.fieldErrors[0].field").value("paymentMethod"));
+            assertUnchanged();
+        }
         mvc.perform(get("/api/departures/4001")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.paymentMethods").value(contains("BANK_TRANSFER")));
-        apply("FULL", 500000, 100000, receipt).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
-                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("paymentMethod"));
-        assertUnchanged();
-    }
-
-    /** 카드 신청이 열린 뒤의 동작은 시험에서만 선택지를 바꿔 확인한다. */
-    private void offerCard() {
-        when(methods.offered()).thenReturn(List.of(PaymentMethod.BANK_TRANSFER, PaymentMethod.CARD));
     }
 
     /** 신청을 거절하면 예약과 좌석 점유가 남지 않는다. */
@@ -70,9 +74,8 @@ class ReservationCardApplicationTest {
         assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 4001", Integer.class)).isEqualTo(5);
     }
 
-    /** 시험에서만 카드 신청을 열어 상세를 확인할 예약을 만든다. */
+    /** 설정으로 카드 신청을 열어 상세를 확인할 예약을 만든다. */
     private JsonNode accepted(String plan, long total) throws Exception {
-        offerCard();
         var result = apply(plan, total, 100, false).andExpect(status().isOk()).andReturn();
         return mapper.readTree(result.getResponse().getContentAsByteArray()).get("data");
     }
@@ -100,7 +103,6 @@ class ReservationCardApplicationTest {
             "DEPOSIT,FIXED,199,0,200,100,409", "DEPOSIT,FIXED,99,101,200,100,409"})
     @DisplayName("1인실을 반영한 총액·예약금이 바뀌면 409를 먼저 주고, 같으면 각 카드 결제액이 100원 이상인지 본다")
     void singleRoom(String plan, String type, long adult, Long room, long total, long deposit, int expected) throws Exception {
-        offerCard();
         jdbc.update("update terms set terms_type = 'OVERSEAS_TRAVEL' where id = 4103");
         jdbc.update("update travel_product set region_type = 'OVERSEAS', deposit_amount = 100 where id = 401");
         if ("RATE".equals(type)) {
@@ -141,7 +143,6 @@ class ReservationCardApplicationTest {
             "FULL,500000,100,true,cashReceiptRequested", "DEPOSIT,100,100,false,paymentPlan"})
     @DisplayName("100원 미만 결제와 현금영수증 신청, 잔금 없는 분납은 해당 칸 오류를 주고 예약과 좌석 점유가 남지 않는다")
     void invalid(String plan, long total, long deposit, boolean receipt, String field) throws Exception {
-        offerCard();
         apply(plan, total, deposit, receipt).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value(field));
@@ -175,7 +176,6 @@ class ReservationCardApplicationTest {
     @Test
     @DisplayName("결제 수단은 코드로만 고르고 숫자로 카드를 지정할 수 없다")
     void rejectNumericMethod() throws Exception {
-        offerCard();
         var form = mapper.readTree(ReservationApplyApiTest.VALID).asObject().put("paymentMethod", 1);
         mvc.perform(withCsrf(mvc, post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(form))))

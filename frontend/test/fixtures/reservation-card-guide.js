@@ -47,7 +47,7 @@ async function exercise(data) {
     const reservation = member ? { ...data, cardPayment: { state: 'PAYABLE', payBy: 'MEMBER_SESSION' } } : data
     await act(async () => {
       const view = h(MemoryRouter, { key: ++key }, h(PaymentGuide, { reservation, member, refresh: () => reads++ }))
-      root.render(ready ? h(CardPaymentReturnReady, { value: true }, view) : view)
+      root.render(ready ? view : h(CardPaymentReturnReady, { value: false }, view))
     })
     const button = box.querySelector('button')
     if (!ready) {
