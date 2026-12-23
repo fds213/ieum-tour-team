@@ -112,7 +112,7 @@ export function MemberEntry({ signup, pending, complete }) {
             </button>
           ))}
         </div>
-        {!saving && <Link to={signup ? '/login' : '/signup'}>{signup ? '로그인' : '회원가입'}</Link>}
+        {!saving && <Link to={signup ? '/login' : '/signup'}>{signup ? '이미 회원이신가요? 로그인' : '회원가입'}</Link>}
         <Link to="/reservations/lookup">비회원 예약 조회</Link>
       </>}
     </section>

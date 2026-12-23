@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { memberPreview, passwordResetEnabled, resetLocalPassword } from '../../api/member.js'
+import { CheckIcon } from '../../components/Icons.jsx'
 import { isValidPhone, normalizePhone } from '../../utils/validation.js'
 import { formatPhoneInput, PHONE_DIGITS, reformatInput } from '../reservation/inputFormat.js'
 import { passwordProblem } from './password.js'
@@ -12,7 +13,6 @@ export function PasswordReset() {
   return (
     <section className={styles.entry} aria-labelledby="reset-title">
       <h1 id="reset-title">비밀번호 찾기</h1>
-      <img className={styles.logo} src="/brand/logo-horizontal.svg" alt="이음여행" />
       {passwordResetEnabled ? <ResetForm /> : <p>지금은 쓸 수 없습니다.</p>}
       <Link to="/login">로그인으로 돌아가기</Link>
     </section>
@@ -73,20 +73,20 @@ function ResetForm() {
     </p>
     <form onSubmit={submit} method="post">
       <fieldset disabled={saving}>
-        <legend>이메일로 가입한 계정</legend>
-        <label>이메일<input required name="email" inputMode="email" autoComplete="username"
-          value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <input required name="email" aria-label="이메일" placeholder="이메일" inputMode="email" autoComplete="username"
+          value={email} onChange={(e) => setEmail(e.target.value)} />
         {errors.email && <p role="alert">{errors.email}</p>}
-        <label>가입할 때 쓴 휴대폰 번호<input type="tel" required autoComplete="tel-national" aria-describedby="phone-help" placeholder="010-0000-0000"
-          value={phone} onChange={changePhone} /></label>
+        <input type="tel" required aria-label="가입할 때 쓴 휴대폰 번호" placeholder="가입할 때 쓴 휴대폰 번호" autoComplete="tel-national"
+          aria-describedby="phone-help" value={phone} onChange={changePhone} />
         {errors.phone && <p role="alert">{errors.phone}</p>}
         <small id="phone-help">010으로 시작하는 11자리 번호를 입력해 주세요.</small>
-        <button type="button" disabled={!isValidPhone(phone) || !!verified} onClick={() => setVerified(phone)}>
-          {verified ? '본인인증 완료 (시험용)' : '휴대폰 본인인증 (시험용)'}
+        <button type="button" disabled={!isValidPhone(phone) || !!verified} onClick={() => setVerified(phone)}
+          className={verified ? styles.verified : undefined}>
+          {verified ? <><CheckIcon size={18} />본인인증 완료 (시험용)</> : '휴대폰 본인인증 (시험용)'}
         </button>
         {verified && <>
-          <label>새 비밀번호<input required type="password" name="newPassword" autoComplete="new-password"
-            aria-describedby="password-help" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></label>
+          <input required type="password" name="newPassword" aria-label="새 비밀번호" placeholder="새 비밀번호" autoComplete="new-password"
+            aria-describedby="password-help" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
           <small id="password-help">영문, 숫자, 특수문자로 8~32자를 입력해 주세요.</small>
           {newPassword && problem && <p role="status">{problem}</p>}
           {errors.newPassword && <p role="alert">{errors.newPassword}</p>}
