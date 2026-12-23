@@ -32,9 +32,10 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 2rem;
 }
-@media (min-width: 64rem) {
+@media (min-width: 48rem) {
   .layout {
-    grid-template-columns: minmax(0, 1fr) 24rem;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    column-gap: 1.5rem;
   }
   .top,
   .content {
@@ -45,46 +46,64 @@
     grid-row: 1 / span 2;
   }
 }
+@media (min-width: 64rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    column-gap: 2rem;
+  }
+}
 
 .gallery {
-  display: grid;
-  gap: 0.5rem;
+  position: relative;
   overflow: hidden;
+  margin-bottom: 1.3rem;
   border-radius: 1rem;
 }
-.mainImage {
+.photo {
+  display: flex;
   aspect-ratio: 4 / 3;
 }
-.thumb {
-  aspect-ratio: 4 / 3;
-}
-@media (width < 40rem) {
-  .galleryWithThumbs {
-    grid-template-columns: repeat(var(--thumbs), minmax(0, 1fr));
-  }
-  .galleryWithThumbs .mainImage {
-    grid-column: 1 / -1;
-  }
-  .thumb {
-    aspect-ratio: 3 / 1;
+/* 한 줄로 쌓이는 화면에서 사진이 창 너비만큼 커지지 않게 */
+@media (width < 48rem) {
+  .photo {
+    max-height: 22rem;
   }
 }
-@media (min-width: 40rem) {
-  .galleryWithThumbs {
-    grid-template-columns: 2fr 1fr;
-    grid-template-rows: repeat(var(--thumbs), 1fr);
-  }
-  .galleryWithThumbs .mainImage {
-    grid-row: 1 / -1;
-    height: 100%;
-  }
-  .gallery:not(.galleryWithThumbs) .mainImage {
-    aspect-ratio: 16 / 9;
-  }
-  .thumb {
-    display: flex;
-    height: 100%;
-  }
+.previous,
+.next {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.9);
+  color: var(--gray-900);
+  transform: translateY(-50%);
+}
+.previous {
+  left: 0.75rem;
+}
+.next {
+  right: 0.75rem;
+}
+.previous:hover,
+.next:hover {
+  background: #fff;
+  color: var(--brand-700);
+}
+.photoCount {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 1rem;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 0.8125rem;
 }
 
 .summary {
@@ -133,7 +152,8 @@
   background: var(--gray-50);
   font-size: 0.875rem;
 }
-@media (min-width: 40rem) {
+/* 48–64rem 은 옆에 예약 칸이 있어 좁다 */
+@media (40rem <= width < 48rem) or (width >= 64rem) {
   .facts {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -200,7 +220,7 @@
   display: grid;
   gap: 1rem;
 }
-@media (min-width: 40rem) {
+@media (40rem <= width < 48rem) or (width >= 64rem) {
   .twoColumns {
     grid-template-columns: 1fr 1fr;
   }
@@ -314,9 +334,26 @@
   border-top: 1px solid var(--gray-200);
   background: #fff;
 }
-@media (min-width: 64rem) {
+/* 넓은 화면: 출발편을 고른 뒤 인원 선택 칸이 안 보일 때만. 자리는 남겨 두어 화면이 튀지 않게 한다 */
+@media (min-width: 48rem) {
   .bookingBar {
+    justify-content: flex-end;
+    column-gap: 1.5rem;
+  }
+  .bookingBar .bookingBarButton {
+    margin-left: 0;
+  }
+  .bookingBar:not(.chosen) {
     display: none;
+  }
+  .paxInView {
+    visibility: hidden;
+  }
+}
+/* 키보드로 띠 뒤의 단추에 가면 가려지지 않게(좁은 화면은 index.css) */
+@media (min-width: 48rem) and (min-height: 32rem) {
+  html:has(.chosen) {
+    scroll-padding-bottom: 7.5rem;
   }
 }
 /* 화면 높이가 낮으면(가로로 눕히거나 크게 확대했을 때) 띠를 붙이지 않고 내용 끝에 둔다 — 위에 붙은 머리글·내용 바로가기와 함께 본문을 덮지 않게 */
@@ -358,9 +395,4 @@
 }
 
 .detailHeading { margin-bottom: .85rem; }
-.gallery { margin-bottom: 1.3rem; }
-@media (min-width: 40rem) {
-  .galleryWithThumbs { aspect-ratio: 2.4; grid-template-rows: repeat(var(--thumbs), minmax(0, 1fr)); }
-  .gallery:not(.galleryWithThumbs) .mainImage { max-height: 31rem; }
-}
 .layout .summary { margin-top: 0; }

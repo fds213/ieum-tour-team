@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { memberPreview, passwordResetEnabled, resetLocalPassword } from '../../api/member.js'
 import { isValidPhone, normalizePhone } from '../../utils/validation.js'
+import { formatPhoneInput, PHONE_DIGITS, reformatInput } from '../reservation/inputFormat.js'
 import { passwordProblem } from './password.js'
 import styles from './Member.module.css'
 
@@ -30,6 +31,14 @@ function ResetForm() {
   const submitting = useRef(false)
   const problem = passwordProblem(newPassword)
   const ready = email.trim() && isValidPhone(phone) && verified === phone && !problem
+
+  // 숫자 11자리까지만 받는다. 번호가 그대로면 본인인증도 그대로 둔다.
+  function changePhone(event) {
+    const next = reformatInput(event.target, formatPhoneInput, PHONE_DIGITS, phone)
+    if (next === phone) return
+    setPhone(next)
+    setVerified('')
+  }
 
   // 결과로 계정 유무나 번호 일치 여부를 알리지 않는다.
   async function submit(event) {
@@ -69,7 +78,7 @@ function ResetForm() {
           value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         {errors.email && <p role="alert">{errors.email}</p>}
         <label>가입할 때 쓴 휴대폰 번호<input type="tel" required autoComplete="tel-national" aria-describedby="phone-help" placeholder="010-0000-0000"
-          value={phone} onChange={(e) => { setPhone(e.target.value); setVerified('') }} /></label>
+          value={phone} onChange={changePhone} /></label>
         {errors.phone && <p role="alert">{errors.phone}</p>}
         <small id="phone-help">010으로 시작하는 11자리 번호를 입력해 주세요.</small>
         <button type="button" disabled={!isValidPhone(phone) || !!verified} onClick={() => setVerified(phone)}>

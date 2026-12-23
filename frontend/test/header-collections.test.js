@@ -14,7 +14,7 @@ const vite = await createServer({
 })
 after(() => vite.close())
 
-const { CustomerLayout, SiteHeader } = await vite.ssrLoadModule('/src/layouts/CustomerLayout.jsx')
+const { AccountMenu, CustomerLayout, SiteHeader } = await vite.ssrLoadModule('/src/layouts/CustomerLayout.jsx')
 
 const collections = [{ id: 9, name: '추천 상품' }, { id: 3, name: '가성비 상품' }]
 const headerProps = {
@@ -107,4 +107,16 @@ test('해외 구분 불가, 조회 전·실패에도 카테고리 없는 상품 
     assert.match(html, /href="\/products\?productType=PACKAGE"[^>]*>패키지/)
   }
   assert.match(render(CustomerLayout), /(?:상품|통합) 검색/)
+})
+
+test('회원 메뉴는 확인 전에는 자리만, 비회원은 로그인 링크, 회원은 이름과 마이페이지·로그아웃을 보인다', () => {
+  const menu = { active: null, regionId: (id) => id }
+  const account = (name) => render(AccountMenu, { menu, name })
+  assert.doesNotMatch(account(undefined), /로그인|님/)
+  assert.match(account(null), /^<a\b[^>]*href="\/login"[^>]*>로그인<\/a>$/)
+  const html = account('김여름')
+  assert.match(html, /<button[^>]*aria-expanded="false"[^>]*><span><span[^>]*><span[^>]*>김여름<\/span> 님/)
+  assert.match(html, /href="\/me\/reservations"[^>]*>마이페이지/)
+  assert.match(html, /<button[^>]*>로그아웃<\/button>/)
+  assert.doesNotMatch(html, /준비 중|href="\/login"/)
 })

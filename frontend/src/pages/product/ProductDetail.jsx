@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { getCategories, getProduct, PRODUCT_NOT_FOUND } from '../../api/product.js'
 import { ErrorMessage } from '../../components/ErrorMessage.jsx'
-import { CheckIcon, CrossIcon } from '../../components/Icons.jsx'
+import { CheckIcon, ChevronIcon, CrossIcon } from '../../components/Icons.jsx'
 import { Loading } from '../../components/Loading.jsx'
 import { NotFound } from '../../components/NotFound.jsx'
 import { ProductImage } from '../../components/ProductImage.jsx'
@@ -112,9 +112,9 @@ function ProductBody({ product, categories }) {
         <p className={styles.code}>상품코드 {product.productCode}</p>
         <h1 className={styles.name}>{product.name}</h1>
       </header>
-      <Gallery product={product} />
       <div className={styles.layout}>
         <div className={styles.top}>
+          <Gallery product={product} />
           <Summary product={product} />
         </div>
         {/* id: 휴대폰 아래 띠의 「출발일 고르기」가 여기로 옮겨 온다 */}
@@ -129,13 +129,14 @@ function ProductBody({ product, categories }) {
           <Sections product={product} dateRange={dateRange} />
         </div>
       </div>
-      <MobileBookingBar minPrice={product.minPrice} selected={booking.selected} />
+      <BookingBar minPrice={product.minPrice} selected={booking.selected} />
     </div>
   )
 }
 
 /**
- * 좁은 화면(넓은 화면 64rem 아래)의 아래 띠: 가격과 출발일 선택 칸으로 옮겨 가는 링크.
+ * 화면 아래 띠: 가격과 출발일 선택 칸으로 옮겨 가는 링크.
+ * 넓은 화면(48rem 이상)에서는 출발편을 고른 뒤 인원 선택 칸이 보이지 않을 때만 보인다 — 다음 할 일이 화면 밖에 있기 때문이다.
  * 좁은 화면에서는 출발일 선택 칸이 그림·요약 바로 아래에 있어, 긴 일정을 읽은 뒤 위로 되돌아가지 않게 한다.
  * - 출발편을 고르기 전: 「성인 1인 기준」 최저가(0원이면 「성인 1인 최저가」 무료 — minPriceBasis)와 「출발일 고르기」(→ 출발일 선택 칸 #booking)
  * - 고른 뒤: 그 출발편의 날짜·성인 가격과 「예약 계속하기」(→ 인원 선택 칸 #booking-pax) — 이미 골랐는데
@@ -145,13 +146,23 @@ function ProductBody({ product, categories }) {
  * - fixed 가 아니라 화면 내용 끝의 sticky: 띠가 제 높이만큼 자리를 차지해 맨 아래에서 바닥글을 가리지 않는다.
  * - 띠 뒤의 단추에 키보드 초점이 가려지지 않게 전역 CSS(index.css)가 스크롤 여백을 둔다.
  */
-function MobileBookingBar({ minPrice, selected }) {
+function BookingBar({ minPrice, selected }) {
+  const [paxInView, setPaxInView] = useState(false)
+  // 인원 선택 칸이 머리글 아래부터 화면 가운데 사이에 걸치면 보이는 것으로 친다
+  useEffect(() => {
+    const pax = document.getElementById('booking-pax')
+    if (!pax) return
+    const observer = new IntersectionObserver(([entry]) => setPaxInView(entry.isIntersecting), { rootMargin: '-80px 0px -50% 0px' })
+    observer.observe(pax)
+    return () => observer.disconnect()
+  }, [selected?.id])
+
   if (minPrice === null) return null
   // 성인 가격은 언제나 있다(명세 「C-04 출발일」 prices) — 없으면 최저가 쪽으로 돌아간다
   const adult = selected?.prices.find((p) => p.ageType === 'ADULT')
   const chosen = selected && adult ? selected : undefined
   return (
-    <div id="mobile-booking-bar" className={styles.bookingBar}>
+    <div id="mobile-booking-bar" className={`${styles.bookingBar} ${chosen ? styles.chosen : ''} ${paxInView ? styles.paxInView : ''}`}>
       {chosen ? (
         <p className={styles.bookingBarPrice}>
           <span className={`${styles.bookingBarLabel} num`}>
@@ -201,25 +212,28 @@ function categoryPath(categories, categoryId) {
   return []
 }
 
-// 대표 사진 한 장과 추가 사진 최대 두 장을 표시한다.
+// 사진을 한 장씩 보여 주고 좌우 버튼으로 넘긴다. 마지막 장 다음은 첫 장이다.
 function Gallery({ product }) {
-  const [main, ...rest] = product.images
-  const thumbs = rest.slice(0, 2)
+  const { images } = product
+  const [index, setIndex] = useState(0)
+  const image = images[index]
+  const move = (step) => setIndex((index + step + images.length) % images.length)
   return (
-    // --thumbs: 작은 그림 수만큼 줄을 나눈다(큰 그림은 그 줄을 모두 차지한다)
-    <div
-      className={`${styles.gallery} ${thumbs.length > 0 ? styles.galleryWithThumbs : ''}`}
-      style={{ '--thumbs': thumbs.length }}
-    >
-      <ProductImage src={main?.fileUrl ?? null} alt={main?.altText ?? product.name} className={styles.mainImage} />
-      {thumbs.map((image) => (
-        <ProductImage
-          key={image.fileUrl}
-          src={image.fileUrl}
-          alt={image.altText ?? product.name}
-          className={styles.thumb}
-        />
-      ))}
+    <div className={styles.gallery} role="group" aria-label="상품 사진">
+      <ProductImage src={image?.fileUrl ?? null} alt={image?.altText ?? product.name} className={styles.photo} />
+      {images.length > 1 && (
+        <>
+          <button type="button" className={styles.previous} aria-label="이전 사진" onClick={() => move(-1)}>
+            <ChevronIcon direction="left" size={22} />
+          </button>
+          <button type="button" className={styles.next} aria-label="다음 사진" onClick={() => move(1)}>
+            <ChevronIcon size={22} />
+          </button>
+          <p className={`${styles.photoCount} num`} aria-live="polite">
+            {index + 1} / {images.length}
+          </p>
+        </>
+      )}
     </div>
   )
 }
