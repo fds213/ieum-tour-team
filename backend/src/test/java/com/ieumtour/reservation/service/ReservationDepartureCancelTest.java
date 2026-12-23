@@ -142,6 +142,42 @@ class ReservationDepartureCancelTest {
     }
 
     @Test
+    @DisplayName("저장값 예약(0 포함)과 미기록(null) 예약이 섞인 행사취소는 예약별 반환 좌석을 합쳐 한 번에 돌려준다")
+    void mixesSavedZeroAndNullReservations() {
+        jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', 'true')");
+        try {
+            // 7101(성인 2·유아 1)은 false 때 2석 저장, 7103(성인 1)은 미기록(null → 1석), 7105(성인 1)은 0석 저장 → 합계 3석
+            jdbc.update("update reservation set occupied_seats = 2 where id = 7101");
+            jdbc.update("update reservation set occupied_seats = null where id = 7103");
+            jdbc.update("update reservation set occupied_seats = 0 where id = 7105");
+
+            assertThat(cancel(1011, AGENCY)).isEqualTo(new ReservationDepartureCancelResult(3, 0));
+            assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 1011", Integer.class))
+                    .isEqualTo(2);
+        } finally {
+            jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
+        }
+    }
+
+    @Test
+    @DisplayName("미기록(null) 유아 예약은 행사취소 시점의 유아 좌석 설정으로 대체 계산하고 저장값 예약은 저장값을 유지한다")
+    void mixesNullInfantFallbackAndSavedSeats() {
+        jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', 'false')");
+        try {
+            // 7101(성인 2·유아 1)은 미기록(null, false → 2석), 7103(성인 1)은 2석 저장, 7105(성인 1)은 0석 저장 → 합계 4석
+            jdbc.update("update reservation set occupied_seats = null where id = 7101");
+            jdbc.update("update reservation set occupied_seats = 2 where id = 7103");
+            jdbc.update("update reservation set occupied_seats = 0 where id = 7105");
+
+            assertThat(cancel(1011, AGENCY)).isEqualTo(new ReservationDepartureCancelResult(3, 0));
+            assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 1011", Integer.class))
+                    .isEqualTo(1);
+        } finally {
+            jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
+        }
+    }
+
+    @Test
     @DisplayName("환불 메서드는 새 환불 번호나 빈 값만 돌려주고 예약의 결제상태와 이력을 건드리지 않는다")
     void returnsOnlyNewRefundId() {
         jdbc.update("update reservation set payment_status = 'UNPAID' where id = 7103");

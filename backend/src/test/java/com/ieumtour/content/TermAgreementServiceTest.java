@@ -237,7 +237,7 @@ class TermAgreementServiceTest {
                 "IE-261201-TERM01", departureId, PaymentPlan.FULL, "시험 예약자", "01000000000",
                 "booker@example.test", 500000L, 100000L, FixedClockConfig.NOW.plusSeconds(3600), null, null, false,
                 List.of(new Traveler(AgeType.ADULT, "시험 여행자", LocalDate.of(1990, 1, 1), Gender.FEMALE,
-                        "01000000001", "traveler@example.test", 500000L))));
+                        "01000000001", "traveler@example.test", 500000L)), 1));
     }
 
     /** 시험 신청에 필수인 세 판의 ID를 돌려준다. */

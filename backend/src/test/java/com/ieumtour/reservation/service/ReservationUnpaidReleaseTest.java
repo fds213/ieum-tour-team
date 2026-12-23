@@ -132,6 +132,15 @@ class ReservationUnpaidReleaseTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"2, 3", "0, 5"})
+    @DisplayName("유아가 없는 예약은 저장된 확보 좌석 수(0 포함)만큼 미입금 자동 해제에서 돌려준다")
+    void savedOccupiedSeats(int saved, int remaining) {
+        jdbc.update("update reservation set occupied_seats = ? where id = 7101", saved);
+        job.run();
+        check("CANCELLED", "UNPAID", remaining, 1);
+    }
+
+    @ParameterizedTest
     @CsvSource({"false,true,2", "true,false,3"})
     @DisplayName("유아 좌석 설정이 바뀌어도 성인 한 명과 유아 한 명의 예약과 같은 출발건의 다른 한 자리를 지킨다")
     void infantSeats(String before, String after, int seats) {

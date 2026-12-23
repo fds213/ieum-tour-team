@@ -101,7 +101,7 @@ public class ReservationApplyService {
         Product product = departure.getProduct();
         checkProductOnSale(product);
 
-        // 유아가 자리를 차지하는지는 사이트 설정을 따른다. 환불·취소가 푸는 수와 같은 계산을 쓴다(#356)
+        // 유아가 자리를 차지하는지는 사이트 설정을 따른다. 여기서 잡은 수를 예약에 저장해 환불·취소·행사취소에서 그대로 돌려준다(#356, #450)
         int adults = 0;
         int children = 0;
         int infants = 0;
@@ -210,7 +210,7 @@ public class ReservationApplyService {
                 reservationNo, departure.getId(), request.paymentPlan(),
                 request.bookerName(), request.bookerPhone(), request.bookerEmail(),
                 price.totalAmount(), price.depositAmount(), depositDueAt, balanceDueAt,
-                request.customerRequest(), request.cashReceiptRequested(), travelers), requestedAt,
+                request.customerRequest(), request.cashReceiptRequested(), travelers, seats), requestedAt,
                 login == null ? null : login.id(), method);
         if (option != null) {
             options.save(new ReservationOption(reservationId, option.optionId(), option.name(), selection.qty(), option.price()));

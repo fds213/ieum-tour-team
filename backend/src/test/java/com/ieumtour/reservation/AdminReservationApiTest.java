@@ -429,6 +429,6 @@ class AdminReservationApiTest {
                 List.of(new Traveler(AgeType.ADULT, "가짜 여행자", LocalDate.of(1985, 3, 2), Gender.FEMALE,
                                 "01099991234", "adult@example.test", 500000),
                         new Traveler(AgeType.INFANT, "가짜 유아", LocalDate.of(2025, 5, 1), Gender.MALE,
-                                "01099991234", null, 50000)));
+                                "01099991234", null, 50000)), 2);
     }
 }

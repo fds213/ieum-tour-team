@@ -50,12 +50,13 @@ class ReservationServiceTest {
         Long reservationId = transaction.execute(status -> saveReservationAndHistory("IE-261201-TST001"));
 
         assertThat(jdbc.queryForList("""
-                select pax_adult, pax_child, pax_infant, total_amount, status, payment_status
+                select pax_adult, pax_child, pax_infant, occupied_seats, total_amount, status, payment_status
                 from reservation where id = ?
                 """, reservationId)).singleElement().satisfies(row -> {
             assertThat(row).containsEntry("pax_adult", 2)
                     .containsEntry("pax_child", 1)
                     .containsEntry("pax_infant", 1)
+                    .containsEntry("occupied_seats", 4)
                     .containsEntry("total_amount", 1500000L)
                     .containsEntry("status", "REQUESTED")
                     .containsEntry("payment_status", "UNPAID");
@@ -99,22 +100,58 @@ class ReservationServiceTest {
         assertThat(savedRowCounts(reservationId.get())).containsExactly(0L, 0L, 0L);
     }
 
+    @Test
+    @DisplayName("releaseSeats는 저장된 0을 값으로 쓰고 null인 미기록 예약만 현재 유아 좌석 설정으로 계산한다")
+    void releaseSeatsDistinguishesZeroFromNull() {
+        long zeroId = transaction.execute(status -> service.saveReservation(command("IE-261201-TST003", 0)));
+        long nullId = transaction.execute(status -> service.saveReservation(command("IE-261201-TST004", 4)));
+        jdbc.update("update reservation set occupied_seats = null where id = ?", nullId);
+        int initial = jdbc.queryForObject("select reserved_pax from travel_departure where id = 1011", Integer.class);
+        try {
+            jdbc.update("update travel_departure set reserved_pax = 10 where id = 1011");
+            jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', 'false')");
+
+            transaction.executeWithoutResult(status -> service.releaseSeats(service.lockForRefund(zeroId)));
+            assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 1011", Integer.class))
+                    .isEqualTo(10);
+
+            transaction.executeWithoutResult(status -> service.releaseSeats(service.lockForRefund(nullId)));
+            assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 1011", Integer.class))
+                    .isEqualTo(7);
+
+            jdbc.update("update site_setting set setting_value = 'true' where setting_key = 'infant_occupies_seat'");
+            transaction.executeWithoutResult(status -> service.releaseSeats(service.lockForRefund(nullId)));
+            assertThat(jdbc.queryForObject("select reserved_pax from travel_departure where id = 1011", Integer.class))
+                    .isEqualTo(3);
+        } finally {
+            jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
+            jdbc.update("delete from reservation_traveler where reservation_id in (?, ?)", zeroId, nullId);
+            jdbc.update("delete from reservation where id in (?, ?)", zeroId, nullId);
+            jdbc.update("update travel_departure set reserved_pax = ? where id = 1011", initial);
+        }
+    }
+
     /** 신청 서비스가 두 저장 메서드를 같은 트랜잭션에서 부르는 순서로 실행한다. */
     private long saveReservationAndHistory(String reservationNo) {
-        long reservationId = service.saveReservation(new ReservationSaveCommand(
-                reservationNo, 1011, PaymentPlan.FULL, "시험 예약자", "01000000000", "booker@example.test",
-                1500000L, 1500000L, Instant.parse("2026-12-02T03:00:00Z"), null, null, false,
-                List.of(
-                        new Traveler(AgeType.ADULT, "성인 하나", LocalDate.of(1990, 1, 1), Gender.FEMALE,
-                                "01000000001", "adult1@example.test", 500000L),
-                        new Traveler(AgeType.ADULT, "성인 둘", LocalDate.of(1991, 1, 1), Gender.MALE,
-                                "01000000002", "adult2@example.test", 500000L),
-                        new Traveler(AgeType.CHILD, "아동 하나", LocalDate.of(2018, 1, 1), Gender.FEMALE,
-                                "01000000003", "child@example.test", 450000L),
-                        new Traveler(AgeType.INFANT, "유아 하나", LocalDate.of(2025, 1, 1), Gender.MALE,
-                                "01000000004", "infant@example.test", 50000L))));
+        long reservationId = service.saveReservation(command(reservationNo, 4));
         service.saveInitialStatusHistory(reservationId);
         return reservationId;
+    }
+
+    /** 성인 2·아동 1·유아 1 저장 명령을 만든다. */
+    private ReservationSaveCommand command(String reservationNo, int occupiedSeats) {
+        var travelers = List.of(
+                new Traveler(AgeType.ADULT, "성인 하나", LocalDate.of(1990, 1, 1), Gender.FEMALE,
+                        "01000000001", "adult1@example.test", 500000L),
+                new Traveler(AgeType.ADULT, "성인 둘", LocalDate.of(1991, 1, 1), Gender.MALE,
+                        "01000000002", "adult2@example.test", 500000L),
+                new Traveler(AgeType.CHILD, "아동 하나", LocalDate.of(2018, 1, 1), Gender.FEMALE,
+                        "01000000003", "child@example.test", 450000L),
+                new Traveler(AgeType.INFANT, "유아 하나", LocalDate.of(2025, 1, 1), Gender.MALE,
+                        "01000000004", "infant@example.test", 50000L));
+        return new ReservationSaveCommand(reservationNo, 1011, PaymentPlan.FULL, "시험 예약자", "01000000000",
+                "booker@example.test", 1500000L, 1500000L, Instant.parse("2026-12-02T03:00:00Z"),
+                null, null, false, travelers, occupiedSeats);
     }
 
     /** 주어진 예약에 속하는 예약·여행자·상태 이력 행의 개수를 차례대로 읽는다. */

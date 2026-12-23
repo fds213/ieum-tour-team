@@ -27,12 +27,14 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 @Import({TestcontainersConfig.class, FixedClockConfig.class})
@@ -50,6 +52,12 @@ class ReservationApplyServiceTest {
     ReservationApplyService service;
 
     @Autowired
+    ReservationService reservationService;
+
+    @Autowired
+    TransactionTemplate transaction;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Test
@@ -60,7 +68,7 @@ class ReservationApplyServiceTest {
         assertThat(applied.reservationNo()).matches("IE-261201-[2-9A-HJ-NP-Z]{6}");
         Map<String, Object> row = jdbc.queryForMap("""
                 select reservation_no, total_amount, deposit_amount, deposit_due_at, balance_due_at,
-                       status, payment_status, channel
+                       status, payment_status, channel, occupied_seats
                 from reservation where id = ?
                 """, applied.reservationId());
         assertThat(row).containsEntry("reservation_no", applied.reservationNo())
@@ -68,7 +76,8 @@ class ReservationApplyServiceTest {
                 .containsEntry("deposit_amount", DEPOSIT)
                 .containsEntry("status", "REQUESTED")
                 .containsEntry("payment_status", "UNPAID")
-                .containsEntry("channel", "WEB");
+                .containsEntry("channel", "WEB")
+                .containsEntry("occupied_seats", 3);
         assertThat(toKorea(row.get("deposit_due_at"))).isEqualTo("2026-12-03T12:00:00+09:00");
         assertThat(toKorea(row.get("balance_due_at"))).isEqualTo("2026-12-06T23:59:59+09:00");
         assertThat(reservedPax(4001L)).isEqualTo(5 + 3);
@@ -218,6 +227,28 @@ class ReservationApplyServiceTest {
         assertError(() -> service.apply(request(4003L, PaymentPlan.FULL, TOTAL, null, adultsAndChild())),
                 ProductErrorCode.DEPARTURE_NOT_FOUND, null);
         assertNothingSaved(4003L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, true, 1", "true, false, 2"})
+    @DisplayName("성인 1·유아 1 신청 뒤 설정이 바뀌어도 releaseSeats는 저장된 확보 좌석 수만 돌려준다")
+    void releaseSeatsUsesSavedCountAfterSettingFlip(String before, String after, int seats) {
+        jdbc.update("insert into departure_price (departure_id, age_type, price) values (4001, 'INFANT', 0)");
+        jdbc.update("insert into site_setting (setting_key, setting_value) values ('infant_occupies_seat', ?)", before);
+        try {
+            Applied applied = service.apply(request(4001L, PaymentPlan.FULL, 500_000L, null,
+                    List.of(traveler(AgeType.ADULT), traveler(AgeType.INFANT))));
+            assertThat(jdbc.queryForObject("select occupied_seats from reservation where id = ?",
+                    Integer.class, applied.reservationId())).isEqualTo(seats);
+            assertThat(reservedPax(4001L)).isEqualTo(5 + seats);
+
+            jdbc.update("update site_setting set setting_value = ? where setting_key = 'infant_occupies_seat'", after);
+            transaction.executeWithoutResult(status ->
+                    reservationService.releaseSeats(reservationService.lockForRefund(applied.reservationId())));
+            assertThat(reservedPax(4001L)).isEqualTo(5);
+        } finally {
+            jdbc.update("delete from site_setting where setting_key = 'infant_occupies_seat'");
+        }
     }
 
     // 신청 시점에 읽을 국내 전액 결제 기준을 시험 DB에 넣는다.
