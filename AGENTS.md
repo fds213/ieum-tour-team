@@ -135,7 +135,7 @@
 
 ## 테스트
 
-- JUnit 5 + Spring Boot Test. `@DisplayName`에 한국어로 시나리오를 적는다.
+- JUnit 6 + Spring Boot Test. `@DisplayName`에 한국어로 시나리오를 적는다.
 - DB를 거치는 시험은 Testcontainers가 도커로 잠깐 띄운 PostgreSQL에서 돈다(`support/TestcontainersConfig`). 도커가 켜져 있어야 `./gradlew build`가 된다.
 - 꼭 넣는 것: 좌석 동시 신청, 예약 상태 바꾸기(`docs/user-flow.md`가 허용한 것만), 금액 계산, 권한 없이 남의 예약·관리자 API를 부르면 거절.
 
