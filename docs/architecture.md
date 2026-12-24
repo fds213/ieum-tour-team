@@ -51,7 +51,7 @@ flowchart LR
 | Legacy(XML 설정·JSP·Tomcat 배포) | 이 프로젝트 |
 |---|---|
 | 톰캣을 따로 설치하고 WAR를 올린다 | 서버가 톰캣을 품고 `./gradlew bootRun` 또는 jar 하나로 켜진다 |
-| JSP가 같은 서버에서 HTML을 만든다 | 화면은 따로 만든 React 앱이고, 서버는 JSON만 돌려준다 |
+| JSP가 같은 서버에서 HTML을 만든다 | 화면은 따로 만든 React 앱이고, 서버는 JSON을 돌려준다(그림과 명단은 파일) |
 | XML로 빈·DB 연결을 적는다 | 자동 설정 + `application.yml`. 사람마다 다른 값은 `.env` |
 | MyBatis 매퍼 XML에 SQL을 쓴다 | JPA 엔티티 + Repository. 조회는 JPA 메서드·JPQL·Specification(3.2) |
 | 로그인 확인을 필터·인터셉터로 직접 짠다 | Spring Security 설정 한 곳(`common/config/SecurityConfig`)에서 주소별로 막는다 |
@@ -229,7 +229,7 @@ flowchart LR
 ### 6.1 앞단과 HTTPS
 
 - 밖으로 포트를 연 컨테이너는 Caddy(80·443)뿐이다. nginx·서버·DB는 도커 안쪽에서만 닿는다.
-- 443번은 어디서든 닿는다. 대신 앞단(Caddy)이 443번으로 오는 모든 요청(화면·`/api`·`/files` 등 어느 주소든)에 공용 아이디·비밀번호(HTTP 기본 인증)를 먼저 묻는다. 맞을 때만 nginx로 넘기고, 틀리거나 없으면 앞단이 `401`로 돌려보낸다. 이 `401`은 서버의 공통 응답 JSON이 아니라 앞단의 응답이고, 브라우저가 비밀번호 창을 띄우게 하는 `WWW-Authenticate` 머리글을 붙인다. 비밀번호 없이 누구나 들어오게 여는 것은 사이트 보안 점검 뒤다. 서버 관리 접속(SSH)은 팀장만 한다.
+- 443번은 어디서든 닿는다. 대신 앞단(Caddy)이 443번으로 오는 모든 요청(화면·`/api`·`/files` 등 어느 주소든)에 공용 아이디·비밀번호(HTTP 기본 인증)를 먼저 묻는다. 맞을 때만 nginx로 넘기고, 틀리거나 없으면 앞단이 `401`로 돌려보낸다. 이 `401`은 서버의 공통 응답 JSON이 아니라 앞단의 응답이고, 브라우저가 비밀번호 창을 띄우게 하는 `WWW-Authenticate` 머리글을 붙인다. 서버 관리 접속(SSH)은 팀장만 한다.
 - 앞단은 `Authorization` 머리글을 nginx·Spring Boot로 넘기지 않는다. 공용 비밀번호를 입력해도 관리자 API(로그인·로그아웃 제외)를 쓰려면 관리자로 따로 로그인해야 한다(세션).
 - Caddy가 Let's Encrypt 인증서를 저절로 받고 갱신한다. 80번은 누구나 닿지만 인증서 확인에 답하고 https로 넘기기(308)만 한다.
 - 서버는 앞단이 넘긴 `X-Forwarded-Proto`로 https인지 보고 세션 쿠키(`JSESSIONID`)와 CSRF 쿠키(`XSRF-TOKEN`)에 `Secure`를 붙인다([api/member.md](api/member.md) 1.1). Caddy는 브라우저가 보낸 값을 버리고 자기가 받은 방식을 적어 넘긴다.

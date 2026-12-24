@@ -766,7 +766,7 @@ erDiagram
 |---|---|---|---|
 | POINT_HISTORY | P2 | member_id, change_type(`EARN`·`USE`·`EXPIRE`·`CANCEL`), amount(±), reservation_id, reason, expires_at, created_at | 남은 포인트 = `amount`의 합. 포인트를 만들 때 `MEMBER.point_balance`를 캐시로 추가하는 안이다. 적립·사용 방법과 기한은 만들 때 정한다 |
 | REVIEW | P2 | member_id, product_id, reservation_id, rating(1–5), content, visible | 여행완료(`COMPLETED`) 예약의 회원만 쓴다 |
-| INQUIRY | P2 | type(`QUOTE`), member_id(비울 수 있음), name, phone, email, pax, preferred_date(글), budget(글), content, answer, status | 단체 견적 문의(C-34). 1:1 문의는 카카오톡 채널로 받아 표를 두지 않는다(C-32, A-43 보류) |
+| INQUIRY | P2 | type(`QUOTE`), member_id(비울 수 있음), name, phone, email, pax, preferred_date(글), budget(글), content, answer, status | 단체 견적 문의(C-34). 1:1 문의는 카카오톡 채널로 받아 표를 두지 않는다(C-32) |
 | BANNER | P2 | image_url, link_url, start_at, end_at, display_order, visible | MVP는 메인 고정 이미지 |
 | WAITLIST | P2 | departure_id, name, phone, pax, status | 대기예약 |
 
@@ -902,7 +902,7 @@ erDiagram
   - 소셜 회원은 계정 연결 시각을 기록하고 이메일과 비밀번호 해시는 저장하지 않는다. 로그인 실패 횟수는 0이고 잠금 해제 시각은 비어 있다.
   - 자체 가입 회원은 이메일과 비밀번호 해시를 저장하고 로그인 실패 횟수와 잠금 해제 시각을 갱신한다(3.22).
 - 예약 때 받는 개인정보는 예약자 이름·휴대폰·이메일, 여행자 이름·생년월일·성별·휴대폰·이메일, 환불할 때의 환불계좌다. **여권번호 같은 고유식별정보는 받지 않는다.**
-- 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호·이메일은 검색에 쓰므로 그대로 저장한다.
+- 환불계좌는 송금 직전에 받고 원문은 저장하지 않는다. 완료 시 가린 값만 남긴다([A-35 이체 완료 기록](api/reservation.md#a-35-이체-완료-기록--patch-apiadminrefundsid)). 전화번호는 검색에 쓰고 이메일은 연락에 쓰므로 그대로 저장한다.
 - 고객 API는 예약자 휴대폰·이메일을 서버가 가려서 보낸다(reservation.md 1.3). 관리자 목록도 가리고 상세에서만 전체를 보인다(P2: 열람 기록). 예외로 발권·현지 전달용 명단 파일(A-25)은 여행자·예약자 휴대폰 원문을 담는다 — 파일은 서버에 남기지 않는다([api/product.md](api/product.md#a-25-명단-파일-받기--get-apiadmindeparturesidrosterfile)).
 
 ### 5.5 비회원 예약 조회

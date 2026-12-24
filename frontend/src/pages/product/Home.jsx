@@ -1,4 +1,4 @@
-// C-01 메인. 고객 UI 설계서의 홈페이지 개편 A안.
+// C-01 메인. 모양: docs/ui/customer.md C-01
 import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { getFaqs, getNotices } from '../../api/content.js'
