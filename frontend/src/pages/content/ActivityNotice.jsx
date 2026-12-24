@@ -11,7 +11,7 @@ export function ActivityNotice() {
     <article className={styles.container}>
       <header className={styles.articleHeader}>
         <h1 className={styles.title}>체험 면책·건강 안내</h1>
-        <p className={styles.lead}>모든 체험에 공통으로 쓰는 예시입니다.</p>
+        <p className={styles.lead}>모든 체험에 공통으로 쓰는 안내입니다.</p>
       </header>
       <section className={styles.terms}>
         <h2 className={styles.termsTitle}>면책 안내</h2>

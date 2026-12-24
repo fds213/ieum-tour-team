@@ -84,10 +84,8 @@ export function MemberEntry({ signup, pending, complete }) {
     <section className={styles.entry} aria-labelledby="member-title">
       <h1 id="member-title">{signup || pending ? '회원가입' : '로그인'}</h1>
       {memberPreview && <p className={styles.note}>체험 화면입니다. 예시 정보만 입력해 주세요. 실제 가입이나 로그인은 되지 않습니다.</p>}
-      {!memberPreview && session && !complete && (
-        <p className={styles.note}>{pending
-          ? `${MEMBER_PROVIDER_LABEL[session.provider]} 계정으로 가입합니다. 이름과 휴대폰 번호는 예시 정보만 입력해 주세요.`
-          : '시험용 서비스입니다. 가짜 정보와 시험용 비밀번호만 입력해 주세요.'}</p>
+      {!memberPreview && pending && session && (
+        <p className={styles.note}>{MEMBER_PROVIDER_LABEL[session.provider]} 계정으로 가입합니다.</p>
       )}
       {failed && <p role="alert">소셜 로그인에 실패했습니다. 다시 시도해 주세요.</p>}
       {error && <p role="alert">{error}</p>}
