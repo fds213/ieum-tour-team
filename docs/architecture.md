@@ -1,7 +1,6 @@
 # 아키텍처
 
-> - 기준: 팀 스택(2026-12-02). 프로그램이 어떻게 나뉘고 요청이 어디로 흐르는지 한 장에 모은다. 작업 규칙은 [AGENTS.md](../AGENTS.md), 실행 방법은 [README.md](../README.md).
-> - 지금 있는 것과 아직 정하지 않은 것을 나눠 적는다. 정하지 않은 것은 **[미확정]**, 정해 두고 확인받지 않은 것은 **[가정]**이다.
+> - 프로그램이 어떻게 나뉘고 요청이 어디로 흐르는지 한 장에 모은다. 작업 규칙은 [AGENTS.md](../AGENTS.md), 실행 방법은 [README.md](../README.md).
 > - 그림은 Mermaid로 그렸다. GitHub에서 그림으로 보인다.
 
 ## 1. 한눈에 보기
@@ -52,7 +51,7 @@ flowchart LR
 | Legacy(XML 설정·JSP·Tomcat 배포) | 이 프로젝트 |
 |---|---|
 | 톰캣을 따로 설치하고 WAR를 올린다 | 서버가 톰캣을 품고 `./gradlew bootRun` 또는 jar 하나로 켜진다 |
-| JSP가 같은 서버에서 HTML을 만든다 | 화면은 따로 만든 React 앱이고, 서버는 JSON만 돌려준다 |
+| JSP가 같은 서버에서 HTML을 만든다 | 화면은 따로 만든 React 앱이고, 서버는 JSON을 돌려준다(그림과 명단은 파일) |
 | XML로 빈·DB 연결을 적는다 | 자동 설정 + `application.yml`. 사람마다 다른 값은 `.env` |
 | MyBatis 매퍼 XML에 SQL을 쓴다 | JPA 엔티티 + Repository. 조회는 JPA 메서드·JPQL·Specification(3.2) |
 | 로그인 확인을 필터·인터셉터로 직접 짠다 | Spring Security 설정 한 곳(`common/config/SecurityConfig`)에서 주소별로 막는다 |
@@ -67,10 +66,10 @@ flowchart LR
 | 서버 호출 | `src/api/client.js`(공통 응답 풀기·오류) + `src/api/<영역>.js`(API 함수) |
 | 가짜 데이터 | `src/mocks/<영역>.js` |
 
-- 화면은 `src/api/<영역>.js`의 함수만 부른다. 서버가 아직 없으면 같은 함수가 가짜 데이터를 돌려준다. 그래서 서버가 붙어도 화면 코드는 고치지 않는다([api/README.md](api/README.md) 2장).
+- 화면은 `src/api/<영역>.js`의 함수만 부른다. `npm run dev:mock`에서는 같은 함수가 가짜 데이터를 돌려준다. 그래서 어느 쪽이든 화면 코드는 같다([api/README.md](api/README.md) 2장).
 - 개발 중에는 Vite 개발 서버(`npm run dev`, 5173)가 `/api` 요청과 올린 그림(`/files`)을 서버(8080)로 넘긴다(Vite 프록시). 브라우저는 화면과 API를 같은 주소로 보므로 세션 쿠키가 그대로 오가고 CORS 설정이 필요 없다.
 - GET이 아닌 요청은 **로그인 요청부터** `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 머리글로 보낸다(CSRF 막기, 3.3). 쿠키가 아직 없으면 먼저 GET 하나(예: `GET /api/ping`)를 불러 받는다. 로그인·로그아웃 응답이 새 토큰을 주므로 늘 가장 최근 쿠키 값을 쓴다. 이 처리는 `src/api/client.js`가 한 곳에서 한다.
-- 브라우저에서 그리는 앱이라 서버가 상품 화면의 HTML을 그려 보내지 않는다. 검색 노출을 어떻게 할지는 [미확정]이다([requirements.md](requirements.md) 6장).
+- 브라우저에서 그리는 앱이라 서버가 상품 화면의 HTML을 그려 보내지 않는다. 상품 화면의 검색엔진 노출은 이번 범위 밖이다([requirements.md](requirements.md) 6장).
 - 비회원 예약 조회 확인 토큰(`X-Reservation-Token`, [api/reservation.md](api/reservation.md) 1.2)은 브라우저 탭의 `sessionStorage`에 예약번호마다 둔다(`src/pages/reservation/reservationAccess.js`). 새로고침해도 남고 탭을 닫으면 사라진다. 브라우저가 이 저장소를 막으면 메모리에만 두므로, 새로고침한 뒤에는 다시 조회해야 한다.
 
 ## 3. 서버 안의 구조
@@ -114,7 +113,7 @@ flowchart TB
 ### 3.2 조회와 쓰기
 
 - 조회는 JPA 메서드와 JPQL(`@Query`)로 쓴다. 검색 조건이 여럿이면 Specification을 쓴다(`product/repository/ProductSpecs`). SQL을 직접 쓰는 native 쿼리는 쓰지 않고, 꼭 필요하면 PR에 이유를 적는다.
-- 고객 상품 목록은 조건에 맞는 상품을 모두 읽어 서비스에서 최저가·다음 출발일을 붙이고 정렬·쪽 나누기를 한다. 보이는 상품이 많아야 수백 개라서다 [가정]. 계속 늘어나는 목록(예약 등)은 이렇게 하지 않고 DB에서 쪽을 나눈다.
+- 고객 상품 목록은 조건에 맞는 상품을 모두 읽어 서비스에서 최저가·다음 출발일을 붙이고 정렬·쪽 나누기를 한다. 보이는 상품이 많아야 수백 개라서다. 계속 늘어나는 목록(예약 등)은 이렇게 하지 않고 DB에서 쪽을 나눈다.
 - 응답을 만드는 동안 DB 연결을 붙잡지 않는다(`open-in-view: false`). 지연 로딩은 서비스(트랜잭션) 안에서 끝낸다.
 - `@Transactional`은 Service에 붙인다. 외부 호출(결제 승인·메일·알림)은 트랜잭션 안에서 하지 않는다([AGENTS.md](../AGENTS.md) 「핵심 로직(예약·좌석·결제·로그인)」).
 - 예약 알림톡은 서버 안에서만 발송을 흉내 낸다. 고객 신청 접수, 관리자 확정, 새 입금 확인, 잔금 안내, 취소 처리 때 예약 서비스가 이벤트를 발행한다. 잔금 안내는 새 입금으로 입금대기에서 예약금입금으로 바뀔 때만 입금 확인과 함께 요청한다. 직접 취소·환불 등록·행사취소·미입금 자동 해제 때는 새로 취소된 예약마다 한 번만 요청한다.
@@ -139,7 +138,7 @@ flowchart LR
 - 로그인: Spring Security 세션 방식이다. `POST /api/admin/login`(JSON이 아니라 폼 값 `username`·`password`, CSRF 머리글 필요)이 맞으면 서버 세션에 로그인 정보를 담고 브라우저는 세션 쿠키를 받는다. 로그아웃은 `POST /api/admin/logout`(세션을 끝내고 세션 쿠키를 지운다). 오류 코드·실패 잠금·첫 로그인 비밀번호 바꾸기는 [api/member.md](api/member.md) 1장.
 - 권한: `/api/admin/**`는 관리자 역할만 통과한다. 로그인하지 않았으면 `401`, 권한이 없으면 `403`을 공통 응답 JSON으로 돌려준다. 데이터마다 다른 권한(내 예약 등)은 Service에서 확인한다.
 - CSRF: 서버가 `XSRF-TOKEN` 쿠키를 주고, 화면은 GET이 아닌 요청에 그 값을 `X-XSRF-TOKEN` 머리글로 보낸다. 세션 쿠키로 로그인하므로 CSRF 보호를 끄지 않는다. 세션 쿠키와 이 쿠키는 `SameSite=Lax`이고, https로 받은 요청이면 `Secure`다 — HTTPS를 받는 앞단 뒤에서는 앞단이 덮어써 넘긴 `X-Forwarded-Proto`로 본다(`server.forward-headers-strategy: native`, [api/member.md](api/member.md) 1.1). 다만 올린 그림 읽기(`GET`·`HEAD /files/**`)는 누구나 같이 담아 두는 응답이라 이 쿠키를 붙이지 않는다(`SecurityConfig`의 `fileFilterChain`).
-- 로그인 확인은 관리자 계정 표(ADMIN_USER)를 읽는다(`member/service/AdminAuthenticationProvider`). 관리자 API 요청마다 로그인한 지 12시간이 지난 세션을 끝내고(`401`, 절대 수명), 계정을 다시 읽어 사용 중지·비밀번호 초기화·역할이 바뀐 세션도 끝내고(`401`), 임시 비밀번호를 바꾸기 전에는 비밀번호 바꾸기·내 정보·로그아웃 밖을 막는다(`403 ADMIN_PASSWORD_CHANGE_REQUIRED`) — `AdminSessionFilter`, 이슈 #47.
+- 로그인 확인은 관리자 계정 표(ADMIN_USER)를 읽는다(`member/service/AdminAuthenticationProvider`). 관리자 API 요청마다 로그인한 지 12시간이 지난 세션을 끝내고(`401`, 절대 수명), 계정을 다시 읽어 사용 중지·비밀번호 초기화·역할이 바뀐 세션도 끝내고(`401`), 임시 비밀번호를 바꾸기 전에는 비밀번호 바꾸기·내 정보·로그아웃 밖을 막는다(`403 ADMIN_PASSWORD_CHANGE_REQUIRED`) — `AdminSessionFilter`.
 
 ## 4. 데이터
 
@@ -177,7 +176,7 @@ flowchart LR
 - 예약 예시는 `db/14_reservation_values_sample.sql`의 2건과 `db/23_reservation_more_values_sample.sql`의 50건이다. 같은 휴대폰 번호의 예약이 있거나 조건에 맞는 예시 출발건이 없으면 해당 건은 건너뛴다.
   - 기존 로컬 DB에 20번까지의 표와 예시가 있다면 현금영수증 신청 여부를 추가하는 `db/22_reservation_cash_receipt_requested.sql`과 예약 예시 23번을 차례로 실행한다. 22번을 이미 적용했다면 23번만 실행한다. 21번은 상품 사진용이다.
 - 예시 상품 그림은 서버가 `/dev-images/`로 내준다(`backend/src/main/resources/static/dev-images/`).
-- 화면의 가짜 데이터(`src/mocks/`)는 예시 데이터와 번호·값을 맞춘다 [가정].
+- 화면의 가짜 데이터(`src/mocks/`)는 예시 데이터와 번호·값을 맞춘다.
 
 ## 5. 개발 환경과 검사
 
@@ -202,9 +201,9 @@ flowchart LR
 
 ## 6. 배포
 
-테스트 서버 한 대가 있다(2026-12-14). AWS EC2 리눅스 서버(Ubuntu 24.04, ARM)에 도커 컨테이너 네 개를 띄웠다. 화면과 API가 한 주소를 써서 세션 쿠키(`SameSite=Lax`)가 그대로 오가고 CORS 설정이 필요 없다.
+테스트 서버 한 대가 있다. AWS EC2 리눅스 서버(Ubuntu 24.04, ARM)에 도커 컨테이너 네 개를 띄웠다. 화면과 API가 한 주소를 써서 세션 쿠키(`SameSite=Lax`)가 그대로 오가고 CORS 설정이 필요 없다.
 
-> 시연할 때 브라우저에 비밀번호 창이 뜨면 팀장에게 따로 받은 공용 아이디와 비밀번호를 입력한다.
+> 브라우저에 비밀번호 창이 뜨면 팀장에게 따로 받은 공용 아이디와 비밀번호를 입력한다.
 
 ```mermaid
 flowchart LR
@@ -230,7 +229,7 @@ flowchart LR
 ### 6.1 앞단과 HTTPS
 
 - 밖으로 포트를 연 컨테이너는 Caddy(80·443)뿐이다. nginx·서버·DB는 도커 안쪽에서만 닿는다.
-- 443번은 어디서든 닿는다(2026-12-14부터). 대신 앞단(Caddy)이 443번으로 오는 모든 요청(화면·`/api`·`/files` 등 어느 주소든)에 공용 아이디·비밀번호(HTTP 기본 인증)를 먼저 묻는다. 맞을 때만 nginx로 넘기고, 틀리거나 없으면 앞단이 `401`로 돌려보낸다. 이 `401`은 서버의 공통 응답 JSON이 아니라 앞단의 응답이고, 브라우저가 비밀번호 창을 띄우게 하는 `WWW-Authenticate` 머리글을 붙인다. 비밀번호 없이 누구나 들어오게 여는 것은 사이트 보안 점검 뒤다. 서버 관리 접속(SSH)은 팀장만 한다.
+- 443번은 어디서든 닿는다. 대신 앞단(Caddy)이 443번으로 오는 모든 요청(화면·`/api`·`/files` 등 어느 주소든)에 공용 아이디·비밀번호(HTTP 기본 인증)를 먼저 묻는다. 맞을 때만 nginx로 넘기고, 틀리거나 없으면 앞단이 `401`로 돌려보낸다. 이 `401`은 서버의 공통 응답 JSON이 아니라 앞단의 응답이고, 브라우저가 비밀번호 창을 띄우게 하는 `WWW-Authenticate` 머리글을 붙인다. 서버 관리 접속(SSH)은 팀장만 한다.
 - 앞단은 `Authorization` 머리글을 nginx·Spring Boot로 넘기지 않는다. 공용 비밀번호를 입력해도 관리자 API(로그인·로그아웃 제외)를 쓰려면 관리자로 따로 로그인해야 한다(세션).
 - Caddy가 Let's Encrypt 인증서를 저절로 받고 갱신한다. 80번은 누구나 닿지만 인증서 확인에 답하고 https로 넘기기(308)만 한다.
 - 서버는 앞단이 넘긴 `X-Forwarded-Proto`로 https인지 보고 세션 쿠키(`JSESSIONID`)와 CSRF 쿠키(`XSRF-TOKEN`)에 `Secure`를 붙인다([api/member.md](api/member.md) 1.1). Caddy는 브라우저가 보낸 값을 버리고 자기가 받은 방식을 적어 넘긴다.
@@ -253,14 +252,14 @@ flowchart LR
 ### 6.2 DB와 예시 데이터
 
 - DB 볼륨을 처음 만들 때 `db/` 스크립트가 차례로 돈다. DB 비밀번호는 서버의 `.env`에만 둔다.
-- 시험에 쓸 가짜 데이터를 넣는다. 예시 약관(`db/04_content_values_sample.sql`)도 여기에 들어 있다. 약관 관리 화면(A-42)을 이번에 만들지 않아, 예시 데이터를 넣지 않고 DB를 만들면 필수 약관이 없어 예약 신청(C-10)이 끝나지 않는다([mvp-scope.md](mvp-scope.md) 0장 — 그때 약관을 넣는 방법은 아래 줄). 공개된 예시 관리자(`db/03_admin_sample.sql`)는 넣지 않는다. 비밀번호가 공개 저장소에 있어 누구나 로그인할 수 있기 때문이다. 대신 무작위로 만든 비밀번호의 BCrypt 해시로 첫 관리자(`SUPER`)를 넣는 스크립트를 따로 만들어, DB를 처음 만들 때 함께 돌린다. 이 비밀번호와 스크립트는 저장소에 두지 않는다.
-- 예시 데이터 없이 만든 DB에는 팀에서 확인한 약관 문구를 따로 만든 등록 SQL로 넣은 뒤에 예약을 연다 [제안]. 시연용 DB는 예시 약관을 그대로 써도 된다.
+- 시험에 쓸 가짜 데이터를 넣는다. 예시 약관(`db/04_content_values_sample.sql`)도 여기에 들어 있다. 약관 관리 화면(A-42)이 이번 범위 밖이라, 예시 데이터를 넣지 않고 DB를 만들면 필수 약관이 없어 예약 신청(C-10)이 끝나지 않는다([mvp-scope.md](mvp-scope.md) 0장 — 그때 약관을 넣는 방법은 아래 줄). 공개된 예시 관리자(`db/03_admin_sample.sql`)는 넣지 않는다. 비밀번호가 공개 저장소에 있어 누구나 로그인할 수 있기 때문이다. 대신 무작위로 만든 비밀번호의 BCrypt 해시로 첫 관리자(`SUPER`)를 넣는 스크립트를 따로 만들어, DB를 처음 만들 때 함께 돌린다. 이 비밀번호와 스크립트는 저장소에 두지 않는다.
+- 예시 데이터 없이 만든 DB에는 팀에서 확인한 약관 문구를 따로 만든 등록 SQL로 넣은 뒤에 예약을 받는다.
   - 예약에 꼭 필요한 것은 시행 중인 이용약관·개인정보 수집·이용 동의·국내여행 표준약관·국외여행 표준약관 네 종류다. 예약 한 건은 공통 둘과 그 상품 지역의 여행약관 하나에 동의한다. 마케팅 정보 수신 동의는 선택이고, 받으려면 그 판도 넣는다. 소비자분쟁해결기준·개인정보처리방침은 동의를 받지 않고 약관·방침 화면(C-41)에 보이기만 하는데, 그 화면에 보이려면 확정한 판을 넣어야 한다([api/content.md](api/content.md) 약관 종류 표).
   - 등록 SQL에는 종류·제목·판·본문·시행 시각을 넣는다. 화면은 저장된 본문을 그대로 그리므로 본문은 허용한 태그만 쓴다(`contentHtml` — 상품의 `…Html`과 같은 규칙). 같은 종류·판이 이미 있으면 건너뛰고, 문구를 바꿀 때는 새 판을 더해 이전 동의가 가리키는 행을 남긴다.
   - 넣은 뒤 `GET /api/terms`에 시행 중인 필수 네 종류가 나오는지 보고, 국내·국외 예약을 하나씩 필수 약관에만 동의해 신청해 각각 동의 세 건(공통 둘과 그 지역의 여행약관)이 저장되는지 본다. 「전체 동의」를 누르면 마케팅 동의까지 저장된다.
 - 예시 상품 그림의 주소는 `http://localhost:8080/dev-images/…`라 다른 컴퓨터에서는 보이지 않는다. DB를 만들 때 마지막에 도는 SQL로 `/dev-images/…`로 바꾸고, 서버에 올리는 nginx 설정에 이 주소도 Spring Boot로 넘기게 더했다.
-- 이 서버에는 가짜 데이터만 넣는다. 화면을 시험할 때도 실제 이름·전화번호를 적지 않는다.
-- 서버가 국외(호주) 지역에 있다. 서버를 국내 지역에 두는 것은 개인정보 국외 이전 고지를 피하려는 [가정]이다([requirements.md](requirements.md) 6장).
+- 화면을 시험할 때도 실제 이름·전화번호를 적지 않는다.
+- 서버가 국외(호주) 지역에 있다. 그래서 가짜 데이터만 넣는다.
 - 리눅스 서버와 Spring Boot·PostgreSQL 컨테이너의 시간대는 한국(`Asia/Seoul`)이다.
 
 ### 6.3 올리는 방법
@@ -275,20 +274,20 @@ flowchart LR
   - 공용 비밀번호를 넣고 관리자 로그인 없이 관리자 예약 목록(`GET /api/admin/reservations`)을 부르면 서버의 공통 응답 JSON으로 `401`(`UNAUTHORIZED`)이다. 앞단의 `401`과 헷갈리지 않게 응답 본문으로 가린다.
   - 6.1의 두 쿠키에 `Secure`가 붙는다.
 
-### 6.4 아직 없는 것
+### 6.4 테스트 서버에 없는 것
 
-- 매일 자동 백업([requirements.md](requirements.md) 6장)과 오류 알림이 없다.
+- 자동 백업([requirements.md](requirements.md) 6장)과 오류 알림이 없다.
 - 앞단의 공용 비밀번호 인증 실패 횟수 제한과, 실패를 자동으로 집계하거나 알리는 기능이 없다. 인증 실패가 급증했다는 제보를 받으면 팀장이 비밀번호를 바꾼다(6.1).
 - 올린 그림은 서버 디스크에 있다. 서버를 새로 만들거나 여러 대로 늘릴 때는 그 폴더를 옮기거나 오브젝트 스토리지로 바꾼다(7장).
 
-## 7. 정한 것과 아직 정하지 않은 것
+## 7. 기술 선택
 
-| 항목 | 지금 | 근거 |
+| 항목 | 내용 | 근거 |
 |---|---|---|
-| 파일 저장(그림 업로드) | 지금은 서버 디스크의 폴더 하나(테스트 서버에서는 도커 볼륨)에 두고 `common/storage/FileStorage` 인터페이스 뒤에 숨긴다. 서버를 새로 만들거나 늘릴 때 오브젝트 스토리지 + CDN으로 바꿀지 [미확정] | [mvp-scope.md](mvp-scope.md) T4, [api/README.md](api/README.md) 3.7 |
-| 리치텍스트 편집기 | 정했다 — 편집기는 Tiptap(`src/components/RichTextEditor.jsx`)이고, 서버가 저장할 때 `HtmlSanitizer`(jsoup)로 허용한 태그만 남긴다 | mvp-scope T7 |
-| 좌석 동시성 제어 | 정했다 — 출발건 행을 비관적 잠금(`SELECT … FOR UPDATE`)으로 잠근 뒤 남은 자리를 확인한다(`DepartureRepository.findByIdForUpdate`) | mvp-scope T9, [erd.md](erd.md) 5.2 |
-| 백업·오류 알림 | 요구는 매일 백업이고, 테스트 서버에는 둘 다 아직 없다(6.4). 오류 알림 방법은 [미확정] | mvp-scope T10 |
-| 외부 연동 | 소셜 로그인(카카오·네이버·구글)은 개발 중에 시험 API로 확인한다. 카드결제는 업체의 시험용 키만 쓴다. [예약 명세 1.7.1](api/reservation.md#171-켜는-조건과-시험용-키)의 조건을 모두 갖출 때까지 카드 신청은 꺼 둔다. 서버 시험에서는 업체 연결을 가짜 구현으로 바꾼다. 알림톡은 가짜 발송기만 쓴다(3.2). 알림톡 API 호출·문자 발송·발송 이력 저장은 하지 않는다 | [mvp-scope.md](mvp-scope.md) 0장·2장 |
-| 비회원 조회 확인 토큰을 화면이 둘 곳 | 정했다 — 브라우저 탭의 `sessionStorage`에 예약번호마다 둔다 | 2장 |
-| 상품 화면 검색 노출 | [미확정] | 2장 |
+| 파일 저장(그림 업로드) | 서버 디스크의 폴더 하나(테스트 서버에서는 도커 볼륨)에 두고 `common/storage/FileStorage` 인터페이스 뒤에 숨긴다. 저장하는 곳을 바꿀 때 이 구현만 바꾼다 | [mvp-scope.md](mvp-scope.md) T4, [api/README.md](api/README.md) 3.7 |
+| 리치텍스트 편집기 | 편집기는 Tiptap(`src/components/RichTextEditor.jsx`)이고, 서버가 저장할 때 `HtmlSanitizer`(jsoup)로 허용한 태그만 남긴다 | mvp-scope T7 |
+| 좌석 동시성 제어 | 출발건 행을 비관적 잠금(`SELECT … FOR UPDATE`)으로 잠근 뒤 남은 자리를 확인한다(`DepartureRepository.findByIdForUpdate`) | mvp-scope T9, [erd.md](erd.md) 5.2 |
+| 백업·오류 알림 | 이번 범위 밖이다. 테스트 서버에는 둘 다 없다(6.4) | mvp-scope T10 |
+| 외부 연동 | 소셜 로그인(카카오·네이버·구글)은 개발 중에 시험 API로 확인한다. 카드결제는 업체의 시험용 키만 쓴다. [예약 명세 1.7.1](api/reservation.md#171-켜는-조건과-시험용-키)의 조건을 갖춰 서버 설정으로 켰을 때만 카드 신청을 받는다(기본 꺼짐). 서버 시험에서는 업체 연결을 가짜 구현으로 바꾼다. 알림톡은 가짜 발송기만 쓴다(3.2). 알림톡 API 호출·문자 발송·발송 이력 저장은 하지 않는다 | [mvp-scope.md](mvp-scope.md) 0장·2장 |
+| 비회원 조회 확인 토큰을 화면이 둘 곳 | 브라우저 탭의 `sessionStorage`에 예약번호마다 둔다 | 2장 |
+| 상품 화면 검색 노출 | 이번 범위 밖이다 | 2장 |
