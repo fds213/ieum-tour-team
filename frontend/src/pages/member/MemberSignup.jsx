@@ -168,7 +168,7 @@ export function MemberSignup({ pending, login, leaving, saving, setSaving, resta
         <button type="button" disabled={!!verified} onClick={verify} data-unverified={reason('verified') ? '' : undefined}
           aria-describedby={reason('verified') ? 'signup-verified-error' : undefined}
           className={verified ? styles.verified : undefined}>
-          {verified ? <><CheckIcon size={18} />본인인증 완료 (시험용)</> : '휴대폰 본인인증 (시험용)'}
+          {verified ? <><CheckIcon size={18} />본인인증 완료</> : '휴대폰 본인인증'}
         </button>
         {message('verified')}
         {terms.map((term) => (
