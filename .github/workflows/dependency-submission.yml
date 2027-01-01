@@ -38,7 +38,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           build-root-directory: backend
           dependency-graph: generate-and-upload
@@ -59,7 +59,7 @@ jobs:
       contents: write
     steps:
       # 저장소를 받지 않고 Gradle도 돌리지 않는다. 앞 job이 올린 목록 파일을 받아 보내기만 한다.
-      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           dependency-graph: download-and-submit
           cache-provider: basic
